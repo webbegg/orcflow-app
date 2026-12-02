@@ -140,6 +140,16 @@ fn a_corrupt_file_is_set_aside_and_defaults_load() {
 }
 
 #[test]
+fn font_families_put_a_custom_face_ahead_of_the_default() {
+    use orcflow_settings::{DEFAULT_MONO, DEFAULT_SANS, families};
+    assert_eq!(families(&Settings::default()), (DEFAULT_SANS.to_owned(), DEFAULT_MONO.to_owned()));
+    let s = Settings { ui_font: "IBM Plex Sans".into(), code_font: " Fira, \"Code\" ".into(), ..Settings::default() };
+    let (sans, mono) = families(&s);
+    assert_eq!(sans, format!("\"IBM Plex Sans\", {DEFAULT_SANS}"));
+    assert_eq!(mono, format!("\"Fira Code\", {DEFAULT_MONO}"), "commas and quotes can't break the list");
+}
+
+#[test]
 fn a_memory_store_never_touches_disk() {
     let mut store = Store::memory();
     store.touch(0.0);

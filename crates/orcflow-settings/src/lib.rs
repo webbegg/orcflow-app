@@ -6,5 +6,5 @@
 mod model;
 mod store;
 
-pub use model::{ReduceMotion, Scheme, Settings, ZOOM_MAX, ZOOM_MIN};
+pub use model::{DEFAULT_MONO, DEFAULT_SANS, ReduceMotion, Scheme, Settings, ZOOM_MAX, ZOOM_MIN, families};
 pub use store::{DEBOUNCE_SECS, Store, default_path};

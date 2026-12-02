@@ -54,7 +54,7 @@ fn mod_shift_p_opens_the_palette_listing_every_command_with_the_field_focused() 
     assert!(rt.state.kernel.slots.get(&PALETTE).open);
     assert!(rt.state.kernel.overlays.contains(palette::ID));
     assert_eq!(rt.presented_focus_key(), Some("palette-input"));
-    assert_eq!(rows(&rt), ["sidebar.toggle", "zoom.in", "zoom.out", "zoom.reset"]);
+    assert_eq!(rows(&rt), ["settings.open", "sidebar.toggle", "zoom.in", "zoom.out", "zoom.reset"]);
 }
 
 #[test]

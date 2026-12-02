@@ -5,6 +5,23 @@ use serde_json::{Map, Value, json};
 pub const ZOOM_MIN: f32 = 0.5;
 pub const ZOOM_MAX: f32 = 2.0;
 
+/// The interface family when none is set (Rune's default sans slot).
+pub const DEFAULT_SANS: &str = "Inter";
+/// The code family when none is set (Rune's default mono slot).
+pub const DEFAULT_MONO: &str = "ui-monospace";
+
+/// The CSS family lists for Rune's sans and mono slots: a custom face first, the default after
+/// it as the fallback.
+pub fn families(s: &Settings) -> (String, String) {
+    let list = |custom: &str, base: &str| {
+        // Quoted, with what would end the quote or start another family removed.
+        let name: String = custom.chars().filter(|c| !matches!(c, '"' | ',' | '\\')).collect();
+        let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+        if name.is_empty() { base.to_owned() } else { format!("\"{name}\", {base}") }
+    };
+    (list(&s.ui_font, DEFAULT_SANS), list(&s.code_font, DEFAULT_MONO))
+}
+
 /// Defines a stored enum: variants, their JSON names, and a tolerant `parse` (unknown → default).
 macro_rules! choice {
     ($(#[$m:meta])* $name:ident { $($(#[$vm:meta])* $v:ident = $s:literal),+ $(,)? } default $d:ident) => {

@@ -30,7 +30,10 @@ const PANEL_INSET: f32 = 8.0;
 pub fn view(s: &App, cx: &mut Cx<App>) -> El {
     let zoom = s.zoom();
     cx.zoom(zoom);
-    let p = pal(cx.system_dark());
+    let reduce = s.settings.reduce_motion.resolve(cx.system_reduced_motion());
+    cx.reduced_motion(reduce);
+    crate::settings::sync_theme(s);
+    let p = pal(crate::settings::dark(s, cx));
     if cfg!(target_os = "macos") {
         cx.set_titlebar(chrome::mac_titlebar(zoom));
     } else {
@@ -40,11 +43,13 @@ pub fn view(s: &App, cx: &mut Cx<App>) -> El {
     cx.foreground(p.text);
     set_chrome(cx.chrome_insets(), zoom);
 
+    let mut layer = Vec::new();
+    let shell = shell(s, p, cx, &mut layer);
     let overlays = s.kernel.overlay_dispatcher.render_all(s, cx);
-    el().key("zoom").w_full().h_full().child(shell(s, p, cx)).children(overlays)
+    el().key("zoom").w_full().h_full().child(shell).children(layer).children(overlays)
 }
 
-fn shell(s: &App, p: &Pal, cx: &mut Cx<App>) -> El {
+fn shell(s: &App, p: &Pal, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
     let open = *s.sidebar_open;
     let w = *s.sidebar_w;
     let ch = chrome();
@@ -60,7 +65,8 @@ fn shell(s: &App, p: &Pal, cx: &mut Cx<App>) -> El {
         .fill(p.bg_base)
         .elevate(p.raised)
         .clip_soft(0.0)
-        .motion(sidebar::SPRING);
+        .motion(sidebar::SPRING)
+        .children(crate::settings::is_open(s).then(|| crate::settings::screen(s, p, cx, layer)));
     let main = col().key("main-content").grow(1.0).min_w(0.0).h_full().child(panel);
 
     let mut window = row()

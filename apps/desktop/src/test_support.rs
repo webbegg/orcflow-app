@@ -1,0 +1,53 @@
+//! Shared helpers for headless UI tests.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, dead_code)]
+
+use rune::{Color, Env, Key, KeyEvent, Mods, Runtime};
+
+use crate::App;
+
+/// The app on the headless runtime, wired as `spec()` wires it, one frame in.
+pub fn runtime_with(app: App, dark: bool) -> Runtime<App> {
+    let mut rt = Runtime::new(app, crate::shell::view, crate::WINDOW_SIZE, Env::new(dark, 1.0));
+    rt.on_key = Some(crate::shell::keys::on_key);
+    rt.poll = Some(crate::tick::poll);
+    rt.frame(0.0);
+    rt
+}
+
+pub fn runtime() -> Runtime<App> {
+    runtime_with(App::default(), true)
+}
+
+/// The platform's primary modifier: Cmd on macOS, Ctrl elsewhere.
+pub fn primary() -> Mods {
+    Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), logo: cfg!(target_os = "macos"), ..Mods::default() }
+}
+
+pub fn press(rt: &mut Runtime<App>, key: Key, mods: Mods) {
+    rt.key(KeyEvent { key, mods });
+    rt.frame(0.0);
+}
+
+pub fn type_text(rt: &mut Runtime<App>, s: &str) {
+    press(rt, Key::Text(s.into()), Mods::default());
+}
+
+pub fn click(rt: &mut Runtime<App>, key: &str) {
+    let (x, y) = rt.find(key).unwrap_or_else(|| panic!("no element keyed {key:?}"));
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(0.0);
+}
+
+pub fn shown(rt: &Runtime<App>, key: &str) -> bool {
+    rt.elements().iter().any(|e| e.key.as_deref() == Some(key))
+}
+
+pub fn fill_of(rt: &Runtime<App>, key: &str) -> Color {
+    rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).unwrap_or_else(|| panic!("no {key:?}")).fill
+}
+
+pub fn texts(rt: &Runtime<App>) -> Vec<String> {
+    rt.elements().into_iter().filter_map(|e| e.text).collect()
+}

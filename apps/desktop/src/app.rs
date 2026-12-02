@@ -29,6 +29,8 @@ pub struct App {
     pub settings: Tracked<Settings>,
     /// Where `settings` save; in memory for tests and snapshots.
     pub store: Store,
+    /// What of `settings` was last handed to Rune (scheme, fonts, language).
+    pub applied: crate::settings::Applied,
     pub sidebar_open: Tracked<bool>,
     pub sidebar_w: Tracked<f32>,
     /// The sidebar edge's drag gesture; not drawn, so not tracked.
@@ -43,6 +45,7 @@ impl Default for App {
             kernel: crate::kernel::build(),
             settings: Settings::default().into(),
             store: Store::memory(),
+            applied: Default::default(),
             sidebar_open: true.into(),
             sidebar_w: SIDEBAR_W.into(),
             sidebar_drag: Resize::Idle,

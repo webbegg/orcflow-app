@@ -108,7 +108,7 @@ pub fn render(s: &App, cx: &mut Cx<App>) -> Vec<El> {
     if !st.open {
         return Vec::new();
     }
-    let p = pal(cx.system_dark());
+    let p = pal(crate::settings::dark(s, cx));
     let list = entries(s);
     let selected = st.selected().min(list.len().saturating_sub(1));
     let input = text_input(&st.query, UI)
