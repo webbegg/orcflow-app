@@ -4,6 +4,7 @@
 
 pub mod app;
 pub mod kernel;
+pub mod keymap;
 pub mod prefs;
 pub mod settings;
 pub mod shell;
@@ -34,6 +35,11 @@ const SCENES: &[Scene] = &[
         settings::open(s);
         settings::show_page(s, settings::Page::Appearance);
         settings::state_mut(s).select = Some("settings-theme");
+    }),
+    ("settings-shortcuts", |s| {
+        settings::open(s);
+        settings::show_page(s, settings::Page::Shortcuts);
+        settings::state_mut(s).capture = settings::shortcuts::Capture::Recording("zoom.in");
     }),
     ("settings-about", |s| {
         settings::open(s);

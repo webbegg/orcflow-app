@@ -6,6 +6,7 @@
 
 mod apply;
 mod pages;
+pub mod shortcuts;
 mod view;
 mod widgets;
 
@@ -26,16 +27,18 @@ pub enum Page {
     #[default]
     General,
     Appearance,
+    Shortcuts,
     About,
 }
 
 impl Page {
-    pub const ALL: [Page; 3] = [Page::General, Page::Appearance, Page::About];
+    pub const ALL: [Page; 4] = [Page::General, Page::Appearance, Page::Shortcuts, Page::About];
 
     pub fn id(self) -> &'static str {
         match self {
             Page::General => "general",
             Page::Appearance => "appearance",
+            Page::Shortcuts => "shortcuts",
             Page::About => "about",
         }
     }
@@ -50,6 +53,7 @@ pub struct Screen {
     pub select: Option<&'static str>,
     pub ui_font: TextEdit,
     pub code_font: TextEdit,
+    pub capture: shortcuts::Capture,
 }
 
 pub static SCREEN: Slot<Screen> = Slot::new();
@@ -77,6 +81,7 @@ pub fn close(s: &mut App) {
     let st = state_mut(s);
     st.open = false;
     st.select = None;
+    st.capture = shortcuts::Capture::Idle;
     s.kernel.step_overlay(OverlayEvent::Close(ID));
 }
 
@@ -93,6 +98,7 @@ pub fn show_page(s: &mut App, page: Page) {
     let st = state_mut(s);
     st.page = page;
     st.select = None;
+    st.capture = shortcuts::Capture::Idle;
 }
 
 pub struct Settings;
@@ -104,12 +110,18 @@ impl Feature<App> for Settings {
 
     fn register(&self, b: &mut KernelBuilder<App>) {
         b.register_slot(&SCREEN)
-            .register_overlay(OverlayRegistration::new(ID).with_dismiss(|s: &mut App, _: &mut Tx| close(s)));
+            .register_overlay(
+                OverlayRegistration::new(ID)
+                    .with_key_in(crate::kernel::band::DIALOGS, shortcuts::key)
+                    .with_dismiss(|s: &mut App, _: &mut Tx| close(s)),
+            );
         b.schedule(stage::DERIVE, "settings.fonts", apply::fonts_from_fields);
         b.schedule(stage::REACT, "settings.apply", apply::apply);
         b.add_command(CommandEntry::from_key("settings.open", key!("command.settings.open"), 0, toggle).keybind("mod+comma"));
     }
 }
 
+#[cfg(test)]
+mod shortcuts_tests;
 #[cfg(test)]
 mod tests;

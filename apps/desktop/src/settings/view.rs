@@ -24,6 +24,7 @@ fn page_label(page: Page) -> String {
     match page {
         Page::General => t!("settings.general"),
         Page::Appearance => t!("settings.appearance"),
+        Page::Shortcuts => t!("settings.shortcuts"),
         Page::About => t!("settings.about"),
     }
     .to_owned()
@@ -35,6 +36,7 @@ pub fn screen(s: &App, p: &Pal, _cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
     let body = match current {
         Page::General => pages::general(s, p, layer),
         Page::Appearance => pages::appearance(s, p, layer),
+        Page::Shortcuts => super::shortcuts::view(s, p),
         Page::About => pages::about(p),
     };
     let content = row().w_full().justify_center().px(32.0).child(col().w_full().max_w(CONTENT_MAX).child(body));
