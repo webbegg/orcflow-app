@@ -1,0 +1,289 @@
+//! Plugins in the app: one sandboxed Luau VM ([`rune_luau::Script`]) per plugin, stepped through
+//! its [`Life`]. A plugin's entry module returns `{ activate = function(ctx) ... end }`; `ctx`
+//! is all it can reach:
+//!
+//! | Call | What it does |
+//! | --- | --- |
+//! | `ctx:AddCommand({ id, title, keybind?, run })` | A command in the palette and on the Shortcuts page; `id` must start with the plugin's id and a dot. |
+//! | `ctx:Toast(title, body?)` | A toast. |
+//! | `ctx:Get(key)`, `ctx:Set(key, value)` | The plugin's own saved values (plain data; `nil` removes). |
+//!
+//! Script code never holds the app: what it asks for queues as a [`Request`] and is carried out
+//! once the VM returns, by [`drain`].
+
+mod ctx;
+mod store;
+
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::rc::Rc;
+
+use orcflow_kernel::{Feature, KernelBuilder};
+use orcflow_plugin::{Effect, Event, Life, Plugin};
+use rune::{Keybind, Tx};
+use rune_luau::{Script, ScriptOptions, Sources};
+
+use crate::App;
+use crate::commands::Cmd;
+use crate::shell::toast;
+use crate::tick::stage;
+
+pub use store::PluginStore;
+
+/// How long a plugin that failed to start waits before its one retry.
+pub const RETRY_SECS: f64 = 2.0;
+
+/// What a script asked the app for.
+#[derive(Debug, PartialEq)]
+pub enum Request {
+    Toast { title: String, body: String },
+}
+
+/// A command a plugin added.
+pub struct PluginCommand {
+    pub id: &'static str,
+    pub title: String,
+    pub keybind: Option<Keybind>,
+    run: rune_luau::mlua::Function,
+}
+
+/// What a plugin's running VM contributed; cleared when it stops.
+#[derive(Default)]
+pub struct Contribs {
+    pub commands: Vec<PluginCommand>,
+}
+
+/// One plugin and its VM.
+pub struct Loaded {
+    pub plugin: Plugin,
+    pub life: Life,
+    /// Why it last failed to start.
+    pub error: Option<String>,
+    script: Option<Script>,
+    contribs: Rc<RefCell<Contribs>>,
+    store: Rc<RefCell<PluginStore>>,
+    retry_at: Option<f64>,
+    queued: Vec<Event>,
+}
+
+impl Loaded {
+    pub fn id(&self) -> &str {
+        &self.plugin.manifest.id
+    }
+
+    /// A value the plugin saved.
+    pub fn store_value(&self, key: &str) -> Option<serde_json::Value> {
+        self.store.borrow().get(key)
+    }
+}
+
+/// Every plugin the app found.
+#[derive(Default)]
+pub struct Plugins {
+    list: Vec<Loaded>,
+    /// Where plugins' saved values go; `None` keeps them in memory.
+    store_dir: Option<PathBuf>,
+    requests: Rc<RefCell<Vec<Request>>>,
+}
+
+impl Plugins {
+    /// `plugins`, each to start on the next poll, saving values under `store_dir`.
+    pub fn new(plugins: Vec<Plugin>, store_dir: Option<PathBuf>) -> Self {
+        let list = plugins
+            .into_iter()
+            .map(|plugin| {
+                let store = PluginStore::open(store_dir.as_deref(), &plugin.manifest.id);
+                Loaded {
+                    plugin,
+                    life: Life::Stopped,
+                    error: None,
+                    script: None,
+                    contribs: Rc::default(),
+                    store: Rc::new(RefCell::new(store)),
+                    retry_at: None,
+                    queued: vec![Event::Start],
+                }
+            })
+            .collect();
+        Self { list, store_dir, requests: Rc::default() }
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &Loaded> {
+        self.list.iter()
+    }
+
+    pub fn get(&self, id: &str) -> Option<&Loaded> {
+        self.list.iter().find(|p| p.id() == id)
+    }
+
+    fn get_mut(&mut self, id: &str) -> Option<&mut Loaded> {
+        self.list.iter_mut().find(|p| p.id() == id)
+    }
+
+    /// Restarts plugin `id` on the next poll.
+    pub fn reload(&mut self, id: &str) {
+        if let Some(p) = self.get_mut(id) {
+            p.queued.push(Event::Reload);
+        }
+    }
+
+    /// Plugins' commands, as the app lists them.
+    pub fn commands(&self) -> Vec<Cmd> {
+        self.list
+            .iter()
+            .filter(|p| p.life == Life::Running)
+            .flat_map(|p| {
+                p.contribs
+                    .borrow()
+                    .commands
+                    .iter()
+                    .map(|c| Cmd { id: c.id, title: c.title.clone(), default: c.keybind.clone(), hidden: false, enabled: true })
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
+    /// Writes every plugin's changed values.
+    pub fn flush(&mut self) {
+        let Some(dir) = self.store_dir.clone() else { return };
+        for p in &self.list {
+            let id = p.plugin.manifest.id.clone();
+            if let Err(e) = p.store.borrow_mut().flush(&dir, &id) {
+                eprintln!("orcflow: couldn't save plugin {id}'s data: {e}");
+            }
+        }
+    }
+
+    /// Steps each plugin's queued events and timers, and runs its due tasks. Returns whether
+    /// anything changed.
+    fn step(&mut self, now: f64, tx: &mut Tx) -> bool {
+        let mut changed = false;
+        let requests = self.requests.clone();
+        for p in &mut self.list {
+            let mut events = std::mem::take(&mut p.queued);
+            if p.retry_at.is_some_and(|at| at <= now) {
+                p.retry_at = None;
+                events.push(Event::Retry);
+            }
+            if let Some(at) = p.retry_at {
+                tx.wake_at(at);
+            }
+            while !events.is_empty() {
+                changed = true;
+                for event in std::mem::take(&mut events) {
+                    for effect in p.life.step(event) {
+                        match effect {
+                            Effect::Shutdown => p.shut_down(),
+                            Effect::Boot => events.push(p.boot(&requests)),
+                            Effect::RetryLater => {
+                                p.retry_at = Some(now + RETRY_SECS);
+                                tx.wake_at(now + RETRY_SECS);
+                            }
+                        }
+                    }
+                }
+            }
+            if let Some(script) = &p.script {
+                changed |= script.poll(now, tx);
+            }
+        }
+        changed
+    }
+}
+
+impl Loaded {
+    /// Starts a fresh VM; `Booted` or `Failed` for the life machine.
+    fn boot(&mut self, requests: &Rc<RefCell<Vec<Request>>>) -> Event {
+        self.shut_down();
+        let m = &self.plugin.manifest;
+        let mut sources = Sources::new().folder(m.id.clone()).entry(&m.entry);
+        for (path, text) in self.plugin.files.iter().filter(|(p, _)| p.ends_with(".luau") || p.as_str() == ".luaurc") {
+            sources.insert(path, text.as_str());
+        }
+        let bindings = ctx::Bindings {
+            plugin: m.id.clone(),
+            contribs: self.contribs.clone(),
+            store: self.store.clone(),
+            requests: requests.clone(),
+        };
+        let id = m.id.clone();
+        let options = ScriptOptions::new()
+            .start(move |lua, module, _vm| bindings.activate(lua, module))
+            .on_log(move |level, line| eprintln!("plugin {id} [{level:?}]: {line}"));
+        let script = Script::with_options(&m.id, sources, options);
+        match script.error() {
+            Some(err) => {
+                self.error = Some(err.message.clone());
+                self.contribs.borrow_mut().commands.clear();
+                Event::Failed
+            }
+            None => {
+                self.error = None;
+                self.script = Some(script);
+                Event::Booted
+            }
+        }
+    }
+
+    fn shut_down(&mut self) {
+        // Callbacks first: they hold on to the VM.
+        self.contribs.borrow_mut().commands.clear();
+        self.script = None;
+    }
+}
+
+/// Runs plugin command `id` as a task in its VM.
+pub fn run_command(s: &mut App, id: &str, tx: &mut Tx) -> bool {
+    let ran = s.plugins.list.iter().filter(|p| p.life == Life::Running).find_map(|p| {
+        let run = p.contribs.borrow().commands.iter().find(|c| c.id == id).map(|c| c.run.clone())?;
+        Some(p.script.as_ref()?.spawn_fn(&run, (), Some(&mut *tx)))
+    });
+    let Some(ran) = ran else { return false };
+    if let Err(e) = ran {
+        eprintln!("plugin command {id}: {}", e.message);
+    }
+    drain(s);
+    true
+}
+
+/// Carries out what scripts asked for.
+pub fn drain(s: &mut App) -> bool {
+    let requests = std::mem::take(&mut *s.plugins.requests.borrow_mut());
+    let any = !requests.is_empty();
+    for request in requests {
+        match request {
+            Request::Toast { title, body } => toast::notify(s, title, body),
+        }
+    }
+    any
+}
+
+impl App {
+    /// The app with these plugins (and nothing from disk), saving their values under `store_dir`.
+    pub fn with_plugins(plugins: Vec<Plugin>, store_dir: Option<PathBuf>) -> Self {
+        Self { plugins: Plugins::new(plugins, store_dir), ..Self::default() }
+    }
+}
+
+pub struct PluginsFeature;
+
+impl Feature<App> for PluginsFeature {
+    fn id(&self) -> &'static str {
+        "plugins"
+    }
+
+    fn register(&self, b: &mut KernelBuilder<App>) {
+        b.schedule(stage::INGEST, "plugins.poll", |s: &mut App, now: f64, tx: &mut Tx| {
+            let stepped = s.plugins.step(now, tx);
+            drain(s) || stepped
+        });
+        b.schedule(stage::PERSIST, "plugins.save", |s: &mut App, _: f64, _: &mut Tx| {
+            s.plugins.flush();
+            false
+        });
+        b.add_close("plugins.flush", |s: &mut App| s.plugins.flush());
+    }
+}
+
+#[cfg(test)]
+mod tests;

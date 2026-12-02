@@ -37,6 +37,7 @@ pub struct App {
     pub sidebar_drag: Resize,
     /// Seconds since start, as the last poll saw them.
     pub clock: f64,
+    pub plugins: crate::plugins::Plugins,
 }
 
 impl Default for App {
@@ -50,6 +51,7 @@ impl Default for App {
             sidebar_w: SIDEBAR_W.into(),
             sidebar_drag: Resize::Idle,
             clock: 0.0,
+            plugins: Default::default(),
         }
     }
 }

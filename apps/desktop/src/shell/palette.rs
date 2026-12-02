@@ -3,12 +3,13 @@
 //! on Escape or a click outside.
 
 use orcflow_i18n::t;
-use orcflow_kernel::{CommandEntry, OverlayEntry, OverlayEvent, OverlayKind, Slot};
+use orcflow_kernel::{OverlayEntry, OverlayEvent, OverlayKind, Slot};
 use orcflow_ui::palette::{Elevate as _, Pal, pal};
 use orcflow_ui::style::{INSTANT, UI, UI_SMALL};
 use rune::{Cx, El, Key, KeyEvent, TextEdit, Tx, col, el, row, text, text_input};
 
 use crate::App;
+use crate::commands::{self, Cmd};
 
 pub const ID: &str = "palette";
 const WIDTH: f32 = 560.0;
@@ -52,14 +53,9 @@ pub fn matches(query: &str, title: &str, id: &str) -> bool {
 }
 
 /// The commands the palette lists for the current query, in palette order.
-pub fn entries(s: &App) -> Vec<CommandEntry<App>> {
+pub fn entries(s: &App) -> Vec<Cmd> {
     let query = &state(s).query.text;
-    s.kernel
-        .commands
-        .enabled(s)
-        .filter(|c| !c.hidden && matches(query, c.title_for(s), c.id))
-        .copied()
-        .collect()
+    commands::all(s).into_iter().filter(|c| c.enabled && !c.hidden && matches(query, &c.title, c.id)).collect()
 }
 
 /// Opens the palette, empty, and focuses its field.
@@ -79,9 +75,9 @@ pub fn close(s: &mut App) {
     s.kernel.step_overlay(OverlayEvent::Close(ID));
 }
 
-fn run(s: &mut App, cmd: CommandEntry<App>, tx: &mut Tx) {
+fn run(s: &mut App, id: &str, tx: &mut Tx) {
     close(s);
-    (cmd.run)(s, tx);
+    commands::run(s, id, tx);
 }
 
 fn key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
@@ -92,9 +88,9 @@ fn key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Down if n > 0 => p.select((at + 1) % n),
         Key::Up if n > 0 => p.select((at + n - 1) % n),
         Key::Enter => {
-            let pick = entries(s).get(at).copied();
-            if let Some(cmd) = pick {
-                run(s, cmd, tx);
+            let pick = entries(s).get(at).map(|c| c.id);
+            if let Some(id) = pick {
+                run(s, id, tx);
             }
         }
         _ => return false,
@@ -124,7 +120,7 @@ pub fn render(s: &App, cx: &mut Cx<App>) -> Vec<El> {
         .role("listbox")
         .w_full()
         .padding(6.0)
-        .children(list.iter().take(MAX_ROWS).enumerate().map(|(i, c)| row_el(s, p, *c, i == selected)));
+        .children(list.iter().take(MAX_ROWS).enumerate().map(|(i, c)| row_el(s, p, c, i == selected)));
     let empty = list.is_empty().then(|| text(t!("palette.empty")).font(UI).color(p.muted).padding(14.0));
     let card = col()
         .key("palette")
@@ -147,11 +143,12 @@ pub fn render(s: &App, cx: &mut Cx<App>) -> Vec<El> {
     vec![col().key("palette-layer").absolute(0.0, 0.0).w_full().h_full().fill(scrim).center_y().pt(96.0).child(card)]
 }
 
-fn row_el(s: &App, p: &Pal, c: CommandEntry<App>, selected: bool) -> El {
-    let label = crate::keymap::label(s, &c);
+fn row_el(s: &App, p: &Pal, c: &Cmd, selected: bool) -> El {
+    let id = c.id;
+    let label = crate::keymap::label(s, c);
     let keys = (!label.is_empty()).then(|| text(label).font(UI_SMALL).color(p.muted));
     row()
-        .key(format!("palette-row-{}", c.id))
+        .key(format!("palette-row-{id}"))
         .role("option")
         .w_full()
         .h(ROW_H)
@@ -161,7 +158,7 @@ fn row_el(s: &App, p: &Pal, c: CommandEntry<App>, selected: bool) -> El {
         .fill(if selected { p.pressed } else { rune::Color::TRANSPARENT })
         .hover(p.hover)
         .hover_motion(INSTANT, INSTANT)
-        .on_press_tx(move |s: &mut App, tx: &mut Tx| run(s, c, tx))
-        .child(text(c.title_for(s)).font(UI).color(p.text).grow(1.0))
+        .on_press_tx(move |s: &mut App, tx: &mut Tx| run(s, id, tx))
+        .child(text(c.title.clone()).font(UI).color(p.text).grow(1.0))
         .children(keys)
 }

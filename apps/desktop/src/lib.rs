@@ -3,8 +3,10 @@
 #![forbid(unsafe_code)]
 
 pub mod app;
+pub mod commands;
 pub mod kernel;
 pub mod keymap;
+pub mod plugins;
 pub mod prefs;
 pub mod settings;
 pub mod shell;
