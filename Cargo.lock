@@ -2254,7 +2254,12 @@ dependencies = [
 name = "orcflow-desktop"
 version = "0.1.0"
 dependencies = [
+ "orcflow-i18n",
+ "orcflow-kernel",
+ "orcflow-ui",
  "rune",
+ "rune-kit",
+ "rune-theme-opencode",
 ]
 
 [[package]]

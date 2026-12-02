@@ -1,65 +1,81 @@
-//! The window layout: sidebar beside a main panel.
+//! The window layout: titlebar row (where the platform keeps one), sidebar, and the raised
+//! main panel.
+//!
+//! ```text
+//! el "zoom"                         the app's zoom applies here
+//!  └ row "window" fill bg_deep
+//!     ├ sidebar                     slides closed, content clipped
+//!     ├ col "main-content" grow
+//!     │   └ col "panel" role=main   radius 10, bg_base, raised, inset 8
+//!     ├ titlebar row (pinned top)   or the floating toggle on the sidebar header line
+//!     └ sidebar-resize              8 pt drag edge, while open
+//! ```
 
+pub mod chrome;
 pub mod keys;
+pub mod sidebar;
+pub mod titlebar;
 
-use rune::tok::{self, motion, type_};
-use rune::{Cx, El, col, el, row, text};
+use orcflow_ui::palette::{Elevate as _, Pal, pal};
+use rune::{Cx, El, col, el, row};
 
 use crate::App;
+use chrome::{caption_color, chrome, set_chrome};
 
-pub const SIDEBAR_W: f32 = 240.0;
-const TOOLBAR_H: f32 = 40.0;
-
-pub fn toggle_sidebar(s: &mut App) {
-    *s.sidebar_open = !*s.sidebar_open;
-}
+pub const PANEL_RADIUS: f32 = 10.0;
+const PANEL_INSET: f32 = 8.0;
 
 pub fn view(s: &App, cx: &mut Cx<App>) -> El {
-    let t = tok::theme(cx.system_dark());
-    let w = if *s.sidebar_open { *s.sidebar_w } else { 0.0 };
+    let zoom = *s.zoom;
+    cx.zoom(zoom);
+    let p = pal(cx.system_dark());
+    if cfg!(target_os = "macos") {
+        cx.set_titlebar(chrome::mac_titlebar(zoom));
+    } else {
+        cx.titlebar_height(chrome::titlebar_height(zoom));
+    }
+    cx.caption_color(caption_color(p.bg_deep));
+    cx.foreground(p.text);
+    set_chrome(cx.chrome_insets(), zoom);
 
-    let sidebar = col()
-        .key("sidebar")
-        .role("navigation")
-        .label("Sidebar")
-        .w(w)
-        .h_full()
-        .clip_rounded(0.0)
-        .fill(t.card)
-        .motion(motion::SNAPPY)
-        // Content keeps its full width and is clipped while the sidebar collapses.
-        .child(
-            col()
-                .key("sidebar-content")
-                .w(*s.sidebar_w)
-                .h_full()
-                .padding(12.0)
-                .gap(8.0)
-                .child(text("Orcflow").font(type_::TITLE).color(t.text)),
-        );
+    el().key("zoom").w_full().h_full().child(shell(s, p, cx))
+}
 
-    let toggle = el()
-        .key("sidebar-toggle")
-        .role("button")
-        .label("Toggle sidebar")
-        .focusable(true)
-        .size(28.0, 28.0)
-        .radius(6.0)
-        .fill(t.control_off)
-        .on_press(toggle_sidebar);
-
-    let toolbar = row().key("toolbar").w_full().h(TOOLBAR_H).padding(6.0).gap(8.0).child(toggle);
-
-    let main = col()
-        .key("main")
+fn shell(s: &App, p: &Pal, cx: &mut Cx<App>) -> El {
+    let open = *s.sidebar_open;
+    let w = *s.sidebar_w;
+    let ch = chrome();
+    let panel = col()
+        .key("panel")
         .role("main")
         .grow(1.0)
-        .h_full()
-        .fill(t.bg)
-        .child(toolbar)
-        .child(col().key("content").grow(1.0).w_full());
+        .ml(if open { 0.0 } else { PANEL_INSET })
+        .mt(ch.top())
+        .mr(PANEL_INSET)
+        .mb(PANEL_INSET)
+        .radius(PANEL_RADIUS)
+        .fill(p.bg_base)
+        .elevate(p.raised)
+        .clip_soft(0.0)
+        .motion(sidebar::SPRING);
+    let main = col().key("main-content").grow(1.0).min_w(0.0).h_full().child(panel);
 
-    row().w_full().h_full().fill(t.bg).child(sidebar).child(main)
+    let mut window = row()
+        .key("window")
+        .role("window")
+        .w_full()
+        .h_full()
+        .fill(p.bg_deep)
+        .child(sidebar::sidebar(s, p))
+        .child(main);
+    match titlebar::titlebar(s, p, cx) {
+        Some(bar) => window = window.child(el().key("titlebar-band").role("banner").absolute(0.0, 0.0).w_full().child(bar)),
+        None => window = window.child(sidebar::floating_toggle(p, open, w)),
+    }
+    if open {
+        window = window.child(sidebar::resize_handle(w));
+    }
+    window
 }
 
 #[cfg(test)]

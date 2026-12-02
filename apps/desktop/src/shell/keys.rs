@@ -1,16 +1,12 @@
-//! Window-level keys: whatever the focused control didn't take.
+//! Window-level keys: whatever the focused control didn't take. Commands' shortcuts first.
 
-use std::sync::LazyLock;
-
-use rune::{KeyEvent, Keybind, Tx};
+use rune::{KeyEvent, Tx};
 
 use crate::App;
 
-static TOGGLE_SIDEBAR: LazyLock<Keybind> = LazyLock::new(|| Keybind::new("mod+b"));
-
-pub fn on_key(s: &mut App, ev: &KeyEvent, _tx: &mut Tx) -> bool {
-    if TOGGLE_SIDEBAR.matches(ev) {
-        super::toggle_sidebar(s);
+pub fn on_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if let Some(cmd) = s.kernel.commands.find_key(s, ev, tx) {
+        (cmd.run)(s, tx);
         return true;
     }
     false

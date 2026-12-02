@@ -10,7 +10,12 @@ name = "orcflow"
 path = "src/main.rs"
 
 [dependencies]
+orcflow-i18n = { path = "../../crates/orcflow-i18n" }
+orcflow-kernel = { path = "../../crates/orcflow-kernel" }
+orcflow-ui = { path = "../../crates/orcflow-ui" }
 rune.workspace = true
+rune-kit.workspace = true
+rune-theme-opencode.workspace = true
 
 [lints]
 workspace = true

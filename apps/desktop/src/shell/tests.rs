@@ -2,46 +2,71 @@
 
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 
+use super::sidebar::{Resize, ResizeEvent, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_W, resize_step};
 use super::*;
 
 fn runtime() -> Runtime<App> {
     let mut rt = Runtime::new(App::default(), view, crate::WINDOW_SIZE, Env::new(true, 1.0));
     rt.on_key = Some(keys::on_key);
+    rt.poll = Some(crate::tick::poll);
     rt.frame(0.0);
     rt
 }
 
+fn rect(rt: &Runtime<App>, key: &str) -> Option<[f32; 4]> {
+    rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).map(|e| e.rect)
+}
+
 fn width(rt: &Runtime<App>, key: &str) -> Option<f32> {
-    rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).map(|e| e.rect[2])
+    rect(rt, key).map(|r| r[2])
 }
 
 fn settle(rt: &mut Runtime<App>) {
-    for _ in 0..60 {
+    for _ in 0..90 {
         rt.frame(1.0 / 60.0);
     }
 }
 
-#[test]
-fn the_window_shows_a_sidebar_beside_a_main_panel_that_fills_the_rest() {
-    let rt = runtime();
-    assert_eq!(width(&rt, "sidebar"), Some(SIDEBAR_W));
-    let main = width(&rt, "main").expect("main panel");
-    assert!(main > crate::WINDOW_SIZE.0 - SIDEBAR_W - 32.0, "main fills the rest: {main}");
+fn click(rt: &mut Runtime<App>, key: &str) {
+    let (x, y) = rt.find(key).unwrap_or_else(|| panic!("{key} on screen"));
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(0.0);
 }
+
+fn primary() -> Mods {
+    Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), logo: cfg!(target_os = "macos"), ..Mods::default() }
+}
+
+fn chord(rt: &mut Runtime<App>, c: char) {
+    rt.key(KeyEvent { key: Key::Command(c), mods: primary() });
+    rt.frame(0.0);
+}
+
+// --- layout -------------------------------------------------------------------------------
+
+#[test]
+fn the_window_shows_a_sidebar_beside_a_raised_main_panel() {
+    let rt = runtime();
+    assert_eq!(width(&rt, "sidebar-content"), Some(SIDEBAR_W));
+    let panel = rect(&rt, "panel").expect("main panel");
+    assert!(panel[0] >= SIDEBAR_W, "the panel starts past the sidebar: {panel:?}");
+    assert!(panel[0] + panel[2] < crate::WINDOW_SIZE.0, "the panel keeps an inset from the window edge");
+    assert!(panel[2] > crate::WINDOW_SIZE.0 - SIDEBAR_W - 40.0, "and fills the rest: {panel:?}");
+}
+
+// --- sidebar toggle -----------------------------------------------------------------------
 
 #[test]
 fn the_toggle_button_hides_and_shows_the_sidebar() {
     let mut rt = runtime();
-    let (x, y) = rt.find("sidebar-toggle").expect("toggle button");
-    rt.pointer_down(x, y);
-    rt.pointer_up(x, y);
+    click(&mut rt, "sidebar-toggle");
     settle(&mut rt);
     assert!(!*rt.state.sidebar_open);
     assert!(width(&rt, "sidebar").unwrap_or(0.0) < 1.0, "sidebar collapsed");
+    assert!(rect(&rt, "panel").unwrap()[0] < 20.0, "the panel takes the room");
 
-    let (x, y) = rt.find("sidebar-toggle").expect("toggle button stays reachable");
-    rt.pointer_down(x, y);
-    rt.pointer_up(x, y);
+    click(&mut rt, "sidebar-toggle");
     settle(&mut rt);
     assert!(*rt.state.sidebar_open);
 }
@@ -49,8 +74,76 @@ fn the_toggle_button_hides_and_shows_the_sidebar() {
 #[test]
 fn mod_b_toggles_the_sidebar() {
     let mut rt = runtime();
-    let mods = Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), logo: cfg!(target_os = "macos"), ..Mods::default() };
-    rt.key(KeyEvent { key: Key::Command('b'), mods });
-    rt.frame(0.0);
+    chord(&mut rt, 'b');
     assert!(!*rt.state.sidebar_open);
+    chord(&mut rt, 'b');
+    assert!(*rt.state.sidebar_open);
+}
+
+// --- sidebar resize -----------------------------------------------------------------------
+
+#[test]
+fn resize_clamps_between_min_and_max_and_cancel_restores() {
+    let mut st = Resize::Idle;
+    assert_eq!(resize_step(&mut st, ResizeEvent::Press(240.0)), None);
+    assert_eq!(resize_step(&mut st, ResizeEvent::Move(1000.0)), Some(SIDEBAR_MAX));
+    assert_eq!(resize_step(&mut st, ResizeEvent::Move(-1000.0)), Some(SIDEBAR_MIN));
+    assert_eq!(resize_step(&mut st, ResizeEvent::Move(20.0)), Some(260.0));
+    assert_eq!(resize_step(&mut st, ResizeEvent::Cancel), Some(240.0));
+    assert_eq!(st, Resize::Idle);
+}
+
+#[test]
+fn a_press_without_movement_changes_nothing() {
+    let mut st = Resize::Idle;
+    resize_step(&mut st, ResizeEvent::Press(240.0));
+    assert_eq!(resize_step(&mut st, ResizeEvent::Move(0.0)), None);
+    assert_eq!(resize_step(&mut st, ResizeEvent::Release), None);
+    assert_eq!(st, Resize::Idle);
+}
+
+#[test]
+fn dragging_the_sidebar_edge_resizes_it() {
+    let mut rt = runtime();
+    let (x, y) = rt.find("sidebar-resize").expect("resize handle");
+    rt.pointer_down(x, y);
+    rt.pointer_move(x + 60.0, y);
+    rt.pointer_up(x + 60.0, y);
+    settle(&mut rt);
+    assert!((*rt.state.sidebar_w - (SIDEBAR_W + 60.0)).abs() < 0.5, "width {}", *rt.state.sidebar_w);
+    assert_eq!(rt.state.sidebar_drag, Resize::Idle);
+}
+
+// --- zoom ---------------------------------------------------------------------------------
+
+#[test]
+fn zoom_keys_step_through_the_levels_and_reset() {
+    let mut rt = runtime();
+    chord(&mut rt, '=');
+    assert_eq!(*rt.state.zoom, 1.1);
+    chord(&mut rt, '=');
+    assert_eq!(*rt.state.zoom, 1.25);
+    chord(&mut rt, '-');
+    assert_eq!(*rt.state.zoom, 1.1);
+    chord(&mut rt, '0');
+    assert_eq!(*rt.state.zoom, 1.0);
+}
+
+#[test]
+fn zoom_steps_stop_at_the_ends() {
+    assert_eq!(crate::app::step_zoom(2.0, 1), 2.0);
+    assert_eq!(crate::app::step_zoom(0.5, -1), 0.5);
+    assert_eq!(crate::app::step_zoom(1.3, -1), 1.25, "from a pinch's level, the next one down");
+}
+
+// --- kernel wiring ------------------------------------------------------------------------
+
+#[test]
+fn the_shell_registers_its_commands_in_the_kernel() {
+    let app = App::default();
+    let ids: Vec<_> = app.kernel.commands.iter().map(|c| c.id).collect();
+    for id in ["sidebar.toggle", "zoom.in", "zoom.out", "zoom.reset"] {
+        assert!(ids.contains(&id), "{id} in {ids:?}");
+    }
+    assert!(app.kernel.has_feature("shell"));
 }
