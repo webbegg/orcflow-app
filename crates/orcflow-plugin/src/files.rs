@@ -1,0 +1,175 @@
+//! Reading plugin folders.
+
+use std::collections::{BTreeMap, HashMap};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use crate::Tier;
+use crate::manifest::{Manifest, ManifestError, parse_manifest};
+
+/// The largest file a plugin may carry.
+pub const MAX_FILE_BYTES: usize = 1 << 20;
+/// The most files a plugin may carry.
+pub const MAX_FILES: usize = 256;
+const MAX_DEPTH: usize = 8;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LoadError {
+    NoManifest,
+    Manifest(ManifestError),
+    /// The manifest's entry isn't among the files.
+    NoEntry(String),
+    /// This file is over [`MAX_FILE_BYTES`].
+    TooLarge(String),
+    TooMany,
+    Io(String),
+    /// Another folder of the same tier already has this id.
+    Duplicate(String),
+}
+
+impl std::fmt::Display for LoadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            LoadError::NoManifest => f.write_str("no plugin.json"),
+            LoadError::Manifest(e) => e.fmt(f),
+            LoadError::NoEntry(e) => write!(f, "entry {e} is missing"),
+            LoadError::TooLarge(p) => write!(f, "{p} is over {} KiB", MAX_FILE_BYTES / 1024),
+            LoadError::TooMany => write!(f, "more than {MAX_FILES} files"),
+            LoadError::Io(e) => f.write_str(e),
+            LoadError::Duplicate(id) => write!(f, "another plugin already has id {id}"),
+        }
+    }
+}
+
+/// A plugin read into memory, ready to run.
+#[derive(Clone, Debug)]
+pub struct Plugin {
+    pub manifest: Manifest,
+    pub tier: Tier,
+    /// Its folder; `None` for one built in.
+    pub dir: Option<PathBuf>,
+    /// Kept files by `/`-separated path relative to the folder.
+    pub files: BTreeMap<String, String>,
+    /// Changes when any kept file does (FNV-1a, not a security hash).
+    pub hash: u64,
+}
+
+impl Plugin {
+    /// A plugin from files in memory: a built-in one.
+    pub fn from_files<'a>(tier: Tier, files: impl IntoIterator<Item = (&'a str, &'a str)>) -> Result<Plugin, LoadError> {
+        let files = files.into_iter().filter(|(p, _)| kept(p)).map(|(p, s)| (p.to_owned(), s.to_owned())).collect();
+        assemble(tier, None, files)
+    }
+}
+
+fn assemble(tier: Tier, dir: Option<PathBuf>, files: BTreeMap<String, String>) -> Result<Plugin, LoadError> {
+    let manifest = parse_manifest(files.get("plugin.json").ok_or(LoadError::NoManifest)?).map_err(LoadError::Manifest)?;
+    if !files.contains_key(&manifest.entry) {
+        return Err(LoadError::NoEntry(manifest.entry));
+    }
+    let hash = content_hash(&files);
+    Ok(Plugin { manifest, tier, dir, files, hash })
+}
+
+/// Whether a plugin carries this file: its manifest, `.luaurc`, Luau modules outside hidden
+/// folders and `node_modules`, and `locales/<lang>.json`.
+pub fn kept(rel: &str) -> bool {
+    let parts: Vec<&str> = rel.split('/').collect();
+    match parts.as_slice() {
+        ["plugin.json"] | [".luaurc"] => true,
+        ["locales", file] => file.ends_with(".json") && !file.starts_with('.'),
+        _ => rel.ends_with(".luau") && parts.iter().all(|p| !p.is_empty() && !p.starts_with('.') && *p != "node_modules"),
+    }
+}
+
+/// Reads the plugin in `dir`: its kept files, never following a symlink.
+pub fn read_dir(dir: &Path, tier: Tier) -> Result<Plugin, LoadError> {
+    let mut files = BTreeMap::new();
+    walk(dir, "", 0, &mut files)?;
+    assemble(tier, Some(dir.to_owned()), files)
+}
+
+fn walk(dir: &Path, prefix: &str, depth: usize, out: &mut BTreeMap<String, String>) -> Result<(), LoadError> {
+    let io = |e: std::io::Error| LoadError::Io(format!("{}: {e}", dir.display()));
+    for entry in fs::read_dir(dir).map_err(io)? {
+        let entry = entry.map_err(io)?;
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else { continue };
+        let rel = format!("{prefix}{name}");
+        let meta = entry.path().symlink_metadata().map_err(io)?;
+        if meta.is_dir() {
+            if depth < MAX_DEPTH && !name.starts_with('.') && name != "node_modules" {
+                walk(&entry.path(), &format!("{rel}/"), depth + 1, out)?;
+            }
+        } else if meta.is_file() && kept(&rel) {
+            if meta.len() > MAX_FILE_BYTES as u64 {
+                return Err(LoadError::TooLarge(rel));
+            }
+            if out.len() >= MAX_FILES {
+                return Err(LoadError::TooMany);
+            }
+            let text = fs::read_to_string(entry.path()).map_err(|e| LoadError::Io(format!("{rel}: {e}")))?;
+            out.insert(rel, text);
+        }
+    }
+    Ok(())
+}
+
+fn content_hash(files: &BTreeMap<String, String>) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for (path, body) in files {
+        for byte in path.bytes().chain([0]).chain(body.bytes()).chain([0]) {
+            h ^= u64::from(byte);
+            h = h.wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+    h
+}
+
+/// Plugins found under some roots, one per id, sorted by id; and the folders that failed.
+#[derive(Debug, Default)]
+pub struct Discovery {
+    pub plugins: Vec<Plugin>,
+    pub errors: Vec<(PathBuf, LoadError)>,
+}
+
+/// Reads every folder in each root. A root that doesn't exist has nothing in it. Where two
+/// plugins share an id, the higher tier wins; within a tier, the first folder by name, and the
+/// other is an error.
+pub fn discover(roots: &[(Tier, PathBuf)]) -> Discovery {
+    let mut found = Discovery::default();
+    let mut candidates: Vec<Plugin> = Vec::new();
+    for (tier, root) in roots {
+        let Ok(entries) = fs::read_dir(root) else { continue };
+        let mut dirs: Vec<PathBuf> = entries
+            .flatten()
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+            .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
+            .map(|e| e.path())
+            .collect();
+        dirs.sort();
+        for dir in dirs {
+            match read_dir(&dir, *tier) {
+                Ok(p) => candidates.push(p),
+                Err(e) => found.errors.push((dir, e)),
+            }
+        }
+    }
+    // Highest tier first; the sort is stable, so folders keep their order within a tier.
+    candidates.sort_by_key(|p| std::cmp::Reverse(p.tier));
+    let mut winners: HashMap<String, Tier> = HashMap::new();
+    for p in candidates {
+        match winners.get(&p.manifest.id) {
+            Some(&tier) if tier == p.tier => {
+                let dir = p.dir.clone().unwrap_or_default();
+                found.errors.push((dir, LoadError::Duplicate(p.manifest.id)));
+            }
+            Some(_) => {}
+            None => {
+                winners.insert(p.manifest.id.clone(), p.tier);
+                found.plugins.push(p);
+            }
+        }
+    }
+    found.plugins.sort_by(|a, b| a.manifest.id.cmp(&b.manifest.id));
+    found
+}
