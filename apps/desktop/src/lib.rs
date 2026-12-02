@@ -47,6 +47,11 @@ const SCENES: &[Scene] = &[
         settings::open(s);
         settings::show_page(s, settings::Page::Plugins);
     }),
+    ("settings-plugin-page", |s| {
+        settings::open(s);
+        // Plugins start on the first poll; the page is shown once its plugin is running.
+        settings::show_page(s, settings::Page::Plugin("welcome.settings"));
+    }),
     ("settings-about", |s| {
         settings::open(s);
         settings::show_page(s, settings::Page::About);

@@ -21,13 +21,16 @@ use crate::App;
 const RAIL_W: f32 = 240.0;
 const CONTENT_MAX: f32 = 640.0;
 
-fn page_label(page: Page) -> String {
+fn page_label(s: &App, page: Page) -> String {
     match page {
         Page::General => t!("settings.general"),
         Page::Appearance => t!("settings.appearance"),
         Page::Shortcuts => t!("settings.shortcuts"),
         Page::Plugins => t!("settings.plugins"),
         Page::About => t!("settings.about"),
+        Page::Plugin(id) => {
+            return s.plugins.pages().into_iter().find(|(p, _)| *p == id).map_or_else(|| id.to_owned(), |(_, title)| title);
+        }
     }
     .to_owned()
 }
@@ -40,15 +43,29 @@ pub fn screen(s: &App, p: &Pal, _cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
         Page::Appearance => pages::appearance(s, p, layer),
         Page::Shortcuts => super::shortcuts::view(s, p),
         Page::Plugins => crate::plugins::page::view(s, p),
+        // A page whose plugin just stopped shows Plugins until the next poll moves there.
+        Page::Plugin(id) => crate::plugins::surface::view(s, p, id).unwrap_or_else(|| crate::plugins::page::view(s, p)),
         Page::About => pages::about(p),
     };
     let content = row().w_full().justify_center().px(32.0).child(col().w_full().max_w(CONTENT_MAX).child(body));
     let scroll = scroller("settings-scroll").build::<App>(p, col().grow(1.0).h_full().min_w(0.0), content);
-    row().key("settings").role("region").label(t!("settings.title")).w_full().h_full().child(rail(p, current)).child(scroll)
+    row().key("settings").role("region").label(t!("settings.title")).w_full().h_full().child(rail(s, p, current)).child(scroll)
 }
 
-fn rail(p: &Pal, current: Page) -> El {
-    let tabs = col().key("settings-tabs").role("tablist").focus_group().gap(2.0).children(Page::ALL.map(|page| nav_item(p, page, page == current)));
+/// The app's pages, then the ones plugins added under their own heading.
+fn rail(s: &App, p: &Pal, current: Page) -> El {
+    let tab = |page: Page| nav_item(p, page, page_label(s, page), page == current);
+    let tabs = col().key("settings-tabs").role("tablist").focus_group().gap(2.0).children(Page::ALL.map(tab));
+    let added = s.plugins.pages();
+    let from_plugins = (!added.is_empty()).then(|| {
+        col()
+            .key("settings-plugin-tabs")
+            .role("tablist")
+            .focus_group()
+            .gap(2.0)
+            .child(text(t!("settings.from_plugins")).font(UI_MED).color(p.muted).px(6.0).pb(4.0))
+            .children(added.into_iter().map(|(id, _)| tab(Page::Plugin(id))))
+    });
     col()
         .key("settings-rail")
         .w(RAIL_W)
@@ -58,9 +75,10 @@ fn rail(p: &Pal, current: Page) -> El {
         .gap(12.0)
         .child(text(t!("settings.title")).font(UI_MED).color(p.muted).px(6.0))
         .child(tabs)
+        .children(from_plugins)
 }
 
-fn nav_item(p: &Pal, page: Page, on: bool) -> El {
+fn nav_item(p: &Pal, page: Page, label: String, on: bool) -> El {
     row()
         .key(format!("settings-nav-{}", page.id()))
         .role("tab")
@@ -77,5 +95,5 @@ fn nav_item(p: &Pal, page: Page, on: bool) -> El {
             tx.instant();
             show_page(s, page);
         })
-        .child(text(page_label(page)).font(UI).color(if on { p.text } else { p.muted }).truncate())
+        .child(text(label).font(UI).color(if on { p.text } else { p.muted }).truncate())
 }

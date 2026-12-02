@@ -10,8 +10,8 @@ use rune_luau::mlua::{self, FromLua, Function, Lua, Table, Value};
 use serde_json::Value as Json;
 
 use super::{
-    Contribs, MAX_COMMANDS, MAX_NAME, MAX_QUEUED, MAX_TITLE, MAX_TOAST_BODY, MAX_TOAST_TITLE, PluginCommand, PluginStore,
-    Request,
+    Contribs, MAX_COMMANDS, MAX_NAME, MAX_PAGE_DESC, MAX_PAGES, MAX_QUEUED, MAX_TITLE, MAX_TOAST_BODY, MAX_TOAST_TITLE,
+    PluginCommand, PluginPage, PluginStore, Request,
 };
 
 /// What one plugin's bindings reach.
@@ -76,6 +76,36 @@ impl Bindings {
         })?;
         ctx.set("AddCommand", add_command)?;
 
+        let (plugin, contribs) = (self.plugin.clone(), self.contribs.clone());
+        let add_page = lua.create_function(move |_, (_this, spec): (Value, Table)| {
+            let id: String = spec.get("id")?;
+            if !valid_word(&id) {
+                return Err(fail(format!(
+                    "settings page id {id:?} must be 1 to {MAX_NAME} lowercase letters, digits or dashes"
+                )));
+            }
+            let title: String = spec.get("title")?;
+            if title.chars().count() > MAX_NAME {
+                return Err(fail(format!("settings page title is too long (over {MAX_NAME} characters)")));
+            }
+            let description = spec.get::<Option<String>>("description")?.unwrap_or_default();
+            if description.chars().count() > MAX_PAGE_DESC {
+                return Err(fail(format!("settings page description is too long (over {MAX_PAGE_DESC} characters)")));
+            }
+            let render: Function = spec.get("render")?;
+            let id = intern(&format!("{plugin}.{id}"));
+            let mut c = contribs.borrow_mut();
+            if c.pages.iter().any(|p| p.id == id) {
+                return Err(fail(format!("settings page {id:?} was already added")));
+            }
+            if c.pages.len() >= MAX_PAGES {
+                return Err(fail(format!("too many settings pages (a plugin can add {MAX_PAGES})")));
+            }
+            c.pages.push(PluginPage { id, title, description, render });
+            Ok(())
+        })?;
+        ctx.set("AddSettingsPage", add_page)?;
+
         let requests = self.requests.clone();
         let toast = lua.create_function(move |_, (_this, title, body): (Value, String, Option<String>)| {
             let mut queue = requests.borrow_mut();
@@ -108,6 +138,11 @@ impl Bindings {
         ctx.set_readonly(true);
         Ok(ctx)
     }
+}
+
+/// A page id: lowercase letters, digits and dashes.
+fn valid_word(id: &str) -> bool {
+    (1..=MAX_NAME).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
 fn data(v: &Json) -> Data {
