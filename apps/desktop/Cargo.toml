@@ -1,0 +1,16 @@
+[package]
+name = "orcflow-desktop"
+description = "Orcflow desktop app on the Rune GPU UI framework"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "orcflow"
+path = "src/main.rs"
+
+[dependencies]
+rune.workspace = true
+
+[lints]
+workspace = true
