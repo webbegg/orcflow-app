@@ -248,6 +248,16 @@ fn a_failed_start_retries_once_then_errors() {
 }
 
 #[test]
+fn a_running_plugin_that_overran_its_budget_stops_without_a_retry() {
+    let mut life = Life::Running;
+    assert_eq!(life.step(Event::Overran), vec![Effect::Shutdown]);
+    assert_eq!(life, Life::Errored);
+    let mut starting = Life::Starting { attempt: 0 };
+    assert!(starting.step(Event::Overran).is_empty(), "only a running plugin can overrun");
+    assert_eq!(life.step(Event::Reload), vec![Effect::Boot], "reload tries again");
+}
+
+#[test]
 fn reload_restarts_a_running_plugin() {
     let mut life = Life::Running;
     assert_eq!(life.step(Event::Reload), vec![Effect::Shutdown, Effect::Boot]);

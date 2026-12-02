@@ -208,6 +208,43 @@ return {
 }
 
 #[test]
+fn a_plugin_that_keeps_yielding_but_hogs_time_is_stopped() {
+    // Each wake stays under the per-entry watchdog, but together they would slow every frame.
+    let mut rt = with(
+        r#"return { activate = function(ctx)
+            ctx:AddCommand({ id = "hello.hog", title = "Hog", run = function() end })
+            task.spawn(function()
+                while true do
+                    local t = os.clock()
+                    while os.clock() - t < 0.06 do end
+                    task.wait()
+                end
+            end)
+        end }"#,
+    );
+    for _ in 0..12 {
+        rt.frame(0.05);
+    }
+    let p = rt.state.plugins.get("hello").unwrap();
+    assert_eq!(p.life, Life::Errored);
+    assert!(p.error.as_deref().is_some_and(|e| e.contains("too much time")), "{:?}", p.error);
+    assert!(rt.state.plugins.commands().is_empty(), "its commands are withdrawn");
+}
+
+#[test]
+fn the_budget_counts_time_within_a_window() {
+    use std::time::Duration;
+    let ms = Duration::from_millis;
+    let mut b = Budget::default();
+    assert!(!b.charge(0.0, ms(200)));
+    assert!(!b.charge(0.5, ms(90)));
+    assert!(b.charge(0.9, ms(20)), "310 ms inside one second");
+    let mut b = Budget::default();
+    assert!(!b.charge(0.0, ms(200)));
+    assert!(!b.charge(1.2, ms(200)), "a new window starts fresh");
+}
+
+#[test]
 fn reload_replaces_contributions_without_duplicates() {
     let mut rt = with(GREET);
     rt.state.plugins.reload("hello");

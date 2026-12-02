@@ -19,6 +19,7 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::Duration;
 
 use orcflow_kernel::{Feature, KernelBuilder};
 use orcflow_plugin::{Effect, Event, Life, Plugin, Tier};
@@ -47,6 +48,36 @@ pub const MAX_TITLE: usize = 120;
 /// Characters kept of a toast's title and body.
 pub const MAX_TOAST_TITLE: usize = 200;
 pub const MAX_TOAST_BODY: usize = 1000;
+
+/// How long one plugin may run inside each [`BUDGET_WINDOW`] seconds of app time.
+pub const BUDGET: Duration = Duration::from_millis(300);
+pub const BUDGET_WINDOW: f64 = 1.0;
+
+/// Time a plugin spent in its VM in the current window. The watchdog bounds each entry; this
+/// bounds their sum, so a plugin that yields often still can't slow every frame.
+#[derive(Debug, Default)]
+pub struct Budget {
+    window_start: f64,
+    used: Duration,
+}
+
+impl Budget {
+    /// Adds `spent` at `now`; whether the plugin is now over budget.
+    pub fn charge(&mut self, now: f64, spent: Duration) -> bool {
+        if now - self.window_start >= BUDGET_WINDOW {
+            *self = Budget { window_start: now, used: Duration::ZERO };
+        }
+        self.used += spent;
+        self.used > BUDGET
+    }
+}
+
+fn overran_message() -> String {
+    format!(
+        "used too much time (over {} ms in {BUDGET_WINDOW} s), so it was stopped",
+        BUDGET.as_millis()
+    )
+}
 
 /// What a script asked the app for.
 #[derive(Debug, PartialEq)]
@@ -79,6 +110,9 @@ pub struct Loaded {
     store: Rc<RefCell<PluginStore>>,
     retry_at: Option<f64>,
     queued: Vec<Event>,
+    budget: Budget,
+    /// App time at the last poll, for charging work done between polls (commands).
+    last_now: f64,
 }
 
 impl Loaded {
@@ -162,6 +196,8 @@ impl Plugins {
                     store: Rc::new(RefCell::new(store)),
                     retry_at: None,
                     queued: vec![Event::Start],
+                    budget: Budget::default(),
+                    last_now: 0.0,
                 }
             })
             .collect();
@@ -251,8 +287,14 @@ impl Plugins {
                     }
                 }
             }
+            p.last_now = now;
             if let Some(script) = &p.script {
+                let started = std::time::Instant::now();
                 changed |= script.poll(now, tx);
+                if p.budget.charge(now, started.elapsed()) {
+                    p.overran();
+                    changed = true;
+                }
             }
         }
         changed
@@ -293,6 +335,17 @@ impl Loaded {
         }
     }
 
+    /// Stops a plugin that went over its [`Budget`].
+    fn overran(&mut self) {
+        for effect in self.life.step(Event::Overran) {
+            if effect == Effect::Shutdown {
+                self.shut_down();
+            }
+        }
+        self.error = Some(overran_message());
+        eprintln!("plugin {}: {}", self.id(), overran_message());
+    }
+
     fn shut_down(&mut self) {
         // Callbacks first: they hold on to the VM.
         self.contribs.borrow_mut().commands.clear();
@@ -302,9 +355,14 @@ impl Loaded {
 
 /// Runs plugin command `id` as a task in its VM.
 pub fn run_command(s: &mut App, id: &str, tx: &mut Tx) -> bool {
-    let ran = s.plugins.list.iter().filter(|p| p.life == Life::Running).find_map(|p| {
+    let ran = s.plugins.list.iter_mut().filter(|p| p.life == Life::Running).find_map(|p| {
         let run = p.contribs.borrow().commands.iter().find(|c| c.id == id).map(|c| c.run.clone())?;
-        Some(p.script.as_ref()?.spawn_fn(&run, (), Some(&mut *tx)))
+        let started = std::time::Instant::now();
+        let ran = p.script.as_ref()?.spawn_fn(&run, (), Some(&mut *tx));
+        if p.budget.charge(p.last_now, started.elapsed()) {
+            p.overran();
+        }
+        Some(ran)
     });
     let Some(ran) = ran else { return false };
     if let Err(e) = ran {
