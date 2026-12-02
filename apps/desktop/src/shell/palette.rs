@@ -108,7 +108,7 @@ pub fn render(s: &App, cx: &mut Cx<App>) -> Vec<El> {
     if !st.open {
         return Vec::new();
     }
-    let p = pal(cx.system_dark());
+    let p = pal(crate::settings::dark(s, cx));
     let list = entries(s);
     let selected = st.selected().min(list.len().saturating_sub(1));
     let input = text_input(&st.query, UI)
@@ -148,7 +148,8 @@ pub fn render(s: &App, cx: &mut Cx<App>) -> Vec<El> {
 }
 
 fn row_el(s: &App, p: &Pal, c: CommandEntry<App>, selected: bool) -> El {
-    let keys = c.chord().map(|k| text(k.label()).font(UI_SMALL).color(p.muted));
+    let label = crate::keymap::label(s, &c);
+    let keys = (!label.is_empty()).then(|| text(label).font(UI_SMALL).color(p.muted));
     row()
         .key(format!("palette-row-{}", c.id))
         .role("option")

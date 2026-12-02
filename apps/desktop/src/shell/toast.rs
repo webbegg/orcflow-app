@@ -69,7 +69,7 @@ pub fn render(s: &App, cx: &mut Cx<App>) -> Vec<El> {
     if items.is_empty() {
         return Vec::new();
     }
-    let p = pal(cx.system_dark());
+    let p = pal(crate::settings::dark(s, cx));
     let stack = col().key("toast-stack").role("status").gap(8.0).children(items.iter().map(|t| {
         let body = (!t.body.is_empty()).then(|| text(t.body.clone()).font(UI).color(p.muted));
         col()

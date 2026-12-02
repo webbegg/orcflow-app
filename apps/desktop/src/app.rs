@@ -1,6 +1,9 @@
 //! The window's state: what the shell shows, plus the kernel's registries.
 
+use std::path::Path;
+
 use orcflow_kernel::Kernel;
+use orcflow_settings::{Settings, Store};
 use rune::Tracked;
 
 use crate::shell::sidebar::{Resize, SIDEBAR_W};
@@ -22,7 +25,12 @@ pub fn step_zoom(zoom: f32, dir: i32) -> f32 {
 /// only when what they read changes.
 pub struct App {
     pub kernel: Kernel<App>,
-    pub zoom: Tracked<f32>,
+    /// Preferences; change them with [`App::change_settings`] so they save.
+    pub settings: Tracked<Settings>,
+    /// Where `settings` save; in memory for tests and snapshots.
+    pub store: Store,
+    /// What of `settings` was last handed to Rune (scheme, fonts, language).
+    pub applied: crate::settings::Applied,
     pub sidebar_open: Tracked<bool>,
     pub sidebar_w: Tracked<f32>,
     /// The sidebar edge's drag gesture; not drawn, so not tracked.
@@ -35,7 +43,9 @@ impl Default for App {
     fn default() -> Self {
         Self {
             kernel: crate::kernel::build(),
-            zoom: 1.0.into(),
+            settings: Settings::default().into(),
+            store: Store::memory(),
+            applied: Default::default(),
             sidebar_open: true.into(),
             sidebar_w: SIDEBAR_W.into(),
             sidebar_drag: Resize::Idle,
@@ -45,15 +55,33 @@ impl Default for App {
 }
 
 impl App {
+    /// The app with its preferences loaded from `path` (and saving there).
+    pub fn open(path: &Path) -> Self {
+        let (store, settings) = Store::open(path);
+        Self {
+            sidebar_open: settings.sidebar_on_launch.into(),
+            settings: settings.into(),
+            store,
+            ..Self::default()
+        }
+    }
+
+    /// `AppSpec::init`: preferences from the user's config dir, else in memory.
+    pub fn launch() -> Self {
+        orcflow_settings::default_path().map_or_else(Self::default, |p| Self::open(&p))
+    }
+
+    pub fn zoom(&self) -> f32 {
+        self.settings.zoom
+    }
+
     pub fn toggle_sidebar(&mut self) {
         *self.sidebar_open = !*self.sidebar_open;
     }
 
     /// Steps the zoom one level in `dir` (0 resets).
     pub fn zoom_step(&mut self, dir: i32) {
-        let next = step_zoom(*self.zoom, dir);
-        if next != *self.zoom {
-            *self.zoom = next;
-        }
+        let next = step_zoom(self.zoom(), dir);
+        self.change_settings(|s| s.zoom = next);
     }
 }

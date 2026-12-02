@@ -120,13 +120,13 @@ fn dragging_the_sidebar_edge_resizes_it() {
 fn zoom_keys_step_through_the_levels_and_reset() {
     let mut rt = runtime();
     chord(&mut rt, '=');
-    assert_eq!(*rt.state.zoom, 1.1);
+    assert_eq!(rt.state.zoom(), 1.1);
     chord(&mut rt, '=');
-    assert_eq!(*rt.state.zoom, 1.25);
+    assert_eq!(rt.state.zoom(), 1.25);
     chord(&mut rt, '-');
-    assert_eq!(*rt.state.zoom, 1.1);
+    assert_eq!(rt.state.zoom(), 1.1);
     chord(&mut rt, '0');
-    assert_eq!(*rt.state.zoom, 1.0);
+    assert_eq!(rt.state.zoom(), 1.0);
 }
 
 #[test]

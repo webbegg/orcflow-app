@@ -4,7 +4,12 @@
 
 pub mod app;
 pub mod kernel;
+pub mod keymap;
+pub mod prefs;
+pub mod settings;
 pub mod shell;
+#[cfg(test)]
+mod test_support;
 pub mod tick;
 
 pub use app::App;
@@ -21,6 +26,25 @@ const SCENES: &[Scene] = &[
     ("palette", |s| shell::palette::show(s)),
     ("toast", |s| shell::toast::notify(s, "Saved", "Your preferences were saved.")),
     ("collapsed", |s| *s.sidebar_open = false),
+    ("settings", |s| settings::open(s)),
+    ("settings-appearance", |s| {
+        settings::open(s);
+        settings::show_page(s, settings::Page::Appearance);
+    }),
+    ("settings-theme", |s| {
+        settings::open(s);
+        settings::show_page(s, settings::Page::Appearance);
+        settings::state_mut(s).select = Some("settings-theme");
+    }),
+    ("settings-shortcuts", |s| {
+        settings::open(s);
+        settings::show_page(s, settings::Page::Shortcuts);
+        settings::state_mut(s).capture = settings::shortcuts::Capture::Recording("zoom.in");
+    }),
+    ("settings-about", |s| {
+        settings::open(s);
+        settings::show_page(s, settings::Page::About);
+    }),
 ];
 
 pub fn spec() -> AppSpec<App> {
@@ -30,10 +54,10 @@ pub fn spec() -> AppSpec<App> {
         setup: Some(tick::setup),
         poll: Some(tick::poll),
         on_key: Some(shell::keys::on_key),
-        ..AppSpec::new(TITLE, WINDOW_SIZE, App::default, shell::view)
+        ..AppSpec::new(TITLE, WINDOW_SIZE, App::launch, shell::view)
     }
 }
 
 pub fn run() {
-    rune::run(spec());
+    rune::App::new(spec()).on_close(|s, _| prefs::on_close(s)).on_quit(|s, _| prefs::on_close(s)).run();
 }
