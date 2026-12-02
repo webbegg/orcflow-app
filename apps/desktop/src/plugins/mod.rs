@@ -72,6 +72,59 @@ impl Budget {
     }
 }
 
+/// Lines of output (`print`, warnings) one plugin may write each second, and their length.
+pub const LOG_LINES: u32 = 20;
+pub const MAX_LOG_LINE: usize = 500;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum LogVerdict {
+    Write,
+    /// Over the limit for the first time this second: say lines are being dropped.
+    Notice,
+    Drop,
+}
+
+/// Counts a plugin's output lines per second.
+#[derive(Debug, Default)]
+pub struct LogThrottle {
+    window_start: f64,
+    lines: u32,
+}
+
+impl LogThrottle {
+    pub fn admit(&mut self, now: f64) -> LogVerdict {
+        if now - self.window_start >= 1.0 {
+            *self = LogThrottle { window_start: now, lines: 0 };
+        }
+        self.lines = self.lines.saturating_add(1);
+        match self.lines {
+            n if n <= LOG_LINES => LogVerdict::Write,
+            n if n == LOG_LINES + 1 => LogVerdict::Notice,
+            _ => LogVerdict::Drop,
+        }
+    }
+}
+
+/// One line of a plugin's output as written to stderr.
+pub fn log_line(id: &str, text: &str) -> String {
+    format!("plugin {id}: {}", ctx::cut(text.to_owned(), MAX_LOG_LINE))
+}
+
+/// Writes a plugin's output line to stderr, within its [`LogThrottle`]. A closed stderr is
+/// ignored rather than taking the app down.
+fn log_writer(id: String) -> impl Fn(rune_luau::LogLevel, &str) + 'static {
+    use std::io::Write as _;
+    let (throttle, clock) = (RefCell::new(LogThrottle::default()), std::time::Instant::now());
+    move |level, text| {
+        let line = match throttle.borrow_mut().admit(clock.elapsed().as_secs_f64()) {
+            LogVerdict::Write => log_line(&id, &format!("[{level:?}] {text}")),
+            LogVerdict::Notice => log_line(&id, "more output this second was dropped"),
+            LogVerdict::Drop => return,
+        };
+        let _ = writeln!(std::io::stderr(), "{line}");
+    }
+}
+
 fn overran_message() -> String {
     format!(
         "used too much time (over {} ms in {BUDGET_WINDOW} s), so it was stopped",
@@ -316,10 +369,9 @@ impl Loaded {
             store: self.store.clone(),
             requests: requests.clone(),
         };
-        let id = m.id.clone();
         let options = ScriptOptions::new()
             .start(move |lua, module, _vm| bindings.activate(lua, module))
-            .on_log(move |level, line| eprintln!("plugin {id} [{level:?}]: {line}"));
+            .on_log(log_writer(m.id.clone()));
         let script = Script::with_options(&m.id, sources, options);
         match script.error() {
             Some(err) => {

@@ -27,7 +27,7 @@ fn fail(msg: String) -> mlua::Error {
 }
 
 /// The first `max` characters of `s`, with an ellipsis if any were cut.
-fn cut(mut s: String, max: usize) -> String {
+pub(super) fn cut(mut s: String, max: usize) -> String {
     if let Some((at, _)) = s.char_indices().nth(max) {
         s.truncate(at);
         s.push('\u{2026}');

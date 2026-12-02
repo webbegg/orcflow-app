@@ -245,6 +245,24 @@ fn the_budget_counts_time_within_a_window() {
 }
 
 #[test]
+fn plugin_output_is_limited_per_second_with_one_notice() {
+    let mut t = LogThrottle::default();
+    for i in 0..LOG_LINES {
+        assert_eq!(t.admit(0.1), LogVerdict::Write, "line {i}");
+    }
+    assert_eq!(t.admit(0.2), LogVerdict::Notice, "the first line over says so");
+    assert_eq!(t.admit(0.3), LogVerdict::Drop);
+    assert_eq!(t.admit(1.2), LogVerdict::Write, "the next second starts over");
+}
+
+#[test]
+fn a_long_log_line_is_cut() {
+    let line = log_line("hello", &"x".repeat(5000));
+    assert!(line.chars().count() <= MAX_LOG_LINE + 20, "{}", line.len());
+    assert!(line.starts_with("plugin hello: "));
+}
+
+#[test]
 fn reload_replaces_contributions_without_duplicates() {
     let mut rt = with(GREET);
     rt.state.plugins.reload("hello");
