@@ -8,7 +8,7 @@ mod apply;
 mod pages;
 pub mod shortcuts;
 mod view;
-mod widgets;
+pub(crate) mod widgets;
 
 use orcflow_i18n::key;
 use orcflow_kernel::{CommandEntry, Feature, KernelBuilder, OverlayEntry, OverlayEvent, OverlayKind, OverlayRegistration, Slot};
@@ -28,17 +28,19 @@ pub enum Page {
     General,
     Appearance,
     Shortcuts,
+    Plugins,
     About,
 }
 
 impl Page {
-    pub const ALL: [Page; 4] = [Page::General, Page::Appearance, Page::Shortcuts, Page::About];
+    pub const ALL: [Page; 5] = [Page::General, Page::Appearance, Page::Shortcuts, Page::Plugins, Page::About];
 
     pub fn id(self) -> &'static str {
         match self {
             Page::General => "general",
             Page::Appearance => "appearance",
             Page::Shortcuts => "shortcuts",
+            Page::Plugins => "plugins",
             Page::About => "about",
         }
     }

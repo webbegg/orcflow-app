@@ -136,8 +136,13 @@ pub struct Discovery {
 /// plugins share an id, the higher tier wins; within a tier, the first folder by name, and the
 /// other is an error.
 pub fn discover(roots: &[(Tier, PathBuf)]) -> Discovery {
+    discover_with(Vec::new(), roots)
+}
+
+/// [`discover`], with plugins already in memory (built-in ones) competing for their ids.
+pub fn discover_with(known: Vec<Plugin>, roots: &[(Tier, PathBuf)]) -> Discovery {
     let mut found = Discovery::default();
-    let mut candidates: Vec<Plugin> = Vec::new();
+    let mut candidates: Vec<Plugin> = known;
     for (tier, root) in roots {
         let Ok(entries) = fs::read_dir(root) else { continue };
         let mut dirs: Vec<PathBuf> = entries

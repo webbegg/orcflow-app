@@ -162,6 +162,33 @@ fn reload_replaces_contributions_without_duplicates() {
     assert_eq!(rt.state.plugins.get("hello").unwrap().life, Life::Running);
 }
 
+#[test]
+fn the_plugin_dir_flag_is_read_in_both_forms() {
+    let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    assert_eq!(dev_dir_arg(args(&["--plugin-dir", "/x"])), Some("/x".into()));
+    assert_eq!(dev_dir_arg(args(&["--snap", "a.png", "--plugin-dir=/y"])), Some("/y".into()));
+    assert_eq!(dev_dir_arg(args(&["--plugin-dir"])), None);
+    assert_eq!(dev_dir_arg(args(&[])), None);
+}
+
+#[test]
+fn load_finds_built_in_and_installed_plugins_and_reports_broken_folders() {
+    let config = std::env::temp_dir().join(format!("orcflow-plugin-load-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&config);
+    let mine = config.join("plugins/mine");
+    std::fs::create_dir_all(&mine).unwrap();
+    std::fs::write(mine.join("plugin.json"), r#"{"id":"mine","name":"Mine","version":"1"}"#).unwrap();
+    std::fs::write(mine.join("init.luau"), "return {}").unwrap();
+    std::fs::create_dir_all(config.join("plugins/broken")).unwrap();
+
+    let plugins = load(Some(&config), None);
+    let ids: Vec<&str> = plugins.iter().map(|p| p.id()).collect();
+    assert_eq!(ids, ["mine", "welcome"]);
+    assert_eq!(plugins.errors.len(), 1);
+    assert!(plugins.errors[0].0.ends_with("broken"));
+    assert_eq!(plugins.user_dir.as_deref(), Some(config.join("plugins").as_path()));
+}
+
 const COUNTER: &str = r#"
 return {
     activate = function(ctx)

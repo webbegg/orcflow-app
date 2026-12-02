@@ -43,6 +43,10 @@ const SCENES: &[Scene] = &[
         settings::show_page(s, settings::Page::Shortcuts);
         settings::state_mut(s).capture = settings::shortcuts::Capture::Recording("zoom.in");
     }),
+    ("settings-plugins", |s| {
+        settings::open(s);
+        settings::show_page(s, settings::Page::Plugins);
+    }),
     ("settings-about", |s| {
         settings::open(s);
         settings::show_page(s, settings::Page::About);

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value, json};
 
@@ -89,6 +89,8 @@ pub struct Settings {
     pub sidebar_on_launch: bool,
     /// Command id → keybind spec ("mod+shift+b"; "none" unbinds). Only overrides are stored.
     pub keybinds: BTreeMap<String, String>,
+    /// Ids of plugins the user turned off.
+    pub plugins_disabled: BTreeSet<String>,
 }
 
 impl Default for Settings {
@@ -103,6 +105,7 @@ impl Default for Settings {
             language: None,
             sidebar_on_launch: true,
             keybinds: BTreeMap::new(),
+            plugins_disabled: BTreeSet::new(),
         }
     }
 }
@@ -120,6 +123,7 @@ impl Settings {
             "language": self.language,
             "sidebarOnLaunch": self.sidebar_on_launch,
             "keybinds": self.keybinds,
+            "pluginsDisabled": self.plugins_disabled,
         })
     }
 
@@ -136,6 +140,11 @@ impl Settings {
                 m.iter().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned()))).collect()
             })
             .unwrap_or_default();
+        let plugins_disabled = v
+            .get("pluginsDisabled")
+            .and_then(Value::as_array)
+            .map(|ids| ids.iter().filter_map(|id| Some(id.as_str()?.to_owned())).collect())
+            .unwrap_or_default();
         Self {
             scheme: Scheme::parse(str_of("scheme")),
             theme: opt_str("theme"),
@@ -150,6 +159,7 @@ impl Settings {
             language: opt_str("language"),
             sidebar_on_launch: v.get("sidebarOnLaunch").and_then(Value::as_bool).unwrap_or(d.sidebar_on_launch),
             keybinds,
+            plugins_disabled,
         }
     }
 }

@@ -193,6 +193,19 @@ fn bundled_plugins_come_from_memory() {
     assert!(p.dir.is_none());
 }
 
+#[test]
+fn a_folder_plugin_replaces_a_bundled_one_with_its_id() {
+    let bundled = |id: &str| {
+        let manifest = format!(r#"{{"id":"{id}","name":"B","version":"1"}}"#);
+        orcflow_plugin::Plugin::from_files(Tier::Bundled, [("plugin.json", manifest.as_str()), ("init.luau", "return {}")]).unwrap()
+    };
+    let user = scratch();
+    plugin(&user, "hello", "hello");
+    let found = orcflow_plugin::discover_with(vec![bundled("hello"), bundled("zeta")], &[(Tier::User, user)]);
+    let got: Vec<(&str, Tier)> = found.plugins.iter().map(|p| (p.manifest.id.as_str(), p.tier)).collect();
+    assert_eq!(got, [("hello", Tier::User), ("zeta", Tier::Bundled)]);
+}
+
 // --- life ---
 
 #[test]

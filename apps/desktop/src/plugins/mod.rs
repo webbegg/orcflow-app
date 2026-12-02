@@ -12,14 +12,16 @@
 //! once the VM returns, by [`drain`].
 
 mod ctx;
+pub mod page;
 mod store;
 
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use orcflow_kernel::{Feature, KernelBuilder};
-use orcflow_plugin::{Effect, Event, Life, Plugin};
+use orcflow_plugin::{Effect, Event, Life, Plugin, Tier};
 use rune::{Keybind, Tx};
 use rune_luau::{Script, ScriptOptions, Sources};
 
@@ -84,6 +86,51 @@ pub struct Plugins {
     /// Where plugins' saved values go; `None` keeps them in memory.
     store_dir: Option<PathBuf>,
     requests: Rc<RefCell<Vec<Request>>>,
+    /// Plugin folders that failed to load: the folder, and why.
+    pub errors: Vec<(String, String)>,
+    /// Where the user installs plugins, shown on the Plugins page.
+    pub user_dir: Option<PathBuf>,
+}
+
+/// The plugins built into the app.
+pub fn bundled() -> Vec<Plugin> {
+    let welcome = Plugin::from_files(
+        Tier::Bundled,
+        [
+            ("plugin.json", include_str!("../../plugins/welcome/plugin.json")),
+            ("init.luau", include_str!("../../plugins/welcome/init.luau")),
+        ],
+    );
+    welcome.into_iter().collect()
+}
+
+/// Every plugin for this launch: the built-in ones, then folders in `<config>/plugins` and
+/// `dev_dir` (`--plugin-dir`), each replacing a lower tier's plugin with its id. Their saved
+/// values live in `<config>/plugin-data`.
+pub fn load(config_dir: Option<&Path>, dev_dir: Option<PathBuf>) -> Plugins {
+    let user_dir = config_dir.map(|c| c.join("plugins"));
+    let mut roots = Vec::new();
+    roots.extend(user_dir.clone().map(|d| (Tier::User, d)));
+    roots.extend(dev_dir.map(|d| (Tier::Dev, d)));
+    let found = orcflow_plugin::discover_with(bundled(), &roots);
+    let mut plugins = Plugins::new(found.plugins, config_dir.map(|c| c.join("plugin-data")));
+    plugins.errors = found.errors.into_iter().map(|(dir, e)| (dir.display().to_string(), e.to_string())).collect();
+    plugins.user_dir = user_dir;
+    plugins
+}
+
+/// `--plugin-dir PATH` from the command line.
+pub fn dev_dir_arg(args: impl IntoIterator<Item = String>) -> Option<PathBuf> {
+    let mut args = args.into_iter();
+    while let Some(arg) = args.next() {
+        if arg == "--plugin-dir" {
+            return args.next().map(PathBuf::from);
+        }
+        if let Some(path) = arg.strip_prefix("--plugin-dir=") {
+            return Some(PathBuf::from(path));
+        }
+    }
+    None
 }
 
 impl Plugins {
@@ -105,7 +152,7 @@ impl Plugins {
                 }
             })
             .collect();
-        Self { list, store_dir, requests: Rc::default() }
+        Self { list, store_dir, requests: Rc::default(), errors: Vec::new(), user_dir: None }
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &Loaded> {
@@ -154,13 +201,21 @@ impl Plugins {
         }
     }
 
-    /// Steps each plugin's queued events and timers, and runs its due tasks. Returns whether
-    /// anything changed.
-    fn step(&mut self, now: f64, tx: &mut Tx) -> bool {
+    /// Steps each plugin's queued events and timers, and runs its due tasks; a plugin in
+    /// `disabled` is turned off before anything else runs. Returns whether anything changed.
+    fn step(&mut self, disabled: &BTreeSet<String>, now: f64, tx: &mut Tx) -> bool {
         let mut changed = false;
         let requests = self.requests.clone();
         for p in &mut self.list {
             let mut events = std::mem::take(&mut p.queued);
+            let off = disabled.contains(p.id());
+            if off && p.life != Life::Disabled {
+                // Whatever was queued (the first Start among it) never runs.
+                events = vec![Event::Disable];
+                p.retry_at = None;
+            } else if !off && p.life == Life::Disabled {
+                events.push(Event::Enable);
+            }
             if p.retry_at.is_some_and(|at| at <= now) {
                 p.retry_at = None;
                 events.push(Event::Retry);
@@ -274,7 +329,7 @@ impl Feature<App> for PluginsFeature {
 
     fn register(&self, b: &mut KernelBuilder<App>) {
         b.schedule(stage::INGEST, "plugins.poll", |s: &mut App, now: f64, tx: &mut Tx| {
-            let stepped = s.plugins.step(now, tx);
+            let stepped = s.plugins.step(&s.settings.plugins_disabled, now, tx);
             drain(s) || stepped
         });
         b.schedule(stage::PERSIST, "plugins.save", |s: &mut App, _: f64, _: &mut Tx| {
@@ -285,5 +340,7 @@ impl Feature<App> for PluginsFeature {
     }
 }
 
+#[cfg(test)]
+mod page_tests;
 #[cfg(test)]
 mod tests;

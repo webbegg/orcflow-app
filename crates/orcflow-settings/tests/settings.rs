@@ -150,6 +150,18 @@ fn font_families_put_a_custom_face_ahead_of_the_default() {
 }
 
 #[test]
+fn disabled_plugins_round_trip_and_skip_junk() {
+    let s = Settings { plugins_disabled: ["b".to_owned(), "a".to_owned()].into(), ..Settings::default() };
+    let json = s.to_json();
+    assert_eq!(json["pluginsDisabled"], serde_json::json!(["a", "b"]), "sorted");
+    assert_eq!(Settings::from_json(&json), s);
+    let messy = serde_json::json!({ "pluginsDisabled": ["x", 3, null, "x"] });
+    assert_eq!(Settings::from_json(&messy).plugins_disabled, ["x".to_owned()].into());
+    let wrong = serde_json::json!({ "pluginsDisabled": "x" });
+    assert!(Settings::from_json(&wrong).plugins_disabled.is_empty());
+}
+
+#[test]
 fn a_memory_store_never_touches_disk() {
     let mut store = Store::memory();
     store.touch(0.0);
