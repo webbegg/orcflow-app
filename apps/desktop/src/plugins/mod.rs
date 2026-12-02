@@ -8,6 +8,11 @@
 //! | `ctx:Toast(title, body?)` | A toast. |
 //! | `ctx:Get(key)`, `ctx:Set(key, value)` | The plugin's own saved values (plain data; `nil` removes). |
 //!
+//! Installed plugins (`<config>/plugins`) run only once the user approves their exact code on
+//! the Plugins page (see [`Approval`]); built-in and `--plugin-dir` plugins need no approval.
+//! Each plugin's total time in its VM is capped by a [`Budget`], and its output by a
+//! [`LogThrottle`].
+//!
 //! Script code never holds the app: what it asks for queues as a [`Request`] and is carried out
 //! once the VM returns, by [`drain`].
 
@@ -16,7 +21,7 @@ pub mod page;
 mod store;
 
 use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
@@ -168,9 +173,39 @@ pub struct Loaded {
     last_now: f64,
 }
 
+/// Whether a plugin may run, as far as the user's approval goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Approval {
+    /// Built in, or loaded with `--plugin-dir`: the user chose it already.
+    NotNeeded,
+    Approved,
+    /// Installed and never approved.
+    New,
+    /// Approved once, but its code changed since.
+    Changed,
+}
+
+impl Approval {
+    pub fn waiting(self) -> bool {
+        matches!(self, Approval::New | Approval::Changed)
+    }
+}
+
 impl Loaded {
     pub fn id(&self) -> &str {
         &self.plugin.manifest.id
+    }
+
+    /// Installed plugins run only with the user's approval of this exact code (by digest).
+    pub fn approval(&self, approved: &BTreeMap<String, String>) -> Approval {
+        if self.plugin.tier != Tier::User {
+            return Approval::NotNeeded;
+        }
+        match approved.get(self.id()) {
+            Some(digest) if *digest == self.plugin.digest => Approval::Approved,
+            Some(_) => Approval::Changed,
+            None => Approval::New,
+        }
     }
 
     /// A value the plugin saved.
@@ -303,14 +338,25 @@ impl Plugins {
         }
     }
 
-    /// Steps each plugin's queued events and timers, and runs its due tasks; a plugin in
-    /// `disabled` is turned off before anything else runs. Returns whether anything changed.
-    fn step(&mut self, disabled: &BTreeSet<String>, now: f64, tx: &mut Tx) -> bool {
+    /// Steps each plugin's queued events and timers, and runs its due tasks. A plugin the user
+    /// turned off is turned off before anything else runs; one waiting for approval keeps its
+    /// events until it gets it. Returns whether anything changed.
+    fn step(&mut self, settings: &orcflow_settings::Settings, now: f64, tx: &mut Tx) -> bool {
         let mut changed = false;
         let requests = self.requests.clone();
         for p in &mut self.list {
+            let off = settings.plugins_disabled.contains(p.id());
+            if !off && p.approval(&settings.plugins_trusted).waiting() {
+                if p.script.is_some() {
+                    // Approval withdrawn while it ran: stop it, and start once approved again.
+                    p.shut_down();
+                    p.life = Life::Stopped;
+                    p.queued = vec![Event::Start];
+                    changed = true;
+                }
+                continue;
+            }
             let mut events = std::mem::take(&mut p.queued);
-            let off = disabled.contains(p.id());
             if off && p.life != Life::Disabled {
                 // Whatever was queued (the first Start among it) never runs.
                 events = vec![Event::Disable];
@@ -452,7 +498,7 @@ impl Feature<App> for PluginsFeature {
 
     fn register(&self, b: &mut KernelBuilder<App>) {
         b.schedule(stage::INGEST, "plugins.poll", |s: &mut App, now: f64, tx: &mut Tx| {
-            let stepped = s.plugins.step(&s.settings.plugins_disabled, now, tx);
+            let stepped = s.plugins.step(&s.settings, now, tx);
             drain(s) || stepped
         });
         b.schedule(stage::PERSIST, "plugins.save", |s: &mut App, _: f64, _: &mut Tx| {

@@ -9,12 +9,13 @@ use orcflow_ui::style::{HOVER_FADE, UI, UI_MED};
 use rune::{El, Tx, col, row, text};
 use rune_kit::Switch;
 
-use super::Loaded;
+use super::{Approval, Loaded};
 use crate::App;
 use crate::settings::widgets::{page, section};
 
 pub fn view(s: &App, p: &Pal) -> El {
-    let rows: Vec<El> = s.plugins.iter().map(|plugin| plugin_row(p, plugin)).collect();
+    let approved = &s.settings.plugins_trusted;
+    let rows: Vec<El> = s.plugins.iter().map(|plugin| plugin_row(p, plugin, plugin.approval(approved))).collect();
     let mut body = Vec::new();
     if rows.is_empty() {
         body.push(text(t!("settings.plugins.empty")).font(UI).color(p.muted));
@@ -64,7 +65,7 @@ fn tier_label(tier: Tier) -> &'static str {
     }
 }
 
-fn plugin_row(p: &Pal, plugin: &Loaded) -> El {
+fn plugin_row(p: &Pal, plugin: &Loaded, approval: Approval) -> El {
     let m = &plugin.plugin.manifest;
     let id = m.id.clone();
     let meta = format!("{} \u{b7} {}", m.version, tier_label(plugin.plugin.tier));
@@ -80,14 +81,39 @@ fn plugin_row(p: &Pal, plugin: &Loaded) -> El {
         let first = error.lines().next().unwrap_or_default().to_owned();
         about = about.child(text(first).key(format!("plugin-{id}-error")).font(UI).color(p.danger).wrap().selectable(true));
     }
-    let status = text(state_label(plugin.life))
-        .key(format!("plugin-{id}-status"))
-        .font(UI)
-        .color(match plugin.life {
-            Life::Running => p.success,
-            Life::Errored => p.danger,
-            _ => p.muted,
-        });
+    let waiting = approval.waiting() && plugin.life != Life::Disabled;
+    if waiting {
+        about = about.child(text(t!("settings.plugins.approve.desc")).key(format!("plugin-{id}-approval")).font(UI).color(p.muted).wrap());
+    }
+    let (label, color) = match (approval, plugin.life) {
+        (_, Life::Disabled) => (state_label(Life::Disabled), p.muted),
+        (Approval::New, _) => (t!("settings.plugins.state.new"), p.warning),
+        (Approval::Changed, _) => (t!("settings.plugins.state.changed"), p.warning),
+        (_, Life::Running) => (state_label(Life::Running), p.success),
+        (_, Life::Errored) => (state_label(Life::Errored), p.danger),
+        (_, life) => (state_label(life), p.muted),
+    };
+    let status = text(label).key(format!("plugin-{id}-status")).font(UI).color(color);
+    let (approve_id, digest) = (id.clone(), plugin.plugin.digest.clone());
+    let approve = row()
+        .key(format!("plugin-{id}-approve"))
+        .role("button")
+        .label(format!("{} {}", t!("settings.plugins.approve"), m.name))
+        .focusable(true)
+        .h(28.0)
+        .px(10.0)
+        .radius(6.0)
+        .center_y()
+        .fill(p.q.submit)
+        .border(1.0, p.q.submit_ring)
+        .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+            tx.instant();
+            let (id, digest) = (approve_id.clone(), digest.clone());
+            s.change_settings(|p| {
+                p.plugins_trusted.insert(id, digest);
+            });
+        })
+        .child(text(t!("settings.plugins.approve")).font(UI_MED).color(p.q.submit_text));
     let reload_id = id.clone();
     let reload = row()
         .key(format!("plugin-{id}-reload"))
@@ -121,6 +147,7 @@ fn plugin_row(p: &Pal, plugin: &Loaded) -> El {
         .build(kit(p))
         .key(format!("plugin-{id}-switch"))
         .label(m.name.clone());
-    let controls = row().gap(12.0).center_y().child(status).children((plugin.life != Life::Disabled).then_some(reload)).child(switch);
+    let action = if waiting { Some(approve) } else { (plugin.life != Life::Disabled).then_some(reload) };
+    let controls = row().gap(12.0).center_y().child(status).children(action).child(switch);
     row().key(format!("setting-plugin-{id}")).w_full().py(16.0).gap(16.0).center_y().child(about).child(controls)
 }

@@ -162,6 +162,17 @@ fn disabled_plugins_round_trip_and_skip_junk() {
 }
 
 #[test]
+fn trusted_plugins_round_trip_and_skip_junk() {
+    let s = Settings { plugins_trusted: [("mine".to_owned(), "ab12".to_owned())].into(), ..Settings::default() };
+    let json = s.to_json();
+    assert_eq!(json["pluginsTrusted"], serde_json::json!({ "mine": "ab12" }));
+    assert_eq!(Settings::from_json(&json), s);
+    let messy = serde_json::json!({ "pluginsTrusted": { "a": "d1", "b": 3, "c": null } });
+    assert_eq!(Settings::from_json(&messy).plugins_trusted, [("a".to_owned(), "d1".to_owned())].into());
+    assert!(Settings::from_json(&serde_json::json!({ "pluginsTrusted": [] })).plugins_trusted.is_empty());
+}
+
+#[test]
 fn a_memory_store_never_touches_disk() {
     let mut store = Store::memory();
     store.touch(0.0);

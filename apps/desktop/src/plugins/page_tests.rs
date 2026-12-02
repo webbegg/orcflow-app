@@ -98,6 +98,67 @@ fn folders_that_failed_to_load_are_listed() {
     assert!(has_text(&rt, "no plugin.json"));
 }
 
+fn installed(tier: Tier, init: &str) -> Plugin {
+    Plugin::from_files(tier, [("plugin.json", r#"{"id":"hello","name":"Hello","version":"1.2.3"}"#), ("init.luau", init)]).unwrap()
+}
+
+#[test]
+fn an_installed_plugin_waits_for_approval_and_none_of_its_code_runs() {
+    let mut rt = on_plugins(App::with_plugins(vec![installed(Tier::User, "error('it ran')")], None));
+    rt.frame(crate::plugins::RETRY_SECS + 0.1);
+    let p = rt.state.plugins.get("hello").unwrap();
+    assert_eq!(p.life, Life::Stopped);
+    assert!(p.error.is_none(), "its code never ran");
+    assert!(has_text(&rt, "Needs approval"));
+    assert!(shown(&rt, "plugin-hello-approve"));
+    assert!(!shown(&rt, "plugin-hello-reload"));
+}
+
+#[test]
+fn approving_runs_it_and_remembers_exactly_that_code() {
+    let plugin = installed(Tier::User, GREET);
+    let digest = plugin.digest.clone();
+    let mut rt = on_plugins(App::with_plugins(vec![plugin], None));
+    click(&mut rt, "plugin-hello-approve");
+    assert_eq!(rt.state.settings.plugins_trusted.get("hello"), Some(&digest));
+    assert_eq!(rt.state.plugins.get("hello").unwrap().life, Life::Running);
+    assert!(!shown(&rt, "plugin-hello-approve"));
+    assert!(in_palette(&mut rt, "hello.greet"));
+}
+
+#[test]
+fn withdrawing_approval_stops_a_running_plugin() {
+    let mut rt = on_plugins(App::with_plugins(vec![installed(Tier::User, GREET)], None));
+    click(&mut rt, "plugin-hello-approve");
+    assert_eq!(rt.state.plugins.get("hello").unwrap().life, Life::Running);
+    rt.state.change_settings(|s| {
+        s.plugins_trusted.clear();
+    });
+    rt.frame(0.0);
+    assert_eq!(rt.state.plugins.get("hello").unwrap().life, Life::Stopped);
+    assert!(rt.state.plugins.commands().is_empty());
+    rt.frame(1.0); // let the row's layout settle before clicking in it
+    click(&mut rt, "plugin-hello-approve");
+    assert_eq!(rt.state.plugins.get("hello").unwrap().life, Life::Running, "approving again starts it");
+}
+
+#[test]
+fn changed_code_needs_approval_again() {
+    let mut app = App::with_plugins(vec![installed(Tier::User, GREET)], None);
+    app.change_settings(|s| {
+        s.plugins_trusted.insert("hello".into(), "an older version".into());
+    });
+    let rt = on_plugins(app);
+    assert_eq!(rt.state.plugins.get("hello").unwrap().life, Life::Stopped);
+    assert!(has_text(&rt, "Changed since you approved it"));
+}
+
+#[test]
+fn built_in_and_development_plugins_need_no_approval() {
+    let rt = runtime_with(App::with_plugins(vec![installed(Tier::Dev, GREET)], None), true);
+    assert_eq!(rt.state.plugins.get("hello").unwrap().life, Life::Running);
+}
+
 #[test]
 fn the_built_in_plugins_start_cleanly() {
     let bundled = crate::plugins::bundled();

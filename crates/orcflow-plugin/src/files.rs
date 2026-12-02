@@ -50,8 +50,8 @@ pub struct Plugin {
     pub dir: Option<PathBuf>,
     /// Kept files by `/`-separated path relative to the folder.
     pub files: BTreeMap<String, String>,
-    /// Changes when any kept file does (FNV-1a, not a security hash).
-    pub hash: u64,
+    /// BLAKE3 of the kept files, in hex: what the user trusts when they approve a plugin.
+    pub digest: String,
 }
 
 impl Plugin {
@@ -67,8 +67,8 @@ fn assemble(tier: Tier, dir: Option<PathBuf>, files: BTreeMap<String, String>) -
     if !files.contains_key(&manifest.entry) {
         return Err(LoadError::NoEntry(manifest.entry));
     }
-    let hash = content_hash(&files);
-    Ok(Plugin { manifest, tier, dir, files, hash })
+    let digest = content_digest(&files);
+    Ok(Plugin { manifest, tier, dir, files, digest })
 }
 
 /// Whether a plugin carries this file: its manifest, `.luaurc`, Luau modules outside hidden
@@ -145,15 +145,17 @@ fn same_file(a: &fs::Metadata, b: &fs::Metadata) -> bool {
     a.file_type() == b.file_type()
 }
 
-fn content_hash(files: &BTreeMap<String, String>) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+/// Each path and body goes in with its length first, so no two sets of files hash alike by
+/// moving bytes across a boundary.
+fn content_digest(files: &BTreeMap<String, String>) -> String {
+    let mut h = blake3::Hasher::new();
     for (path, body) in files {
-        for byte in path.bytes().chain([0]).chain(body.bytes()).chain([0]) {
-            h ^= u64::from(byte);
-            h = h.wrapping_mul(0x0100_0000_01b3);
+        for part in [path.as_bytes(), body.as_bytes()] {
+            h.update(&(part.len() as u64).to_le_bytes());
+            h.update(part);
         }
     }
-    h
+    h.finalize().to_hex().to_string()
 }
 
 /// Plugins found under some roots, one per id, sorted by id; and the folders that failed.

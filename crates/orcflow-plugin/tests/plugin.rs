@@ -98,13 +98,21 @@ fn reading_a_folder_takes_kept_files_and_hashes_them() {
     let names: Vec<&str> = p.files.keys().map(String::as_str).collect();
     assert_eq!(names, ["init.luau", "lib/util.luau", "plugin.json"]);
 
-    let before = p.hash;
-    assert_eq!(read_dir(&dir, Tier::User).unwrap().hash, before, "same files, same hash");
+    let before = p.digest.clone();
+    assert_eq!(before.len(), 64, "a BLAKE3 digest in hex: {before}");
+    assert!(before.bytes().all(|b| b.is_ascii_hexdigit()));
+    assert_eq!(read_dir(&dir, Tier::User).unwrap().digest, before, "same files, same digest");
     write(&dir, "README.md", "changed");
-    assert_eq!(read_dir(&dir, Tier::User).unwrap().hash, before, "ignored files don't count");
+    assert_eq!(read_dir(&dir, Tier::User).unwrap().digest, before, "ignored files don't count");
     write(&dir, "lib/util.luau", "return 2");
-    assert_ne!(read_dir(&dir, Tier::User).unwrap().hash, before);
+    assert_ne!(read_dir(&dir, Tier::User).unwrap().digest, before);
+    // Moving bytes between a path and its contents changes the digest too.
+    let a = orcflow_plugin::Plugin::from_files(Tier::User, [("plugin.json", MANIFEST), ("init.luau", "x"), ("a.luau", "b")]).unwrap();
+    let b = orcflow_plugin::Plugin::from_files(Tier::User, [("plugin.json", MANIFEST), ("init.luau", "x"), ("a.luaub", "")]).unwrap();
+    assert_ne!(a.digest, b.digest);
 }
+
+const MANIFEST: &str = r#"{"id":"m","name":"M","version":"1"}"#;
 
 #[test]
 fn a_folder_without_its_entry_or_manifest_fails() {
