@@ -20,8 +20,8 @@ pub fn on_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
             return true;
         }
     }
-    if let Some(cmd) = crate::keymap::find(s, ev, tx) {
-        (cmd.run)(s, tx);
+    if let Some(id) = crate::keymap::find(s, ev, tx) {
+        crate::commands::run(s, id, tx);
         return true;
     }
     false

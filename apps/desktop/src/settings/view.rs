@@ -5,7 +5,8 @@
 //!  ├ col "settings-rail"     240 pt: title, one tab per page
 //!  └ scroller "settings-scroll"
 //!     └ col (max 640 pt, centred)
-//!        └ the page: "settings-general" | "settings-appearance" | "settings-about"
+//!        └ the page: "settings-general" | "settings-appearance" | "settings-shortcuts" |
+//!                     "settings-plugins" | "settings-about"
 //! ```
 
 use orcflow_i18n::t;
@@ -25,6 +26,7 @@ fn page_label(page: Page) -> String {
         Page::General => t!("settings.general"),
         Page::Appearance => t!("settings.appearance"),
         Page::Shortcuts => t!("settings.shortcuts"),
+        Page::Plugins => t!("settings.plugins"),
         Page::About => t!("settings.about"),
     }
     .to_owned()
@@ -37,6 +39,7 @@ pub fn screen(s: &App, p: &Pal, _cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
         Page::General => pages::general(s, p, layer),
         Page::Appearance => pages::appearance(s, p, layer),
         Page::Shortcuts => super::shortcuts::view(s, p),
+        Page::Plugins => crate::plugins::page::view(s, p),
         Page::About => pages::about(p),
     };
     let content = row().w_full().justify_center().px(32.0).child(col().w_full().max_w(CONTENT_MAX).child(body));

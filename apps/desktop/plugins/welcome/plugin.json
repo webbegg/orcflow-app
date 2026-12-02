@@ -1,0 +1,6 @@
+{
+  "id": "welcome",
+  "name": "Welcome",
+  "version": "0.1.0",
+  "description": "An example plugin: a greeting and a counter that remembers where it got to."
+}

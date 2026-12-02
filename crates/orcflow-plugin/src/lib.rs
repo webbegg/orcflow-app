@@ -1,0 +1,30 @@
+//! Orcflow plugins, the parts that need no VM: a plugin's `plugin.json` manifest, reading plugin
+//! folders by [`Tier`] (only script, manifest and locale files, never through a symlink), and the
+//! [`Life`] machine the host steps as it boots, reloads and disables them.
+//!
+//! A plugin is a folder:
+//!
+//! ```text
+//! hello/
+//!   plugin.json        {"id": "hello", "name": "Hello", "version": "1.0.0"}
+//!   init.luau          the entry (or the manifest's "entry")
+//!   lib/*.luau         modules it requires
+//!   locales/en.json    its strings
+//! ```
+
+mod files;
+mod life;
+mod manifest;
+
+pub use files::{Discovery, LoadError, MAX_FILE_BYTES, MAX_FILES, Plugin, discover, discover_with, kept, read_dir};
+pub use life::{Effect, Event, Life, RESTARTS};
+pub use manifest::{API, Manifest, ManifestError, parse_manifest};
+
+/// Where a plugin came from. A higher tier replaces a lower one with the same id: a plugin
+/// being developed (`--plugin-dir`) over one the user installed, over one built in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Tier {
+    Bundled,
+    User,
+    Dev,
+}

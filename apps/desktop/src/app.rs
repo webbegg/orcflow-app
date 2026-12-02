@@ -37,6 +37,7 @@ pub struct App {
     pub sidebar_drag: Resize,
     /// Seconds since start, as the last poll saw them.
     pub clock: f64,
+    pub plugins: crate::plugins::Plugins,
 }
 
 impl Default for App {
@@ -50,6 +51,7 @@ impl Default for App {
             sidebar_w: SIDEBAR_W.into(),
             sidebar_drag: Resize::Idle,
             clock: 0.0,
+            plugins: Default::default(),
         }
     }
 }
@@ -68,7 +70,11 @@ impl App {
 
     /// `AppSpec::init`: preferences from the user's config dir, else in memory.
     pub fn launch() -> Self {
-        orcflow_settings::default_path().map_or_else(Self::default, |p| Self::open(&p))
+        let path = orcflow_settings::default_path();
+        let mut app = path.as_deref().map_or_else(Self::default, Self::open);
+        let dev = crate::plugins::dev_dir_arg(std::env::args().skip(1));
+        app.plugins = crate::plugins::load(path.as_deref().and_then(Path::parent), dev);
+        app
     }
 
     pub fn zoom(&self) -> f32 {

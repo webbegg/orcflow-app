@@ -5,7 +5,6 @@
 //! One chord per command (the reference allows sequences of up to four; not yet needed here).
 
 use orcflow_i18n::t;
-use orcflow_kernel::CommandEntry;
 use orcflow_ui::palette::Pal;
 use orcflow_ui::style::{HOVER_FADE, UI, UI_MED};
 use rune::{Chord, Color, El, Key, KeyEvent, Tx, row, text};
@@ -13,6 +12,7 @@ use rune::{Chord, Color, El, Key, KeyEvent, Tx, row, text};
 use super::widgets::{page, section};
 use super::{Page, state, state_mut};
 use crate::App;
+use crate::commands::{self, Cmd};
 use crate::keymap;
 use crate::shell::toast;
 
@@ -74,7 +74,7 @@ fn dispatch(s: &mut App, event: Event) {
     for effect in effects {
         match effect {
             Effect::Bind(id, spec) => {
-                let default = s.kernel.commands.get(id).and_then(|c| c.parsed_keybind()).map(|kb| kb.spec_on(rune::KeyPlatform::current()));
+                let default = commands::get(s, id).and_then(|c| c.default).map(|kb| kb.spec_on(rune::KeyPlatform::current()));
                 s.change_settings(|p| {
                     // Recording the default again is no override.
                     if default.as_deref() == Some(spec.as_str()) {
@@ -85,8 +85,8 @@ fn dispatch(s: &mut App, event: Event) {
                 });
             }
             Effect::Conflict(owner) => {
-                let title = s.kernel.commands.get(owner).map_or(owner, |c| c.title_for(s));
-                let body = t!("settings.shortcuts.taken.desc").replace("{command}", title);
+                let title = commands::get(s, owner).map_or_else(|| owner.to_owned(), |c| c.title);
+                let body = t!("settings.shortcuts.taken.desc").replace("{command}", &title);
                 toast::notify(s, t!("settings.shortcuts.taken"), body);
             }
         }
@@ -123,7 +123,7 @@ fn reset(s: &mut App) {
 
 pub fn view(s: &App, p: &Pal) -> El {
     let capture = state(s).capture;
-    let rows: Vec<El> = s.kernel.commands.iter().map(|c| shortcut_row(s, p, c, capture.recording() == Some(c.id))).collect();
+    let rows: Vec<El> = commands::all(s).iter().map(|c| shortcut_row(s, p, c, capture.recording() == Some(c.id))).collect();
     let reset = row()
         .key("shortcuts-reset")
         .role("button")
@@ -149,7 +149,7 @@ pub fn view(s: &App, p: &Pal) -> El {
     )
 }
 
-fn shortcut_row(s: &App, p: &Pal, c: &CommandEntry<App>, recording: bool) -> El {
+fn shortcut_row(s: &App, p: &Pal, c: &Cmd, recording: bool) -> El {
     let id = c.id;
     let label = keymap::label(s, c);
     let (shown, ink) = if recording {
@@ -162,7 +162,7 @@ fn shortcut_row(s: &App, p: &Pal, c: &CommandEntry<App>, recording: bool) -> El 
     let keys = row()
         .key(format!("shortcut-{id}-keys"))
         .role("button")
-        .label(c.title_for(s).to_owned())
+        .label(c.title.clone())
         .focusable(true)
         .h(28.0)
         .min_w(96.0)
@@ -184,6 +184,6 @@ fn shortcut_row(s: &App, p: &Pal, c: &CommandEntry<App>, recording: bool) -> El 
         .py(10.0)
         .gap(16.0)
         .center_y()
-        .child(text(c.title_for(s).to_owned()).font(UI).color(p.text).grow(1.0).truncate())
+        .child(text(c.title.clone()).font(UI).color(p.text).grow(1.0).truncate())
         .child(keys)
 }

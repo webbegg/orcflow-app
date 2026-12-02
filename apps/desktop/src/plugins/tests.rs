@@ -1,0 +1,279 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use orcflow_plugin::{Life, Plugin, Tier};
+use rune::{Key, Mods, Runtime};
+
+use super::*;
+use crate::App;
+use crate::test_support::*;
+
+fn hello(init: &str) -> Plugin {
+    Plugin::from_files(
+        Tier::Bundled,
+        [("plugin.json", r#"{"id":"hello","name":"Hello","version":"1.0.0"}"#), ("init.luau", init)],
+    )
+    .unwrap()
+}
+
+fn with(init: &str) -> Runtime<App> {
+    runtime_with(App::with_plugins(vec![hello(init)], None), true)
+}
+
+const GREET: &str = r#"
+return {
+    activate = function(ctx)
+        ctx:AddCommand({
+            id = "hello.greet",
+            title = "Say hello",
+            keybind = "mod+shift+h",
+            run = function() ctx:Toast("Hello", "from Luau") end,
+        })
+    end,
+}
+"#;
+
+fn shift_primary() -> Mods {
+    Mods { shift: true, ..primary() }
+}
+
+fn toasted(rt: &Runtime<App>, title: &str) -> bool {
+    texts(rt).iter().any(|t| t == title)
+}
+
+fn failed_with(rt: &Runtime<App>, needle: &str) -> bool {
+    let p = rt.state.plugins.get("hello").unwrap();
+    p.error.as_deref().is_some_and(|e| e.contains(needle))
+}
+
+#[test]
+fn a_toast_flood_is_refused_before_it_reaches_the_host() {
+    let rt = with(
+        r#"return { activate = function(ctx)
+            local s = string.rep("x", 10000)
+            for i = 1, 100000 do ctx:Toast(s) end
+        end }"#,
+    );
+    assert!(failed_with(&rt, "too many toasts"));
+    assert!(rt.state.plugins.requests.borrow().len() <= MAX_QUEUED);
+}
+
+#[test]
+fn toast_text_is_cut_to_a_readable_length() {
+    let mut rt = with(
+        r#"return { activate = function(ctx)
+            ctx:AddCommand({ id = "hello.long", title = "Long", run = function()
+                ctx:Toast(string.rep("t", 5000), string.rep("b", 50000))
+            end })
+        end }"#,
+    );
+    press(&mut rt, Key::Command('k'), primary());
+    click(&mut rt, "palette-row-hello.long");
+    assert!(texts(&rt).iter().any(|t| t.starts_with("ttt")), "the toast showed");
+    let longest = texts(&rt).iter().map(|t| t.chars().count()).max().unwrap();
+    assert!(longest <= MAX_TOAST_BODY + 1, "{longest}");
+}
+
+#[test]
+fn commands_are_capped_in_number_and_length() {
+    let rt = with(
+        r#"return { activate = function(ctx)
+            for i = 1, 1000 do
+                ctx:AddCommand({ id = "hello.c" .. i, title = "C", run = function() end })
+            end
+        end }"#,
+    );
+    assert!(failed_with(&rt, "too many commands"));
+    assert!(rt.state.plugins.commands().is_empty(), "a plugin that failed to start adds nothing");
+
+    let rt = with(r#"return { activate = function(ctx)
+        ctx:AddCommand({ id = "hello." .. string.rep("x", 200), title = "C", run = function() end })
+    end }"#);
+    assert!(failed_with(&rt, "too long"));
+    let rt = with(r#"return { activate = function(ctx)
+        ctx:AddCommand({ id = "hello.x", title = string.rep("t", 1000), run = function() end })
+    end }"#);
+    assert!(failed_with(&rt, "too long"));
+}
+
+#[test]
+fn a_plugin_starts_on_the_first_frame() {
+    let rt = with(GREET);
+    let p = rt.state.plugins.get("hello").unwrap();
+    assert_eq!(p.life, Life::Running);
+    assert!(p.error.is_none());
+}
+
+#[test]
+fn a_plugin_command_is_in_the_palette_and_runs() {
+    let mut rt = with(GREET);
+    press(&mut rt, Key::Command('k'), primary());
+    assert!(shown(&rt, "palette-row-hello.greet"));
+    click(&mut rt, "palette-row-hello.greet");
+    assert!(toasted(&rt, "Hello"));
+    assert!(!shown(&rt, "palette"), "running closes the palette");
+}
+
+#[test]
+fn a_plugin_shortcut_runs_its_command_and_can_be_overridden() {
+    let mut rt = with(GREET);
+    press(&mut rt, Key::Command('h'), shift_primary());
+    assert!(toasted(&rt, "Hello"));
+
+    let mut rt = with(GREET);
+    rt.state.change_settings(|s| {
+        s.keybinds.insert("hello.greet".into(), "mod+shift+j".into());
+    });
+    press(&mut rt, Key::Command('h'), shift_primary());
+    assert!(!toasted(&rt, "Hello"), "the default is replaced");
+    press(&mut rt, Key::Command('j'), shift_primary());
+    assert!(toasted(&rt, "Hello"));
+}
+
+#[test]
+fn plugin_commands_are_listed_on_the_shortcuts_page() {
+    let mut rt = with(GREET);
+    press(&mut rt, Key::Command(','), primary());
+    click(&mut rt, "settings-nav-shortcuts");
+    assert!(shown(&rt, "shortcut-hello.greet"));
+    assert!(texts(&rt).iter().any(|t| t == "Say hello"));
+}
+
+#[test]
+fn a_command_outside_the_plugins_own_ids_is_refused() {
+    let mut rt = with(
+        r#"
+return {
+    activate = function(ctx)
+        ctx:AddCommand({ id = "sidebar.toggle", title = "Hijack", run = function() end })
+    end,
+}
+"#,
+    );
+    let p = rt.state.plugins.get("hello").unwrap();
+    assert_ne!(p.life, Life::Running, "activate raised");
+    assert!(p.error.as_deref().unwrap_or_default().contains("hello."), "{:?}", p.error);
+    press(&mut rt, Key::Command('b'), primary());
+    assert!(!*rt.state.sidebar_open, "the app's own command still runs");
+}
+
+#[test]
+fn a_plugin_that_fails_to_start_retries_once_then_errors() {
+    let mut rt = with("error('boom')");
+    let p = rt.state.plugins.get("hello").unwrap();
+    assert_eq!(p.life, Life::Starting { attempt: 1 });
+    rt.frame(RETRY_SECS + 0.1);
+    let p = rt.state.plugins.get("hello").unwrap();
+    assert_eq!(p.life, Life::Errored);
+    assert!(p.error.as_deref().unwrap_or_default().contains("boom"));
+}
+
+#[test]
+fn tasks_keep_running_after_the_command_returns() {
+    let mut rt = with(
+        r#"
+return {
+    activate = function(ctx)
+        ctx:AddCommand({ id = "hello.later", title = "Later", run = function()
+            task.wait(1)
+            ctx:Toast("Later")
+        end })
+    end,
+}
+"#,
+    );
+    press(&mut rt, Key::Command('k'), primary());
+    click(&mut rt, "palette-row-hello.later");
+    rt.frame(0.5);
+    assert!(!toasted(&rt, "Later"));
+    rt.frame(0.6);
+    rt.frame(0.0);
+    assert!(toasted(&rt, "Later"));
+}
+
+#[test]
+fn a_runaway_command_is_stopped_and_the_app_goes_on() {
+    let mut rt = with(
+        r#"
+return {
+    activate = function(ctx)
+        ctx:AddCommand({ id = "hello.spin", title = "Spin", run = function() while true do end end })
+    end,
+}
+"#,
+    );
+    press(&mut rt, Key::Command('k'), primary());
+    click(&mut rt, "palette-row-hello.spin");
+    press(&mut rt, Key::Command('b'), primary());
+    assert!(!*rt.state.sidebar_open, "still responsive");
+}
+
+#[test]
+fn reload_replaces_contributions_without_duplicates() {
+    let mut rt = with(GREET);
+    rt.state.plugins.reload("hello");
+    rt.frame(0.0);
+    let count = crate::commands::all(&rt.state).iter().filter(|c| c.id == "hello.greet").count();
+    assert_eq!(count, 1);
+    assert_eq!(rt.state.plugins.get("hello").unwrap().life, Life::Running);
+}
+
+#[test]
+fn the_plugin_dir_flag_is_read_in_both_forms() {
+    let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    assert_eq!(dev_dir_arg(args(&["--plugin-dir", "/x"])), Some("/x".into()));
+    assert_eq!(dev_dir_arg(args(&["--snap", "a.png", "--plugin-dir=/y"])), Some("/y".into()));
+    assert_eq!(dev_dir_arg(args(&["--plugin-dir"])), None);
+    assert_eq!(dev_dir_arg(args(&[])), None);
+}
+
+#[test]
+fn load_finds_built_in_and_installed_plugins_and_reports_broken_folders() {
+    let config = std::env::temp_dir().join(format!("orcflow-plugin-load-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&config);
+    let mine = config.join("plugins/mine");
+    std::fs::create_dir_all(&mine).unwrap();
+    std::fs::write(mine.join("plugin.json"), r#"{"id":"mine","name":"Mine","version":"1"}"#).unwrap();
+    std::fs::write(mine.join("init.luau"), "return {}").unwrap();
+    std::fs::create_dir_all(config.join("plugins/broken")).unwrap();
+
+    let plugins = load(Some(&config), None);
+    let ids: Vec<&str> = plugins.iter().map(|p| p.id()).collect();
+    assert_eq!(ids, ["mine", "welcome"]);
+    assert_eq!(plugins.errors.len(), 1);
+    assert!(plugins.errors[0].0.ends_with("broken"));
+    assert_eq!(plugins.user_dir.as_deref(), Some(config.join("plugins").as_path()));
+}
+
+const COUNTER: &str = r#"
+return {
+    activate = function(ctx)
+        ctx:AddCommand({ id = "hello.count", title = "Count", run = function()
+            local n = (ctx:Get("count") or 0) + 1
+            ctx:Set("count", n)
+            ctx:Toast(`Count {n}`)
+        end })
+    end,
+}
+"#;
+
+#[test]
+fn the_store_keeps_values_across_a_reload_and_saves_them() {
+    let dir = std::env::temp_dir().join(format!("orcflow-plugin-store-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut rt = runtime_with(App::with_plugins(vec![hello(COUNTER)], Some(dir.clone())), true);
+    let run = |rt: &mut Runtime<App>| {
+        press(rt, Key::Command('k'), primary());
+        click(rt, "palette-row-hello.count");
+    };
+    run(&mut rt);
+    rt.state.plugins.reload("hello");
+    rt.frame(0.0);
+    run(&mut rt);
+    assert!(toasted(&rt, "Count 2"));
+    rt.state.plugins.flush();
+    let saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("hello.json")).unwrap()).unwrap();
+    assert_eq!(saved["count"], 2);
+
+    let rt2 = runtime_with(App::with_plugins(vec![hello(COUNTER)], Some(dir.clone())), true);
+    assert_eq!(rt2.state.plugins.get("hello").unwrap().store_value("count"), Some(serde_json::json!(2)), "loaded back");
+}
