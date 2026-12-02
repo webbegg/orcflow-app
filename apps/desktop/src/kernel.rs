@@ -1,15 +1,31 @@
 //! Assembles the kernel: declared tick stages, then every feature in registration order.
 
 use orcflow_i18n::key;
-use orcflow_kernel::{CommandEntry, Feature, Kernel, KernelBuilder};
+use orcflow_kernel::{CommandEntry, Feature, KeyBand, Kernel, KernelBuilder, OverlayLayer, OverlayRegistration};
 use rune::Tx;
 
 use crate::App;
+use crate::shell::{palette, toast};
 use crate::tick::stage;
+
+/// Key-dispatch bands, first runs first.
+pub mod band {
+    use super::KeyBand;
+    pub const DIALOGS: KeyBand = KeyBand::new("dialogs");
+    pub const ALL: &[KeyBand] = &[DIALOGS];
+}
+
+/// Overlay layers, drawn bottom to top.
+pub mod layer {
+    use super::{OverlayLayer, band};
+    pub const DIALOGS: OverlayLayer = OverlayLayer::new("dialogs", band::DIALOGS);
+    pub const TOASTS: OverlayLayer = OverlayLayer::new("toasts", band::DIALOGS);
+    pub const ALL: &[OverlayLayer] = &[DIALOGS, TOASTS];
+}
 
 pub fn build() -> Kernel<App> {
     let mut b = Kernel::builder();
-    b.add_stages(stage::ALL);
+    b.add_stages(stage::ALL).add_overlay_key_bands(band::ALL).add_overlay_layers(layer::ALL);
     for feature in features() {
         b.with_feature(feature);
     }
@@ -20,7 +36,7 @@ fn features() -> [&'static dyn Feature<App>; 1] {
     [&Shell]
 }
 
-/// The shell's own commands: sidebar and zoom.
+/// The shell: sidebar and zoom commands, the command palette, toasts.
 struct Shell;
 
 impl Feature<App> for Shell {
@@ -29,7 +45,21 @@ impl Feature<App> for Shell {
     }
 
     fn register(&self, b: &mut KernelBuilder<App>) {
+        b.register_slot(&palette::PALETTE)
+            .register_slot(&toast::TOASTS)
+            .register_overlay(
+                OverlayRegistration::new(palette::ID)
+                    .with_render(layer::DIALOGS, palette::render)
+                    .with_dismiss(|s: &mut App, _: &mut Tx| palette::close(s)),
+            )
+            .register_overlay(OverlayRegistration::new(toast::ID).with_render(layer::TOASTS, toast::render));
+        b.schedule(stage::REACT, "toasts", toast::poll);
         b.add_command(
+            CommandEntry::from_key("palette.open", key!("palette.title"), 0, palette::open)
+                .keybind("mod+shift+p, mod+k")
+                .hidden(),
+        )
+        .add_command(
             CommandEntry::from_key("sidebar.toggle", key!("command.sidebar.toggle"), 10, |s: &mut App, _: &mut Tx| {
                 s.toggle_sidebar()
             })

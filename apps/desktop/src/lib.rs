@@ -14,9 +14,19 @@ pub const TITLE: &str = "Orcflow";
 pub const WINDOW_SIZE: (f32, f32) = (1280.0, 800.0);
 pub const MIN_SIZE: (f32, f32) = (480.0, 400.0);
 
+type Scene = (&'static str, fn(&mut App));
+
+/// Named starting states for `--snap out.png --scene NAME`.
+const SCENES: &[Scene] = &[
+    ("palette", |s| shell::palette::show(s)),
+    ("toast", |s| shell::toast::notify(s, "Saved", "Your preferences were saved.")),
+    ("collapsed", |s| *s.sidebar_open = false),
+];
+
 pub fn spec() -> AppSpec<App> {
     AppSpec {
         min_size: Some(MIN_SIZE),
+        scenes: SCENES,
         setup: Some(tick::setup),
         poll: Some(tick::poll),
         on_key: Some(shell::keys::on_key),

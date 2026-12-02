@@ -13,8 +13,10 @@
 
 pub mod chrome;
 pub mod keys;
+pub mod palette;
 pub mod sidebar;
 pub mod titlebar;
+pub mod toast;
 
 use orcflow_ui::palette::{Elevate as _, Pal, pal};
 use rune::{Cx, El, col, el, row};
@@ -38,7 +40,8 @@ pub fn view(s: &App, cx: &mut Cx<App>) -> El {
     cx.foreground(p.text);
     set_chrome(cx.chrome_insets(), zoom);
 
-    el().key("zoom").w_full().h_full().child(shell(s, p, cx))
+    let overlays = s.kernel.overlay_dispatcher.render_all(s, cx);
+    el().key("zoom").w_full().h_full().child(shell(s, p, cx)).children(overlays)
 }
 
 fn shell(s: &App, p: &Pal, cx: &mut Cx<App>) -> El {
@@ -78,5 +81,7 @@ fn shell(s: &App, p: &Pal, cx: &mut Cx<App>) -> El {
     window
 }
 
+#[cfg(test)]
+mod overlay_tests;
 #[cfg(test)]
 mod tests;
