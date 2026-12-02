@@ -1,0 +1,12 @@
+{
+  "app.name": "Orcflow",
+  "command.sidebar.toggle": "Toggle sidebar",
+  "command.zoom.in": "Zoom in",
+  "command.zoom.out": "Zoom out",
+  "command.zoom.reset": "Actual size",
+  "palette.empty": "No matching commands",
+  "palette.placeholder": "Search commands",
+  "palette.title": "Command palette",
+  "shell.sidebar": "Sidebar",
+  "shell.sidebar.toggle": "Toggle sidebar"
+}

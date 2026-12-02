@@ -1,16 +1,27 @@
 //! Window-level keys: whatever the focused control didn't take.
+//!
+//! Order: overlays' key bands, then Escape against the overlay stack, then commands' shortcuts.
 
-use std::sync::LazyLock;
-
-use rune::{KeyEvent, Keybind, Tx};
+use orcflow_kernel::OverlayEvent;
+use rune::{Key, KeyEvent, Tx};
 
 use crate::App;
+use crate::kernel::band;
 
-static TOGGLE_SIDEBAR: LazyLock<Keybind> = LazyLock::new(|| Keybind::new("mod+b"));
-
-pub fn on_key(s: &mut App, ev: &KeyEvent, _tx: &mut Tx) -> bool {
-    if TOGGLE_SIDEBAR.matches(ev) {
-        super::toggle_sidebar(s);
+pub fn on_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    // The dispatcher is shared (`Arc`), so cloning it frees `s` for the handlers.
+    let overlays = s.kernel.overlay_dispatcher.clone();
+    if band::ALL.iter().any(|b| overlays.handle_key_band(*b, s, ev, tx)) {
+        return true;
+    }
+    if ev.key == Key::Escape {
+        let effects = s.kernel.step_overlay(OverlayEvent::Escape);
+        if overlays.apply_effects(&effects, s, tx) || overlays.handle_escape(s, ev, tx) {
+            return true;
+        }
+    }
+    if let Some(cmd) = s.kernel.commands.find_key(s, ev, tx) {
+        (cmd.run)(s, tx);
         return true;
     }
     false

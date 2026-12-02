@@ -1,0 +1,17 @@
+//! Orcflow's design-system foundation for Rune: palettes and themes (`palette`, `themes`),
+//! typography and layout tokens (`style`), dialog sizing (`dialog`), the keyboard focus ring
+//! (`focus`), scroll containers (`scroller`) and reusable controls (`widgets`).
+//!
+//! Vendored from opencode-rune's `opencode-ui` (MIT, Copyright (c) 2026 Anomaly; see `NOTICE`).
+
+#![forbid(unsafe_code)]
+// Kept as vendored.
+#![allow(clippy::large_enum_variant, clippy::type_complexity)]
+
+pub mod dialog;
+pub mod focus;
+pub mod palette;
+pub mod scroller;
+pub mod style;
+pub mod themes;
+pub mod widgets;

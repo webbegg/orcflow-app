@@ -1,0 +1,70 @@
+//! Where the window's own controls sit over the shell (`Cx::chrome_insets`).
+//!
+//! - macOS: no titlebar row; the traffic lights share the sidebar's header line.
+//! - Windows, and Linux where Rune draws the frame (GNOME Wayland): a 44 pt row with the
+//!   caption buttons at its trailing end.
+//! - Linux under a native frame: no row.
+
+use std::cell::Cell;
+
+use rune::{ChromeInsets, Color, Titlebar};
+
+/// The titlebar the window declares: 44 pt on Windows and Linux, the sidebar header's 48 on macOS.
+pub const TITLEBAR_H: f32 = if cfg!(any(target_os = "windows", target_os = "linux")) { 44.0 } else { 48.0 };
+/// The shell's inset above the sidebar and panel.
+const TOP_INSET: f32 = 8.0;
+/// Below a titlebar row, only the panel's outline stays clear.
+const TOP_INSET_UNDER_ROW: f32 = 1.0;
+
+/// This frame's window chrome: plain data, read once per frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WindowChrome {
+    /// Where the traffic lights end from the leading edge; 0 without them.
+    pub lights_end: f32,
+    /// The titlebar row's height; 0 where the shell has none.
+    pub row_h: f32,
+    /// What the caption buttons take of the row's trailing end.
+    pub caption_w: f32,
+}
+
+thread_local! {
+    static CHROME: Cell<WindowChrome> = const { Cell::new(WindowChrome { lights_end: 0.0, row_h: 0.0, caption_w: 0.0 }) };
+}
+
+/// The titlebar height in window points at `zoom`: it grows with zoom in and holds zoomed out.
+pub fn titlebar_height(zoom: f32) -> f32 {
+    TITLEBAR_H * zoom.max(1.0)
+}
+
+/// macOS: the sidebar header's 48 pt line with the traffic lights centred on it.
+pub fn mac_titlebar(zoom: f32) -> Titlebar {
+    Titlebar::new(TITLEBAR_H).traffic_lights((20.0 * zoom - 7.0).round(), (24.0 * zoom - 7.0).round())
+}
+
+/// Notes the chrome for this frame's view, at the app's `zoom`.
+pub fn set_chrome(insets: ChromeInsets, zoom: f32) {
+    let caption_row = cfg!(target_os = "windows") || (cfg!(target_os = "linux") && insets.height > 0.0);
+    let row_h = if caption_row { titlebar_height(zoom) / zoom } else { 0.0 };
+    CHROME.with(|c| c.set(WindowChrome { lights_end: insets.leading, row_h, caption_w: insets.trailing }));
+}
+
+pub fn chrome() -> WindowChrome {
+    CHROME.with(Cell::get)
+}
+
+impl WindowChrome {
+    /// Where the sidebar and panel start: under the titlebar row, or the shell's inset.
+    pub fn top(&self) -> f32 {
+        if self.row_h > 0.0 { self.row_h + TOP_INSET_UNDER_ROW } else { TOP_INSET }
+    }
+
+    /// Whether the sidebar has its own header line (no titlebar row).
+    pub fn sidebar_header(&self) -> bool {
+        self.row_h == 0.0
+    }
+}
+
+/// Caption button symbols: white over a dark titlebar, black over a light one.
+pub fn caption_color(bg: Color) -> Color {
+    if bg.luminance() < 0.179 { Color::WHITE } else { Color::BLACK }
+}

@@ -1,0 +1,13 @@
+[package]
+name = "orcflow-kernel"
+description = "Shell kernel registries for Rune apps: tracked slots, overlays, lifecycle scheduler, and commands"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+orcflow-i18n = { path = "../orcflow-i18n" }
+rune.workspace = true
+
+[lints]
+workspace = true
