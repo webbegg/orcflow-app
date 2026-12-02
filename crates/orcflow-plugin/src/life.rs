@@ -10,7 +10,7 @@ pub enum Life {
     /// Booting; `attempt` counts retries after a failed start.
     Starting { attempt: u8 },
     Running,
-    /// Failed to start, retries spent. Reload tries again.
+    /// Failed to start with its retries spent, or overran its time budget. Reload tries again.
     Errored,
     /// Turned off by the user.
     Disabled,
@@ -28,6 +28,8 @@ pub enum Event {
     Reload,
     Disable,
     Enable,
+    /// A running plugin used more time than its budget.
+    Overran,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,6 +52,8 @@ impl Life {
             (_, Event::Disable) => (Life::Disabled, Vec::new()),
             (Life::Stopped | Life::Errored, Event::Start | Event::Reload) => (Life::Starting { attempt: 0 }, vec![Boot]),
             (Life::Running, Event::Reload) => (Life::Starting { attempt: 0 }, vec![Shutdown, Boot]),
+            // No retry: it would only overrun again.
+            (Life::Running, Event::Overran) => (Life::Errored, vec![Shutdown]),
             (Life::Starting { .. }, Event::Booted) => (Life::Running, Vec::new()),
             (Life::Starting { attempt }, Event::Failed) if attempt < RESTARTS => {
                 (Life::Starting { attempt: attempt + 1 }, vec![RetryLater])

@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 pub const ZOOM_MIN: f32 = 0.5;
 pub const ZOOM_MAX: f32 = 2.0;
@@ -91,6 +91,8 @@ pub struct Settings {
     pub keybinds: BTreeMap<String, String>,
     /// Ids of plugins the user turned off.
     pub plugins_disabled: BTreeSet<String>,
+    /// Installed plugins the user approved: id → the digest of the code they approved.
+    pub plugins_trusted: BTreeMap<String, String>,
 }
 
 impl Default for Settings {
@@ -106,6 +108,7 @@ impl Default for Settings {
             sidebar_on_launch: true,
             keybinds: BTreeMap::new(),
             plugins_disabled: BTreeSet::new(),
+            plugins_trusted: BTreeMap::new(),
         }
     }
 }
@@ -124,6 +127,7 @@ impl Settings {
             "sidebarOnLaunch": self.sidebar_on_launch,
             "keybinds": self.keybinds,
             "pluginsDisabled": self.plugins_disabled,
+            "pluginsTrusted": self.plugins_trusted,
         })
     }
 
@@ -133,13 +137,7 @@ impl Settings {
         let d = Settings::default();
         let str_of = |k: &str| v.get(k).and_then(Value::as_str);
         let opt_str = |k: &str| str_of(k).filter(|s| !s.is_empty()).map(str::to_owned);
-        let keybinds = v
-            .get("keybinds")
-            .and_then(Value::as_object)
-            .map(|m: &Map<String, Value>| {
-                m.iter().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned()))).collect()
-            })
-            .unwrap_or_default();
+        let keybinds = string_map(v, "keybinds");
         let plugins_disabled = v
             .get("pluginsDisabled")
             .and_then(Value::as_array)
@@ -160,6 +158,13 @@ impl Settings {
             sidebar_on_launch: v.get("sidebarOnLaunch").and_then(Value::as_bool).unwrap_or(d.sidebar_on_launch),
             keybinds,
             plugins_disabled,
+            plugins_trusted: string_map(v, "pluginsTrusted"),
         }
     }
+}
+
+/// The string-valued entries of the object at `key`; anything else in it is dropped.
+fn string_map(v: &Value, key: &str) -> BTreeMap<String, String> {
+    let entries = v.get(key).and_then(Value::as_object);
+    entries.map(|m| m.iter().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned()))).collect()).unwrap_or_default()
 }

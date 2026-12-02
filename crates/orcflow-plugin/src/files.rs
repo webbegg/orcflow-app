@@ -50,8 +50,8 @@ pub struct Plugin {
     pub dir: Option<PathBuf>,
     /// Kept files by `/`-separated path relative to the folder.
     pub files: BTreeMap<String, String>,
-    /// Changes when any kept file does (FNV-1a, not a security hash).
-    pub hash: u64,
+    /// BLAKE3 of the kept files, in hex: what the user trusts when they approve a plugin.
+    pub digest: String,
 }
 
 impl Plugin {
@@ -67,8 +67,8 @@ fn assemble(tier: Tier, dir: Option<PathBuf>, files: BTreeMap<String, String>) -
     if !files.contains_key(&manifest.entry) {
         return Err(LoadError::NoEntry(manifest.entry));
     }
-    let hash = content_hash(&files);
-    Ok(Plugin { manifest, tier, dir, files, hash })
+    let digest = content_digest(&files);
+    Ok(Plugin { manifest, tier, dir, files, digest })
 }
 
 /// Whether a plugin carries this file: its manifest, `.luaurc`, Luau modules outside hidden
@@ -107,22 +107,57 @@ fn walk(dir: &Path, prefix: &str, depth: usize, out: &mut BTreeMap<String, Strin
             if out.len() >= MAX_FILES {
                 return Err(LoadError::TooMany);
             }
-            let text = fs::read_to_string(entry.path()).map_err(|e| LoadError::Io(format!("{rel}: {e}")))?;
+            let text = read_checked(&entry.path(), &rel, &meta)?;
             out.insert(rel, text);
         }
     }
     Ok(())
 }
 
-fn content_hash(files: &BTreeMap<String, String>) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+/// Reads the file `checked` described (from `symlink_metadata`, so not a link), refusing it if
+/// the path now opens something else (swapped for a link to a file outside the plugin, say), and
+/// reading at most [`MAX_FILE_BYTES`] whatever its size is now.
+fn read_checked(path: &Path, rel: &str, checked: &fs::Metadata) -> Result<String, LoadError> {
+    use std::io::Read as _;
+    let io = |e: std::io::Error| LoadError::Io(format!("{rel}: {e}"));
+    let file = fs::File::open(path).map_err(io)?;
+    let opened = file.metadata().map_err(io)?;
+    if !opened.is_file() || !same_file(checked, &opened) {
+        return Err(LoadError::Io(format!("{rel}: changed while it was read")));
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_FILE_BYTES as u64 + 1).read_to_end(&mut bytes).map_err(io)?;
+    if bytes.len() > MAX_FILE_BYTES {
+        return Err(LoadError::TooLarge(rel.to_owned()));
+    }
+    String::from_utf8(bytes).map_err(|_| LoadError::Io(format!("{rel}: not UTF-8")))
+}
+
+#[cfg(unix)]
+fn same_file(a: &fs::Metadata, b: &fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+    (a.dev(), a.ino()) == (b.dev(), b.ino())
+}
+
+/// Without inode numbers in std, only the type is compared, so a file swapped for a link to
+/// another regular file is NOT caught here (open follows links); the read is still bounded.
+/// Orcflow ships on unix today.
+#[cfg(not(unix))]
+fn same_file(a: &fs::Metadata, b: &fs::Metadata) -> bool {
+    a.file_type() == b.file_type()
+}
+
+/// Each path and body goes in with its length first, so no two sets of files hash alike by
+/// moving bytes across a boundary.
+fn content_digest(files: &BTreeMap<String, String>) -> String {
+    let mut h = blake3::Hasher::new();
     for (path, body) in files {
-        for byte in path.bytes().chain([0]).chain(body.bytes()).chain([0]) {
-            h ^= u64::from(byte);
-            h = h.wrapping_mul(0x0100_0000_01b3);
+        for part in [path.as_bytes(), body.as_bytes()] {
+            h.update(&(part.len() as u64).to_le_bytes());
+            h.update(part);
         }
     }
-    h
+    h.finalize().to_hex().to_string()
 }
 
 /// Plugins found under some roots, one per id, sorted by id; and the folders that failed.
@@ -179,4 +214,55 @@ pub fn discover_with(known: Vec<Plugin>, roots: &[(Tier, PathBuf)]) -> Discovery
     found.errors.sort_by(|a, b| a.0.cmp(&b.0));
     found.plugins.sort_by(|a, b| a.manifest.id.cmp(&b.manifest.id));
     found
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use std::io::Write as _;
+
+    use super::*;
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("orcflow-read-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_swapped_for_a_symlink_after_the_check_is_refused() {
+        let dir = scratch("swap");
+        let (file, secret) = (dir.join("init.luau"), dir.join("secret"));
+        fs::write(&file, "return {}").unwrap();
+        fs::write(&secret, "private key").unwrap();
+        let checked = file.symlink_metadata().unwrap();
+        // Between the check and the read, something swaps the file for a link.
+        fs::remove_file(&file).unwrap();
+        std::os::unix::fs::symlink(&secret, &file).unwrap();
+        let err = read_checked(&file, "init.luau", &checked).unwrap_err();
+        assert!(matches!(err, LoadError::Io(ref m) if m.contains("changed")), "{err:?}");
+    }
+
+    #[test]
+    fn a_file_that_grew_after_the_check_is_cut_off_at_the_limit() {
+        let dir = scratch("grow");
+        let file = dir.join("init.luau");
+        fs::write(&file, "return {}").unwrap();
+        let checked = file.symlink_metadata().unwrap();
+        let big = "-".repeat(MAX_FILE_BYTES + 10);
+        fs::OpenOptions::new().append(true).open(&file).unwrap().write_all(big.as_bytes()).unwrap();
+        assert_eq!(read_checked(&file, "init.luau", &checked).unwrap_err(), LoadError::TooLarge("init.luau".into()));
+    }
+
+    #[test]
+    fn an_unchanged_file_reads_whole() {
+        let dir = scratch("same");
+        let file = dir.join("init.luau");
+        fs::write(&file, "return {}").unwrap();
+        let checked = file.symlink_metadata().unwrap();
+        assert_eq!(read_checked(&file, "init.luau", &checked).unwrap(), "return {}");
+    }
 }

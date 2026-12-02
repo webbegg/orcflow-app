@@ -8,6 +8,11 @@
 //! | `ctx:Toast(title, body?)` | A toast. |
 //! | `ctx:Get(key)`, `ctx:Set(key, value)` | The plugin's own saved values (plain data; `nil` removes). |
 //!
+//! Installed plugins (`<config>/plugins`) run only once the user approves their exact code on
+//! the Plugins page (see [`Approval`]); built-in and `--plugin-dir` plugins need no approval.
+//! Each plugin's total time in its VM is capped by a [`Budget`], and its output by a
+//! [`LogThrottle`].
+//!
 //! Script code never holds the app: what it asks for queues as a [`Request`] and is carried out
 //! once the VM returns, by [`drain`].
 
@@ -16,9 +21,10 @@ pub mod page;
 mod store;
 
 use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::Duration;
 
 use orcflow_kernel::{Feature, KernelBuilder};
 use orcflow_plugin::{Effect, Event, Life, Plugin, Tier};
@@ -47,6 +53,105 @@ pub const MAX_TITLE: usize = 120;
 /// Characters kept of a toast's title and body.
 pub const MAX_TOAST_TITLE: usize = 200;
 pub const MAX_TOAST_BODY: usize = 1000;
+
+/// How long one plugin may run inside each [`BUDGET_WINDOW`] seconds of app time.
+pub const BUDGET: Duration = Duration::from_millis(300);
+pub const BUDGET_WINDOW: f64 = 1.0;
+
+/// Time a plugin spent in its VM in the current window. The watchdog bounds each entry; this
+/// bounds their sum, so a plugin that yields often still can't slow every frame.
+#[derive(Debug, Default)]
+pub struct Budget {
+    window_start: f64,
+    used: Duration,
+}
+
+impl Budget {
+    /// Adds `spent` at `now`; whether the plugin is now over budget.
+    pub fn charge(&mut self, now: f64, spent: Duration) -> bool {
+        if now - self.window_start >= BUDGET_WINDOW {
+            *self = Budget { window_start: now, used: Duration::ZERO };
+        }
+        self.used += spent;
+        self.used > BUDGET
+    }
+}
+
+/// Lines of output (`print`, warnings) one plugin may write each second, and their length.
+pub const LOG_LINES: u32 = 20;
+pub const MAX_LOG_LINE: usize = 500;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum LogVerdict {
+    Write,
+    /// Over the limit for the first time this second: say lines are being dropped.
+    Notice,
+    Drop,
+}
+
+/// Counts a plugin's output lines per second.
+#[derive(Debug, Default)]
+pub struct LogThrottle {
+    window_start: f64,
+    lines: u32,
+}
+
+impl LogThrottle {
+    pub fn admit(&mut self, now: f64) -> LogVerdict {
+        if now - self.window_start >= 1.0 {
+            *self = LogThrottle { window_start: now, lines: 0 };
+        }
+        self.lines = self.lines.saturating_add(1);
+        match self.lines {
+            n if n <= LOG_LINES => LogVerdict::Write,
+            n if n == LOG_LINES + 1 => LogVerdict::Notice,
+            _ => LogVerdict::Drop,
+        }
+    }
+}
+
+impl LogThrottle {
+    /// What to write for one piece of plugin output, line by line, within the limit.
+    pub fn lines(&mut self, now: f64, id: &str, text: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        for line in text.lines() {
+            match self.admit(now) {
+                LogVerdict::Write => out.push(log_line(id, line)),
+                LogVerdict::Notice => out.push(log_line(id, "more output this second was dropped")),
+                LogVerdict::Drop => break,
+            }
+        }
+        out
+    }
+}
+
+/// One line of a plugin's output as written to stderr.
+/// Control characters (terminal escapes among them) become U+FFFD; tabs stay.
+pub fn log_line(id: &str, text: &str) -> String {
+    let clean: String = text.chars().map(|c| if c.is_control() && c != '\t' { '\u{fffd}' } else { c }).collect();
+    format!("plugin {id}: {}", ctx::cut(clean, MAX_LOG_LINE))
+}
+
+/// Writes a plugin's output line to stderr, within its [`LogThrottle`]. A closed stderr is
+/// ignored rather than taking the app down.
+fn log_writer(id: String) -> impl Fn(rune_luau::LogLevel, &str) + 'static {
+    use std::io::Write as _;
+    let (throttle, clock) = (RefCell::new(LogThrottle::default()), std::time::Instant::now());
+    move |level, text| {
+        let text = format!("[{level:?}] {text}");
+        let mut stderr = std::io::stderr().lock();
+        for line in throttle.borrow_mut().lines(clock.elapsed().as_secs_f64(), &id, &text) {
+            let _ = writeln!(stderr, "{line}");
+        }
+    }
+}
+
+fn overran_message() -> String {
+    format!(
+        "used too much time (over {} ms in {BUDGET_WINDOW} s), so it was stopped",
+        BUDGET.as_millis()
+    )
+}
 
 /// What a script asked the app for.
 #[derive(Debug, PartialEq)]
@@ -79,11 +184,44 @@ pub struct Loaded {
     store: Rc<RefCell<PluginStore>>,
     retry_at: Option<f64>,
     queued: Vec<Event>,
+    budget: Budget,
+    /// App time at the last poll, for charging work done between polls (commands).
+    last_now: f64,
+}
+
+/// Whether a plugin may run, as far as the user's approval goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Approval {
+    /// Built in, or loaded with `--plugin-dir`: the user chose it already.
+    NotNeeded,
+    Approved,
+    /// Installed and never approved.
+    New,
+    /// Approved once, but its code changed since.
+    Changed,
+}
+
+impl Approval {
+    pub fn waiting(self) -> bool {
+        matches!(self, Approval::New | Approval::Changed)
+    }
 }
 
 impl Loaded {
     pub fn id(&self) -> &str {
         &self.plugin.manifest.id
+    }
+
+    /// Installed plugins run only with the user's approval of this exact code (by digest).
+    pub fn approval(&self, approved: &BTreeMap<String, String>) -> Approval {
+        if self.plugin.tier != Tier::User {
+            return Approval::NotNeeded;
+        }
+        match approved.get(self.id()) {
+            Some(digest) if *digest == self.plugin.digest => Approval::Approved,
+            Some(_) => Approval::Changed,
+            None => Approval::New,
+        }
     }
 
     /// A value the plugin saved.
@@ -162,6 +300,8 @@ impl Plugins {
                     store: Rc::new(RefCell::new(store)),
                     retry_at: None,
                     queued: vec![Event::Start],
+                    budget: Budget::default(),
+                    last_now: 0.0,
                 }
             })
             .collect();
@@ -214,14 +354,25 @@ impl Plugins {
         }
     }
 
-    /// Steps each plugin's queued events and timers, and runs its due tasks; a plugin in
-    /// `disabled` is turned off before anything else runs. Returns whether anything changed.
-    fn step(&mut self, disabled: &BTreeSet<String>, now: f64, tx: &mut Tx) -> bool {
+    /// Steps each plugin's queued events and timers, and runs its due tasks. A plugin the user
+    /// turned off is turned off before anything else runs; one waiting for approval keeps its
+    /// events until it gets it. Returns whether anything changed.
+    fn step(&mut self, settings: &orcflow_settings::Settings, now: f64, tx: &mut Tx) -> bool {
         let mut changed = false;
         let requests = self.requests.clone();
         for p in &mut self.list {
+            let off = settings.plugins_disabled.contains(p.id());
+            if !off && p.approval(&settings.plugins_trusted).waiting() {
+                if p.script.is_some() {
+                    // Approval withdrawn while it ran: stop it, and start once approved again.
+                    p.shut_down();
+                    p.life = Life::Stopped;
+                    p.queued = vec![Event::Start];
+                    changed = true;
+                }
+                continue;
+            }
             let mut events = std::mem::take(&mut p.queued);
-            let off = disabled.contains(p.id());
             if off && p.life != Life::Disabled {
                 // Whatever was queued (the first Start among it) never runs.
                 events = vec![Event::Disable];
@@ -251,8 +402,14 @@ impl Plugins {
                     }
                 }
             }
+            p.last_now = now;
             if let Some(script) = &p.script {
+                let started = std::time::Instant::now();
                 changed |= script.poll(now, tx);
+                if p.budget.charge(now, started.elapsed()) {
+                    p.overran();
+                    changed = true;
+                }
             }
         }
         changed
@@ -263,6 +420,8 @@ impl Loaded {
     /// Starts a fresh VM; `Booted` or `Failed` for the life machine.
     fn boot(&mut self, requests: &Rc<RefCell<Vec<Request>>>) -> Event {
         self.shut_down();
+        // A fresh VM isn't charged for the last one's time.
+        self.budget = Budget::default();
         let m = &self.plugin.manifest;
         let mut sources = Sources::new().folder(m.id.clone()).entry(&m.entry);
         for (path, text) in self.plugin.files.iter().filter(|(p, _)| p.ends_with(".luau") || p.as_str() == ".luaurc") {
@@ -274,10 +433,9 @@ impl Loaded {
             store: self.store.clone(),
             requests: requests.clone(),
         };
-        let id = m.id.clone();
         let options = ScriptOptions::new()
             .start(move |lua, module, _vm| bindings.activate(lua, module))
-            .on_log(move |level, line| eprintln!("plugin {id} [{level:?}]: {line}"));
+            .on_log(log_writer(m.id.clone()));
         let script = Script::with_options(&m.id, sources, options);
         match script.error() {
             Some(err) => {
@@ -293,6 +451,17 @@ impl Loaded {
         }
     }
 
+    /// Stops a plugin that went over its [`Budget`].
+    fn overran(&mut self) {
+        for effect in self.life.step(Event::Overran) {
+            if effect == Effect::Shutdown {
+                self.shut_down();
+            }
+        }
+        self.error = Some(overran_message());
+        eprintln!("plugin {}: {}", self.id(), overran_message());
+    }
+
     fn shut_down(&mut self) {
         // Callbacks first: they hold on to the VM.
         self.contribs.borrow_mut().commands.clear();
@@ -302,9 +471,14 @@ impl Loaded {
 
 /// Runs plugin command `id` as a task in its VM.
 pub fn run_command(s: &mut App, id: &str, tx: &mut Tx) -> bool {
-    let ran = s.plugins.list.iter().filter(|p| p.life == Life::Running).find_map(|p| {
+    let ran = s.plugins.list.iter_mut().filter(|p| p.life == Life::Running).find_map(|p| {
         let run = p.contribs.borrow().commands.iter().find(|c| c.id == id).map(|c| c.run.clone())?;
-        Some(p.script.as_ref()?.spawn_fn(&run, (), Some(&mut *tx)))
+        let started = std::time::Instant::now();
+        let ran = p.script.as_ref()?.spawn_fn(&run, (), Some(&mut *tx));
+        if p.budget.charge(p.last_now, started.elapsed()) {
+            p.overran();
+        }
+        Some(ran)
     });
     let Some(ran) = ran else { return false };
     if let Err(e) = ran {
@@ -342,7 +516,7 @@ impl Feature<App> for PluginsFeature {
 
     fn register(&self, b: &mut KernelBuilder<App>) {
         b.schedule(stage::INGEST, "plugins.poll", |s: &mut App, now: f64, tx: &mut Tx| {
-            let stepped = s.plugins.step(&s.settings.plugins_disabled, now, tx);
+            let stepped = s.plugins.step(&s.settings, now, tx);
             drain(s) || stepped
         });
         b.schedule(stage::PERSIST, "plugins.save", |s: &mut App, _: f64, _: &mut Tx| {
