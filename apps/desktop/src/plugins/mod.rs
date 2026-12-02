@@ -110,9 +110,26 @@ impl LogThrottle {
     }
 }
 
+impl LogThrottle {
+    /// What to write for one piece of plugin output, line by line, within the limit.
+    pub fn lines(&mut self, now: f64, id: &str, text: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        for line in text.lines() {
+            match self.admit(now) {
+                LogVerdict::Write => out.push(log_line(id, line)),
+                LogVerdict::Notice => out.push(log_line(id, "more output this second was dropped")),
+                LogVerdict::Drop => break,
+            }
+        }
+        out
+    }
+}
+
 /// One line of a plugin's output as written to stderr.
+/// Control characters (terminal escapes among them) become U+FFFD; tabs stay.
 pub fn log_line(id: &str, text: &str) -> String {
-    format!("plugin {id}: {}", ctx::cut(text.to_owned(), MAX_LOG_LINE))
+    let clean: String = text.chars().map(|c| if c.is_control() && c != '\t' { '\u{fffd}' } else { c }).collect();
+    format!("plugin {id}: {}", ctx::cut(clean, MAX_LOG_LINE))
 }
 
 /// Writes a plugin's output line to stderr, within its [`LogThrottle`]. A closed stderr is
@@ -121,12 +138,11 @@ fn log_writer(id: String) -> impl Fn(rune_luau::LogLevel, &str) + 'static {
     use std::io::Write as _;
     let (throttle, clock) = (RefCell::new(LogThrottle::default()), std::time::Instant::now());
     move |level, text| {
-        let line = match throttle.borrow_mut().admit(clock.elapsed().as_secs_f64()) {
-            LogVerdict::Write => log_line(&id, &format!("[{level:?}] {text}")),
-            LogVerdict::Notice => log_line(&id, "more output this second was dropped"),
-            LogVerdict::Drop => return,
-        };
-        let _ = writeln!(std::io::stderr(), "{line}");
+        let text = format!("[{level:?}] {text}");
+        let mut stderr = std::io::stderr().lock();
+        for line in throttle.borrow_mut().lines(clock.elapsed().as_secs_f64(), &id, &text) {
+            let _ = writeln!(stderr, "{line}");
+        }
     }
 }
 
@@ -404,6 +420,8 @@ impl Loaded {
     /// Starts a fresh VM; `Booted` or `Failed` for the life machine.
     fn boot(&mut self, requests: &Rc<RefCell<Vec<Request>>>) -> Event {
         self.shut_down();
+        // A fresh VM isn't charged for the last one's time.
+        self.budget = Budget::default();
         let m = &self.plugin.manifest;
         let mut sources = Sources::new().folder(m.id.clone()).entry(&m.entry);
         for (path, text) in self.plugin.files.iter().filter(|(p, _)| p.ends_with(".luau") || p.as_str() == ".luaurc") {

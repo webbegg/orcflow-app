@@ -143,6 +143,27 @@ fn withdrawing_approval_stops_a_running_plugin() {
 }
 
 #[test]
+fn a_command_of_a_plugin_whose_approval_was_withdrawn_does_not_run() {
+    let mut rt = on_plugins(App::with_plugins(vec![installed(Tier::User, GREET_KEYED)], None));
+    click(&mut rt, "plugin-hello-approve");
+    press(&mut rt, Key::Escape, Default::default());
+    rt.state.change_settings(|s| {
+        s.plugins_trusted.clear();
+    });
+    // Input is handled after the frame's plugin step, which stops it first. (Checked: with
+    // approval kept, the same key shows the toast.)
+    rt.key(rune::KeyEvent { key: Key::Command('h'), mods: rune::Mods { shift: true, ..primary() } });
+    rt.frame(0.0);
+    assert!(!has_text(&rt, "Hello"), "no toast from it");
+}
+
+const GREET_KEYED: &str = r#"
+return { activate = function(ctx)
+    ctx:AddCommand({ id = "hello.greet", title = "Say hello", keybind = "mod+shift+h", run = function() ctx:Toast("Hello") end })
+end }
+"#;
+
+#[test]
 fn changed_code_needs_approval_again() {
     let mut app = App::with_plugins(vec![installed(Tier::User, GREET)], None);
     app.change_settings(|s| {

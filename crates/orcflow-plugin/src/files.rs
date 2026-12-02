@@ -139,7 +139,9 @@ fn same_file(a: &fs::Metadata, b: &fs::Metadata) -> bool {
     (a.dev(), a.ino()) == (b.dev(), b.ino())
 }
 
-/// Without inode numbers in std, only the type is compared; the read is still bounded.
+/// Without inode numbers in std, only the type is compared, so a file swapped for a link to
+/// another regular file is NOT caught here (open follows links); the read is still bounded.
+/// Orcflow ships on unix today.
 #[cfg(not(unix))]
 fn same_file(a: &fs::Metadata, b: &fs::Metadata) -> bool {
     a.file_type() == b.file_type()

@@ -231,6 +231,28 @@ fn a_plugin_that_keeps_yielding_but_hogs_time_is_stopped() {
     assert!(rt.state.plugins.commands().is_empty(), "its commands are withdrawn");
 }
 
+const HOG: &str = r#"return { activate = function(ctx)
+    task.spawn(function()
+        while true do
+            local t = os.clock()
+            while os.clock() - t < 0.06 do end
+            task.wait()
+        end
+    end)
+end }"#;
+
+#[test]
+fn a_reload_starts_with_a_fresh_budget() {
+    let mut rt = with(HOG);
+    for _ in 0..12 {
+        rt.frame(0.05);
+    }
+    assert_eq!(rt.state.plugins.get("hello").unwrap().life, Life::Errored);
+    rt.state.plugins.reload("hello");
+    rt.frame(0.0);
+    assert_eq!(rt.state.plugins.get("hello").unwrap().life, Life::Running, "not charged for its last run");
+}
+
 #[test]
 fn the_budget_counts_time_within_a_window() {
     use std::time::Duration;
@@ -253,6 +275,17 @@ fn plugin_output_is_limited_per_second_with_one_notice() {
     assert_eq!(t.admit(0.2), LogVerdict::Notice, "the first line over says so");
     assert_eq!(t.admit(0.3), LogVerdict::Drop);
     assert_eq!(t.admit(1.2), LogVerdict::Write, "the next second starts over");
+}
+
+#[test]
+fn the_limit_counts_lines_not_calls_and_control_characters_are_replaced() {
+    let mut t = LogThrottle::default();
+    let out = t.lines(0.0, "hello", "one\ntwo\x1b[31m\tred");
+    assert_eq!(out, ["plugin hello: one", "plugin hello: two\u{fffd}[31m\tred"]);
+    let flood = "x\n".repeat(100);
+    let out = t.lines(0.1, "hello", &flood);
+    assert_eq!(out.len(), (LOG_LINES - 2) as usize + 1, "up to the limit, then one notice");
+    assert!(out.last().unwrap().contains("dropped"));
 }
 
 #[test]
