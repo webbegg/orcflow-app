@@ -35,6 +35,19 @@ pub use store::PluginStore;
 /// How long a plugin that failed to start waits before its one retry.
 pub const RETRY_SECS: f64 = 2.0;
 
+// Caps on what a script can make the host hold. Luau's own memory limit covers the VM, not
+// copies on the Rust side; these keep those small whatever a script does.
+/// Requests waiting to be carried out, across all plugins.
+pub const MAX_QUEUED: usize = 32;
+/// Commands one plugin can add.
+pub const MAX_COMMANDS: usize = 64;
+/// Characters in a command id after the `<plugin>.` prefix, and in a command title.
+pub const MAX_NAME: usize = 64;
+pub const MAX_TITLE: usize = 120;
+/// Characters kept of a toast's title and body.
+pub const MAX_TOAST_TITLE: usize = 200;
+pub const MAX_TOAST_BODY: usize = 1000;
+
 /// What a script asked the app for.
 #[derive(Debug, PartialEq)]
 pub enum Request {

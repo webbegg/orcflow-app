@@ -23,7 +23,7 @@ pub enum LoadError {
     TooLarge(String),
     TooMany,
     Io(String),
-    /// Another folder of the same tier already has this id.
+    /// Another folder of the same tier has this id too, so neither loads.
     Duplicate(String),
 }
 
@@ -36,7 +36,7 @@ impl std::fmt::Display for LoadError {
             LoadError::TooLarge(p) => write!(f, "{p} is over {} KiB", MAX_FILE_BYTES / 1024),
             LoadError::TooMany => write!(f, "more than {MAX_FILES} files"),
             LoadError::Io(e) => f.write_str(e),
-            LoadError::Duplicate(id) => write!(f, "another plugin already has id {id}"),
+            LoadError::Duplicate(id) => write!(f, "another folder also has id {id}"),
         }
     }
 }
@@ -159,22 +159,24 @@ pub fn discover_with(known: Vec<Plugin>, roots: &[(Tier, PathBuf)]) -> Discovery
             }
         }
     }
-    // Highest tier first; the sort is stable, so folders keep their order within a tier.
-    candidates.sort_by_key(|p| std::cmp::Reverse(p.tier));
-    let mut winners: HashMap<String, Tier> = HashMap::new();
+    // Each id goes to its highest tier. Two folders sharing an id in that tier both fail:
+    // picking one by folder name would let a folder named to sort first take the other's data.
+    let mut by_id: HashMap<String, Vec<Plugin>> = HashMap::new();
     for p in candidates {
-        match winners.get(&p.manifest.id) {
-            Some(&tier) if tier == p.tier => {
-                let dir = p.dir.clone().unwrap_or_default();
-                found.errors.push((dir, LoadError::Duplicate(p.manifest.id)));
-            }
-            Some(_) => {}
-            None => {
-                winners.insert(p.manifest.id.clone(), p.tier);
-                found.plugins.push(p);
+        by_id.entry(p.manifest.id.clone()).or_default().push(p);
+    }
+    for (id, mut group) in by_id {
+        let Some(top) = group.iter().map(|p| p.tier).max() else { continue };
+        group.retain(|p| p.tier == top);
+        if group.len() == 1 {
+            found.plugins.extend(group);
+        } else {
+            for p in group {
+                found.errors.push((p.dir.unwrap_or_default(), LoadError::Duplicate(id.clone())));
             }
         }
     }
+    found.errors.sort_by(|a, b| a.0.cmp(&b.0));
     found.plugins.sort_by(|a, b| a.manifest.id.cmp(&b.manifest.id));
     found
 }

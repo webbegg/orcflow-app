@@ -9,7 +9,10 @@ use rune_luau::Data;
 use rune_luau::mlua::{self, FromLua, Function, Lua, Table, Value};
 use serde_json::Value as Json;
 
-use super::{Contribs, PluginCommand, PluginStore, Request};
+use super::{
+    Contribs, MAX_COMMANDS, MAX_NAME, MAX_QUEUED, MAX_TITLE, MAX_TOAST_BODY, MAX_TOAST_TITLE, PluginCommand, PluginStore,
+    Request,
+};
 
 /// What one plugin's bindings reach.
 pub(super) struct Bindings {
@@ -21,6 +24,15 @@ pub(super) struct Bindings {
 
 fn fail(msg: String) -> mlua::Error {
     mlua::Error::runtime(msg)
+}
+
+/// The first `max` characters of `s`, with an ellipsis if any were cut.
+fn cut(mut s: String, max: usize) -> String {
+    if let Some((at, _)) = s.char_indices().nth(max) {
+        s.truncate(at);
+        s.push('\u{2026}');
+    }
+    s
 }
 
 impl Bindings {
@@ -40,7 +52,13 @@ impl Bindings {
             if !id.starts_with(&prefix) || id.len() == prefix.len() {
                 return Err(fail(format!("command id {id:?} must start with \"{prefix}\"")));
             }
+            if id.len() - prefix.len() > MAX_NAME {
+                return Err(fail(format!("command id is too long (over {MAX_NAME} characters after \"{prefix}\")")));
+            }
             let title: String = spec.get("title")?;
+            if title.chars().count() > MAX_TITLE {
+                return Err(fail(format!("command title is too long (over {MAX_TITLE} characters)")));
+            }
             let run: Function = spec.get("run")?;
             let keybind = match spec.get::<Option<String>>("keybind")? {
                 None => None,
@@ -50,6 +68,9 @@ impl Bindings {
             if c.commands.iter().any(|x| x.id == id) {
                 return Err(fail(format!("command {id:?} was already added")));
             }
+            if c.commands.len() >= MAX_COMMANDS {
+                return Err(fail(format!("too many commands (a plugin can add {MAX_COMMANDS})")));
+            }
             c.commands.push(PluginCommand { id: intern(&id), title, keybind, run });
             Ok(())
         })?;
@@ -57,7 +78,12 @@ impl Bindings {
 
         let requests = self.requests.clone();
         let toast = lua.create_function(move |_, (_this, title, body): (Value, String, Option<String>)| {
-            requests.borrow_mut().push(Request::Toast { title, body: body.unwrap_or_default() });
+            let mut queue = requests.borrow_mut();
+            if queue.len() >= MAX_QUEUED {
+                return Err(fail(format!("too many toasts at once (over {MAX_QUEUED})")));
+            }
+            let (title, body) = (cut(title, MAX_TOAST_TITLE), cut(body.unwrap_or_default(), MAX_TOAST_BODY));
+            queue.push(Request::Toast { title, body });
             Ok(())
         })?;
         ctx.set("Toast", toast)?;

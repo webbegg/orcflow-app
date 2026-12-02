@@ -40,6 +40,61 @@ fn toasted(rt: &Runtime<App>, title: &str) -> bool {
     texts(rt).iter().any(|t| t == title)
 }
 
+fn failed_with(rt: &Runtime<App>, needle: &str) -> bool {
+    let p = rt.state.plugins.get("hello").unwrap();
+    p.error.as_deref().is_some_and(|e| e.contains(needle))
+}
+
+#[test]
+fn a_toast_flood_is_refused_before_it_reaches_the_host() {
+    let rt = with(
+        r#"return { activate = function(ctx)
+            local s = string.rep("x", 10000)
+            for i = 1, 100000 do ctx:Toast(s) end
+        end }"#,
+    );
+    assert!(failed_with(&rt, "too many toasts"));
+    assert!(rt.state.plugins.requests.borrow().len() <= MAX_QUEUED);
+}
+
+#[test]
+fn toast_text_is_cut_to_a_readable_length() {
+    let mut rt = with(
+        r#"return { activate = function(ctx)
+            ctx:AddCommand({ id = "hello.long", title = "Long", run = function()
+                ctx:Toast(string.rep("t", 5000), string.rep("b", 50000))
+            end })
+        end }"#,
+    );
+    press(&mut rt, Key::Command('k'), primary());
+    click(&mut rt, "palette-row-hello.long");
+    assert!(texts(&rt).iter().any(|t| t.starts_with("ttt")), "the toast showed");
+    let longest = texts(&rt).iter().map(|t| t.chars().count()).max().unwrap();
+    assert!(longest <= MAX_TOAST_BODY + 1, "{longest}");
+}
+
+#[test]
+fn commands_are_capped_in_number_and_length() {
+    let rt = with(
+        r#"return { activate = function(ctx)
+            for i = 1, 1000 do
+                ctx:AddCommand({ id = "hello.c" .. i, title = "C", run = function() end })
+            end
+        end }"#,
+    );
+    assert!(failed_with(&rt, "too many commands"));
+    assert!(rt.state.plugins.commands().is_empty(), "a plugin that failed to start adds nothing");
+
+    let rt = with(r#"return { activate = function(ctx)
+        ctx:AddCommand({ id = "hello." .. string.rep("x", 200), title = "C", run = function() end })
+    end }"#);
+    assert!(failed_with(&rt, "too long"));
+    let rt = with(r#"return { activate = function(ctx)
+        ctx:AddCommand({ id = "hello.x", title = string.rep("t", 1000), run = function() end })
+    end }"#);
+    assert!(failed_with(&rt, "too long"));
+}
+
 #[test]
 fn a_plugin_starts_on_the_first_frame() {
     let rt = with(GREET);

@@ -80,13 +80,13 @@ pub fn parse_manifest(json: &str) -> Result<Manifest, ManifestError> {
     })
 }
 
+/// One lowercase word (`a-z`, digits, `-`). No dots: a plugin's commands are `<id>.<name>`, so a
+/// dotted id would be a namespace inside another plugin's.
 fn valid_id(id: &str) -> bool {
+    let mut chars = id.chars();
     id.len() <= MAX_ID
-        && id.split('.').all(|word| {
-            let mut chars = word.chars();
-            chars.next().is_some_and(|c| c.is_ascii_lowercase())
-                && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
-        })
+        && chars.next().is_some_and(|c| c.is_ascii_lowercase())
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
 fn valid_entry(entry: &str) -> bool {

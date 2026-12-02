@@ -46,12 +46,13 @@ fn a_minimal_manifest_gets_defaults() {
 }
 
 #[test]
-fn ids_are_lowercase_dotted_words() {
-    for good in ["hello", "acme.clock", "a1-b.c-2"] {
+fn ids_are_lowercase_words_without_dots() {
+    // No dots: `acme` could otherwise add `acme.vault.x`, a command in plugin `acme.vault`'s space.
+    for good in ["hello", "acme-clock", "a1-b-c-2"] {
         let json = format!(r#"{{"id":"{good}","name":"x","version":"1"}}"#);
         assert!(parse_manifest(&json).is_ok(), "{good}");
     }
-    for bad in ["", "Hello", "1abc", "a..b", "a/b", ".a", "a.", "a b", &"x".repeat(65)] {
+    for bad in ["", "Hello", "1abc", "acme.clock", "a..b", "a/b", ".a", "a.", "a b", &"x".repeat(65)] {
         let json = format!(r#"{{"id":"{bad}","name":"x","version":"1"}}"#);
         assert_eq!(parse_manifest(&json).unwrap_err(), ManifestError::Id, "{bad:?}");
     }
@@ -172,14 +173,29 @@ fn the_higher_tier_wins_a_shared_id() {
 }
 
 #[test]
-fn a_duplicate_id_in_one_tier_keeps_the_first_folder() {
+fn a_duplicate_id_in_one_tier_loads_neither_folder() {
+    // Otherwise a folder named to sort first could take another plugin's saved data.
     let root = scratch();
     plugin(&root, "a", "same");
     plugin(&root, "b", "same");
+    plugin(&root, "c", "other");
     let found = discover(&[(Tier::User, root.clone())]);
+    let ids: Vec<&str> = found.plugins.iter().map(|p| p.manifest.id.as_str()).collect();
+    assert_eq!(ids, ["other"]);
+    let mut dirs: Vec<_> = found.errors.iter().map(|(d, _)| d.clone()).collect();
+    dirs.sort();
+    assert_eq!(dirs, [root.join("a"), root.join("b")], "both are reported");
+}
+
+#[test]
+fn a_lower_tier_duplicate_does_not_unseat_a_higher_one() {
+    let (user, dev) = (scratch(), scratch());
+    plugin(&dev, "d", "same");
+    plugin(&user, "a", "same");
+    plugin(&user, "b", "same");
+    let found = discover(&[(Tier::User, user), (Tier::Dev, dev)]);
     assert_eq!(found.plugins.len(), 1);
-    assert_eq!(found.plugins[0].dir.as_deref(), Some(root.join("a").as_path()));
-    assert_eq!(found.errors.len(), 1, "the second is reported");
+    assert_eq!(found.plugins[0].tier, Tier::Dev);
 }
 
 #[test]
