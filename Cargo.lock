@@ -2256,10 +2256,12 @@ version = "0.1.0"
 dependencies = [
  "orcflow-i18n",
  "orcflow-kernel",
+ "orcflow-settings",
  "orcflow-ui",
  "rune",
  "rune-kit",
  "rune-theme-opencode",
+ "serde_json",
 ]
 
 [[package]]
@@ -2275,6 +2277,13 @@ version = "0.1.0"
 dependencies = [
  "orcflow-i18n",
  "rune",
+]
+
+[[package]]
+name = "orcflow-settings"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]

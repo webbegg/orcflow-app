@@ -4,6 +4,7 @@
 
 pub mod app;
 pub mod kernel;
+pub mod prefs;
 pub mod shell;
 pub mod tick;
 
@@ -30,10 +31,10 @@ pub fn spec() -> AppSpec<App> {
         setup: Some(tick::setup),
         poll: Some(tick::poll),
         on_key: Some(shell::keys::on_key),
-        ..AppSpec::new(TITLE, WINDOW_SIZE, App::default, shell::view)
+        ..AppSpec::new(TITLE, WINDOW_SIZE, App::launch, shell::view)
     }
 }
 
 pub fn run() {
-    rune::run(spec());
+    rune::App::new(spec()).on_close(|s, _| prefs::on_close(s)).on_quit(|s, _| prefs::on_close(s)).run();
 }

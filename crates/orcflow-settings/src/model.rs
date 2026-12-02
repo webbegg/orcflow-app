@@ -1,0 +1,138 @@
+use std::collections::BTreeMap;
+
+use serde_json::{Map, Value, json};
+
+pub const ZOOM_MIN: f32 = 0.5;
+pub const ZOOM_MAX: f32 = 2.0;
+
+/// Defines a stored enum: variants, their JSON names, and a tolerant `parse` (unknown → default).
+macro_rules! choice {
+    ($(#[$m:meta])* $name:ident { $($(#[$vm:meta])* $v:ident = $s:literal),+ $(,)? } default $d:ident) => {
+        $(#[$m])*
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+        pub enum $name { $($(#[$vm])* $v,)+ }
+        impl Default for $name {
+            fn default() -> Self { $name::$d }
+        }
+        impl $name {
+            pub const ALL: &[$name] = &[$($name::$v),+];
+            pub fn name(self) -> &'static str { match self { $($name::$v => $s),+ } }
+            pub fn parse(s: Option<&str>) -> Self {
+                match s { $(Some($s) => $name::$v,)+ _ => $name::$d }
+            }
+        }
+    };
+}
+
+choice! {
+    /// Light or dark: follow the system, or force one.
+    Scheme { System = "system", Light = "light", Dark = "dark" } default System
+}
+
+choice! {
+    /// Animations: follow the system's reduce-motion setting, or force it on or off.
+    ReduceMotion { System = "system", On = "on", Off = "off" } default System
+}
+
+impl Scheme {
+    pub fn is_dark(self, system_dark: bool) -> bool {
+        match self {
+            Scheme::System => system_dark,
+            Scheme::Light => false,
+            Scheme::Dark => true,
+        }
+    }
+}
+
+impl ReduceMotion {
+    pub fn resolve(self, system: bool) -> bool {
+        match self {
+            ReduceMotion::System => system,
+            ReduceMotion::On => true,
+            ReduceMotion::Off => false,
+        }
+    }
+}
+
+/// Every preference the app stores. Flat; one JSON object on disk with camelCase keys.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Settings {
+    pub scheme: Scheme,
+    /// Theme id; `None` uses the default theme.
+    pub theme: Option<String>,
+    /// Interface font family; empty uses the default.
+    pub ui_font: String,
+    /// Code font family; empty uses the default.
+    pub code_font: String,
+    pub zoom: f32,
+    pub reduce_motion: ReduceMotion,
+    /// Locale id; `None` follows the system.
+    pub language: Option<String>,
+    /// Whether the sidebar starts open.
+    pub sidebar_on_launch: bool,
+    /// Command id → keybind spec ("mod+shift+b"; "none" unbinds). Only overrides are stored.
+    pub keybinds: BTreeMap<String, String>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            scheme: Scheme::System,
+            theme: None,
+            ui_font: String::new(),
+            code_font: String::new(),
+            zoom: 1.0,
+            reduce_motion: ReduceMotion::System,
+            language: None,
+            sidebar_on_launch: true,
+            keybinds: BTreeMap::new(),
+        }
+    }
+}
+
+impl Settings {
+    pub fn to_json(&self) -> Value {
+        json!({
+            "scheme": self.scheme.name(),
+            "theme": self.theme,
+            "uiFont": self.ui_font,
+            "codeFont": self.code_font,
+            // Widening f32 to f64 would write 0.9 as 0.8999999761581421.
+            "zoom": (f64::from(self.zoom) * 100.0).round() / 100.0,
+            "reduceMotion": self.reduce_motion.name(),
+            "language": self.language,
+            "sidebarOnLaunch": self.sidebar_on_launch,
+            "keybinds": self.keybinds,
+        })
+    }
+
+    /// Reads whatever is usable: a missing or malformed field keeps its default, so old and
+    /// hand-edited files always load.
+    pub fn from_json(v: &Value) -> Self {
+        let d = Settings::default();
+        let str_of = |k: &str| v.get(k).and_then(Value::as_str);
+        let opt_str = |k: &str| str_of(k).filter(|s| !s.is_empty()).map(str::to_owned);
+        let keybinds = v
+            .get("keybinds")
+            .and_then(Value::as_object)
+            .map(|m: &Map<String, Value>| {
+                m.iter().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned()))).collect()
+            })
+            .unwrap_or_default();
+        Self {
+            scheme: Scheme::parse(str_of("scheme")),
+            theme: opt_str("theme"),
+            ui_font: str_of("uiFont").unwrap_or_default().to_owned(),
+            code_font: str_of("codeFont").unwrap_or_default().to_owned(),
+            zoom: v
+                .get("zoom")
+                .and_then(Value::as_f64)
+                .filter(|z| z.is_finite())
+                .map_or(d.zoom, |z| (z as f32).clamp(ZOOM_MIN, ZOOM_MAX)),
+            reduce_motion: ReduceMotion::parse(str_of("reduceMotion")),
+            language: opt_str("language"),
+            sidebar_on_launch: v.get("sidebarOnLaunch").and_then(Value::as_bool).unwrap_or(d.sidebar_on_launch),
+            keybinds,
+        }
+    }
+}

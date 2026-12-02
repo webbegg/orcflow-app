@@ -28,7 +28,7 @@ pub const PANEL_RADIUS: f32 = 10.0;
 const PANEL_INSET: f32 = 8.0;
 
 pub fn view(s: &App, cx: &mut Cx<App>) -> El {
-    let zoom = *s.zoom;
+    let zoom = s.zoom();
     cx.zoom(zoom);
     let p = pal(cx.system_dark());
     if cfg!(target_os = "macos") {

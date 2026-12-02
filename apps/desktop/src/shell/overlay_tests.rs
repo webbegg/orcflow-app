@@ -76,7 +76,7 @@ fn arrows_move_the_selection_and_enter_runs_it_and_closes() {
     press(&mut rt, Key::Down, Mods::default());
     press(&mut rt, Key::Up, Mods::default());
     press(&mut rt, Key::Enter, Mods::default());
-    assert_eq!(*rt.state.zoom, 0.9, "zoom.out ran");
+    assert_eq!(rt.state.zoom(), 0.9, "zoom.out ran");
     assert!(!rt.state.kernel.slots.get(&PALETTE).open);
     assert!(rt.state.kernel.overlays.is_empty());
 }
