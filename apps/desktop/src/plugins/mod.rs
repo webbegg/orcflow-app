@@ -193,6 +193,8 @@ pub enum Request {
 
 /// A command a plugin added.
 pub struct PluginCommand {
+    /// The VM that added it ([`Contribs`]).
+    vm: u64,
     pub id: &'static str,
     pub title: String,
     pub keybind: Option<Keybind>,
@@ -201,6 +203,7 @@ pub struct PluginCommand {
 
 /// A settings page a plugin added.
 pub struct PluginPage {
+    vm: u64,
     /// `<plugin>.<page>`.
     pub id: &'static str,
     pub title: String,
@@ -208,17 +211,35 @@ pub struct PluginPage {
     render: rune_luau::mlua::Function,
 }
 
-/// What a plugin's running VM contributed; cleared when it stops.
+/// What a plugin's VMs contributed, each entry tagged with the VM that added it; cleared when
+/// the plugin stops. Only the running VM's entries count: a VM rune-luau starts on its own (the
+/// error card's Reload) adds its entries as it starts, and whether it replaces the running one
+/// or fails, the other VM's entries are left behind, holding functions of a dropped VM. Readers
+/// go through [`Loaded::vm`]; [`Contribs::keep`] drops the rest.
 #[derive(Default)]
 pub struct Contribs {
-    pub commands: Vec<PluginCommand>,
-    pub pages: Vec<PluginPage>,
+    commands: Vec<PluginCommand>,
+    pages: Vec<PluginPage>,
 }
 
 impl Contribs {
     fn clear(&mut self) {
         self.commands.clear();
         self.pages.clear();
+    }
+
+    /// Keeps only VM `vm`'s entries.
+    fn keep(&mut self, vm: Option<u64>) {
+        self.commands.retain(|c| Some(c.vm) == vm);
+        self.pages.retain(|p| Some(p.vm) == vm);
+    }
+
+    fn commands_of(&self, vm: Option<u64>) -> impl Iterator<Item = &PluginCommand> {
+        self.commands.iter().filter(move |c| Some(c.vm) == vm)
+    }
+
+    fn pages_of(&self, vm: Option<u64>) -> impl Iterator<Item = &PluginPage> {
+        self.pages.iter().filter(move |p| Some(p.vm) == vm)
     }
 }
 
@@ -257,6 +278,14 @@ impl Approval {
 impl Loaded {
     pub fn id(&self) -> &str {
         &self.plugin.manifest.id
+    }
+
+    /// The running VM, whose contributions count.
+    fn vm(&self) -> Option<u64> {
+        if self.life != Life::Running {
+            return None;
+        }
+        self.script.as_ref().and_then(Script::vm_id)
     }
 
     /// Installed plugins run only with the user's approval of this exact code (by digest).
@@ -377,12 +406,10 @@ impl Plugins {
     pub fn commands(&self) -> Vec<Cmd> {
         self.list
             .iter()
-            .filter(|p| p.life == Life::Running)
             .flat_map(|p| {
                 p.contribs
                     .borrow()
-                    .commands
-                    .iter()
+                    .commands_of(p.vm())
                     .map(|c| Cmd { id: c.id, title: c.title.clone(), default: c.keybind.clone(), hidden: false, enabled: true })
                     .collect::<Vec<_>>()
             })
@@ -393,8 +420,7 @@ impl Plugins {
     pub fn pages(&self) -> Vec<(&'static str, String)> {
         self.list
             .iter()
-            .filter(|p| p.life == Life::Running)
-            .flat_map(|p| p.contribs.borrow().pages.iter().map(|pg| (pg.id, pg.title.clone())).collect::<Vec<_>>())
+            .flat_map(|p| p.contribs.borrow().pages_of(p.vm()).map(|pg| (pg.id, pg.title.clone())).collect::<Vec<_>>())
             .collect()
     }
 
@@ -461,6 +487,7 @@ impl Plugins {
             if let Some(script) = &p.script {
                 changed |= Meter::timed(&p.meter, || script.poll(now, tx));
             }
+            p.contribs.borrow_mut().keep(p.vm());
             if std::mem::take(&mut p.meter.borrow_mut().over) && p.life == Life::Running {
                 p.overran();
                 changed = true;
@@ -491,12 +518,14 @@ impl Loaded {
             store: self.store.clone(),
             requests: requests.clone(),
         };
-        let meter = self.meter.clone();
+        let (meter, read_meter) = (self.meter.clone(), self.meter.clone());
         let options = surface::options(ScriptOptions::new())
-            .start(move |lua, module, _vm| bindings.activate(lua, module))
+            .start(move |lua, module, vm| bindings.activate(lua, module, vm))
             // A press on one of its pages is charged; what it asked for is carried out by the
             // poll later in the same frame.
             .around(move |_state, tx, run| Meter::timed(&meter, || run(tx)))
+            // List rows and their keys, built as the page lays out.
+            .around_read(move |_state, run| Meter::timed(&read_meter, run))
             .on_log(log_writer(m.id.clone()));
         let script = Script::with_options(&m.id, sources, options);
         match script.error() {
@@ -533,8 +562,8 @@ impl Loaded {
 
 /// Runs plugin command `id` as a task in its VM.
 pub fn run_command(s: &mut App, id: &str, tx: &mut Tx) -> bool {
-    let ran = s.plugins.list.iter_mut().filter(|p| p.life == Life::Running).find_map(|p| {
-        let run = p.contribs.borrow().commands.iter().find(|c| c.id == id).map(|c| c.run.clone())?;
+    let ran = s.plugins.list.iter_mut().find_map(|p| {
+        let run = p.contribs.borrow().commands_of(p.vm()).find(|c| c.id == id).map(|c| c.run.clone())?;
         let script = p.script.as_ref()?;
         let ran = Meter::timed(&p.meter, || script.spawn_fn(&run, (), Some(&mut *tx)));
         if std::mem::take(&mut p.meter.borrow_mut().over) {

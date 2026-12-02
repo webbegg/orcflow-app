@@ -118,6 +118,67 @@ fn a_render_error_shows_why_and_the_app_goes_on() {
     assert!(shown(&rt, "settings-rail"));
 }
 
+/// Counts its starts in saved data; the second start adds a command, then fails.
+const RESTARTS: &str = r#"
+return { activate = function(ctx)
+    local boots = (ctx:Get("boots") or 0) + 1
+    ctx:Set("boots", boots)
+    ctx:AddCommand({ id = "hello.c" .. boots, title = "C", keybind = "mod+shift+h", run = function() ctx:Toast("ran " .. boots) end })
+    ctx:AddSettingsPage({ id = "prefs", title = "Hello prefs", render = function() error("bad page") end })
+    if boots == 2 then error("second start fails") end
+end }
+"#;
+
+fn command_ids(rt: &Runtime<App>) -> Vec<&'static str> {
+    rt.state.plugins.commands().iter().map(|c| c.id).collect()
+}
+
+#[test]
+fn a_failed_reload_from_the_error_card_keeps_the_running_contributions() {
+    let mut rt = on_page(RESTARTS);
+    assert!(has_text(&rt, "bad page"));
+    click(&mut rt, "luau-reload");
+    rt.frame(0.0);
+    assert_eq!(command_ids(&rt), ["hello.c1"], "nothing from the VM that failed to start");
+    press(&mut rt, Key::Command('h'), rune::Mods { shift: true, ..primary() });
+    assert!(has_text(&rt, "ran 1"));
+}
+
+#[test]
+fn a_reload_from_the_error_card_replaces_the_contributions() {
+    let mut rt = on_page(&RESTARTS.replace("boots == 2", "boots == 99"));
+    click(&mut rt, "luau-reload");
+    rt.frame(0.0);
+    assert_eq!(command_ids(&rt), ["hello.c2"], "the new VM's, not both");
+    assert_eq!(rt.state.plugins.pages().len(), 1);
+    assert!(has_text(&rt, "bad page"), "its page draws (and fails) as before, not 'already added'");
+    press(&mut rt, Key::Command('h'), rune::Mods { shift: true, ..primary() });
+    assert!(has_text(&rt, "ran 2"));
+}
+
+#[test]
+fn list_rows_count_against_the_plugin_time_budget() {
+    let mut rt = on_page(
+        r#"local ui = require("@rune/ui")
+        local ticks = 0
+        return { activate = function(ctx)
+            task.spawn(function() while true do ticks += 1; task.wait() end end)
+            ctx:AddSettingsPage({ id = "prefs", title = "Hello prefs", render = function()
+                return ui.col({ h = 400 }, { ui.virtualList({ count = 40, estimatedRowHeight = 20, version = ticks,
+                    renderRow = function(i)
+                        local t = os.clock()
+                        while os.clock() - t < 0.02 do end
+                        return ui.text(`row {i}`)
+                    end }) })
+            end })
+        end }"#,
+    );
+    for i in 1..8 {
+        rt.frame(f64::from(i) * 0.05);
+    }
+    assert_eq!(life(&rt), Life::Errored, "stopped for its rows' time");
+}
+
 #[test]
 fn the_built_in_example_has_a_working_page() {
     let mut rt = runtime_with(App::with_plugins(crate::plugins::bundled(), None), true);

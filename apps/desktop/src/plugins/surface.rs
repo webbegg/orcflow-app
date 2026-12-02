@@ -70,11 +70,11 @@ fn color(name: &str, dark: bool) -> Option<Color> {
 
 /// Settings page `id` of a running plugin, drawn; `None` once it's gone.
 pub fn view(s: &App, p: &Pal, id: &str) -> Option<El> {
-    let plugin = s.plugins.list.iter().find(|pl| pl.life == super::Life::Running && pl.contribs.borrow().pages.iter().any(|pg| pg.id == id))?;
+    let plugin = s.plugins.list.iter().find(|pl| pl.contribs.borrow().pages_of(pl.vm()).any(|pg| pg.id == id))?;
     let script = plugin.script.as_ref()?;
     let (title, description, render) = {
         let contribs = plugin.contribs.borrow();
-        let PluginPage { title, description, render, .. } = contribs.pages.iter().find(|pg| pg.id == id)?;
+        let PluginPage { title, description, render, .. } = contribs.pages_of(plugin.vm()).find(|pg| pg.id == id)?;
         (title.clone(), description.clone(), render.clone())
     };
     let version = script.version() ^ (p.theme as u64).rotate_left(40) ^ p.generation.rotate_left(52);
