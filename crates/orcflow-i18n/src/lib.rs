@@ -56,6 +56,18 @@ pub fn set_locale(id: &str) -> bool {
     I18N.find_locale(id).is_some_and(|index| I18N.set_locale(index))
 }
 
+/// Which way a locale's text and the whole window run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Direction {
+    Ltr,
+    Rtl,
+}
+
+/// The current locale's direction, from its `rtl` flag in `locales.json`.
+pub fn direction() -> Direction {
+    if locale().rtl() { Direction::Rtl } else { Direction::Ltr }
+}
+
 /// The id of the locale that best matches the system's preferred languages, else `en`.
 pub fn detect() -> &'static str {
     let languages = rune_i18n::system_languages();
@@ -78,5 +90,6 @@ mod tests {
         assert!(!set_locale("xx"));
         assert_eq!(locale().id(), "en");
         assert_eq!(detect(), "en");
+        assert_eq!(direction(), Direction::Ltr);
     }
 }

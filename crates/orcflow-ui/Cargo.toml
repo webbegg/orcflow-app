@@ -1,0 +1,17 @@
+[package]
+name = "orcflow-ui"
+description = "Orcflow's design system on Rune: palette, themes, style tokens, focus ring, dialogs, scrollers and widgets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+orcflow-i18n = { path = "../orcflow-i18n" }
+rune.workspace = true
+rune-kit = { workspace = true, features = ["markdown"] }
+rune-theme-opencode.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
