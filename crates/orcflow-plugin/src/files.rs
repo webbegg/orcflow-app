@@ -107,11 +107,42 @@ fn walk(dir: &Path, prefix: &str, depth: usize, out: &mut BTreeMap<String, Strin
             if out.len() >= MAX_FILES {
                 return Err(LoadError::TooMany);
             }
-            let text = fs::read_to_string(entry.path()).map_err(|e| LoadError::Io(format!("{rel}: {e}")))?;
+            let text = read_checked(&entry.path(), &rel, &meta)?;
             out.insert(rel, text);
         }
     }
     Ok(())
+}
+
+/// Reads the file `checked` described (from `symlink_metadata`, so not a link), refusing it if
+/// the path now opens something else (swapped for a link to a file outside the plugin, say), and
+/// reading at most [`MAX_FILE_BYTES`] whatever its size is now.
+fn read_checked(path: &Path, rel: &str, checked: &fs::Metadata) -> Result<String, LoadError> {
+    use std::io::Read as _;
+    let io = |e: std::io::Error| LoadError::Io(format!("{rel}: {e}"));
+    let file = fs::File::open(path).map_err(io)?;
+    let opened = file.metadata().map_err(io)?;
+    if !opened.is_file() || !same_file(checked, &opened) {
+        return Err(LoadError::Io(format!("{rel}: changed while it was read")));
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_FILE_BYTES as u64 + 1).read_to_end(&mut bytes).map_err(io)?;
+    if bytes.len() > MAX_FILE_BYTES {
+        return Err(LoadError::TooLarge(rel.to_owned()));
+    }
+    String::from_utf8(bytes).map_err(|_| LoadError::Io(format!("{rel}: not UTF-8")))
+}
+
+#[cfg(unix)]
+fn same_file(a: &fs::Metadata, b: &fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+    (a.dev(), a.ino()) == (b.dev(), b.ino())
+}
+
+/// Without inode numbers in std, only the type is compared; the read is still bounded.
+#[cfg(not(unix))]
+fn same_file(a: &fs::Metadata, b: &fs::Metadata) -> bool {
+    a.file_type() == b.file_type()
 }
 
 fn content_hash(files: &BTreeMap<String, String>) -> u64 {
@@ -179,4 +210,55 @@ pub fn discover_with(known: Vec<Plugin>, roots: &[(Tier, PathBuf)]) -> Discovery
     found.errors.sort_by(|a, b| a.0.cmp(&b.0));
     found.plugins.sort_by(|a, b| a.manifest.id.cmp(&b.manifest.id));
     found
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use std::io::Write as _;
+
+    use super::*;
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("orcflow-read-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_swapped_for_a_symlink_after_the_check_is_refused() {
+        let dir = scratch("swap");
+        let (file, secret) = (dir.join("init.luau"), dir.join("secret"));
+        fs::write(&file, "return {}").unwrap();
+        fs::write(&secret, "private key").unwrap();
+        let checked = file.symlink_metadata().unwrap();
+        // Between the check and the read, something swaps the file for a link.
+        fs::remove_file(&file).unwrap();
+        std::os::unix::fs::symlink(&secret, &file).unwrap();
+        let err = read_checked(&file, "init.luau", &checked).unwrap_err();
+        assert!(matches!(err, LoadError::Io(ref m) if m.contains("changed")), "{err:?}");
+    }
+
+    #[test]
+    fn a_file_that_grew_after_the_check_is_cut_off_at_the_limit() {
+        let dir = scratch("grow");
+        let file = dir.join("init.luau");
+        fs::write(&file, "return {}").unwrap();
+        let checked = file.symlink_metadata().unwrap();
+        let big = "-".repeat(MAX_FILE_BYTES + 10);
+        fs::OpenOptions::new().append(true).open(&file).unwrap().write_all(big.as_bytes()).unwrap();
+        assert_eq!(read_checked(&file, "init.luau", &checked).unwrap_err(), LoadError::TooLarge("init.luau".into()));
+    }
+
+    #[test]
+    fn an_unchanged_file_reads_whole() {
+        let dir = scratch("same");
+        let file = dir.join("init.luau");
+        fs::write(&file, "return {}").unwrap();
+        let checked = file.symlink_metadata().unwrap();
+        assert_eq!(read_checked(&file, "init.luau", &checked).unwrap(), "return {}");
+    }
 }
