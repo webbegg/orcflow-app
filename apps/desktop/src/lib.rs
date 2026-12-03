@@ -19,7 +19,9 @@ use rune::AppSpec;
 
 pub const TITLE: &str = "Orcflow";
 pub const WINDOW_SIZE: (f32, f32) = (1280.0, 800.0);
-pub const MIN_SIZE: (f32, f32) = (480.0, 400.0);
+/// Wide enough for settings' side list beside a comfortable page; short enough for a 768 pt
+/// screen, since Rune doesn't fit the minimum to the screen.
+pub const MIN_SIZE: (f32, f32) = (1050.0, 640.0);
 
 type Scene = (&'static str, fn(&mut App));
 
