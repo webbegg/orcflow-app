@@ -232,3 +232,56 @@ fn a_key_that_goes_on_with_nothing_ends_the_keys_so_far_and_counts_on_its_own() 
     press(&mut rt, Key::Command('s'), primary());
     assert!(*rt.state.sidebar_open, "mod+s alone is nothing");
 }
+
+fn held(rt: &rune::Runtime<App>) -> usize {
+    rt.state.kernel.slots.untracked(&crate::shell::sequence::HELD).0.len()
+}
+
+#[test]
+fn a_leader_needs_a_modifier_or_it_falls_back() {
+    let mut rt = runtime();
+    let ctrl_a = rune::Chord::parse("ctrl+a").unwrap();
+    for bare in ["f2", "q", "shift+q", "banana"] {
+        rt.state.change_settings(|s| s.leader_key = bare.into());
+        assert_eq!(leader(&rt.state), ctrl_a, "{bare} can't lead: a field would type it");
+    }
+    for ok in ["alt+x", "ctrl+space", "mod+shift+k"] {
+        rt.state.change_settings(|s| s.leader_key = ok.into());
+        assert_eq!(leader(&rt.state), rune::Chord::parse(ok).unwrap(), "{ok} leads");
+    }
+}
+
+#[test]
+fn a_stored_leader_that_cant_lead_is_dropped_on_open() {
+    let dir = std::env::temp_dir().join(format!("orcflow-leader-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("settings.json");
+    std::fs::write(&path, r#"{"leaderKey":"f2"}"#).unwrap();
+    assert_eq!(App::open(&path).settings.leader_key, "ctrl+a");
+    std::fs::write(&path, r#"{"leaderKey":"alt+x"}"#).unwrap();
+    assert_eq!(App::open(&path).settings.leader_key, "alt+x");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_click_ends_the_keys_so_far() {
+    let mut rt = runtime();
+    press(&mut rt, Key::Command('a'), Mods { ctrl: true, ..Mods::default() });
+    assert_eq!(held(&rt), 1);
+    click(&mut rt, "sidebar-toggle");
+    assert!(!*rt.state.sidebar_open, "the click toggled it");
+    assert_eq!(held(&rt), 0, "the click ended the leader");
+    assert!(!shown(&rt, "key-sequence"));
+    type_text(&mut rt, "b");
+    assert!(!*rt.state.sidebar_open, "b is only b now");
+
+    // A click that closes the palette ends it too.
+    press(&mut rt, Key::Command('p'), Mods { shift: true, ..primary() });
+    press(&mut rt, Key::Command('a'), Mods { ctrl: true, ..Mods::default() });
+    let (w, h) = crate::WINDOW_SIZE;
+    rt.pointer_down(w - 5.0, h - 5.0);
+    rt.pointer_up(w - 5.0, h - 5.0);
+    rt.frame(0.0);
+    assert!(!rt.state.kernel.slots.get(&crate::shell::palette::PALETTE).open);
+    assert_eq!(held(&rt), 0);
+}

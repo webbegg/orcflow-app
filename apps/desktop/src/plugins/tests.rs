@@ -386,3 +386,28 @@ fn the_store_keeps_values_across_a_reload_and_saves_them() {
     let rt2 = runtime_with(App::with_plugins(vec![hello(COUNTER)], Some(dir.clone())), true);
     assert_eq!(rt2.state.plugins.get("hello").unwrap().store_value("count"), Some(serde_json::json!(2)), "loaded back");
 }
+
+fn binding(keybind: &str) -> Runtime<App> {
+    with(&GREET.replace("mod+shift+h", keybind))
+}
+
+#[test]
+fn a_plugin_cant_bind_the_leader_alone() {
+    let rt = binding("leader");
+    assert!(failed_with(&rt, "the leader"), "{:?}", rt.state.plugins.get("hello").unwrap().error);
+}
+
+#[test]
+fn a_plugin_binding_that_clashes_with_the_apps_gives_way() {
+    // ctrl+a is the leader: as a plugin's shortcut it would shadow every leader shortcut.
+    let mut rt = binding("ctrl+a");
+    press(&mut rt, Key::Command('a'), Mods { ctrl: true, ..Mods::default() });
+    type_text(&mut rt, "b");
+    assert!(!*rt.state.sidebar_open, "leader b still toggles the sidebar");
+    assert!(!toasted(&rt, "Hello"));
+    // One that clashes with nothing works.
+    let mut rt = binding("leader g");
+    press(&mut rt, Key::Command('a'), Mods { ctrl: true, ..Mods::default() });
+    type_text(&mut rt, "g");
+    assert!(toasted(&rt, "Hello"));
+}

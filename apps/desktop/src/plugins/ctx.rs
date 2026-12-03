@@ -68,6 +68,9 @@ impl Bindings {
                     // Whether it reads doesn't depend on the leader key.
                     let any = rune::Chord::parse("ctrl+a").map_err(|e| fail(e.to_string()))?;
                     Shortcut::read(&k, any).map_err(|e| fail(format!("keybind {k:?}: {e}")))?;
+                    if k.split(',').any(|alt| alt.trim().eq_ignore_ascii_case(crate::keymap::LEADER)) {
+                        return Err(fail(format!("keybind {k:?}: the leader alone starts the app's shortcuts")));
+                    }
                     Some(k)
                 }
             };

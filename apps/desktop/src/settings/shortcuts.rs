@@ -140,6 +140,8 @@ pub fn key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Escape => Event::Escape,
         Key::Backspace | Key::Delete if bare => Event::Backspace,
         _ => match keymap::chord_of(ev) {
+            // A leader a text field would type: keep listening.
+            Some(chord) if id == LEADER_ROW && !keymap::can_lead(&chord) => return true,
             Some(chord) => {
                 let leader = chord.same_keys(&keymap::leader(s), KeyPlatform::current());
                 let owner = match id {

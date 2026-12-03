@@ -7,7 +7,7 @@ use orcflow_settings::KeyHints;
 use orcflow_ui::palette::{Elevate as _, pal};
 use orcflow_ui::style::UI;
 use orcflow_ui::widgets::keycaps;
-use rune::{Chord, Cx, El, KeyEvent, Tx, col, row, text};
+use rune::{Chord, Cx, El, KeyEvent, Tx, col, el, row, text};
 
 use crate::App;
 use crate::keymap::{self, Outcome};
@@ -79,5 +79,11 @@ pub fn render(s: &App, cx: &mut Cx<App>) -> Vec<El> {
         KeyHints::BottomCenter => layer.items_center(),
         KeyHints::BottomRight | KeyHints::TopRight => layer.items_end(),
     };
-    vec![layer.child(card)]
+    // A press anywhere ends the keys so far: whatever it focuses or closes, the next key is its
+    // own. (The layer is inert so the card takes no clicks; the watcher only observes them.)
+    let watch = el().key("key-sequence-watch").absolute(0.0, 0.0).size(0.0, 0.0).on_any_press(|s: &mut App, _, _, tx: &mut Tx| {
+        tx.instant();
+        end(s);
+    });
+    vec![layer.child(card), watch]
 }
