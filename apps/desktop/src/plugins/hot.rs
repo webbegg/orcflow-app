@@ -1,12 +1,16 @@
-//! Hot reload: a thread checks plugin folders for changed files and tells the app which plugin
-//! changed; the app's poll reads that folder again ([`super::Plugins::refresh`]) and reloads the
-//! plugin if its code is different.
+//! Hot reload: a thread checks the plugins folders (`<config>/plugins`, `--plugin-dir`) and
+//! tells the app which plugin folder changed, appeared, or went; the app's poll acts on it
+//! ([`super::Plugins::folder_changed`]): it reloads a plugin whose code is different, adds one
+//! from a new folder, and drops one whose folder is gone.
 //!
 //! The thread compares [`orcflow_plugin::fingerprint`]s (paths, sizes and times of the files a
 //! plugin keeps), so it reads no plugin code and needs no file-watching dependency. An installed
-//! plugin that changes is held for approval again, like at launch: approval is of exact code.
+//! plugin that changes or appears is held for approval, like at launch: approval is of exact
+//! code.
 
-use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
@@ -14,25 +18,25 @@ use std::time::Duration;
 /// How often the folders are checked.
 pub const INTERVAL: Duration = Duration::from_millis(500);
 
-/// Where changed plugins' ids go.
+/// Where changed plugin folders go.
 #[derive(Clone)]
-pub struct Sender(mpsc::Sender<String>);
+pub struct Sender(mpsc::Sender<PathBuf>);
 
 impl Sender {
-    pub fn new(tx: mpsc::Sender<String>) -> Self {
+    pub fn new(tx: mpsc::Sender<PathBuf>) -> Self {
         Self(tx)
     }
 
-    /// Reports plugin `id` changed. False once nobody listens.
-    pub fn send(&self, id: &str) -> bool {
-        self.0.send(id.to_owned()).is_ok()
+    /// Reports plugin folder `dir` changed, appeared, or went. False once nobody listens.
+    pub fn send(&self, dir: &Path) -> bool {
+        self.0.send(dir.to_owned()).is_ok()
     }
 }
 
 /// The app's end: a sender to hand out and what it received.
 pub struct Channel {
     tx: Sender,
-    rx: mpsc::Receiver<String>,
+    rx: mpsc::Receiver<PathBuf>,
 }
 
 impl Default for Channel {
@@ -47,15 +51,15 @@ impl Channel {
         self.tx.clone()
     }
 
-    /// The plugins reported since the last call, each once, in order.
-    pub fn take(&self) -> Vec<String> {
-        let mut ids: Vec<String> = Vec::new();
-        for id in self.rx.try_iter() {
-            if !ids.contains(&id) {
-                ids.push(id);
+    /// The folders reported since the last call, each once, in order.
+    pub fn take(&self) -> Vec<PathBuf> {
+        let mut dirs: Vec<PathBuf> = Vec::new();
+        for dir in self.rx.try_iter() {
+            if !dirs.contains(&dir) {
+                dirs.push(dir);
             }
         }
-        ids
+        dirs
     }
 }
 
@@ -70,26 +74,46 @@ impl Drop for Watch {
     }
 }
 
-/// Checks each `(id, folder)` every `interval`, sending the id and waking the window when its
-/// fingerprint changes.
-pub fn watch(dirs: Vec<(String, PathBuf)>, interval: Duration, tx: Sender, waker: rune::Waker) -> Watch {
+/// The plugin folders in `roots` (not starting with a dot), each with its fingerprint. Links
+/// are listed too, with none: a plugin folder swapped for one, or the link then removed, is a
+/// change the app must hear of. (The app loads no plugin from a link, as at launch.)
+fn scan(roots: &[PathBuf]) -> BTreeMap<PathBuf, Option<u64>> {
+    let mut seen = BTreeMap::new();
+    for root in roots {
+        let Ok(entries) = fs::read_dir(root) else { continue };
+        for entry in entries.flatten() {
+            let kind = entry.file_type().is_ok_and(|t| t.is_dir() || t.is_symlink());
+            if kind && !entry.file_name().to_string_lossy().starts_with('.') {
+                let dir = entry.path();
+                let print = orcflow_plugin::fingerprint(&dir);
+                seen.insert(dir, print);
+            }
+        }
+    }
+    seen
+}
+
+/// Checks the plugin folders in `roots` every `interval`, sending each folder whose fingerprint
+/// changed, that appeared, or that went, and waking the window.
+pub fn watch(roots: Vec<PathBuf>, interval: Duration, tx: Sender, waker: rune::Waker) -> Watch {
     let stop = Arc::new(AtomicBool::new(false));
     let stopped = stop.clone();
-    let mut last: Vec<Option<u64>> = dirs.iter().map(|(_, d)| orcflow_plugin::fingerprint(d)).collect();
     let spawned = std::thread::Builder::new().name("orcflow-plugin-watch".into()).spawn(move || {
+        // Off the window's thread: a plugins folder can hold many folders.
+        let mut last = scan(&roots);
         while !stopped.load(Ordering::Relaxed) {
             std::thread::sleep(interval);
+            let now = scan(&roots);
+            let changed = now.iter().filter(|(dir, print)| last.get(*dir) != Some(print)).map(|(dir, _)| dir);
+            let gone = last.keys().filter(|dir| !now.contains_key(*dir));
             let mut any = false;
-            for ((id, dir), seen) in dirs.iter().zip(&mut last) {
-                let now = orcflow_plugin::fingerprint(dir);
-                if now != *seen {
-                    *seen = now;
-                    if !tx.send(id) {
-                        return;
-                    }
-                    any = true;
+            for dir in changed.chain(gone) {
+                if !tx.send(dir) {
+                    return;
                 }
+                any = true;
             }
+            last = now;
             if any {
                 waker();
             }
