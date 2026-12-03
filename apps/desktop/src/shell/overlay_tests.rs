@@ -67,7 +67,7 @@ fn typing_filters_the_commands_by_every_word() {
     let mut rt = runtime();
     open_palette(&mut rt);
     type_text(&mut rt, "zoom");
-    assert_eq!(rows(&rt), ["zoom.in", "zoom.out", "zoom.reset"]);
+    assert_eq!(rows(&rt), ["zoom.in", "zoom.out", "zoom.reset", "setting:appearance:zoom"]);
     type_text(&mut rt, " out");
     assert_eq!(rows(&rt), ["zoom.out"]);
 }
@@ -117,7 +117,7 @@ fn the_best_matches_come_first() {
     open_palette(&mut rt);
     // "Zoom in" has a word that starts with it; "Open settings" only holds it.
     type_text(&mut rt, "in");
-    assert_eq!(rows(&rt), ["zoom.in", "settings.open"]);
+    assert_eq!(rows(&rt), ["zoom.in", "settings.open", "setting:appearance:ui-font", "setting:page:plugins"]);
 }
 
 #[test]
@@ -136,6 +136,119 @@ fn only_a_word_of_three_letters_or_more_finds_a_command_by_its_id() {
     press(&mut rt, Key::Backspace, Mods::default());
     type_text(&mut rt, "reset");
     assert_eq!(rows(&rt), ["zoom.reset"]);
+}
+
+#[test]
+fn a_word_s_letters_in_order_from_a_word_start_find_a_command() {
+    let mut rt = runtime();
+    open_palette(&mut rt);
+    type_text(&mut rt, "tgsb");
+    assert_eq!(rows(&rt), ["sidebar.toggle"]);
+    assert_eq!(palette::marks("Toggle sidebar", "tgsb"), [(0, 1), (2, 3), (7, 8), (11, 12)]);
+}
+
+#[test]
+fn letters_in_order_rank_under_a_word_that_holds_them() {
+    let mut rt = runtime();
+    open_palette(&mut rt);
+    // "Open settings" holds "se"; "sidebar" and "size" only have its letters in order.
+    type_text(&mut rt, "se");
+    assert_eq!(rows(&rt), ["settings.open", "sidebar.toggle", "zoom.reset", "setting:appearance:system-titlebar"]);
+}
+
+#[test]
+fn letters_in_order_must_start_at_a_word() {
+    let mut rt = runtime();
+    open_palette(&mut rt);
+    // "Toggle" has an o then an e, but not from its start: only "Open settings" counts.
+    type_text(&mut rt, "oe");
+    assert_eq!(rows(&rt), ["settings.open"]);
+}
+
+fn run_from_palette(rt: &mut Runtime<App>, query: &str) {
+    open_palette(rt);
+    type_text(rt, query);
+    press(rt, Key::Enter, Mods::default());
+}
+
+#[test]
+fn commands_run_from_the_palette_lead_it_next_time_newest_first() {
+    let mut rt = runtime();
+    run_from_palette(&mut rt, "zoom out");
+    run_from_palette(&mut rt, "zoom in");
+    run_from_palette(&mut rt, "zoom out");
+    assert_eq!(rt.state.settings.recent_commands, ["zoom.out", "zoom.in"], "saved once each, newest first");
+    open_palette(&mut rt);
+    assert!(shown(&rt, "palette-section-recent"));
+    assert_eq!(rows(&rt), ["zoom.out", "zoom.in", "settings.open", "sidebar.toggle", "zoom.reset"], "each listed once");
+    assert_eq!(lit(&rt), "zoom.out", "Enter runs the last one again");
+}
+
+#[test]
+fn only_the_last_five_are_kept() {
+    let mut rt = runtime();
+    for q in ["zoom in", "zoom out", "actual", "zoom in", "zoom out", "actual", "toggle", "open set"] {
+        run_from_palette(&mut rt, q);
+        if crate::settings::is_open(&rt.state) {
+            press(&mut rt, Key::Escape, Mods::default());
+        }
+    }
+    assert_eq!(rt.state.settings.recent_commands, ["settings.open", "sidebar.toggle", "zoom.reset", "zoom.out", "zoom.in"]);
+}
+
+#[test]
+fn a_recent_command_wins_a_tie_under_a_query() {
+    let mut rt = runtime();
+    run_from_palette(&mut rt, "zoom out");
+    open_palette(&mut rt);
+    type_text(&mut rt, "zoom");
+    assert_eq!(rows(&rt)[..2], ["zoom.out", "zoom.in"]);
+}
+
+#[test]
+fn a_recent_command_that_is_gone_is_skipped() {
+    let mut app = App::default();
+    app.settings.recent_commands = vec!["gone.away".into()];
+    let mut rt = Runtime::new(app, view, crate::WINDOW_SIZE, Env::new(true, 1.0));
+    rt.on_key = Some(keys::on_key);
+    rt.frame(0.0);
+    open_palette(&mut rt);
+    assert!(!shown(&rt, "palette-section-recent"));
+    assert_eq!(rows(&rt), ["settings.open", "sidebar.toggle", "zoom.in", "zoom.out", "zoom.reset"]);
+}
+
+#[test]
+fn a_query_lists_matching_settings_after_the_commands() {
+    let mut rt = runtime();
+    open_palette(&mut rt);
+    type_text(&mut rt, "zoom");
+    assert!(shown(&rt, "palette-section-settings"));
+    assert_eq!(rows(&rt), ["zoom.in", "zoom.out", "zoom.reset", "setting:appearance:zoom"]);
+    let texts = crate::test_support::texts(&rt);
+    assert!(texts.iter().any(|t| t == "Appearance"), "the row says where the setting is: {texts:?}");
+}
+
+#[test]
+fn an_empty_palette_lists_no_settings_and_shortcuts_are_not_repeated() {
+    let mut rt = runtime();
+    open_palette(&mut rt);
+    assert!(!shown(&rt, "palette-section-settings"));
+    type_text(&mut rt, "toggle sidebar");
+    assert!(!rows(&rt).iter().any(|r| r.starts_with("setting:shortcut")), "the command row is the shortcut's: {:?}", rows(&rt));
+}
+
+#[test]
+fn running_a_setting_opens_settings_on_its_row() {
+    let mut rt = runtime();
+    open_palette(&mut rt);
+    type_text(&mut rt, "title bar");
+    assert_eq!(lit(&rt), "setting:appearance:system-titlebar");
+    press(&mut rt, Key::Enter, Mods::default());
+    assert!(!rt.state.kernel.slots.get(&PALETTE).open);
+    assert!(crate::settings::is_open(&rt.state));
+    assert!(shown(&rt, "settings-appearance"));
+    assert_eq!(crate::settings::search::reveal_of(&rt.state, "setting-system-titlebar"), Some(true), "its row lit");
+    assert!(rt.state.settings.recent_commands.is_empty(), "a setting isn't a command");
 }
 
 #[test]
