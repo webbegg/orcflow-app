@@ -212,6 +212,7 @@ const ROWS: &[(Page, &str, I18nKey, I18nKey, &str)] = &[
     (Page::Appearance, "system-titlebar", key!("settings.system_titlebar"), key!("settings.system_titlebar.desc"), "window frame native decorations"),
     (Page::Appearance, "ui-font", key!("settings.ui_font"), key!("settings.ui_font.desc"), "interface typeface"),
     (Page::Appearance, "code-font", key!("settings.code_font"), key!("settings.code_font.desc"), "monospace typeface"),
+    (Page::Shortcuts, "leader-key", key!("settings.shortcuts.leader"), key!("settings.shortcuts.leader.desc"), "prefix tmux vim keys in turn"),
 ];
 
 /// Entries naming any of the query's words, pages first, then the best match (the whole

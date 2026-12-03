@@ -22,7 +22,7 @@ fn a_pressed_key_becomes_a_portable_spec() {
 fn an_override_replaces_the_default_and_none_unbinds() {
     let mut app = App::default();
     let id = "sidebar.toggle";
-    assert_eq!(spec(&app, id).as_deref(), Some("mod+b"));
+    assert_eq!(spec(&app, id).as_deref(), Some("mod+b, leader b"));
     app.change_settings(|s| {
         s.keybinds.insert(id.into(), "mod+shift+y".into());
     });
@@ -34,7 +34,7 @@ fn an_override_replaces_the_default_and_none_unbinds() {
     app.change_settings(|s| {
         s.keybinds.insert(id.into(), "mod+++nonsense".into());
     });
-    assert_eq!(spec(&app, id).as_deref(), Some("mod+b"), "an unreadable override keeps the default");
+    assert_eq!(spec(&app, id).as_deref(), Some("mod+b, leader b"), "an unreadable override keeps the default");
 }
 
 #[test]
@@ -61,10 +61,136 @@ fn an_unbound_command_has_no_shortcut() {
     assert!(*rt.state.sidebar_open);
 }
 
+fn keys(spec: &str) -> Vec<rune::Chord> {
+    spec.split_whitespace().map(|c| rune::Chord::parse(c).unwrap()).collect()
+}
+
 #[test]
 fn another_commands_binding_is_a_clash() {
     let app = App::default();
-    let chord = rune::Chord::parse("mod+b").unwrap();
-    assert_eq!(clash(&app, "zoom.in", chord), Some("sidebar.toggle"));
-    assert_eq!(clash(&app, "sidebar.toggle", chord), None, "its own binding is no clash");
+    assert_eq!(clash(&app, "zoom.in", &keys("mod+b")), Some("sidebar.toggle"));
+    assert_eq!(clash(&app, "sidebar.toggle", &keys("mod+b")), None, "its own binding is no clash");
+}
+
+#[test]
+fn keys_that_start_another_shortcut_or_that_it_starts_clash() {
+    let mut app = App::default();
+    app.change_settings(|s| {
+        s.keybinds.insert("sidebar.toggle".into(), "mod+j mod+s".into());
+    });
+    assert_eq!(clash(&app, "zoom.in", &keys("mod+j")), Some("sidebar.toggle"), "it would run first");
+    assert_eq!(clash(&app, "zoom.in", &keys("mod+j mod+s mod+x")), Some("sidebar.toggle"), "it could never finish");
+    assert_eq!(clash(&app, "zoom.in", &keys("mod+j mod+i")), None, "a sibling");
+    assert_eq!(clash(&app, "zoom.in", &keys("mod+b mod+i")), None, "mod+b is free now");
+}
+
+fn read(spec: &str) -> Result<Shortcut, ShortcutError> {
+    Shortcut::read(spec, keys("ctrl+a")[0])
+}
+
+#[test]
+fn a_shortcut_is_keys_pressed_in_turn_with_commas_between_alternatives() {
+    let s = read("mod+k mod+s, mod+j").unwrap();
+    assert_eq!(s.combos(), [keys("mod+k mod+s"), keys("mod+j")]);
+    assert_eq!(s.spec(keys("ctrl+a")[0]), "mod+k mod+s, mod+j");
+    assert_eq!(read("mod + k").unwrap().combos(), [keys("mod+k")], "spaces around + are one key");
+    assert!(read("none").unwrap().combos().is_empty());
+    assert!(read("a b c d e").is_err(), "at most four keys in turn");
+    assert!(read("mod+k nonsense!").is_err());
+}
+
+#[test]
+fn leader_stands_for_the_leader_key_both_ways() {
+    let s = read("leader b").unwrap();
+    assert_eq!(s.combos(), [keys("ctrl+a b")]);
+    assert_eq!(s.spec(keys("ctrl+a")[0]), "leader b");
+    let other = Shortcut::read("leader b", keys("ctrl+space")[0]).unwrap();
+    assert_eq!(other.combos(), [keys("ctrl+space b")]);
+}
+
+#[test]
+fn the_leader_then_a_key_runs_a_command_and_a_new_leader_moves_them_all() {
+    let mut rt = runtime();
+    let ctrl = Mods { ctrl: true, ..Mods::default() };
+    press(&mut rt, Key::Command('a'), ctrl);
+    assert!(shown(&rt, "key-sequence"));
+    type_text(&mut rt, "b");
+    assert!(!*rt.state.sidebar_open, "leader b toggles the sidebar");
+
+    rt.state.change_settings(|s| s.leader_key = "ctrl+g".into());
+    press(&mut rt, Key::Command('a'), ctrl);
+    type_text(&mut rt, "b");
+    assert!(!*rt.state.sidebar_open, "ctrl+a is no leader now");
+    press(&mut rt, Key::Command('g'), ctrl);
+    type_text(&mut rt, "b");
+    assert!(*rt.state.sidebar_open);
+}
+
+fn with_sequence(spec: &str) -> rune::Runtime<App> {
+    let mut app = App::default();
+    app.change_settings(|s| {
+        s.keybinds.insert("sidebar.toggle".into(), spec.into());
+    });
+    runtime_with(app, true)
+}
+
+#[test]
+fn keys_in_turn_run_their_command_at_the_last_one() {
+    let mut rt = with_sequence("mod+j mod+s");
+    press(&mut rt, Key::Command('j'), primary());
+    assert!(*rt.state.sidebar_open, "not yet");
+    assert!(shown(&rt, "key-sequence"), "a hint shows the keys so far");
+    press(&mut rt, Key::Command('s'), primary());
+    assert!(!*rt.state.sidebar_open);
+    assert!(!shown(&rt, "key-sequence"));
+}
+
+#[test]
+fn letting_the_modifier_go_between_keys_is_fine() {
+    let mut rt = with_sequence("mod+j s");
+    press(&mut rt, Key::Command('j'), primary());
+    let ctrl_up = Key::Modifier { modifier: rune::Modifier::ControlLeft, pressed: false };
+    press(&mut rt, ctrl_up, Mods::default());
+    press(&mut rt, Key::Text("s".into()), Mods::default());
+    assert!(!*rt.state.sidebar_open);
+}
+
+#[test]
+fn the_hint_lists_each_key_that_goes_on_and_what_it_runs() {
+    let mut app = App::default();
+    app.change_settings(|s| {
+        s.keybinds.insert("sidebar.toggle".into(), "mod+j mod+s".into());
+        s.keybinds.insert("zoom.in".into(), "mod+j mod+i".into());
+    });
+    let mut rt = runtime_with(app, true);
+    press(&mut rt, Key::Command('j'), primary());
+    let texts = texts(&rt);
+    for want in ["Toggle sidebar", "Zoom in"] {
+        assert!(texts.iter().any(|t| t == want), "{want} in {texts:?}");
+    }
+}
+
+#[test]
+fn escape_clears_the_keys_so_far_and_backspace_takes_the_last_back() {
+    let mut rt = with_sequence("mod+j mod+k mod+s");
+    press(&mut rt, Key::Command('j'), primary());
+    press(&mut rt, Key::Command('k'), primary());
+    press(&mut rt, Key::Backspace, Mods::default());
+    assert!(shown(&rt, "key-sequence"), "mod+j is still held");
+    press(&mut rt, Key::Command('k'), primary());
+    press(&mut rt, Key::Escape, Mods::default());
+    assert!(!shown(&rt, "key-sequence"));
+    press(&mut rt, Key::Command('s'), primary());
+    assert!(*rt.state.sidebar_open, "the sequence was gone");
+}
+
+#[test]
+fn a_key_that_goes_on_with_nothing_ends_the_keys_so_far_and_counts_on_its_own() {
+    let mut rt = with_sequence("mod+j mod+s");
+    press(&mut rt, Key::Command('j'), primary());
+    press(&mut rt, Key::Command('='), primary());
+    assert!(!shown(&rt, "key-sequence"));
+    assert!(rt.state.zoom() > 1.0, "mod+= zoomed in");
+    press(&mut rt, Key::Command('s'), primary());
+    assert!(*rt.state.sidebar_open, "mod+s alone is nothing");
 }

@@ -40,6 +40,12 @@ const SCENES: &[Scene] = &[
         shell::palette::show(s);
         s.kernel.slots.get_mut(&shell::palette::PALETTE).query.replace_text("zoom");
     }),
+    ("key-sequence", |s| {
+        s.settings.keybinds.insert("sidebar.toggle".into(), "mod+j mod+s".into());
+        s.settings.keybinds.insert("zoom.in".into(), "mod+j mod+i".into());
+        s.settings.keybinds.insert("zoom.out".into(), "mod+j o x".into());
+        s.kernel.slots.get_mut(&shell::sequence::HELD).0 = vec![rune::Chord::parse("mod+j").unwrap_or_else(|e| panic!("{e}"))];
+    }),
     ("palette-empty", |s| {
         shell::palette::show(s);
         s.kernel.slots.get_mut(&shell::palette::PALETTE).query.replace_text("qqq");
@@ -59,7 +65,7 @@ const SCENES: &[Scene] = &[
     ("settings-shortcuts", |s| {
         settings::open(s);
         settings::show_page(s, settings::Page::Shortcuts);
-        settings::state_mut(s).capture = settings::shortcuts::Capture::Recording("zoom.in");
+        settings::state_mut(s).capture = settings::shortcuts::Capture::Recording { id: "zoom.in", prefix: Vec::new() };
     }),
     ("settings-plugins", |s| {
         settings::open(s);

@@ -5,7 +5,7 @@ use orcflow_kernel::{CommandEntry, Feature, KeyBand, Kernel, KernelBuilder, Over
 use rune::Tx;
 
 use crate::App;
-use crate::shell::{palette, toast};
+use crate::shell::{palette, sequence, toast};
 use crate::tick::stage;
 
 /// Key-dispatch bands, first runs first.
@@ -36,7 +36,7 @@ fn features() -> [&'static dyn Feature<App>; 4] {
     [&Shell, &crate::prefs::Prefs, &crate::settings::Settings, &crate::plugins::PluginsFeature]
 }
 
-/// The shell: sidebar and zoom commands, the command palette, toasts.
+/// The shell: sidebar and zoom commands, the command palette, toasts, keys pressed in turn.
 struct Shell;
 
 impl Feature<App> for Shell {
@@ -47,38 +47,40 @@ impl Feature<App> for Shell {
     fn register(&self, b: &mut KernelBuilder<App>) {
         b.register_slot(&palette::PALETTE)
             .register_slot(&toast::TOASTS)
+            .register_slot(&sequence::HELD)
             .register_overlay(
                 OverlayRegistration::new(palette::ID)
                     .with_render(layer::DIALOGS, palette::render)
                     .with_dismiss(|s: &mut App, _: &mut Tx| palette::close(s)),
             )
-            .register_overlay(OverlayRegistration::new(toast::ID).with_render(layer::TOASTS, toast::render));
+            .register_overlay(OverlayRegistration::new(toast::ID).with_render(layer::TOASTS, toast::render))
+            .register_overlay(OverlayRegistration::new(sequence::ID).with_render(layer::TOASTS, sequence::render));
         b.schedule(stage::REACT, "toasts", toast::poll);
         b.add_command(
             CommandEntry::from_key("palette.open", key!("palette.title"), 0, palette::open)
-                .keybind("mod+shift+p, mod+k")
+                .keybind("mod+shift+p, mod+k, leader p")
                 .hidden(),
         )
         .add_command(
             CommandEntry::from_key("sidebar.toggle", key!("command.sidebar.toggle"), 10, |s: &mut App, _: &mut Tx| {
                 s.toggle_sidebar()
             })
-            .keybind("mod+b")
+            .keybind("mod+b, leader b")
             .section("view"),
         )
         .add_command(
             CommandEntry::from_key("zoom.in", key!("command.zoom.in"), 20, |s: &mut App, _: &mut Tx| s.zoom_step(1))
-                .keybind("mod+=, mod+plus, mod+shift+=")
+                .keybind("mod+=, mod+plus, mod+shift+=, leader =")
                 .section("view"),
         )
         .add_command(
             CommandEntry::from_key("zoom.out", key!("command.zoom.out"), 21, |s: &mut App, _: &mut Tx| s.zoom_step(-1))
-                .keybind("mod+-, mod+shift+-")
+                .keybind("mod+-, mod+shift+-, leader -")
                 .section("view"),
         )
         .add_command(
             CommandEntry::from_key("zoom.reset", key!("command.zoom.reset"), 22, |s: &mut App, _: &mut Tx| s.zoom_step(0))
-                .keybind("mod+0")
+                .keybind("mod+0, leader 0")
                 .section("view"),
         );
     }

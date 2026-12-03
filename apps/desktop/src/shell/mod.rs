@@ -14,6 +14,7 @@
 pub mod chrome;
 pub mod keys;
 pub mod palette;
+pub mod sequence;
 pub mod sidebar;
 pub mod titlebar;
 pub mod toast;

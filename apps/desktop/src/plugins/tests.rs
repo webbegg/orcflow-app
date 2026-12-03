@@ -142,6 +142,15 @@ fn a_plugin_shortcut_runs_its_command_and_can_be_overridden() {
 }
 
 #[test]
+fn a_plugin_shortcut_can_be_keys_pressed_in_turn() {
+    let mut rt = with(&GREET.replace("mod+shift+h", "mod+shift+h g"));
+    press(&mut rt, Key::Command('h'), shift_primary());
+    assert!(!toasted(&rt, "Hello"));
+    type_text(&mut rt, "g");
+    assert!(toasted(&rt, "Hello"));
+}
+
+#[test]
 fn plugin_commands_are_listed_on_the_shortcuts_page() {
     let mut rt = with(GREET);
     press(&mut rt, Key::Command(','), primary());
