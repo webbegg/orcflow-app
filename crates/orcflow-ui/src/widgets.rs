@@ -8,6 +8,18 @@ use crate::palette::{Elevate as _, Pal, kit};
 
 pub use crate::dialog::DialogSize;
 
+/// `keybind-v2-label`: 11, 530, line height 1, 0.05 tracking, tabular figures (`keybind.css`).
+pub const KEYCAP: TextStyle = TextStyle::new(11.0, 530.0).lh(11.0).tracking(0.05).features("\"tnum\", \"lnum\"");
+
+/// A chord as Desktop's neutral `Keybind` chips: 2 apart, each 14 tall and at least 14 wide with
+/// 4 sides and 2 corners on `bg-layer-03`, its label uppercase in `text-muted`. Reads left to
+/// right in any window: Ctrl Shift P, never P Shift Ctrl.
+pub fn keycaps(p: &Pal, caps: &[String]) -> El {
+    caps.iter().fold(row().key("keys").dir(rune::Direction::Ltr).gap(2.0).center_y(), |r, c| {
+        r.child(row().h(14.0).min_w(14.0).px(4.0).center().radius(2.0).fill(p.layer3).child(text(c.to_uppercase()).font(KEYCAP).color(p.muted)))
+    })
+}
+
 /// Desktop's body copy in its views: 13 on 20 at 440, tracking -0.04.
 pub const BODY: TextStyle = TextStyle::new(13.0, 440.0).lh(20.0).tracking(-0.04);
 /// 13 on 20 at 530.

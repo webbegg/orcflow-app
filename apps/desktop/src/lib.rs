@@ -26,6 +26,14 @@ type Scene = (&'static str, fn(&mut App));
 /// Named starting states for `--snap out.png --scene NAME`.
 const SCENES: &[Scene] = &[
     ("palette", |s| shell::palette::show(s)),
+    ("palette-query", |s| {
+        shell::palette::show(s);
+        s.kernel.slots.get_mut(&shell::palette::PALETTE).query.replace_text("o");
+    }),
+    ("palette-empty", |s| {
+        shell::palette::show(s);
+        s.kernel.slots.get_mut(&shell::palette::PALETTE).query.replace_text("qqq");
+    }),
     ("toast", |s| shell::toast::notify(s, "Saved", "Your preferences were saved.")),
     ("collapsed", |s| *s.sidebar_open = false),
     ("settings", |s| settings::open(s)),

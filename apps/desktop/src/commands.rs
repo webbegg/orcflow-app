@@ -14,6 +14,8 @@ pub struct Cmd {
     /// Kept out of the palette (still has its shortcut).
     pub hidden: bool,
     pub enabled: bool,
+    /// The plugin that added it: its id and name. `None` for the app's own.
+    pub plugin: Option<(String, String)>,
 }
 
 pub fn all(s: &App) -> Vec<Cmd> {
@@ -23,6 +25,7 @@ pub fn all(s: &App) -> Vec<Cmd> {
         default: c.parsed_keybind(),
         hidden: c.hidden,
         enabled: c.is_enabled(s),
+        plugin: None,
     });
     kernel.chain(s.plugins.commands()).collect()
 }

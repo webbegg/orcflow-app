@@ -104,6 +104,18 @@ fn a_plugin_starts_on_the_first_frame() {
 }
 
 #[test]
+fn a_plugins_commands_have_their_own_section_named_for_it() {
+    let mut rt = with(&GREET.replace("\"Say hello\"", "\"Hello: Say hello\""));
+    press(&mut rt, Key::Command('k'), primary());
+    assert!(shown(&rt, "palette-section-hello"));
+    let texts = texts(&rt);
+    assert!(texts.iter().any(|t| t == "Hello"), "the header names the plugin");
+    assert!(texts.iter().any(|t| t == "Say hello"), "the row drops the name its header shows: {texts:?}");
+    type_text(&mut rt, "hello say");
+    assert!(shown(&rt, "palette-row-hello.greet"), "the name still finds it");
+}
+
+#[test]
 fn a_plugin_command_is_in_the_palette_and_runs() {
     let mut rt = with(GREET);
     press(&mut rt, Key::Command('k'), primary());
