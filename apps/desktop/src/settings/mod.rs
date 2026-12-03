@@ -30,6 +30,8 @@ pub enum Page {
     Shortcuts,
     Plugins,
     About,
+    /// A page a plugin added: `<plugin>.<page>`.
+    Plugin(&'static str),
 }
 
 impl Page {
@@ -42,6 +44,7 @@ impl Page {
             Page::Shortcuts => "shortcuts",
             Page::Plugins => "plugins",
             Page::About => "about",
+            Page::Plugin(id) => id,
         }
     }
 }

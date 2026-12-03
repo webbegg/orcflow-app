@@ -7,6 +7,7 @@
 //! | `ctx:AddCommand({ id, title, keybind?, run })` | A command in the palette and on the Shortcuts page; `id` must start with the plugin's id and a dot. |
 //! | `ctx:Toast(title, body?)` | A toast. |
 //! | `ctx:Get(key)`, `ctx:Set(key, value)` | The plugin's own saved values (plain data; `nil` removes). |
+//! | `ctx:AddSettingsPage({ id, title, description?, render })` | A page in Settings, drawn by `render(view)` with `@rune/ui` and the settings nodes in [`surface`]. |
 //!
 //! Installed plugins (`<config>/plugins`) run only once the user approves their exact code on
 //! the Plugins page (see [`Approval`]); built-in and `--plugin-dir` plugins need no approval.
@@ -19,6 +20,7 @@
 mod ctx;
 pub mod page;
 mod store;
+pub mod surface;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -53,6 +55,9 @@ pub const MAX_TITLE: usize = 120;
 /// Characters kept of a toast's title and body.
 pub const MAX_TOAST_TITLE: usize = 200;
 pub const MAX_TOAST_BODY: usize = 1000;
+/// Settings pages one plugin can add, and the characters of a page's description.
+pub const MAX_PAGES: usize = 8;
+pub const MAX_PAGE_DESC: usize = 300;
 
 /// How long one plugin may run inside each [`BUDGET_WINDOW`] seconds of app time.
 pub const BUDGET: Duration = Duration::from_millis(300);
@@ -64,6 +69,33 @@ pub const BUDGET_WINDOW: f64 = 1.0;
 pub struct Budget {
     window_start: f64,
     used: Duration,
+}
+
+/// A plugin's [`Budget`], shared with what charges it from outside a poll: its commands, its
+/// pages' renders and their presses. Going over is noted here and acted on at the next poll
+/// (or at once by a command), never while the VM is still on the stack.
+#[derive(Debug, Default)]
+pub struct Meter {
+    budget: Budget,
+    /// App time at the last poll.
+    now: f64,
+    over: bool,
+}
+
+impl Meter {
+    pub fn charge(&mut self, spent: Duration) {
+        if self.budget.charge(self.now, spent) {
+            self.over = true;
+        }
+    }
+
+    /// Times `f` and charges it.
+    pub fn timed<R>(meter: &RefCell<Meter>, f: impl FnOnce() -> R) -> R {
+        let started = std::time::Instant::now();
+        let out = f();
+        meter.borrow_mut().charge(started.elapsed());
+        out
+    }
 }
 
 impl Budget {
@@ -161,16 +193,54 @@ pub enum Request {
 
 /// A command a plugin added.
 pub struct PluginCommand {
+    /// The VM that added it ([`Contribs`]).
+    vm: u64,
     pub id: &'static str,
     pub title: String,
     pub keybind: Option<Keybind>,
     run: rune_luau::mlua::Function,
 }
 
-/// What a plugin's running VM contributed; cleared when it stops.
+/// A settings page a plugin added.
+pub struct PluginPage {
+    vm: u64,
+    /// `<plugin>.<page>`.
+    pub id: &'static str,
+    pub title: String,
+    pub description: String,
+    render: rune_luau::mlua::Function,
+}
+
+/// What a plugin's VMs contributed, each entry tagged with the VM that added it; cleared when
+/// the plugin stops. Only the running VM's entries count: a VM rune-luau starts on its own (the
+/// error card's Reload) adds its entries as it starts, and whether it replaces the running one
+/// or fails, the other VM's entries are left behind, holding functions of a dropped VM. Readers
+/// go through [`Loaded::vm`]; [`Contribs::keep`] drops the rest.
 #[derive(Default)]
 pub struct Contribs {
-    pub commands: Vec<PluginCommand>,
+    commands: Vec<PluginCommand>,
+    pages: Vec<PluginPage>,
+}
+
+impl Contribs {
+    fn clear(&mut self) {
+        self.commands.clear();
+        self.pages.clear();
+    }
+
+    /// Keeps only VM `vm`'s entries.
+    fn keep(&mut self, vm: Option<u64>) {
+        self.commands.retain(|c| Some(c.vm) == vm);
+        self.pages.retain(|p| Some(p.vm) == vm);
+    }
+
+    fn commands_of(&self, vm: Option<u64>) -> impl Iterator<Item = &PluginCommand> {
+        self.commands.iter().filter(move |c| Some(c.vm) == vm)
+    }
+
+    fn pages_of(&self, vm: Option<u64>) -> impl Iterator<Item = &PluginPage> {
+        self.pages.iter().filter(move |p| Some(p.vm) == vm)
+    }
 }
 
 /// One plugin and its VM.
@@ -184,9 +254,7 @@ pub struct Loaded {
     store: Rc<RefCell<PluginStore>>,
     retry_at: Option<f64>,
     queued: Vec<Event>,
-    budget: Budget,
-    /// App time at the last poll, for charging work done between polls (commands).
-    last_now: f64,
+    meter: Rc<RefCell<Meter>>,
 }
 
 /// Whether a plugin may run, as far as the user's approval goes.
@@ -210,6 +278,14 @@ impl Approval {
 impl Loaded {
     pub fn id(&self) -> &str {
         &self.plugin.manifest.id
+    }
+
+    /// The running VM, whose contributions count.
+    fn vm(&self) -> Option<u64> {
+        if self.life != Life::Running {
+            return None;
+        }
+        self.script.as_ref().and_then(Script::vm_id)
     }
 
     /// Installed plugins run only with the user's approval of this exact code (by digest).
@@ -300,8 +376,7 @@ impl Plugins {
                     store: Rc::new(RefCell::new(store)),
                     retry_at: None,
                     queued: vec![Event::Start],
-                    budget: Budget::default(),
-                    last_now: 0.0,
+                    meter: Rc::default(),
                 }
             })
             .collect();
@@ -331,15 +406,21 @@ impl Plugins {
     pub fn commands(&self) -> Vec<Cmd> {
         self.list
             .iter()
-            .filter(|p| p.life == Life::Running)
             .flat_map(|p| {
                 p.contribs
                     .borrow()
-                    .commands
-                    .iter()
+                    .commands_of(p.vm())
                     .map(|c| Cmd { id: c.id, title: c.title.clone(), default: c.keybind.clone(), hidden: false, enabled: true })
                     .collect::<Vec<_>>()
             })
+            .collect()
+    }
+
+    /// Running plugins' settings pages: id and title, in plugin order.
+    pub fn pages(&self) -> Vec<(&'static str, String)> {
+        self.list
+            .iter()
+            .flat_map(|p| p.contribs.borrow().pages_of(p.vm()).map(|pg| (pg.id, pg.title.clone())).collect::<Vec<_>>())
             .collect()
     }
 
@@ -402,14 +483,14 @@ impl Plugins {
                     }
                 }
             }
-            p.last_now = now;
+            p.meter.borrow_mut().now = now;
             if let Some(script) = &p.script {
-                let started = std::time::Instant::now();
-                changed |= script.poll(now, tx);
-                if p.budget.charge(now, started.elapsed()) {
-                    p.overran();
-                    changed = true;
-                }
+                changed |= Meter::timed(&p.meter, || script.poll(now, tx));
+            }
+            p.contribs.borrow_mut().keep(p.vm());
+            if std::mem::take(&mut p.meter.borrow_mut().over) && p.life == Life::Running {
+                p.overran();
+                changed = true;
             }
         }
         changed
@@ -421,7 +502,11 @@ impl Loaded {
     fn boot(&mut self, requests: &Rc<RefCell<Vec<Request>>>) -> Event {
         self.shut_down();
         // A fresh VM isn't charged for the last one's time.
-        self.budget = Budget::default();
+        {
+            let mut meter = self.meter.borrow_mut();
+            meter.budget = Budget::default();
+            meter.over = false;
+        }
         let m = &self.plugin.manifest;
         let mut sources = Sources::new().folder(m.id.clone()).entry(&m.entry);
         for (path, text) in self.plugin.files.iter().filter(|(p, _)| p.ends_with(".luau") || p.as_str() == ".luaurc") {
@@ -433,14 +518,20 @@ impl Loaded {
             store: self.store.clone(),
             requests: requests.clone(),
         };
-        let options = ScriptOptions::new()
-            .start(move |lua, module, _vm| bindings.activate(lua, module))
+        let (meter, read_meter) = (self.meter.clone(), self.meter.clone());
+        let options = surface::options(ScriptOptions::new())
+            .start(move |lua, module, vm| bindings.activate(lua, module, vm))
+            // A press on one of its pages is charged; what it asked for is carried out by the
+            // poll later in the same frame.
+            .around(move |_state, tx, run| Meter::timed(&meter, || run(tx)))
+            // List rows and their keys, built as the page lays out.
+            .around_read(move |_state, run| Meter::timed(&read_meter, run))
             .on_log(log_writer(m.id.clone()));
         let script = Script::with_options(&m.id, sources, options);
         match script.error() {
             Some(err) => {
                 self.error = Some(err.message.clone());
-                self.contribs.borrow_mut().commands.clear();
+                self.contribs.borrow_mut().clear();
                 Event::Failed
             }
             None => {
@@ -464,18 +555,18 @@ impl Loaded {
 
     fn shut_down(&mut self) {
         // Callbacks first: they hold on to the VM.
-        self.contribs.borrow_mut().commands.clear();
+        self.contribs.borrow_mut().clear();
         self.script = None;
     }
 }
 
 /// Runs plugin command `id` as a task in its VM.
 pub fn run_command(s: &mut App, id: &str, tx: &mut Tx) -> bool {
-    let ran = s.plugins.list.iter_mut().filter(|p| p.life == Life::Running).find_map(|p| {
-        let run = p.contribs.borrow().commands.iter().find(|c| c.id == id).map(|c| c.run.clone())?;
-        let started = std::time::Instant::now();
-        let ran = p.script.as_ref()?.spawn_fn(&run, (), Some(&mut *tx));
-        if p.budget.charge(p.last_now, started.elapsed()) {
+    let ran = s.plugins.list.iter_mut().find_map(|p| {
+        let run = p.contribs.borrow().commands_of(p.vm()).find(|c| c.id == id).map(|c| c.run.clone())?;
+        let script = p.script.as_ref()?;
+        let ran = Meter::timed(&p.meter, || script.spawn_fn(&run, (), Some(&mut *tx)));
+        if std::mem::take(&mut p.meter.borrow_mut().over) {
             p.overran();
         }
         Some(ran)
@@ -517,7 +608,8 @@ impl Feature<App> for PluginsFeature {
     fn register(&self, b: &mut KernelBuilder<App>) {
         b.schedule(stage::INGEST, "plugins.poll", |s: &mut App, now: f64, tx: &mut Tx| {
             let stepped = s.plugins.step(&s.settings, now, tx);
-            drain(s) || stepped
+            let left = surface::leave_missing_page(s);
+            drain(s) || stepped || left
         });
         b.schedule(stage::PERSIST, "plugins.save", |s: &mut App, _: f64, _: &mut Tx| {
             s.plugins.flush();
@@ -529,5 +621,7 @@ impl Feature<App> for PluginsFeature {
 
 #[cfg(test)]
 mod page_tests;
+#[cfg(test)]
+mod surface_tests;
 #[cfg(test)]
 mod tests;

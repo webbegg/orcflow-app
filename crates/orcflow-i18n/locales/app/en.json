@@ -35,6 +35,7 @@
   "settings.scheme.light": "Light",
   "settings.scheme.system": "System",
   "settings.plugins": "Plugins",
+  "settings.from_plugins": "From plugins",
   "settings.plugins.approve": "Approve",
   "settings.plugins.approve.desc": "Installed plugins run only after you approve them. None of its code has run. Approving trusts this exact version; if it changes, you’ll be asked again.",
   "settings.plugins.desc": "Plugins add commands to Orcflow. They run in a sandbox, but can save their own data.",
