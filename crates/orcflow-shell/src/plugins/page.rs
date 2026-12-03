@@ -52,7 +52,7 @@ const MAX_ERROR: usize = 300;
 
 /// An error's first line as the Plugins page shows it: control characters as spaces, without
 /// the characters that reorder text (a file name could otherwise make the line read as
-/// something else), cut to [`MAX_ERROR`] characters.
+/// something else), cut to `MAX_ERROR` characters.
 pub fn one_line(message: &str) -> String {
     let first = message.lines().next().unwrap_or_default();
     let clean: String = first.chars().filter(|c| !reorders(*c)).map(|c| if c.is_control() { ' ' } else { c }).collect();

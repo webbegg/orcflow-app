@@ -7,7 +7,7 @@ use rune::{Key, Mods};
 use super::search::{self, Entry, rank};
 use super::{Page, state};
 use crate::App;
-use crate::test_support::*;
+use crate::testing::*;
 
 fn open_settings(rt: &mut rune::Runtime<App>) {
     press(rt, Key::Command(','), primary());
@@ -154,26 +154,14 @@ fn a_new_visit_starts_with_an_empty_search() {
 }
 
 #[test]
-fn shortcuts_and_plugin_pages_are_found() {
+fn shortcuts_are_found() {
     let mut rt = runtime();
     search_for(&mut rt, "command palette");
     press(&mut rt, Key::Enter, Mods::default());
     assert_eq!(state(&rt.state).page, Page::Shortcuts);
     assert_eq!(state(&rt.state).find.reveal_row(), Some("shortcut-palette.open"));
     assert!(shown(&rt, "search-reveal"));
-
-    let mut rt = runtime_with(App::with_plugins(crate::plugins::bundled(), None), true);
-    search_for(&mut rt, "welcome");
-    let list = search::shown(&rt.state).0;
-    assert!(list.iter().any(|e| e.top && e.page == Page::Plugin("welcome.settings")), "its page");
-    assert!(list.iter().any(|e| e.row.as_deref() == Some("setting-plugin-welcome")), "its row on Plugins");
-    let row = list.iter().position(|e| e.row.as_deref() == Some("setting-plugin-welcome")).unwrap();
-    click(&mut rt, &format!("settings-result-{row}"));
-    assert_eq!(state(&rt.state).page, Page::Plugins);
-    assert!(shown(&rt, "search-reveal"));
-    click(&mut rt, "settings-result-0");
-    assert_eq!(state(&rt.state).page, Page::Plugin("welcome.settings"));
-    assert!(state(&rt.state).find.reveal_row().is_none(), "a page reveals no row");
+    // A plugin's page: Orcflow's `a_plugin_page_is_found_by_settings_search` (apps/desktop/tests).
 }
 
 #[test]

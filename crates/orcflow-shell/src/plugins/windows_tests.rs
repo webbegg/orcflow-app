@@ -86,7 +86,7 @@ fn a_window_reads_as_the_plugin_sees_it() {
     assert_eq!((w["w"].as_f64(), w["h"].as_f64(), w["onScreen"].as_bool()), (Some(800.0), Some(601.0), Some(false)));
 }
 
-/// The system's own list, as this machine has it: `cargo test -p orcflow-desktop real_windows -- --ignored --nocapture`.
+/// The system's own list, as this machine has it: `cargo test -p orcflow-shell real_windows -- --ignored --nocapture`.
 #[test]
 #[ignore = "reads this machine's windows"]
 fn real_windows() {

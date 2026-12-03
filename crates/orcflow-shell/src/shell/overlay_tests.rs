@@ -7,7 +7,7 @@ use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use super::palette::{self, PALETTE};
 use super::toast::{self, TOAST_SECS};
 use super::*;
-use crate::test_support::{click, texts};
+use crate::testing::{click, texts};
 
 fn runtime() -> Runtime<App> {
     let mut rt = Runtime::new(App::default(), view, crate::WINDOW_SIZE, Env::new(true, 1.0));
@@ -226,7 +226,7 @@ fn a_query_lists_matching_settings_after_the_commands() {
     type_text(&mut rt, "zoom");
     assert!(shown(&rt, "palette-section-settings"));
     assert_eq!(rows(&rt), ["zoom.in", "zoom.out", "zoom.reset", "setting:appearance:zoom"]);
-    let texts = crate::test_support::texts(&rt);
+    let texts = crate::testing::texts(&rt);
     assert!(texts.iter().any(|t| t == "Appearance"), "the row says where the setting is: {texts:?}");
 }
 
@@ -314,7 +314,7 @@ fn the_pointer_lights_the_row_it_moves_over_and_only_that_one() {
     rt.pointer_move(x, y);
     rt.frame(0.0);
     assert_eq!(lit(&rt), "zoom.in");
-    let fill = |rt: &Runtime<App>, k: &str| crate::test_support::fill_of(rt, &format!("palette-row-{k}"));
+    let fill = |rt: &Runtime<App>, k: &str| crate::testing::fill_of(rt, &format!("palette-row-{k}"));
     assert_eq!(fill(&rt, "settings.open").a, 0.0, "the first row lets the highlight go");
     assert!(fill(&rt, "zoom.in").a > 0.0);
     press(&mut rt, Key::Enter, Mods::default());
@@ -340,7 +340,7 @@ fn a_pointer_that_has_not_moved_leaves_the_light_where_the_keys_put_it() {
 fn a_shortcut_shows_as_keycaps() {
     let mut rt = runtime();
     open_palette(&mut rt);
-    let texts = crate::test_support::texts(&rt);
+    let texts = crate::testing::texts(&rt);
     assert!(texts.iter().any(|t| t == "B"), "each key its own cap: {texts:?}");
     assert!(!texts.iter().any(|t| t.contains("+B")), "not one joined label");
 }

@@ -32,7 +32,7 @@ impl PluginStore {
         self.values.get(key).cloned()
     }
 
-    /// Sets `key` (`Null` removes it). Refused when the values would grow past [`MAX_BYTES`].
+    /// Sets `key` (`Null` removes it). Refused when the values would grow past `MAX_BYTES`.
     pub fn set(&mut self, key: &str, value: Value) -> Result<(), String> {
         let old = if value.is_null() { self.values.remove(key) } else { self.values.insert(key.to_owned(), value.clone()) };
         if serde_json::to_vec(&self.values).map_or(usize::MAX, |b| b.len()) > MAX_BYTES {

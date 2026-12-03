@@ -6,6 +6,7 @@ use orcflow_kernel::Kernel;
 use orcflow_settings::{Settings, Store};
 use rune::Tracked;
 
+use crate::AppDef;
 use crate::shell::sidebar::{Resize, SIDEBAR_W};
 
 /// Zoom levels the zoom keys step through (Chromium's, from 50% to 200%).
@@ -24,6 +25,8 @@ pub fn step_zoom(zoom: f32, dir: i32) -> f32 {
 /// The whole window's state. View-visible fields are `Tracked` so memoized regions re-render
 /// only when what they read changes.
 pub struct App {
+    /// The app built on the shell.
+    pub def: &'static AppDef,
     pub kernel: Kernel<App>,
     /// Preferences; change them with [`App::change_settings`] so they save.
     pub settings: Tracked<Settings>,
@@ -40,9 +43,19 @@ pub struct App {
     pub plugins: crate::plugins::Plugins,
 }
 
+/// The test app ([`TEST_DEF`](crate::testing::TEST_DEF)), in memory.
+#[cfg(any(test, feature = "testing"))]
 impl Default for App {
     fn default() -> Self {
+        Self::new(&crate::testing::TEST_DEF)
+    }
+}
+
+impl App {
+    /// `def`'s app with default preferences, kept in memory.
+    pub fn new(def: &'static AppDef) -> Self {
         Self {
+            def,
             kernel: crate::kernel::build(),
             settings: Settings::default().into(),
             store: Store::memory(),
@@ -54,11 +67,9 @@ impl Default for App {
             plugins: Default::default(),
         }
     }
-}
 
-impl App {
-    /// The app with its preferences loaded from `path` (and saving there).
-    pub fn open(path: &Path) -> Self {
+    /// `def`'s app with its preferences loaded from `path` (and saving there).
+    pub fn open(def: &'static AppDef, path: &Path) -> Self {
         let (store, mut settings) = Store::open(path);
         // One that can't lead is dropped, so the file gets the leader that is used.
         if !settings.leader_key.parse::<rune::Chord>().is_ok_and(|c| crate::keymap::can_lead(&c)) {
@@ -68,16 +79,17 @@ impl App {
             sidebar_open: settings.sidebar_on_launch.into(),
             settings: settings.into(),
             store,
-            ..Self::default()
+            ..Self::new(def)
         }
     }
 
-    /// `AppSpec::init`: preferences from the user's config dir, else in memory.
-    pub fn launch() -> Self {
+    /// The first state: `def`'s app with preferences from the user's config dir, else in
+    /// memory, and its plugins.
+    pub fn launch(def: &'static AppDef) -> Self {
         let path = orcflow_settings::default_path();
-        let mut app = path.as_deref().map_or_else(Self::default, Self::open);
+        let mut app = path.as_deref().map_or_else(|| Self::new(def), |p| Self::open(def, p));
         let dev = crate::plugins::dev_dir_arg(std::env::args().skip(1));
-        app.plugins = crate::plugins::load(path.as_deref().and_then(Path::parent), dev);
+        app.plugins = crate::plugins::load(def, path.as_deref().and_then(Path::parent), dev);
         app
     }
 

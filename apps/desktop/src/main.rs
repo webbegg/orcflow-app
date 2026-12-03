@@ -1,3 +1,3 @@
 fn main() {
-    orcflow_desktop::run();
+    orcflow_shell::run(&orcflow_desktop::DEF);
 }

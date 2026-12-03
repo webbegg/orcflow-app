@@ -6,7 +6,7 @@ use orcflow_plugin::{Life, Plugin, Tier};
 use rune::{Key, Runtime};
 
 use crate::App;
-use crate::test_support::*;
+use crate::testing::*;
 
 fn hello(init: &str) -> Plugin {
     Plugin::from_files(
@@ -27,10 +27,6 @@ fn on_plugins(app: App) -> Runtime<App> {
     press(&mut rt, Key::Command(','), primary());
     click(&mut rt, "settings-nav-plugins");
     rt
-}
-
-fn has_text(rt: &Runtime<App>, needle: &str) -> bool {
-    texts(rt).iter().any(|t| t.contains(needle))
 }
 
 fn in_palette(rt: &mut Runtime<App>, id: &str) -> bool {
@@ -181,27 +177,6 @@ fn built_in_and_development_plugins_need_no_approval() {
 }
 
 #[test]
-fn the_built_in_plugins_start_cleanly() {
-    let bundled = crate::plugins::bundled();
-    assert!(!bundled.is_empty());
-    let ids: Vec<String> = bundled.iter().map(|p| p.manifest.id.clone()).collect();
-    let rt = runtime_with(App::with_plugins(bundled, None), true);
-    for id in ids {
-        let p = rt.state.plugins.get(&id).unwrap();
-        assert_eq!(p.life, Life::Running, "{id}: {:?}", p.error);
-    }
-}
-
-#[test]
-fn the_example_page_says_hello_from_its_header() {
-    let mut rt = runtime_with(App::with_plugins(crate::plugins::bundled(), None), true);
-    press(&mut rt, Key::Command(','), primary());
-    click(&mut rt, "settings-nav-welcome.settings");
-    click(&mut rt, "welcome-hello");
-    assert!(has_text(&rt, "Hello from a plugin"));
-}
-
-#[test]
 fn the_page_says_what_a_plugin_may_reach_before_it_is_approved() {
     let manifest = r#"{"id":"hello","name":"Hello","version":"1.2.3","permissions":["windows"]}"#;
     let plugin = Plugin::from_files(Tier::User, [("plugin.json", manifest), ("init.js", GREET)]).unwrap();
@@ -210,105 +185,6 @@ fn the_page_says_what_a_plugin_may_reach_before_it_is_approved() {
     assert!(has_text(&rt, "every app’s open windows"), "{:?}", texts(&rt));
     let rt = on_plugins(App::with_plugins(vec![installed(Tier::User, GREET)], None));
     assert!(!shown(&rt, "plugin-hello-permissions"), "nothing to say for one that asks for nothing");
-}
-
-// --- the built-in Windows plugin ---
-
-use crate::plugins::windows::{Lister, Snapshot, Window};
-
-fn window(id: u32, app: &str, title: &str, on_screen: bool) -> Window {
-    Window { id, app: app.into(), pid: 1, title: title.into(), x: 10.0, y: 20.0, w: 800.0, h: 600.0, on_screen }
-}
-
-thread_local! {
-    static LISTED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
-/// Rex's two windows and Chrome's one; a Finder window too from the second listing on.
-fn desk() -> Result<Snapshot, String> {
-    let n = LISTED.with(|l| l.replace(l.get() + 1));
-    let mut windows = vec![window(1, "Rex", "zsh", true), window(2, "Chrome", "Docs", true), window(3, "Rex", "", false)];
-    if n > 0 {
-        windows.push(window(4, "Finder", "Downloads", false));
-    }
-    Ok(Snapshot { windows, titles: true, truncated: false })
-}
-
-fn hidden_titles() -> Result<Snapshot, String> {
-    Ok(Snapshot { windows: vec![window(1, "Rex", "", true)], titles: false, truncated: false })
-}
-
-/// A list cut at its cap.
-fn capped() -> Result<Snapshot, String> {
-    Ok(Snapshot { windows: vec![window(1, "Rex", "zsh", true), window(2, "Rex", "vim", true)], titles: true, truncated: true })
-}
-
-fn no_list() -> Result<Snapshot, String> {
-    Err("listing windows works only on macOS for now".into())
-}
-
-fn on_windows_page(lister: fn() -> Result<Snapshot, String>) -> Runtime<App> {
-    LISTED.with(|l| l.set(0));
-    let windows: Vec<Plugin> = crate::plugins::bundled().into_iter().filter(|p| p.manifest.id == "windows").collect();
-    assert_eq!(windows.len(), 1, "Windows is built in");
-    let mut app = App::with_plugins(windows, None);
-    app.plugins.lister = Lister(lister);
-    let mut rt = runtime_with(app, true);
-    press(&mut rt, Key::Command(','), primary());
-    click(&mut rt, "settings-nav-windows.list");
-    rt
-}
-
-#[test]
-fn the_windows_page_lists_every_window_grouped_by_app() {
-    let rt = on_windows_page(desk);
-    for words in ["3 windows in 2 apps", "Rex · 2", "zsh", "Untitled window", "Chrome · 1", "Docs", "800 × 600", "Not showing"] {
-        assert!(has_text(&rt, words), "{words:?} in {:?}", texts(&rt));
-    }
-}
-
-#[test]
-fn refresh_lists_the_windows_again() {
-    let mut rt = on_windows_page(desk);
-    assert!(!has_text(&rt, "Downloads"));
-    click(&mut rt, "windows-refresh");
-    assert!(has_text(&rt, "Downloads"), "{:?}", texts(&rt));
-    assert!(has_text(&rt, "4 windows in 3 apps"));
-}
-
-#[test]
-fn the_windows_page_says_when_macos_hides_titles() {
-    let rt = on_windows_page(hidden_titles);
-    assert!(has_text(&rt, "Screen & System Audio Recording"), "{:?}", texts(&rt));
-}
-
-#[test]
-fn the_windows_page_says_why_there_is_no_list() {
-    let rt = on_windows_page(no_list);
-    assert!(has_text(&rt, "only on macOS"), "{:?}", texts(&rt));
-    assert_eq!(rt.state.plugins.get("windows").unwrap().life, Life::Running);
-}
-
-#[test]
-fn the_windows_command_counts_them() {
-    let mut rt = on_windows_page(desk);
-    press(&mut rt, Key::Escape, Default::default());
-    press(&mut rt, Key::Command('k'), primary());
-    click(&mut rt, "palette-row-windows.count");
-    assert!(has_text(&rt, "windows in"), "{:?}", texts(&rt));
-}
-
-#[test]
-fn a_cut_list_never_reads_as_complete() {
-    let mut rt = on_windows_page(capped);
-    for words in ["2+ windows in 1 app", "Only the front-most 2 are listed"] {
-        assert!(has_text(&rt, words), "{words:?} in {:?}", texts(&rt));
-    }
-    press(&mut rt, Key::Escape, Default::default());
-    press(&mut rt, Key::Command('k'), primary());
-    click(&mut rt, "palette-row-windows.count");
-    assert!(has_text(&rt, "lists each one"), "the toast shows: {:?}", texts(&rt));
-    assert!(!has_text(&rt, "2 windows"), "the toast counts a floor: {:?}", texts(&rt));
 }
 
 #[test]

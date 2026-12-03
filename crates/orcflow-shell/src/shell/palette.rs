@@ -118,7 +118,7 @@ fn letters_in_order(title: &str, w: &str) -> Option<Vec<usize>> {
 }
 
 /// How well `query` matches `title` or `id`, best first: 0 when the title starts with it, 1 when a
-/// word of it does, 2 when the title holds it, 3 when only the id does (a word of [`ID_WORD`]
+/// word of it does, 2 when the title holds it, 3 when only the id does (a word of `ID_WORD`
 /// letters or more), 4 when the title has its letters in order from a word's start. `None`
 /// unless every whitespace-separated word of `query` matches; ignores case.
 pub fn rank(query: &str, title: &str, id: &str) -> Option<u8> {

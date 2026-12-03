@@ -1,32 +1,37 @@
-//! Orcflow desktop: the app shell (window, sidebar, main panel) on Rune.
+//! Orcflow desktop: the shell ([`orcflow_shell`]) with Orcflow's window, scenes and built-in
+//! plugins.
 
 #![forbid(unsafe_code)]
 
-pub mod app;
-pub mod commands;
-pub mod kernel;
-pub mod keymap;
-pub mod plugins;
-pub mod prefs;
-pub mod settings;
-pub mod shell;
-#[cfg(test)]
-mod test_support;
-pub mod tick;
+use orcflow_plugin::{Plugin, Tier};
+use orcflow_shell::{AppDef, Scene, settings, shell};
 
-pub use app::App;
-use rune::AppSpec;
+/// Orcflow.
+pub static DEF: AppDef = AppDef {
+    title: "Orcflow",
+    window_size: (1280.0, 800.0),
+    // Wide enough for settings' side list beside a comfortable page; short enough for a 768 pt
+    // screen, since Rune doesn't fit the minimum to the screen.
+    min_size: (1050.0, 640.0),
+    scenes: SCENES,
+    bundled,
+};
 
-pub const TITLE: &str = "Orcflow";
-pub const WINDOW_SIZE: (f32, f32) = (1280.0, 800.0);
-/// Wide enough for settings' side list beside a comfortable page; short enough for a 768 pt
-/// screen, since Rune doesn't fit the minimum to the screen.
-pub const MIN_SIZE: (f32, f32) = (1050.0, 640.0);
-
-type Scene = (&'static str, fn(&mut App));
+/// The plugins built into Orcflow.
+pub fn bundled() -> Vec<Plugin> {
+    let welcome = Plugin::from_files(
+        Tier::Bundled,
+        [("plugin.json", include_str!("../plugins/welcome/plugin.json")), ("init.js", include_str!("../plugins/welcome/init.js"))],
+    );
+    let windows = Plugin::from_files(
+        Tier::Bundled,
+        [("plugin.json", include_str!("../plugins/windows/plugin.json")), ("init.js", include_str!("../plugins/windows/init.js"))],
+    );
+    welcome.into_iter().chain(windows).collect()
+}
 
 /// Named starting states for `--snap out.png --scene NAME`.
-const SCENES: &[Scene] = &[
+pub const SCENES: &[Scene] = &[
     ("palette", |s| shell::palette::show(s)),
     ("palette-query", |s| {
         shell::palette::show(s);
@@ -107,31 +112,3 @@ const SCENES: &[Scene] = &[
         settings::show_page(s, settings::Page::About);
     }),
 ];
-
-pub fn spec() -> AppSpec<App> {
-    AppSpec {
-        min_size: Some(MIN_SIZE),
-        scenes: SCENES,
-        setup: Some(tick::setup),
-        poll: Some(tick::poll),
-        on_key: Some(shell::keys::on_key),
-        ..AppSpec::new(TITLE, WINDOW_SIZE, App::launch, shell::view)
-    }
-}
-
-/// The app as `spec` describes it, with the hooks `AppSpec` has no field for.
-pub fn app(spec: AppSpec<App>) -> rune::App<App> {
-    rune::App::new(spec).on_key_capture(shell::keys::on_key_capture)
-}
-
-pub fn run() {
-    // The frame is chosen when the window opens, so the preference is read before `init`.
-    let settings = orcflow_settings::default_path().map(|p| orcflow_settings::Store::open(&p).1).unwrap_or_default();
-    let app = app(spec());
-    // The app draws its own titlebar: no native bar over the theme (GNOME's grey one included).
-    let app = match shell::chrome::launch_titlebar(&settings) {
-        Some(bar) => app.titlebar(bar).chrome(shell::chrome::LAUNCH_CHROME),
-        None => app,
-    };
-    app.on_close(|s, _| prefs::on_close(s)).on_quit(|s, _| prefs::on_close(s)).run();
-}
