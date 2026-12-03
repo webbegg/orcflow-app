@@ -8,7 +8,7 @@
 //! | `ui.switch(props)` | `checked`, `onChange`, `disabled?` | An on/off switch; `onChange` gets `{ checked }`, the new state. |
 //! | `ui.button(props)` | `label`, `onPress`, `variant?` (`"primary"`), `disabled?` | A button. |
 //! | `ui.segmented(props)` | `value`, `options` (`{ id, label }`), `onChange` | Mutually exclusive buttons, keyed `<key>-<id>`; `onChange` gets `{ value }`. |
-//! | `ui.field(props)` | `editor` (`ctx:CreateEditor`), `placeholder?`, `secure?`, `invalid?`, `disabled?`, `onChange?`, `onSubmit?` | A one-line text field over the plugin's editor; `onChange` and `onSubmit` (Enter) get `{ text }`. |
+//! | `ui.field(props)` | `editor` (`ctx:CreateEditor`), `placeholder?`, `secure?`, `invalid?`, `disabled?`, `multiline?`, `rows?` (1–20), `mono?`, `clearable?`, `icon?` (an app icon's name), `w?` (points or `"full"`), `keys?`, `onChange?`, `onSubmit?`, `onKey?` | A text field over the plugin's editor. `onChange` and `onSubmit` get `{ text }`: Enter submits one line; a `multiline` field takes Enter as a new line and submits on mod+Enter. `keys` lists keys handed to `onKey` (`{ key }`) instead of the field: `ArrowUp`, `ArrowDown`, `Escape`, `Tab`, `Shift+Tab`. |
 //! | `ui.select(props)` | `value?`, `options` (`{ value, label }`), `placeholder?`, `label?`, `disabled?`, `onChange` | A dropdown; `onChange` gets `{ value }`. |
 //!
 //! Colour names: `text`, `muted`, `faint`, `accent`, `success`, `warning`, `danger`, `info`,
@@ -24,12 +24,12 @@ use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
 use orcflow_ui::palette::{Pal, kit, pal};
-use orcflow_ui::style::{HOVER_FADE, UI, UI_MED};
-use rune::{Color, El, TextEdit, Tx, col, el, row, text, text_input};
-use rune_kit::{Select, SelectAppearance, Switch};
+use orcflow_ui::style::{CODE, HOVER_FADE, UI, UI_MED};
+use rune::{Color, El, Key, KeyEvent, TextEdit, Tx, col, el, row, text};
+use rune_kit::{Select, SelectAppearance, Switch, TextArea, TextInput};
 use rune_luau::{Data, HostNode, NodeArgs, ScriptOptions};
 
-use super::{MAX_FIELD, Meter, OpenSelect, PluginPage};
+use super::{Meter, OpenSelect, PluginPage};
 use crate::App;
 use crate::settings::widgets::{page, section, setting};
 use crate::settings::{self, Page};
@@ -226,52 +226,144 @@ fn button(a: &mut NodeArgs) -> Result<El, String> {
     Ok(a.on_press(b, "onPress"))
 }
 
-/// `ui.field`: a one-line text field over editor `editor.id` of the plugin being drawn.
+/// The keys a field can hand to its plugin (`keys`), by the name `onKey` gets: `(key, shift)`.
+const HANDED_KEYS: &[(&str, Key, bool)] = &[
+    ("ArrowUp", Key::Up, false),
+    ("ArrowDown", Key::Down, false),
+    ("Escape", Key::Escape, false),
+    ("Tab", Key::Tab, false),
+    ("Shift+Tab", Key::Tab, true),
+];
+
+/// `ui.field`: a text field over editor `editor.id` of the plugin being drawn; one line, or
+/// several with `multiline` (Enter makes a new line, mod+Enter submits).
 fn field(a: &mut NodeArgs) -> Result<El, String> {
     let p = p(a);
     let i = a.data("editor").and_then(|e| e.get("id").as_i64()).ok_or("ui.field needs an editor from ctx:CreateEditor")?;
     let i = usize::try_from(i).map_err(|_| format!("ui.field: no editor {i}"))?;
+    let keys: Vec<(&'static str, Key, bool)> = match a.data("keys") {
+        None => Vec::new(),
+        Some(Data::List(names)) => names
+            .iter()
+            .map(|n| {
+                let name = n.as_str().unwrap_or_default();
+                HANDED_KEYS.iter().find(|(k, _, _)| *k == name).cloned().ok_or_else(|| {
+                    let known: Vec<&str> = HANDED_KEYS.iter().map(|(k, _, _)| *k).collect();
+                    format!("ui.field can't hand the key {:?} to a plugin (it can: {})", cut(name, MAX_LABEL), known.join(", "))
+                })
+            })
+            .collect::<Result<_, _>>()?,
+        Some(_) => return Err("ui.field keys must be a list of key names".into()),
+    };
+    let icon = match a.string("icon") {
+        None => None,
+        Some(name) => Some(
+            rune_theme_opencode::icons::ALL
+                .iter()
+                .copied()
+                .find(|i| i.name == name)
+                .ok_or_else(|| format!("ui.field has no icon {:?}", cut(name, MAX_LABEL)))?,
+        ),
+    };
+    let width = match (a.number("w"), a.string("w")) {
+        (_, Some("full")) => None,
+        (Some(w), _) if w > 0.0 => Some((w as f32).min(640.0)),
+        _ => Some(220.0),
+    };
     DRAWING.with_borrow(|d| {
         let d = d.as_ref().ok_or("ui.field draws only on a settings page")?;
         let edit = d.editors.get(i).ok_or_else(|| format!("ui.field: no editor {i} (make one with ctx:CreateEditor)"))?;
         let key = a.string("key").map_or_else(|| format!("plugin-field-{i}"), str::to_owned);
         let placeholder = cut(a.string("placeholder").unwrap_or_default(), MAX_LABEL);
-        let ring = if a.flag("invalid") { p.danger } else { p.border_muted };
-        let mut input = text_input(edit, UI)
-            .key(key)
-            .label(placeholder.clone())
-            .placeholder(placeholder, p.muted)
-            .max_len(MAX_FIELD)
-            .w(220.0)
-            .py(8.0)
-            .px(10.0)
-            .radius(6.0)
-            .fill(p.bg_base)
-            .border(1.0, ring);
-        if a.flag("secure") {
-            input = input.secure();
-        }
-        if a.flag("disabled") {
-            return Ok(disabled(input.read_only(true)));
-        }
-        let plugin = d.plugin.clone();
-        input = input.on_edit(move |s: &mut App| s.plugins.editor_mut(&plugin, i));
+        let off = a.flag("disabled");
+        let on_edit = editor_of(d.plugin.clone(), i);
         let (plugin, on_change) = (d.plugin.clone(), a.press_later("onChange"));
-        input = input.on_input_change(move |s: &mut App, tx: &mut Tx| {
+        let changed = move |s: &mut App, tx: &mut Tx| {
             let Some(text) = s.plugins.editor_changed(&plugin, i) else { return };
             if let Some(cb) = &on_change {
                 cb.run(s, tx, vec![("text", Data::String(text))]);
             }
-        });
-        if let Some(on_submit) = a.press_later("onSubmit") {
+        };
+        let submit = a.press_later("onSubmit").map(|cb| {
             let plugin = d.plugin.clone();
-            input = input.on_submit(move |s: &mut App, tx: &mut Tx| {
+            Rc::new(move |s: &mut App, tx: &mut Tx| {
                 let text = s.plugins.editor_mut(&plugin, i).text.clone();
-                on_submit.run(s, tx, vec![("text", Data::String(text))]);
-            });
-        }
-        Ok(input)
+                cb.run(s, tx, vec![("text", Data::String(text))]);
+            })
+        });
+        let on_key = a.press_later("onKey").filter(|_| !keys.is_empty());
+        let hand_key = move |s: &mut App, ev: &KeyEvent, tx: &mut Tx| {
+            let Some(cb) = &on_key else { return false };
+            let plain = !(ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.logo);
+            let Some((name, _, _)) = keys.iter().find(|(_, k, shift)| plain && ev.key == *k && ev.mods.shift == *shift) else {
+                return false;
+            };
+            tx.instant();
+            cb.run(s, tx, vec![("key", Data::String((*name).to_owned()))]);
+            true
+        };
+        let built = if a.flag("multiline") {
+            let rows = a.number("rows").map_or(3, |r| r.clamp(1.0, 20.0) as usize);
+            let mut area = TextArea::new(edit).label(placeholder.clone()).placeholder(placeholder).rows(rows).width(width).invalid(a.flag("invalid")).disabled(off);
+            if a.flag("secure") {
+                area = area.secure();
+            }
+            if !off {
+                // Enter makes a new line and mod+Enter submits (the editor's own Return would
+                // submit a paragraph).
+                let (plugin, report) = (d.plugin.clone(), changed.clone());
+                area = area.on_edit(on_edit).on_change(changed).on_key(move |s: &mut App, ev: &KeyEvent, tx: &mut Tx| {
+                    if ev.key == Key::Enter && !ev.mods.alt && !ev.mods.shift {
+                        if ev.mods.cmd || ev.mods.ctrl || ev.mods.logo {
+                            if let Some(submit) = &submit {
+                                submit(s, tx);
+                            }
+                        } else {
+                            s.plugins.editor_mut(&plugin, i).insert("\n");
+                            report(s, tx);
+                        }
+                        return true;
+                    }
+                    hand_key(s, ev, tx)
+                });
+            }
+            area.build(kit(&p))
+        } else {
+            let mut input = TextInput::new(edit).label(placeholder.clone()).placeholder(placeholder).width(width).invalid(a.flag("invalid")).disabled(off);
+            if a.flag("mono") {
+                input = input.text_style(CODE);
+            }
+            if a.flag("secure") {
+                input = input.secure();
+            }
+            if let Some(icon) = icon {
+                input = input.leading_icon(icon);
+            }
+            if !off {
+                input = input.on_edit(on_edit);
+                if a.flag("clearable") {
+                    let plugin = d.plugin.clone();
+                    let report = changed.clone();
+                    input = input.clear_button().on_action(move |s: &mut App, tx: &mut Tx| {
+                        tx.instant();
+                        s.plugins.editor_mut(&plugin, i).replace_text("");
+                        report(s, tx);
+                    });
+                }
+                input = input.on_change(changed).on_key(hand_key);
+                if let Some(submit) = submit {
+                    input = input.on_submit(move |s: &mut App, tx: &mut Tx| submit(s, tx));
+                }
+            }
+            input.build(kit(&p))
+        };
+        Ok(built.key(key))
     })
+}
+
+/// What a field of plugin `plugin` edits: its editor `i`.
+fn editor_of(plugin: String, i: usize) -> impl for<'a> Fn(&'a mut App) -> &'a mut TextEdit + 'static {
+    move |s: &mut App| s.plugins.editor_mut(&plugin, i)
 }
 
 /// `ui.select`: the trigger; its list is drawn by [`view`] while it's open.
