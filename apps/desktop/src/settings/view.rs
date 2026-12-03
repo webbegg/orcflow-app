@@ -44,7 +44,7 @@ pub fn screen(s: &App, p: &Pal, _cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
         Page::Shortcuts => super::shortcuts::view(s, p),
         Page::Plugins => crate::plugins::page::view(s, p),
         // A page whose plugin just stopped shows Plugins until the next poll moves there.
-        Page::Plugin(id) => crate::plugins::surface::view(s, p, id).unwrap_or_else(|| crate::plugins::page::view(s, p)),
+        Page::Plugin(id) => crate::plugins::surface::view(s, p, id, layer).unwrap_or_else(|| crate::plugins::page::view(s, p)),
         Page::About => pages::about(p),
     };
     let content = row().w_full().justify_center().px(32.0).child(col().w_full().max_w(CONTENT_MAX).child(body));

@@ -10,8 +10,8 @@ use rune_luau::mlua::{self, FromLua, Function, Lua, Table, Value};
 use serde_json::Value as Json;
 
 use super::{
-    Contribs, MAX_COMMANDS, MAX_NAME, MAX_PAGE_DESC, MAX_PAGES, MAX_QUEUED, MAX_TITLE, MAX_TOAST_BODY, MAX_TOAST_TITLE,
-    PluginCommand, PluginPage, PluginStore, Request,
+    Contribs, MAX_COMMANDS, MAX_EDITORS, MAX_FIELD, MAX_NAME, MAX_PAGE_DESC, MAX_PAGES, MAX_QUEUED, MAX_TITLE,
+    MAX_TOAST_BODY, MAX_TOAST_TITLE, PluginCommand, PluginPage, PluginStore, Request, Texts,
 };
 
 /// What one plugin's bindings reach.
@@ -20,6 +20,7 @@ pub(super) struct Bindings {
     pub contribs: Rc<RefCell<Contribs>>,
     pub store: Rc<RefCell<PluginStore>>,
     pub requests: Rc<RefCell<Vec<Request>>>,
+    pub texts: Rc<RefCell<Texts>>,
 }
 
 fn fail(msg: String) -> mlua::Error {
@@ -136,9 +137,79 @@ impl Bindings {
         })?;
         ctx.set("Set", set)?;
 
+        ctx.set("CreateEditor", self.create_editor(lua)?)?;
+
         ctx.set_readonly(true);
         Ok(ctx)
     }
+}
+
+impl Bindings {
+    /// `ctx:CreateEditor(initial?)`: editor `{ id = n }`, the n-th this start made, with
+    /// `GetText` and `SetText` methods. A start that finds editor n already there (the error
+    /// card's Reload) gets it as the user left it.
+    fn create_editor(&self, lua: &Lua) -> mlua::Result<Function> {
+        let methods = lua.create_table()?;
+        let texts = self.texts.clone();
+        methods.set(
+            "GetText",
+            lua.create_function(move |_, this: Table| {
+                let i = this.raw_get::<usize>("id")?;
+                Ok(texts.borrow().texts.get(i).cloned().unwrap_or_default())
+            })?,
+        )?;
+        let texts = self.texts.clone();
+        methods.set(
+            "SetText",
+            lua.create_function(move |_, (this, text): (Table, String)| {
+                let i = this.raw_get::<usize>("id")?;
+                let mut t = texts.borrow_mut();
+                let Some(slot) = t.texts.get_mut(i) else { return Err(fail(format!("no editor {i}"))) };
+                *slot = clip(text);
+                if !t.set.contains(&i) {
+                    t.set.push(i);
+                }
+                Ok(())
+            })?,
+        )?;
+        let meta = lua.create_table()?;
+        meta.set("__index", methods)?;
+        meta.set("__metatable", false)?;
+        methods_readonly(&meta)?;
+
+        let (texts, made) = (self.texts.clone(), std::cell::Cell::new(0usize));
+        lua.create_function(move |lua, (_this, initial): (Value, Option<String>)| {
+            let i = made.get();
+            if i >= MAX_EDITORS {
+                return Err(fail(format!("too many editors (a plugin can make {MAX_EDITORS})")));
+            }
+            made.set(i + 1);
+            let mut t = texts.borrow_mut();
+            if i >= t.texts.len() {
+                t.texts.push(clip(initial.unwrap_or_default()));
+            }
+            let editor = lua.create_table()?;
+            editor.raw_set("id", i)?;
+            editor.set_metatable(Some(meta.clone()))?;
+            Ok(editor)
+        })
+    }
+}
+
+fn methods_readonly(meta: &Table) -> mlua::Result<()> {
+    if let Value::Table(methods) = meta.raw_get::<Value>("__index")? {
+        methods.set_readonly(true);
+    }
+    meta.set_readonly(true);
+    Ok(())
+}
+
+/// At most [`MAX_FIELD`] characters of `s`.
+fn clip(mut s: String) -> String {
+    if let Some((at, _)) = s.char_indices().nth(MAX_FIELD) {
+        s.truncate(at);
+    }
+    s
 }
 
 /// A page id: lowercase letters, digits and dashes.

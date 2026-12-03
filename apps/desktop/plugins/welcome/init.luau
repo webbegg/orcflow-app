@@ -6,12 +6,19 @@ local ui = require("@rune/ui")
 
 return {
 	activate = function(ctx)
+		-- The text of the sign-off field: the app keeps it while the plugin runs.
+		local signoff = ctx:CreateEditor(ctx:Get("signoff") or "")
+
 		ctx:AddCommand({
 			id = "welcome.hello",
 			title = "Welcome: Say hello",
 			run = function()
 				local name = ctx:Get("name") or "a plugin"
-				ctx:Toast(`Hello from {name}`, "This toast came from plugins/welcome/init.luau.")
+				local body = ctx:Get("signoff") or ""
+				if body == "" then
+					body = "This toast came from plugins/welcome/init.luau."
+				end
+				ctx:Toast(`Hello from {name}`, body)
 			end,
 		})
 
@@ -19,7 +26,7 @@ return {
 			id = "welcome.count",
 			title = "Welcome: Count",
 			run = function()
-				local n = (ctx:Get("count") or 0) + 1
+				local n = (ctx:Get("count") or 0) + (tonumber(ctx:Get("step")) or 1)
 				ctx:Set("count", n)
 				if ctx:Get("announce") ~= false then
 					ctx:Toast(`Counted to {n}`, "The count is saved, so it carries on after a restart.")
@@ -63,12 +70,41 @@ return {
 								ctx:Set("name", e.value)
 							end,
 						})),
+						ui.settingsRow({
+							id = "signoff",
+							title = "Sign-off",
+							description = "The line under the hello. Saved as you type.",
+						}, ui.field({
+							key = "welcome-signoff",
+							editor = signoff,
+							placeholder = "See you soon",
+							onChange = function(e)
+								ctx:Set("signoff", e.text)
+							end,
+						})),
 					}),
 					ui.settingsList({ title = "Count" }, {
 						ui.settingsRow({
+							id = "step",
+							title = "Step",
+							description = "How much Welcome: Count adds each time.",
+						}, ui.select({
+							key = "welcome-step",
+							label = "Step",
+							value = ctx:Get("step") or "1",
+							options = {
+								{ value = "1", label = "One" },
+								{ value = "5", label = "Five" },
+								{ value = "10", label = "Ten" },
+							},
+							onChange = function(e)
+								ctx:Set("step", e.value)
+							end,
+						})),
+						ui.settingsRow({
 							id = "count",
 							title = `Counted to {count}`,
-							description = "Run Welcome: Count from the command palette to add one.",
+							description = "Run Welcome: Count from the command palette to add a step.",
 						}, ui.button({
 							key = "welcome-reset",
 							label = "Reset",
