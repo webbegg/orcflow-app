@@ -119,6 +119,62 @@ fn a_render_error_shows_why_and_the_app_goes_on() {
     assert!(shown(&rt, "settings-rail"));
 }
 
+const ACTIONS: &str = r#"
+const ui = require("@rune/ui");
+module.exports = { activate(ctx) {
+    ctx.AddSettingsPage({ id: "prefs", title: "Hello prefs", description: "Hello's own settings.",
+        render() { return ui.text("Body"); },
+        renderActions() {
+            return ui.row({ gap: 8 }, [
+                ui.button({ key: "refresh", label: "Refresh", onPress() {} }),
+                ui.button({ key: "docs", label: "Docs", onPress() { ctx.Toast("Opening docs"); } }),
+            ]);
+        } });
+} };
+"#;
+
+fn rect(rt: &Runtime<App>, key: &str) -> [f32; 4] {
+    rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).unwrap_or_else(|| panic!("no {key:?}")).rect
+}
+
+#[test]
+fn a_page_draws_its_actions_at_the_end_of_its_header_and_they_run() {
+    let mut rt = on_page(ACTIONS);
+    let header = rect(&rt, "settings-page-hello.prefs-header");
+    let docs = rect(&rt, "docs");
+    let body = rect(&rt, "settings-page-hello.prefs");
+    assert!(docs[1] >= header[1] && docs[1] + docs[3] <= header[1] + header[3] + 0.5, "in the header: {docs:?} {header:?}");
+    assert!((docs[0] + docs[2] - (body[0] + body[2])).abs() < 0.5, "at its end: {docs:?} {body:?}");
+    click(&mut rt, "docs");
+    assert!(has_text(&rt, "Opening docs"));
+}
+
+#[test]
+fn actions_that_draw_nothing_leave_the_header_as_it_is() {
+    let page = |actions: &str| {
+        on_page(&format!(
+            r#"module.exports = {{ activate(ctx) {{
+                ctx.AddSettingsPage({{ id: "prefs", title: "Hello prefs", description: "Hello's own settings.", render() {{ return null; }}{actions} }});
+            }} }};"#
+        ))
+    };
+    let (plain, empty) = (page(""), page(", renderActions() { return null; }"));
+    let header = "settings-page-hello.prefs-header";
+    assert_eq!(rect(&empty, header), rect(&plain, header));
+    assert!(has_text(&empty, "Hello prefs"));
+}
+
+#[test]
+fn actions_that_are_not_a_function_fail_the_plugin() {
+    let init = r#"module.exports = { activate(ctx) {
+        ctx.AddSettingsPage({ id: "prefs", title: "Hello prefs", render() { return null; }, renderActions: 3 });
+    } };"#;
+    let rt = runtime_with(App::with_plugins(vec![hello(init)], None), true);
+    assert_ne!(life(&rt), Life::Running);
+    let error = rt.state.plugins.get("hello").unwrap().error.clone().unwrap_or_default();
+    assert!(error.contains("renderActions must be a function"), "{error}");
+}
+
 const INPUTS: &str = r#"
 const ui = require("@rune/ui");
 module.exports = { activate(ctx) {

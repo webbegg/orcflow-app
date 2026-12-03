@@ -165,6 +165,11 @@ impl Bindings {
             }
             let render = field(ctx, spec, "render");
             let render = JsFn::pin(ctx, render).ok_or_else(|| JsError::type_error("render must be a function"))?;
+            let actions = field(ctx, spec, "renderActions");
+            let actions = match actions.is_nullish() {
+                true => None,
+                false => Some(JsFn::pin(ctx, actions).ok_or_else(|| JsError::type_error("renderActions must be a function"))?),
+            };
             let id = intern(&format!("{plugin}.{id}"))?;
             let mut c = contribs.borrow_mut();
             if c.pages_of(Some(vm)).any(|p| p.id == id) {
@@ -173,7 +178,7 @@ impl Bindings {
             if c.pages_of(Some(vm)).count() >= MAX_PAGES {
                 return Err(fail(format!("too many settings pages (a plugin can add {MAX_PAGES})")));
             }
-            c.pages.push(PluginPage { vm, id, title, description, render });
+            c.pages.push(PluginPage { vm, id, title, description, render, actions });
             Ok(Val::UNDEFINED)
         });
 

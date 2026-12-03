@@ -245,6 +245,8 @@ pub struct PluginPage {
     pub title: String,
     pub description: String,
     render: JsFn,
+    /// `renderActions`: what it draws at the end of its header.
+    actions: Option<JsFn>,
 }
 
 /// What a plugin's VMs contributed, each entry tagged with the VM that added it; cleared when

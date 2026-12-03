@@ -8,15 +8,13 @@ module.exports = {
 		// The text of the sign-off field: the app keeps it while the plugin runs.
 		const signoff = ctx.CreateEditor(ctx.Get("signoff") ?? "");
 
-		ctx.AddCommand({
-			id: "welcome.hello",
-			title: "Welcome: Say hello",
-			run() {
-				const name = ctx.Get("name") ?? "a plugin";
-				const body = ctx.Get("signoff") || "This toast came from plugins/welcome/init.js.";
-				ctx.Toast(`Hello from ${name}`, body);
-			},
-		});
+		function hello() {
+			const name = ctx.Get("name") ?? "a plugin";
+			const body = ctx.Get("signoff") || "This toast came from plugins/welcome/init.js.";
+			ctx.Toast(`Hello from ${name}`, body);
+		}
+
+		ctx.AddCommand({ id: "welcome.hello", title: "Welcome: Say hello", run: hello });
 
 		ctx.AddCommand({
 			id: "welcome.count",
@@ -119,6 +117,11 @@ module.exports = {
 						),
 					]),
 				]);
+			},
+			// Optional: controls at the end of the page's header. The app keys the root node
+			// it gets, so the button sits in a row to keep its own key.
+			renderActions() {
+				return ui.row({ gap: 8 }, [ui.button({ key: "welcome-hello", label: "Say hello", onPress: hello })]);
 			},
 		});
 	},
