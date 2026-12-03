@@ -8,9 +8,12 @@ use crate::App;
 
 /// The app on the headless runtime, wired as `spec()` wires it, one frame in.
 pub fn runtime_with(app: App, dark: bool) -> Runtime<App> {
-    let mut rt = Runtime::new(app, crate::shell::view, crate::WINDOW_SIZE, Env::new(dark, 1.0));
-    rt.on_key = Some(crate::shell::keys::on_key);
-    rt.poll = Some(crate::tick::poll);
+    let spec = rune::AppSpec {
+        poll: Some(crate::tick::poll),
+        on_key: Some(crate::shell::keys::on_key),
+        ..rune::AppSpec::new(crate::TITLE, crate::WINDOW_SIZE, App::default, crate::shell::view)
+    };
+    let mut rt = crate::app(spec).init(move || app).headless_runtime(crate::WINDOW_SIZE, Env::new(dark, 1.0));
     rt.frame(0.0);
     rt
 }

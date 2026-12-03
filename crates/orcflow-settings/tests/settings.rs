@@ -4,7 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use orcflow_settings::{DEBOUNCE_SECS, ReduceMotion, Scheme, Settings, Store};
+use orcflow_settings::{DEBOUNCE_SECS, KeyHints, ReduceMotion, Scheme, Settings, Store};
 use serde_json::json;
 
 fn temp_path() -> PathBuf {
@@ -31,6 +31,7 @@ fn defaults_survive_a_json_round_trip() {
     assert!(s.sidebar_on_launch);
     assert!(!s.system_titlebar, "the app draws its own titlebar unless asked not to");
     assert_eq!(s.leader_key, "ctrl+a", "as in tmux");
+    assert_eq!(s.key_hints, KeyHints::BottomRight);
 }
 
 #[test]
@@ -47,6 +48,7 @@ fn every_field_survives_a_json_round_trip() {
         system_titlebar: true,
         recent_commands: vec!["zoom.in".into(), "sidebar.toggle".into()],
         leader_key: "ctrl+space".into(),
+        key_hints: KeyHints::TopLeft,
         ..Settings::default()
     };
     s.keybinds.insert("sidebar.toggle".into(), "mod+shift+b".into());

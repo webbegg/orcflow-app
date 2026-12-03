@@ -91,6 +91,15 @@ fn a_leader_shortcut_another_command_has_is_refused() {
 }
 
 #[test]
+fn the_key_hints_spot_is_picked_from_a_list() {
+    let mut rt = on_shortcuts();
+    click(&mut rt, "settings-key-hints-trigger");
+    let at = orcflow_settings::KeyHints::ALL.iter().position(|h| *h == orcflow_settings::KeyHints::TopLeft).unwrap();
+    click(&mut rt, &format!("option{at}"));
+    assert_eq!(rt.state.settings.key_hints, orcflow_settings::KeyHints::TopLeft);
+}
+
+#[test]
 fn the_leader_key_is_recorded_on_its_own_row() {
     let mut rt = on_shortcuts();
     click(&mut rt, "setting-leader-key-keys");

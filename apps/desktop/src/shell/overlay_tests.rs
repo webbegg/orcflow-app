@@ -118,7 +118,8 @@ fn the_best_matches_come_first() {
     open_palette(&mut rt);
     // "Zoom in" has a word that starts with it; "Open settings" only holds it.
     type_text(&mut rt, "in");
-    assert_eq!(rows(&rt), ["zoom.in", "settings.open", "setting:appearance:ui-font", "setting:page:plugins"]);
+    let want = ["zoom.in", "settings.open", "setting:appearance:ui-font", "setting:page:plugins", "setting:shortcuts:key-hints"];
+    assert_eq!(rows(&rt), want);
 }
 
 #[test]

@@ -43,7 +43,7 @@ pub fn screen(s: &App, p: &Pal, _cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
     let body = match current {
         Page::General => pages::general(s, p, layer),
         Page::Appearance => pages::appearance(s, p, layer),
-        Page::Shortcuts => super::shortcuts::view(s, p),
+        Page::Shortcuts => super::shortcuts::view(s, p, layer),
         Page::Plugins => crate::plugins::page::view(s, p),
         // A page whose plugin just stopped shows Plugins until the next poll moves there.
         Page::Plugin(id) => crate::plugins::surface::view(s, p, id, layer).unwrap_or_else(|| crate::plugins::page::view(s, p)),
