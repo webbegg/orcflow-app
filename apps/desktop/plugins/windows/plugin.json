@@ -1,0 +1,7 @@
+{
+  "id": "windows",
+  "name": "Windows",
+  "version": "0.1.0",
+  "description": "Lists every app's open windows, grouped by app, in Settings › Windows.",
+  "permissions": ["windows"]
+}

@@ -3,7 +3,7 @@
 //! under it with why.
 
 use orcflow_i18n::t;
-use orcflow_plugin::{Life, Tier};
+use orcflow_plugin::{Life, Permission, Tier};
 use orcflow_ui::palette::{Pal, kit};
 use orcflow_ui::style::{HOVER_FADE, UI, UI_MED};
 use rune::{El, Tx, col, row, text};
@@ -55,11 +55,21 @@ const MAX_ERROR: usize = 300;
 /// something else), cut to [`MAX_ERROR`] characters.
 pub fn one_line(message: &str) -> String {
     let first = message.lines().next().unwrap_or_default();
-    let reorders = |c: char| matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
     let clean: String = first.chars().filter(|c| !reorders(*c)).map(|c| if c.is_control() { ' ' } else { c }).collect();
     match clean.char_indices().nth(MAX_ERROR) {
         Some((at, _)) => format!("{}…", &clean[..at]),
         None => clean,
+    }
+}
+
+/// Whether `c` reorders the text around it (bidirectional marks, embeddings and isolates).
+pub fn reorders(c: char) -> bool {
+    matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
+fn permission_label(permission: Permission) -> &'static str {
+    match permission {
+        Permission::Windows => t!("settings.plugins.permission.windows"),
     }
 }
 
@@ -92,6 +102,11 @@ fn plugin_row(p: &Pal, plugin: &Loaded, approval: Approval) -> El {
         .child(row().gap(8.0).child(text(m.name.clone()).key("title").font(UI_MED).color(p.text)).child(text(meta).font(UI).color(p.muted)));
     if !m.description.is_empty() {
         about = about.child(text(m.description.clone()).key("about").font(UI).color(p.muted).wrap());
+    }
+    // What it may reach outside the app, read before approving it.
+    if !m.permissions.is_empty() {
+        let reach: Vec<&str> = m.permissions.iter().map(|&perm| permission_label(perm)).collect();
+        about = about.child(text(reach.join(" ")).key(format!("plugin-{id}-permissions")).font(UI).color(p.warning_text).wrap());
     }
     // A reload that couldn't read its folder shows while the old code runs.
     let error = plugin.reload_error.as_ref().or(plugin.error.as_ref().filter(|_| plugin.life != Life::Running));

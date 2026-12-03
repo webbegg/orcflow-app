@@ -21,6 +21,8 @@ pub(super) struct Bindings {
     pub store: Rc<RefCell<PluginStore>>,
     pub requests: Rc<RefCell<Vec<Request>>>,
     pub texts: Rc<RefCell<Texts>>,
+    /// `ctx.ListWindows`, for a plugin whose manifest asks for it; otherwise `ctx` has none.
+    pub windows: Option<super::windows::Lister>,
 }
 
 fn fail(msg: String) -> JsError {
@@ -105,7 +107,7 @@ impl Bindings {
 
     /// `ctx` for VM `vm`: what it adds is tagged with it, and counted against it alone.
     fn ctx(&self, ctx: &mut HostCtx<'_>, vm: u64) -> JsResult<Val> {
-        let obj = ctx.new_object(6);
+        let obj = ctx.new_object(7);
 
         let (plugin, contribs) = (self.plugin.clone(), self.contribs.clone());
         method(ctx, obj, "AddCommand", move |ctx, args| {
@@ -251,6 +253,13 @@ impl Bindings {
 
         let create_editor = self.create_editor(ctx);
         ctx.obj_set_str(obj, "CreateEditor", create_editor);
+
+        if let Some(lister) = self.windows {
+            method(ctx, obj, "ListWindows", move |ctx, _| {
+                let snapshot = (lister.0)().map_err(fail)?;
+                Ok(Data::from_json(&snapshot.to_json()).to_val(ctx))
+            });
+        }
 
         freeze(ctx, obj)?;
         Ok(obj)

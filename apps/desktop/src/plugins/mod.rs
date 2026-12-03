@@ -9,6 +9,7 @@
 //! | `ctx.Get(key)`, `ctx.Set(key, value)` | The plugin's own saved values (plain data; `null` or `undefined` removes, and `Get` of a missing key is `null`). |
 //! | `ctx.AddSettingsPage({ id, title, description?, render })` | A page in Settings, drawn by `render(view)` with `@rune/ui` and the settings nodes in [`surface`]. |
 //! | `ctx.CreateEditor(initial?)` | The text of a `ui.field`, kept by the app: `editor.GetText()`, `editor.SetText(text)`. Make editors in `activate`; they last until the plugin stops. |
+//! | `ctx.ListWindows()` | Only with `"permissions": ["windows"]` in `plugin.json`. Every app's open windows, front to back: `{ windows: [{ id, app, pid, title, x, y, w, h, onScreen }], titles }`; see [`windows`]. Throws where the system has no list. |
 //!
 //! `activate` runs to the end before the plugin counts as started, so it can't be `async`.
 //!
@@ -31,6 +32,7 @@ pub mod hot;
 pub mod page;
 mod store;
 pub mod surface;
+pub mod windows;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -428,6 +430,8 @@ pub struct Plugins {
     watch: Option<hot::Watch>,
     /// The field that last handed Escape to its plugin: the next Escape there is the app's.
     pub(crate) escaped: Option<(String, usize)>,
+    /// Where `ctx.ListWindows()` reads the system's windows.
+    pub lister: windows::Lister,
 }
 
 /// The plugins built into the app.
@@ -439,7 +443,14 @@ pub fn bundled() -> Vec<Plugin> {
             ("init.js", include_str!("../../plugins/welcome/init.js")),
         ],
     );
-    welcome.into_iter().collect()
+    let windows = Plugin::from_files(
+        Tier::Bundled,
+        [
+            ("plugin.json", include_str!("../../plugins/windows/plugin.json")),
+            ("init.js", include_str!("../../plugins/windows/init.js")),
+        ],
+    );
+    welcome.into_iter().chain(windows).collect()
 }
 
 /// Every plugin for this launch: the built-in ones, then folders in `<config>/plugins` and
@@ -692,7 +703,7 @@ impl Plugins {
             self.folder_changed(&dir);
             changed = true;
         }
-        let requests = self.requests.clone();
+        let (requests, lister) = (self.requests.clone(), self.lister);
         for p in &mut self.list {
             let off = settings.plugins_disabled.contains(p.id());
             if !off && p.approval(&settings.plugins_trusted).waiting() {
@@ -727,7 +738,7 @@ impl Plugins {
                         match effect {
                             // A reload is the same plugin carrying on: what the user typed stays.
                             Effect::Shutdown => p.shut_down(if event == Event::Reload { Typed::Keep } else { Typed::Drop }),
-                            Effect::Boot => events.push(p.boot(&requests)),
+                            Effect::Boot => events.push(p.boot(&requests, lister)),
                             Effect::RetryLater => {
                                 p.retry_at = Some(now + RETRY_SECS);
                                 tx.wake_at(now + RETRY_SECS);
@@ -800,7 +811,7 @@ impl Loaded {
     }
 
     /// Starts a fresh VM; `Booted` or `Failed` for the life machine.
-    fn boot(&mut self, requests: &Rc<RefCell<Vec<Request>>>) -> Event {
+    fn boot(&mut self, requests: &Rc<RefCell<Vec<Request>>>, lister: windows::Lister) -> Event {
         // Whatever stopped the last VM dropped its typing already, unless it was a reload.
         self.shut_down(Typed::Keep);
         // A fresh VM isn't charged for the last one's time.
@@ -821,6 +832,7 @@ impl Loaded {
             store: self.store.clone(),
             requests: requests.clone(),
             texts: self.texts.clone(),
+            windows: m.has(orcflow_plugin::Permission::Windows).then_some(lister),
         };
         let (meter, read_meter) = (self.meter.clone(), self.meter.clone());
         let options = surface::options(ScriptOptions::new())
@@ -965,3 +977,5 @@ mod page_tests;
 mod surface_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod windows_tests;

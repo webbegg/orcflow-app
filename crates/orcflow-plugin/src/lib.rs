@@ -20,7 +20,7 @@ pub use files::{
     Discovery, LoadError, MAX_FILE_BYTES, MAX_FILES, Plugin, discover, discover_with, fingerprint, kept, read_dir,
 };
 pub use life::{Effect, Event, Life, RESTARTS};
-pub use manifest::{API, DEFAULT_ENTRY, DEFAULT_ENTRY_TS, Manifest, ManifestError, is_script, parse_manifest};
+pub use manifest::{API, DEFAULT_ENTRY, DEFAULT_ENTRY_TS, Manifest, ManifestError, Permission, is_script, parse_manifest};
 
 /// Where a plugin came from. A higher tier replaces a lower one with the same id: a plugin
 /// being developed (`--plugin-dir`) over one the user installed, over one built in.

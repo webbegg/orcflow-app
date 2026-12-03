@@ -21,6 +21,37 @@ pub struct Manifest {
     pub entry_named: bool,
     /// The plugin API it was written for.
     pub api: u32,
+    /// What it may reach outside the app, each once, in the order asked. Part of the code the
+    /// user approves: `plugin.json` is in the digest.
+    pub permissions: Vec<Permission>,
+}
+
+impl Manifest {
+    pub fn has(&self, permission: Permission) -> bool {
+        self.permissions.contains(&permission)
+    }
+}
+
+/// Something outside the app a plugin may reach once its manifest asks for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Permission {
+    /// `ctx.ListWindows()`: every app's open windows, with their titles.
+    Windows,
+}
+
+impl Permission {
+    pub const ALL: [Permission; 1] = [Permission::Windows];
+
+    /// Its name in `plugin.json`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Permission::Windows => "windows",
+        }
+    }
+
+    pub fn parse(name: &str) -> Option<Permission> {
+        Self::ALL.into_iter().find(|p| p.name() == name)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -36,6 +67,8 @@ pub enum ManifestError {
     Entry,
     /// Asks for a newer API than [`API`].
     Api(u64),
+    /// `permissions` isn't a list of names, or names one this build doesn't know.
+    Permission(String),
 }
 
 impl std::fmt::Display for ManifestError {
@@ -47,6 +80,15 @@ impl std::fmt::Display for ManifestError {
             ManifestError::Version => f.write_str("\"version\" is missing"),
             ManifestError::Entry => f.write_str("\"entry\" must be a .js or .ts file inside the plugin"),
             ManifestError::Api(n) => write!(f, "needs plugin API {n}; this build has {API}"),
+            ManifestError::Permission(name) => {
+                let known: Vec<&str> = Permission::ALL.iter().map(|p| p.name()).collect();
+                let known = known.join(", ");
+                if name.is_empty() {
+                    write!(f, "\"permissions\" must be a list of names ({known})")
+                } else {
+                    write!(f, "asks for permission {name:?}, which this build doesn't have (it has: {known})")
+                }
+            }
         }
     }
 }
@@ -73,6 +115,17 @@ pub fn parse_manifest(json: &str) -> Result<Manifest, ManifestError> {
             n as u32
         }
     };
+    let mut permissions = Vec::new();
+    if let Some(v) = obj.get("permissions") {
+        let names = v.as_array().ok_or_else(|| ManifestError::Permission(String::new()))?;
+        for name in names {
+            let name = name.as_str().ok_or_else(|| ManifestError::Permission(String::new()))?;
+            let p = Permission::parse(name).ok_or_else(|| ManifestError::Permission(name.chars().take(MAX_ID).collect()))?;
+            if !permissions.contains(&p) {
+                permissions.push(p);
+            }
+        }
+    }
     Ok(Manifest {
         id: id.to_owned(),
         name: name.to_owned(),
@@ -81,6 +134,7 @@ pub fn parse_manifest(json: &str) -> Result<Manifest, ManifestError> {
         entry: entry.to_owned(),
         entry_named: obj.contains_key("entry"),
         api,
+        permissions,
     })
 }
 

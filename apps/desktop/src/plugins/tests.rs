@@ -509,7 +509,7 @@ fn load_finds_built_in_and_installed_plugins_and_reports_broken_folders() {
 
     let plugins = load(Some(&config), None);
     let ids: Vec<&str> = plugins.iter().map(|p| p.id()).collect();
-    assert_eq!(ids, ["mine", "welcome"]);
+    assert_eq!(ids, ["mine", "welcome", "windows"]);
     assert_eq!(plugins.errors.len(), 1);
     assert!(plugins.errors[0].0.ends_with("broken"));
     assert_eq!(plugins.user_dir.as_deref(), Some(config.join("plugins").as_path()));
@@ -572,4 +572,64 @@ fn a_plugin_binding_that_clashes_with_the_apps_gives_way() {
     press(&mut rt, Key::Command('a'), Mods { ctrl: true, ..Mods::default() });
     type_text(&mut rt, "g");
     assert!(toasted(&rt, "Hello"));
+}
+
+// --- ctx.ListWindows ---
+
+fn two_windows() -> Result<windows::Snapshot, String> {
+    let window = |id, app: &str, title: &str, on_screen| windows::Window {
+        id,
+        app: app.into(),
+        pid: 40 + i64::from(id),
+        title: title.into(),
+        x: 0.0,
+        y: 0.0,
+        w: 800.0,
+        h: 600.0,
+        on_screen,
+    };
+    Ok(windows::Snapshot { windows: vec![window(1, "Rex", "zsh", true), window(2, "Chrome", "Docs", false)], titles: true, truncated: false })
+}
+
+fn no_windows() -> Result<windows::Snapshot, String> {
+    Err("no window list here".into())
+}
+
+/// Plugin `hello` with `manifest`'s extra fields, listing windows with `lister`.
+fn with_windows(extra: &str, lister: fn() -> Result<windows::Snapshot, String>, init: &str) -> Runtime<App> {
+    let manifest = format!(r#"{{"id":"hello","name":"Hello","version":"1.0.0"{extra}}}"#);
+    let plugin = Plugin::from_files(Tier::Bundled, [("plugin.json", manifest.as_str()), ("init.js", init)]).unwrap();
+    let mut app = App::with_plugins(vec![plugin], None);
+    app.plugins.lister = windows::Lister(lister);
+    runtime_with(app, true)
+}
+
+const LIST: &str = r#"module.exports = { activate(ctx) {
+    try {
+        const s = ctx.ListWindows();
+        const w = s.windows[1];
+        ctx.Toast(`${s.windows.length} windows; ${w.app} (${w.pid}): ${w.title} ${w.w}x${w.h} on screen ${w.onScreen}; titles ${s.titles}`);
+    } catch (e) {
+        ctx.Toast(`Failed: ${e.message ?? e}`);
+    }
+} };"#;
+
+#[test]
+fn a_plugin_that_asks_for_windows_lists_every_apps_windows() {
+    let rt = with_windows(r#","permissions":["windows"]"#, two_windows, LIST);
+    let want = "2 windows; Chrome (42): Docs 800x600 on screen false; titles true";
+    assert!(toasted(&rt, want), "{:?} {:?}", texts(&rt), rt.state.plugins.get("hello").unwrap().error);
+}
+
+#[test]
+fn a_plugin_that_does_not_ask_for_windows_has_no_way_to_list_them() {
+    let rt = with_windows("", two_windows, r#"module.exports = { activate(ctx) { ctx.Toast(`ListWindows is ${typeof ctx.ListWindows}`); } };"#);
+    assert!(toasted(&rt, "ListWindows is undefined"), "{:?}", texts(&rt));
+}
+
+#[test]
+fn a_list_the_system_refuses_is_an_error_the_plugin_can_catch() {
+    let rt = with_windows(r#","permissions":["windows"]"#, no_windows, LIST);
+    assert!(toasted(&rt, "Failed: no window list here"), "{:?}", texts(&rt));
+    assert_eq!(rt.state.plugins.get("hello").unwrap().life, Life::Running);
 }
