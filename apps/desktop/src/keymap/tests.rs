@@ -233,6 +233,50 @@ fn a_key_that_goes_on_with_nothing_ends_the_keys_so_far_and_counts_on_its_own() 
     assert!(*rt.state.sidebar_open, "mod+s alone is nothing");
 }
 
+fn rect(rt: &rune::Runtime<App>, key: &str) -> [f32; 4] {
+    rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).map(|e| e.rect).unwrap_or_else(|| panic!("{key} drawn"))
+}
+
+fn overlap(a: [f32; 4], b: [f32; 4]) -> bool {
+    a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+}
+
+#[test]
+fn the_hint_and_toasts_in_one_corner_sit_one_past_the_other() {
+    use crate::shell::toast::{self, Notice};
+    use orcflow_settings::Corner;
+    for corner in [Corner::BottomRight, Corner::TopLeft] {
+        let mut rt = with_sequence("mod+j mod+s");
+        rt.state.change_settings(|s| {
+            s.key_hints = corner;
+            s.toast_spot = corner;
+        });
+        toast::show(&mut rt.state, Notice::new("Saved").body("Your settings were saved to disk."));
+        rt.frame(0.0);
+        press(&mut rt, Key::Command('j'), primary());
+        let (hint, toasts) = (rect(&rt, "key-sequence-card"), rect(&rt, "toast-stack"));
+        assert!(!overlap(hint, toasts), "{corner:?}: hint {hint:?} over toasts {toasts:?}");
+        press(&mut rt, Key::Escape, Mods::default());
+        assert!(!shown(&rt, "key-sequence-card"));
+        assert!(shown(&rt, "toast-stack"), "{corner:?}: the toast stays once the hint goes");
+    }
+}
+
+#[test]
+fn a_shortcut_bound_while_its_keys_are_held_does_not_break_the_next_key() {
+    let mut rt = with_sequence("mod+j mod+k mod+s");
+    press(&mut rt, Key::Command('j'), primary());
+    press(&mut rt, Key::Command('k'), primary());
+    assert_eq!(held(&rt), 2);
+    // Exactly the keys held, bound after they were pressed (a plugin loading, say).
+    rt.state.change_settings(|s| {
+        s.keybinds.insert("zoom.in".into(), "mod+j mod+k".into());
+    });
+    press(&mut rt, Key::Command('s'), primary());
+    assert!(!*rt.state.sidebar_open, "the longer shortcut still finishes");
+    assert_eq!(rt.state.zoom(), 1.0);
+}
+
 fn held(rt: &rune::Runtime<App>) -> usize {
     rt.state.kernel.slots.untracked(&crate::shell::sequence::HELD).0.len()
 }

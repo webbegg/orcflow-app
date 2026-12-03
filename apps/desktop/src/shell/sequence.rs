@@ -3,7 +3,7 @@
 //! keys follow. [`crate::keymap::step`] decides; this keeps its state and draws it.
 
 use orcflow_kernel::Slot;
-use orcflow_ui::palette::{Elevate as _, pal};
+use orcflow_ui::palette::{Elevate as _, Pal, pal};
 use orcflow_ui::style::UI;
 use orcflow_ui::widgets::keycaps;
 use rune::{Chord, Cx, El, KeyEvent, Tx, col, el, row, text};
@@ -39,11 +39,30 @@ pub fn end(s: &mut App) {
 }
 
 pub fn render(s: &App, cx: &mut Cx<App>) -> Vec<El> {
-    let held = &s.kernel.slots.get(&HELD).0;
-    if held.is_empty() {
+    if s.kernel.slots.get(&HELD).0.is_empty() {
         return Vec::new();
     }
-    let p = pal(crate::settings::dark(s, cx));
+    // A press anywhere ends the keys so far: whatever it focuses or closes, the next key is its
+    // own. (The card takes no clicks; the watcher only observes them.)
+    let watch = el().key("key-sequence-watch").absolute(0.0, 0.0).size(0.0, 0.0).on_any_press(|s: &mut App, _, _, tx: &mut Tx| {
+        tx.instant();
+        end(s);
+    });
+    // Toasts in its corner draw it in their stack, so neither covers the other.
+    if super::toast::shares_corner_with_hint(s) {
+        return vec![watch];
+    }
+    let Some(card) = card(s, pal(crate::settings::dark(s, cx))) else { return vec![watch] };
+    let layer = super::floating_layer(ID, s.settings.key_hints, s.zoom()).inert();
+    vec![layer.child(card), watch]
+}
+
+/// The card listing the keys held and each key that goes on; none while no keys are held.
+pub fn card(s: &App, p: &Pal) -> Option<El> {
+    let held = &s.kernel.slots.get(&HELD).0;
+    if held.is_empty() {
+        return None;
+    }
     let next = keymap::continuations(held, &keymap::bound(s));
     let mut keys = col().key("key-sequence-keys").gap(6.0);
     let mut names = col().key("key-sequence-names").gap(6.0).grow(1.0).shrink().min_w(0.0);
@@ -56,6 +75,7 @@ pub fn render(s: &App, cx: &mut Cx<App>) -> Vec<El> {
     let so_far = held.iter().fold(row().key("key-sequence-held").gap(6.0), |r, c| r.child(keycaps(p, &c.keycaps_on(platform))));
     let card = col()
         .key("key-sequence-card")
+        .inert()
         .role("status")
         .min_w(240.0)
         .max_w(420.0)
@@ -66,12 +86,5 @@ pub fn render(s: &App, cx: &mut Cx<App>) -> Vec<El> {
         .elevate(p.overlay)
         .child(so_far)
         .child(row().gap(16.0).child(keys).child(names));
-    let layer = super::floating_layer(ID, s.settings.key_hints, s.zoom()).inert();
-    // A press anywhere ends the keys so far: whatever it focuses or closes, the next key is its
-    // own. (The layer is inert so the card takes no clicks; the watcher only observes them.)
-    let watch = el().key("key-sequence-watch").absolute(0.0, 0.0).size(0.0, 0.0).on_any_press(|s: &mut App, _, _, tx: &mut Tx| {
-        tx.instant();
-        end(s);
-    });
-    vec![layer.child(card), watch]
+    Some(card)
 }

@@ -232,6 +232,12 @@ fn next_due(items: &[Toast]) -> Option<f64> {
     items.iter().filter_map(|i| i.until).filter(|u| u.is_finite()).reduce(f64::min)
 }
 
+/// Whether toasts show in the corner the key hint card shows in: then the hint, while it's up,
+/// is drawn in their layer, nearest the edge.
+pub fn shares_corner_with_hint(s: &App) -> bool {
+    !s.kernel.slots.get(&TOASTS).items.is_empty() && s.settings.toast_spot == s.settings.key_hints
+}
+
 pub fn render(s: &App, cx: &mut Cx<App>) -> Vec<El> {
     let items = &s.kernel.slots.get(&TOASTS).items;
     if items.is_empty() {
@@ -248,7 +254,14 @@ pub fn render(s: &App, cx: &mut Cx<App>) -> Vec<El> {
         .gap(8.0)
         .on_hover_change(|s: &mut App, inside, tx: &mut Tx| hold(s, inside, tx.clock()))
         .children(cards);
-    vec![super::floating_layer("toast-layer", spot, s.zoom()).child(stack)]
+    let hint = shares_corner_with_hint(s).then(|| super::sequence::card(s, p)).flatten();
+    let layer = super::floating_layer("toast-layer", spot, s.zoom());
+    let layer = match hint {
+        Some(hint) if top => layer.gap(8.0).child(hint).child(stack),
+        Some(hint) => layer.gap(8.0).child(stack).child(hint),
+        None => layer.child(stack),
+    };
+    vec![layer]
 }
 
 /// Runs the action's command, then closes toast `id`.
