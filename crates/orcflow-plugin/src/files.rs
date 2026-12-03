@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::Tier;
-use crate::manifest::{Manifest, ManifestError, parse_manifest};
+use crate::manifest::{DEFAULT_ENTRY, DEFAULT_ENTRY_TS, Manifest, ManifestError, is_script, parse_manifest};
 
 /// The largest file a plugin may carry.
 pub const MAX_FILE_BYTES: usize = 1 << 20;
@@ -63,7 +63,11 @@ impl Plugin {
 }
 
 fn assemble(tier: Tier, dir: Option<PathBuf>, files: BTreeMap<String, String>) -> Result<Plugin, LoadError> {
-    let manifest = parse_manifest(files.get("plugin.json").ok_or(LoadError::NoManifest)?).map_err(LoadError::Manifest)?;
+    let mut manifest = parse_manifest(files.get("plugin.json").ok_or(LoadError::NoManifest)?).map_err(LoadError::Manifest)?;
+    // A TypeScript plugin may start from `init.ts`, as the script engine does without `init.js`.
+    if !manifest.entry_named && !files.contains_key(DEFAULT_ENTRY) && files.contains_key(DEFAULT_ENTRY_TS) {
+        DEFAULT_ENTRY_TS.clone_into(&mut manifest.entry);
+    }
     if !files.contains_key(&manifest.entry) {
         return Err(LoadError::NoEntry(manifest.entry));
     }
@@ -71,14 +75,14 @@ fn assemble(tier: Tier, dir: Option<PathBuf>, files: BTreeMap<String, String>) -
     Ok(Plugin { manifest, tier, dir, files, digest })
 }
 
-/// Whether a plugin carries this file: its manifest, `.luaurc`, Luau modules outside hidden
-/// folders and `node_modules`, and `locales/<lang>.json`.
+/// Whether a plugin carries this file: its manifest, JavaScript and TypeScript modules (not
+/// `.d.ts` declarations) outside hidden folders and `node_modules`, and `locales/<lang>.json`.
 pub fn kept(rel: &str) -> bool {
     let parts: Vec<&str> = rel.split('/').collect();
     match parts.as_slice() {
-        ["plugin.json"] | [".luaurc"] => true,
+        ["plugin.json"] => true,
         ["locales", file] => file.ends_with(".json") && !file.starts_with('.'),
-        _ => rel.ends_with(".luau") && parts.iter().all(|p| !p.is_empty() && !p.starts_with('.') && *p != "node_modules"),
+        _ => is_script(rel) && parts.iter().all(|p| !p.is_empty() && !p.starts_with('.') && *p != "node_modules"),
     }
 }
 
@@ -278,34 +282,34 @@ mod tests {
     #[test]
     fn a_file_swapped_for_a_symlink_after_the_check_is_refused() {
         let dir = scratch("swap");
-        let (file, secret) = (dir.join("init.luau"), dir.join("secret"));
-        fs::write(&file, "return {}").unwrap();
+        let (file, secret) = (dir.join("init.js"), dir.join("secret"));
+        fs::write(&file, "module.exports = {};").unwrap();
         fs::write(&secret, "private key").unwrap();
         let checked = file.symlink_metadata().unwrap();
         // Between the check and the read, something swaps the file for a link.
         fs::remove_file(&file).unwrap();
         std::os::unix::fs::symlink(&secret, &file).unwrap();
-        let err = read_checked(&file, "init.luau", &checked).unwrap_err();
+        let err = read_checked(&file, "init.js", &checked).unwrap_err();
         assert!(matches!(err, LoadError::Io(ref m) if m.contains("changed")), "{err:?}");
     }
 
     #[test]
     fn a_file_that_grew_after_the_check_is_cut_off_at_the_limit() {
         let dir = scratch("grow");
-        let file = dir.join("init.luau");
-        fs::write(&file, "return {}").unwrap();
+        let file = dir.join("init.js");
+        fs::write(&file, "module.exports = {};").unwrap();
         let checked = file.symlink_metadata().unwrap();
         let big = "-".repeat(MAX_FILE_BYTES + 10);
         fs::OpenOptions::new().append(true).open(&file).unwrap().write_all(big.as_bytes()).unwrap();
-        assert_eq!(read_checked(&file, "init.luau", &checked).unwrap_err(), LoadError::TooLarge("init.luau".into()));
+        assert_eq!(read_checked(&file, "init.js", &checked).unwrap_err(), LoadError::TooLarge("init.js".into()));
     }
 
     #[test]
     fn an_unchanged_file_reads_whole() {
         let dir = scratch("same");
-        let file = dir.join("init.luau");
-        fs::write(&file, "return {}").unwrap();
+        let file = dir.join("init.js");
+        fs::write(&file, "module.exports = {};").unwrap();
         let checked = file.symlink_metadata().unwrap();
-        assert_eq!(read_checked(&file, "init.luau", &checked).unwrap(), "return {}");
+        assert_eq!(read_checked(&file, "init.js", &checked).unwrap(), "module.exports = {};");
     }
 }

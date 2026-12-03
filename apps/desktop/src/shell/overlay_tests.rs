@@ -460,7 +460,7 @@ fn a_toast_waits_while_the_pointer_is_on_it() {
 #[test]
 fn a_long_toast_body_wraps_instead_of_running_off() {
     let mut rt = runtime();
-    toast::notify(&mut rt.state, "Hello from a plugin", "This toast came from plugins/welcome/init.luau, and says a little more.");
+    toast::notify(&mut rt.state, "Hello from a plugin", "This toast came from plugins/welcome/init.js, and says a little more.");
     rt.frame(0.0);
     let card = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("toast-0")).unwrap();
     let body = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("toast-0-body")).unwrap();

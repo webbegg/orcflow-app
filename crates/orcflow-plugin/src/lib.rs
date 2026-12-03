@@ -7,8 +7,8 @@
 //! ```text
 //! hello/
 //!   plugin.json        {"id": "hello", "name": "Hello", "version": "1.0.0"}
-//!   init.luau          the entry (or the manifest's "entry")
-//!   lib/*.luau         modules it requires
+//!   init.js            the entry: init.js, else init.ts (or the manifest's "entry")
+//!   lib/*.js, lib/*.ts modules it requires
 //!   locales/en.json    its strings
 //! ```
 
@@ -20,7 +20,7 @@ pub use files::{
     Discovery, LoadError, MAX_FILE_BYTES, MAX_FILES, Plugin, discover, discover_with, fingerprint, kept, read_dir,
 };
 pub use life::{Effect, Event, Life, RESTARTS};
-pub use manifest::{API, Manifest, ManifestError, parse_manifest};
+pub use manifest::{API, DEFAULT_ENTRY, DEFAULT_ENTRY_TS, Manifest, ManifestError, is_script, parse_manifest};
 
 /// Where a plugin came from. A higher tier replaces a lower one with the same id: a plugin
 /// being developed (`--plugin-dir`) over one the user installed, over one built in.

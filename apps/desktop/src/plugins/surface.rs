@@ -1,5 +1,5 @@
 //! What plugins draw with: the colour names and `ui.*` settings nodes every plugin VM gets,
-//! and the settings pages they add (`ctx:AddSettingsPage`), drawn by their `render(view)`.
+//! and the settings pages they add (`ctx.AddSettingsPage`), drawn by their `render(view)`.
 //!
 //! | Node | Props | What it is |
 //! | --- | --- | --- |
@@ -8,7 +8,7 @@
 //! | `ui.switch(props)` | `checked`, `onChange`, `disabled?` | An on/off switch; `onChange` gets `{ checked }`, the new state. |
 //! | `ui.button(props)` | `label`, `onPress`, `variant?` (`"primary"`), `disabled?` | A button. |
 //! | `ui.segmented(props)` | `value`, `options` (`{ id, label }`), `onChange` | Mutually exclusive buttons, keyed `<key>-<id>`; `onChange` gets `{ value }`. |
-//! | `ui.field(props)` | `editor` (`ctx:CreateEditor`), `placeholder?`, `secure?`, `invalid?`, `disabled?`, `multiline?`, `rows?` (1–20), `mono?`, `clearable?`, `icon?` (an app icon's name), `w?` (points or `"full"`), `keys?`, `onChange?`, `onSubmit?`, `onKey?` | A text field over the plugin's editor. `onChange` and `onSubmit` get `{ text }`: Enter submits one line; a `multiline` field takes Enter as a new line and submits on mod+Enter. `keys` lists keys handed to `onKey` (`{ key }`) instead of the field: `ArrowUp`, `ArrowDown`, `Escape` (a second Escape in a row is the app's). The app holds a field to 2000 characters, inserting only what fits. |
+//! | `ui.field(props)` | `editor` (`ctx.CreateEditor`), `placeholder?`, `secure?`, `invalid?`, `disabled?`, `multiline?`, `rows?` (1–20), `mono?`, `clearable?`, `icon?` (an app icon's name), `w?` (points or `"full"`), `keys?`, `onChange?`, `onSubmit?`, `onKey?` | A text field over the plugin's editor. `onChange` and `onSubmit` get `{ text }`: Enter submits one line; a `multiline` field takes Enter as a new line and submits on mod+Enter. `keys` lists keys handed to `onKey` (`{ key }`) instead of the field: `ArrowUp`, `ArrowDown`, `Escape` (a second Escape in a row is the app's). The app holds a field to 2000 characters, inserting only what fits. |
 //! | `ui.select(props)` | `value?`, `options` (`{ value, label }`), `placeholder?`, `label?`, `disabled?`, `onChange` | A dropdown; `onChange` gets `{ value }`. |
 //!
 //! Colour names: `text`, `muted`, `faint`, `accent`, `success`, `warning`, `danger`, `info`,
@@ -27,7 +27,7 @@ use orcflow_ui::palette::{Pal, kit, pal};
 use orcflow_ui::style::{CODE, HOVER_FADE, UI, UI_MED};
 use rune::{Color, El, Key, KeyEvent, TextEdit, Tx, col, el, row, text};
 use rune_kit::{Select, SelectAppearance, Switch, TextArea, TextInput};
-use rune_luau::{Data, HostNode, NodeArgs, ScriptOptions};
+use rune_psychoscript::{Data, HostNode, NodeArgs, ScriptOptions};
 
 use super::{MAX_FIELD, Meter, OpenSelect, PluginPage};
 use crate::App;
@@ -112,7 +112,7 @@ pub fn view(s: &App, p: &Pal, id: &'static str, layer: &mut Vec<El>) -> Option<E
     let version = script.version() ^ (p.theme as u64).rotate_left(40) ^ p.generation.rotate_left(52) ^ state.finish();
     let drawing = Drawing { plugin: plugin.id().to_owned(), page: id, editors: plugin.editors().to_vec(), open: open.map(|o| o.key.clone()) };
     DRAWING.with_borrow_mut(|d| *d = Some(drawing));
-    let body = Meter::timed(&plugin.meter, || script.render_fn::<App>(&format!("settings-page:{id}"), version, p.dark, &render, ()));
+    let body = Meter::timed(&plugin.meter, || script.render_fn::<App>(&format!("settings-page:{id}"), version, p.dark, &render, &[]));
     DRAWING.with_borrow_mut(|d| *d = None);
     if let Some(open) = open {
         // Its list, out here: the trigger is inside the memoized render, which may not run.
@@ -261,7 +261,7 @@ fn insert_what_fits(s: &mut App, plugin: &str, i: usize, text: &str) -> bool {
 /// several with `multiline` (Enter makes a new line, mod+Enter submits).
 fn field(a: &mut NodeArgs) -> Result<El, String> {
     let p = p(a);
-    let i = a.data("editor").and_then(|e| e.get("id").as_i64()).ok_or("ui.field needs an editor from ctx:CreateEditor")?;
+    let i = a.data("editor").and_then(|e| e.get("id").as_i64()).ok_or("ui.field needs an editor from ctx.CreateEditor")?;
     let i = usize::try_from(i).map_err(|_| format!("ui.field: no editor {i}"))?;
     let keys: Vec<(&'static str, Key, bool)> = match a.data("keys") {
         None => Vec::new(),
@@ -294,7 +294,7 @@ fn field(a: &mut NodeArgs) -> Result<El, String> {
     };
     DRAWING.with_borrow(|d| {
         let d = d.as_ref().ok_or("ui.field draws only on a settings page")?;
-        let edit = d.editors.get(i).ok_or_else(|| format!("ui.field: no editor {i} (make one with ctx:CreateEditor)"))?;
+        let edit = d.editors.get(i).ok_or_else(|| format!("ui.field: no editor {i} (make one with ctx.CreateEditor)"))?;
         let key = a.string("key").map_or_else(|| format!("plugin-field-{i}"), str::to_owned);
         let placeholder = cut(a.string("placeholder").unwrap_or_default(), MAX_LABEL);
         let off = a.flag("disabled");

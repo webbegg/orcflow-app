@@ -1,4 +1,4 @@
-//! Settings pages plugins add (`ctx:AddSettingsPage`), drawn by their `render(view)`.
+//! Settings pages plugins add (`ctx.AddSettingsPage`), drawn by their `render(view)`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -13,38 +13,38 @@ use crate::test_support::*;
 fn hello(init: &str) -> Plugin {
     Plugin::from_files(
         Tier::Bundled,
-        [("plugin.json", r#"{"id":"hello","name":"Hello","version":"1.0.0"}"#), ("init.luau", init)],
+        [("plugin.json", r#"{"id":"hello","name":"Hello","version":"1.0.0"}"#), ("init.js", init)],
     )
     .unwrap()
 }
 
 const PAGE: &str = r#"
-local ui = require("@rune/ui")
-return { activate = function(ctx)
-    ctx:AddSettingsPage({
-        id = "prefs",
-        title = "Hello prefs",
-        description = "Hello's own settings.",
-        render = function(view)
-            local loud = ctx:Get("loud") == true
-            return ui.col({ gap = 12 }, {
-                ui.text(if loud then "Loud: on" else "Loud: off"),
-                ui.settingsList({ title = "Greeting" }, {
-                    ui.settingsRow({ id = "loud", title = "Greet loudly", description = "Shout it." },
-                        ui.switch({ key = "loud", checked = loud, onChange = function(e) ctx:Set("loud", e.checked) end })),
-                    ui.settingsRow({ id = "say", title = "Say hello" },
-                        ui.button({ key = "say", label = "Say it", onPress = function()
-                            ctx:Toast(if loud then "HELLO" else "hello there")
-                        end })),
-                    ui.settingsRow({ id = "size", title = "Size" },
-                        ui.segmented({ key = "size", value = ctx:Get("size") or "m",
-                            options = { { id = "s", label = "Small" }, { id = "m", label = "Medium" } },
-                            onChange = function(e) ctx:Set("size", e.value) end })),
-                }),
-            })
-        end,
-    })
-end }
+const ui = require("@rune/ui");
+module.exports = { activate(ctx) {
+    ctx.AddSettingsPage({
+        id: "prefs",
+        title: "Hello prefs",
+        description: "Hello's own settings.",
+        render(view) {
+            const loud = ctx.Get("loud") === true;
+            return ui.col({ gap: 12 }, [
+                ui.text(loud ? "Loud: on" : "Loud: off"),
+                ui.settingsList({ title: "Greeting" }, [
+                    ui.settingsRow({ id: "loud", title: "Greet loudly", description: "Shout it." },
+                        ui.switch({ key: "loud", checked: loud, onChange: (e) => ctx.Set("loud", e.checked) })),
+                    ui.settingsRow({ id: "say", title: "Say hello" },
+                        ui.button({ key: "say", label: "Say it", onPress() {
+                            ctx.Toast(loud ? "HELLO" : "hello there");
+                        } })),
+                    ui.settingsRow({ id: "size", title: "Size" },
+                        ui.segmented({ key: "size", value: ctx.Get("size") ?? "m",
+                            options: [{ id: "s", label: "Small" }, { id: "m", label: "Medium" }],
+                            onChange: (e) => ctx.Set("size", e.value) })),
+                ]),
+            ]);
+        },
+    });
+} };
 "#;
 
 fn on_page(init: &str) -> Runtime<App> {
@@ -111,34 +111,34 @@ fn turning_the_plugin_off_removes_its_page_and_shows_plugins() {
 #[test]
 fn a_render_error_shows_why_and_the_app_goes_on() {
     let rt = on_page(
-        r#"return { activate = function(ctx)
-            ctx:AddSettingsPage({ id = "prefs", title = "Hello prefs", render = function() error("bad page") end })
-        end }"#,
+        r#"module.exports = { activate(ctx) {
+            ctx.AddSettingsPage({ id: "prefs", title: "Hello prefs", render() { throw new Error("bad page"); } });
+        } };"#,
     );
     assert!(has_text(&rt, "bad page"));
     assert!(shown(&rt, "settings-rail"));
 }
 
 const INPUTS: &str = r#"
-local ui = require("@rune/ui")
-return { activate = function(ctx)
-    local name = ctx:CreateEditor(ctx:Get("name") or "Ada")
-    ctx:AddSettingsPage({ id = "prefs", title = "Hello prefs", render = function()
-        return ui.col({ gap = 12 }, {
-            ui.text("Saved: " .. (ctx:Get("name") or "-")),
-            ui.text("Submitted: " .. (ctx:Get("sent") or "-")),
-            ui.text("Color: " .. (ctx:Get("color") or "none")),
-            ui.field({ key = "name", editor = name, placeholder = "Your name",
-                onChange = function(e) ctx:Set("name", e.text) end,
-                onSubmit = function(e) ctx:Set("sent", e.text) end }),
-            ui.button({ key = "clear", label = "Clear", onPress = function() name:SetText("") end }),
-            ui.text("Reads: " .. name:GetText()),
-            ui.select({ key = "color", value = ctx:Get("color"), placeholder = "Pick a colour",
-                options = { { value = "red", label = "Red" }, { value = "blue", label = "Blue" } },
-                onChange = function(e) ctx:Set("color", e.value) end }),
-        })
-    end })
-end }
+const ui = require("@rune/ui");
+module.exports = { activate(ctx) {
+    const name = ctx.CreateEditor(ctx.Get("name") ?? "Ada");
+    ctx.AddSettingsPage({ id: "prefs", title: "Hello prefs", render() {
+        return ui.col({ gap: 12 }, [
+            ui.text("Saved: " + (ctx.Get("name") ?? "-")),
+            ui.text("Submitted: " + (ctx.Get("sent") ?? "-")),
+            ui.text("Color: " + (ctx.Get("color") ?? "none")),
+            ui.field({ key: "name", editor: name, placeholder: "Your name",
+                onChange: (e) => ctx.Set("name", e.text),
+                onSubmit: (e) => ctx.Set("sent", e.text) }),
+            ui.button({ key: "clear", label: "Clear", onPress() { name.SetText(""); } }),
+            ui.text("Reads: " + name.GetText()),
+            ui.select({ key: "color", value: ctx.Get("color"), placeholder: "Pick a colour",
+                options: [{ value: "red", label: "Red" }, { value: "blue", label: "Blue" }],
+                onChange: (e) => ctx.Set("color", e.value) }),
+        ]);
+    } });
+} };
 "#;
 
 fn saved(rt: &Runtime<App>, key: &str) -> Option<serde_json::Value> {
@@ -146,24 +146,24 @@ fn saved(rt: &Runtime<App>, key: &str) -> Option<serde_json::Value> {
 }
 
 const FIELDS: &str = r#"
-local ui = require("@rune/ui")
-return { activate = function(ctx)
-    local notes = ctx:CreateEditor("")
-    local query = ctx:CreateEditor("abc")
-    local code = ctx:CreateEditor("let x")
-    ctx:AddSettingsPage({ id = "prefs", title = "Hello prefs", render = function()
-        return ui.col({ gap = 12 }, {
-            ui.field({ key = "notes", editor = notes, multiline = true, rows = 4,
-                onChange = function(e) ctx:Set("notes", e.text) end,
-                onSubmit = function(e) ctx:Set("notesSent", e.text) end }),
-            ui.field({ key = "query", editor = query, clearable = true, icon = "magnifying-glass",
-                keys = { "ArrowDown", "Escape" },
-                onKey = function(e) ctx:Set("key", e.key) end,
-                onChange = function(e) ctx:Set("query", e.text) end }),
-            ui.field({ key = "code", editor = code, mono = true, w = "full" }),
-        })
-    end })
-end }
+const ui = require("@rune/ui");
+module.exports = { activate(ctx) {
+    const notes = ctx.CreateEditor("");
+    const query = ctx.CreateEditor("abc");
+    const code = ctx.CreateEditor("let x");
+    ctx.AddSettingsPage({ id: "prefs", title: "Hello prefs", render() {
+        return ui.col({ gap: 12 }, [
+            ui.field({ key: "notes", editor: notes, multiline: true, rows: 4,
+                onChange: (e) => ctx.Set("notes", e.text),
+                onSubmit: (e) => ctx.Set("notesSent", e.text) }),
+            ui.field({ key: "query", editor: query, clearable: true, icon: "magnifying-glass",
+                keys: ["ArrowDown", "Escape"],
+                onKey: (e) => ctx.Set("key", e.key),
+                onChange: (e) => ctx.Set("query", e.text) }),
+            ui.field({ key: "code", editor: code, mono: true, w: "full" }),
+        ]);
+    } });
+} };
 "#;
 
 fn text_of(v: Option<serde_json::Value>) -> String {
@@ -247,7 +247,7 @@ fn a_field_holds_no_more_than_its_limit() {
 fn a_field_with_an_unknown_icon_or_key_says_so() {
     let rt = on_page(&FIELDS.replace("magnifying-glass", "no-such-icon"));
     assert!(has_text(&rt, "no-such-icon"), "{:?}", texts(&rt));
-    let rt = on_page(&FIELDS.replace("\"Escape\" }", "\"Enter\" }"));
+    let rt = on_page(&FIELDS.replace("\"Escape\"]", "\"Enter\"]"));
     assert!(has_text(&rt, "Enter"), "{:?}", texts(&rt));
 }
 
@@ -306,8 +306,8 @@ fn an_open_select_closes_when_its_page_is_left() {
 #[test]
 fn a_select_leaves_out_options_whose_label_is_taken() {
     let mut rt = on_page(&INPUTS.replace(
-        r#"{ value = "blue", label = "Blue" }"#,
-        r#"{ value = "navy", label = "Red" }, { value = "blue", label = "Blue" }"#,
+        r#"{ value: "blue", label: "Blue" }"#,
+        r#"{ value: "navy", label: "Red" }, { value: "blue", label: "Blue" }"#,
     ));
     click(&mut rt, "color-trigger");
     click(&mut rt, "option1");
@@ -331,29 +331,29 @@ fn a_field_of_a_stopped_plugin_reaches_nothing() {
 #[test]
 fn editors_are_capped_and_a_field_needs_one() {
     let many = failing(
-        r#"return { activate = function(ctx) for i = 1, 100 do ctx:CreateEditor() end end }"#,
+        r#"module.exports = { activate(ctx) { for (let i = 1; i <= 100; i++) { ctx.CreateEditor(); } } };"#,
     );
     assert!(many.contains("too many editors"), "{many}");
     let rt = on_page(
-        r#"local ui = require("@rune/ui")
-        return { activate = function(ctx)
-            ctx:AddSettingsPage({ id = "prefs", title = "Hello prefs", render = function()
-                return ui.col({}, { ui.field({ editor = { id = 0 } }) })
-            end })
-        end }"#,
+        r#"const ui = require("@rune/ui");
+        module.exports = { activate(ctx) {
+            ctx.AddSettingsPage({ id: "prefs", title: "Hello prefs", render() {
+                return ui.col({}, [ui.field({ editor: { id: 0 } })]);
+            } });
+        } };"#,
     );
     assert!(has_text(&rt, "no editor"), "{:?}", texts(&rt));
 }
 
 /// Counts its starts in saved data; the second start adds a command, then fails.
 const RESTARTS: &str = r#"
-return { activate = function(ctx)
-    local boots = (ctx:Get("boots") or 0) + 1
-    ctx:Set("boots", boots)
-    ctx:AddCommand({ id = "hello.c" .. boots, title = "C", keybind = "mod+shift+h", run = function() ctx:Toast("ran " .. boots) end })
-    ctx:AddSettingsPage({ id = "prefs", title = "Hello prefs", render = function() error("bad page") end })
-    if boots == 2 then error("second start fails") end
-end }
+module.exports = { activate(ctx) {
+    const boots = (ctx.Get("boots") ?? 0) + 1;
+    ctx.Set("boots", boots);
+    ctx.AddCommand({ id: "hello.c" + boots, title: "C", keybind: "mod+shift+h", run() { ctx.Toast("ran " + boots); } });
+    ctx.AddSettingsPage({ id: "prefs", title: "Hello prefs", render() { throw new Error("bad page"); } });
+    if (boots === 2) { throw new Error("second start fails"); }
+} };
 "#;
 
 fn command_ids(rt: &Runtime<App>) -> Vec<&'static str> {
@@ -364,7 +364,7 @@ fn command_ids(rt: &Runtime<App>) -> Vec<&'static str> {
 fn a_failed_reload_from_the_error_card_keeps_the_running_contributions() {
     let mut rt = on_page(RESTARTS);
     assert!(has_text(&rt, "bad page"));
-    click(&mut rt, "luau-reload");
+    click(&mut rt, "js-reload");
     rt.frame(0.0);
     assert_eq!(command_ids(&rt), ["hello.c1"], "nothing from the VM that failed to start");
     press(&mut rt, Key::Command('h'), rune::Mods { shift: true, ..primary() });
@@ -373,8 +373,8 @@ fn a_failed_reload_from_the_error_card_keeps_the_running_contributions() {
 
 #[test]
 fn a_reload_from_the_error_card_replaces_the_contributions() {
-    let mut rt = on_page(&RESTARTS.replace("boots == 2", "boots == 99"));
-    click(&mut rt, "luau-reload");
+    let mut rt = on_page(&RESTARTS.replace("boots === 2", "boots === 99"));
+    click(&mut rt, "js-reload");
     rt.frame(0.0);
     assert_eq!(command_ids(&rt), ["hello.c2"], "the new VM's, not both");
     assert_eq!(rt.state.plugins.pages().len(), 1);
@@ -386,19 +386,19 @@ fn a_reload_from_the_error_card_replaces_the_contributions() {
 #[test]
 fn list_rows_count_against_the_plugin_time_budget() {
     let mut rt = on_page(
-        r#"local ui = require("@rune/ui")
-        local ticks = 0
-        return { activate = function(ctx)
-            task.spawn(function() while true do ticks += 1; task.wait() end end)
-            ctx:AddSettingsPage({ id = "prefs", title = "Hello prefs", render = function()
-                return ui.col({ h = 400 }, { ui.virtualList({ count = 40, estimatedRowHeight = 20, version = ticks,
-                    renderRow = function(i)
-                        local t = os.clock()
-                        while os.clock() - t < 0.02 do end
-                        return ui.text(`row {i}`)
-                    end }) })
-            end })
-        end }"#,
+        r#"const ui = require("@rune/ui");
+        let ticks = 0;
+        module.exports = { activate(ctx) {
+            task.spawn(async () => { while (true) { ticks += 1; await task.wait(); } });
+            ctx.AddSettingsPage({ id: "prefs", title: "Hello prefs", render() {
+                return ui.col({ h: 400 }, [ui.virtualList({ count: 40, estimatedRowHeight: 20, version: ticks,
+                    renderRow(i) {
+                        const t = Date.now();
+                        while (Date.now() - t < 20) {}
+                        return ui.text(`row ${i}`);
+                    } })]);
+            } });
+        } };"#,
     );
     for i in 1..8 {
         rt.frame(f64::from(i) * 0.05);
@@ -433,19 +433,19 @@ fn failing(init: &str) -> String {
 
 #[test]
 fn page_ids_titles_and_counts_are_checked() {
-    let add = |spec: &str| format!("return {{ activate = function(ctx) {spec} end }}");
-    let render = "render = function() return nil end";
-    let e = failing(&add(&format!(r#"ctx:AddSettingsPage({{ id = "a.b", title = "T", {render} }})"#)));
+    let add = |spec: &str| format!("module.exports = {{ activate(ctx) {{ {spec} }} }};");
+    let render = "render() { return null; }";
+    let e = failing(&add(&format!(r#"ctx.AddSettingsPage({{ id: "a.b", title: "T", {render} }});"#)));
     assert!(e.contains("page id"), "{e}");
     let long = "x".repeat(65);
-    let e = failing(&add(&format!(r#"ctx:AddSettingsPage({{ id = "p", title = "{long}", {render} }})"#)));
+    let e = failing(&add(&format!(r#"ctx.AddSettingsPage({{ id: "p", title: "{long}", {render} }});"#)));
     assert!(e.contains("too long"), "{e}");
     let e = failing(&add(&format!(
-        r#"for i = 1, 9 do ctx:AddSettingsPage({{ id = "p" .. i, title = "T", {render} }}) end"#
+        r#"for (let i = 1; i <= 9; i++) {{ ctx.AddSettingsPage({{ id: "p" + i, title: "T", {render} }}); }}"#
     )));
     assert!(e.contains("too many settings pages"), "{e}");
     let e = failing(&add(&format!(
-        r#"for i = 1, 2 do ctx:AddSettingsPage({{ id = "p", title = "T", {render} }}) end"#
+        r#"for (let i = 1; i <= 2; i++) {{ ctx.AddSettingsPage({{ id: "p", title: "T", {render} }}); }}"#
     )));
     assert!(e.contains("already added"), "{e}");
 }
@@ -453,15 +453,15 @@ fn page_ids_titles_and_counts_are_checked() {
 #[test]
 fn slow_presses_count_against_the_plugin_time_budget() {
     let mut rt = on_page(
-        r#"local ui = require("@rune/ui")
-        return { activate = function(ctx)
-            ctx:AddSettingsPage({ id = "prefs", title = "Hello prefs", render = function()
-                return ui.col({}, { ui.button({ key = "slow", label = "Slow", onPress = function()
-                    local t = os.clock()
-                    while os.clock() - t < 0.12 do end
-                end }) })
-            end })
-        end }"#,
+        r#"const ui = require("@rune/ui");
+        module.exports = { activate(ctx) {
+            ctx.AddSettingsPage({ id: "prefs", title: "Hello prefs", render() {
+                return ui.col({}, [ui.button({ key: "slow", label: "Slow", onPress() {
+                    const t = Date.now();
+                    while (Date.now() - t < 120) {}
+                } })]);
+            } });
+        } };"#,
     );
     for _ in 0..3 {
         click(&mut rt, "slow");
@@ -473,16 +473,16 @@ fn slow_presses_count_against_the_plugin_time_budget() {
 #[test]
 fn a_slow_render_counts_against_the_plugin_time_budget() {
     let mut rt = on_page(
-        r#"local ui = require("@rune/ui")
-        local ticks = 0
-        return { activate = function(ctx)
-            task.spawn(function() while true do ticks += 1; task.wait() end end)
-            ctx:AddSettingsPage({ id = "prefs", title = "Hello prefs", render = function()
-                local t = os.clock()
-                while os.clock() - t < 0.12 do end
-                return ui.text(`tick {ticks}`)
-            end })
-        end }"#,
+        r#"const ui = require("@rune/ui");
+        let ticks = 0;
+        module.exports = { activate(ctx) {
+            task.spawn(async () => { while (true) { ticks += 1; await task.wait(); } });
+            ctx.AddSettingsPage({ id: "prefs", title: "Hello prefs", render() {
+                const t = Date.now();
+                while (Date.now() - t < 120) {}
+                return ui.text(`tick ${ticks}`);
+            } });
+        } };"#,
     );
     for i in 1..8 {
         rt.frame(f64::from(i) * 0.05);
