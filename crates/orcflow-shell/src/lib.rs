@@ -24,7 +24,8 @@ pub use def::{AppDef, Scene};
 use testing::WINDOW_SIZE;
 use rune::AppSpec;
 
-/// The window `def` describes, with the shell's hooks. Its first state comes from [`app()`].
+/// The window `def` describes, with the shell's hooks. Its `init` panics: the first state
+/// comes from [`app()`], so start the app through it (or [`run`]), not from this spec alone.
 pub fn spec(def: &'static AppDef) -> AppSpec<App> {
     AppSpec {
         min_size: Some(def.min_size),

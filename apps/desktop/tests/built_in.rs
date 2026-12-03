@@ -24,6 +24,13 @@ fn the_window_keeps_room_for_settings_and_fits_a_small_screen() {
 }
 
 #[test]
+fn orcflow_launches_with_its_built_in_plugins() {
+    let plugins = orcflow_shell::plugins::load(&DEF, None, None);
+    let ids: Vec<&str> = plugins.iter().map(|p| p.id()).collect();
+    assert_eq!(ids, ["welcome", "windows"]);
+}
+
+#[test]
 fn the_built_in_plugins_start_cleanly() {
     let bundled = bundled();
     assert!(!bundled.is_empty());
