@@ -139,6 +139,33 @@ fn only_a_word_of_three_letters_or_more_finds_a_command_by_its_id() {
 }
 
 #[test]
+fn a_word_s_letters_in_order_from_a_word_start_find_a_command() {
+    let mut rt = runtime();
+    open_palette(&mut rt);
+    type_text(&mut rt, "tgsb");
+    assert_eq!(rows(&rt), ["sidebar.toggle"]);
+    assert_eq!(palette::marks("Toggle sidebar", "tgsb"), [(0, 1), (2, 3), (7, 8), (11, 12)]);
+}
+
+#[test]
+fn letters_in_order_rank_under_a_word_that_holds_them() {
+    let mut rt = runtime();
+    open_palette(&mut rt);
+    // "Open settings" holds "se"; "sidebar" and "size" only have its letters in order.
+    type_text(&mut rt, "se");
+    assert_eq!(rows(&rt), ["settings.open", "sidebar.toggle", "zoom.reset"]);
+}
+
+#[test]
+fn letters_in_order_must_start_at_a_word() {
+    let mut rt = runtime();
+    open_palette(&mut rt);
+    // "Toggle" has an o then an e, but not from its start: only "Open settings" counts.
+    type_text(&mut rt, "oe");
+    assert_eq!(rows(&rt), ["settings.open"]);
+}
+
+#[test]
 fn home_and_end_light_the_first_and_last_rows_and_up_wraps() {
     let mut rt = runtime();
     open_palette(&mut rt);

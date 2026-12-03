@@ -79,20 +79,39 @@ fn best_match(title: &str, w: &str) -> Option<(usize, u8)> {
     if title.starts_with(w) {
         return Some((0, 0));
     }
-    let word_start = title.match_indices(w).find(|(at, _)| title[..*at].chars().next_back().is_some_and(|c| !c.is_alphanumeric()));
-    word_start.map(|(at, _)| (at, 1)).or_else(|| title.find(w).map(|at| (at, 2)))
+    let at_word = title.match_indices(w).find(|&(at, _)| word_start(title, at));
+    at_word.map(|(at, _)| (at, 1)).or_else(|| title.find(w).map(|at| (at, 2)))
+}
+
+fn word_start(title: &str, at: usize) -> bool {
+    title[..at].chars().next_back().is_none_or(|c| !c.is_alphanumeric())
+}
+
+/// Where `w`'s letters fall in the lowercase `title`, in order, the first at a word's start
+/// ("tgsb" in "toggle sidebar"): byte offsets, one a letter. A first letter inside a word would
+/// let nearly any pair of letters match.
+fn letters_in_order(title: &str, w: &str) -> Option<Vec<usize>> {
+    let mut letters = w.chars();
+    let first = letters.next()?;
+    let rest: Vec<char> = letters.collect();
+    title.char_indices().filter(|&(at, c)| c == first && word_start(title, at)).find_map(|(at, _)| {
+        let mut after = title[at + first.len_utf8()..].char_indices().map(|(i, c)| (at + first.len_utf8() + i, c));
+        let tail: Option<Vec<usize>> = rest.iter().map(|&want| after.find(|&(_, c)| c == want).map(|(i, _)| i)).collect();
+        Some(std::iter::once(at).chain(tail?).collect())
+    })
 }
 
 /// How well `query` matches `title` or `id`, best first: 0 when the title starts with it, 1 when a
 /// word of it does, 2 when the title holds it, 3 when only the id does (a word of [`ID_WORD`]
-/// letters or more). `None` unless every whitespace-separated word of `query` matches; ignores
-/// case.
+/// letters or more), 4 when the title has its letters in order from a word's start. `None`
+/// unless every whitespace-separated word of `query` matches; ignores case.
 pub fn rank(query: &str, title: &str, id: &str) -> Option<u8> {
     let (title, id) = (title.to_lowercase(), id.to_lowercase());
     query.split_whitespace().map(str::to_lowercase).try_fold(0, |worst, w| {
         let r = match best_match(&title, &w) {
             Some((_, r)) => r,
             None if w.chars().count() >= ID_WORD && id.contains(&w) => 3,
+            None if letters_in_order(&title, &w).is_some() => 4,
             None => return None,
         };
         Some(worst.max(r))
@@ -385,7 +404,8 @@ fn caps(s: &App, c: &Cmd) -> Vec<String> {
 }
 
 /// Where each query word matched `title` as [`rank`] ranked it (at a word's start before inside
-/// one), as byte ranges in order, none overlapping. None where lowering the title moves its bytes.
+/// one, else each of its letters in order), as byte ranges in order, none overlapping. None where
+/// lowering the title moves its bytes.
 pub fn marks(title: &str, q: &str) -> Vec<(usize, usize)> {
     let lower = title.to_lowercase();
     if lower.len() != title.len() {
@@ -393,8 +413,15 @@ pub fn marks(title: &str, q: &str) -> Vec<(usize, usize)> {
     }
     let mut marks: Vec<(usize, usize)> = Vec::new();
     for w in q.split_whitespace().map(str::to_lowercase) {
-        if let Some((at, _)) = best_match(&lower, &w) {
-            let m = (at, at + w.len());
+        let found = match best_match(&lower, &w) {
+            Some((at, _)) => vec![(at, at + w.len())],
+            None => letters_in_order(&lower, &w)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|at| (at, at + lower[at..].chars().next().map_or(0, char::len_utf8)))
+                .collect(),
+        };
+        for m in found {
             if !marks.iter().any(|&(a, b)| m.0 < b && a < m.1) {
                 marks.push(m);
             }
