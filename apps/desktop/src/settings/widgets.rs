@@ -40,7 +40,9 @@ pub fn setting(p: &Pal, key: &str, title: &str, desc: &str, control: El) -> El {
         .gap(2.0)
         .child(text(title.to_owned()).key("title").font(UI_MED).color(p.text))
         .child(text(desc.to_owned()).key("about").font(UI).color(p.muted).wrap());
-    row().key(format!("setting-{key}")).w_full().py(16.0).gap(16.0).center_y().child(about).child(control)
+    let key = format!("setting-{key}");
+    let mark = super::search::reveal_mark(p, &key, 12.0);
+    row().key(key).w_full().py(16.0).gap(16.0).center_y().children(mark).child(about).child(control)
 }
 
 /// An on/off switch.

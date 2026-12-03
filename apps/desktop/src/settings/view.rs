@@ -2,7 +2,8 @@
 //!
 //! ```text
 //! row "settings"
-//!  ├ col "settings-rail"     240 pt: title, one tab per page
+//!  ├ col "settings-rail"     240 pt: title, search field, then one tab per page, or the
+//!  │                         search's results while it holds a query
 //!  └ scroller "settings-scroll"
 //!     └ col (max 640 pt, centred)
 //!        └ the page: "settings-general" | "settings-appearance" | "settings-shortcuts" |
@@ -21,7 +22,7 @@ use crate::App;
 const RAIL_W: f32 = 240.0;
 const CONTENT_MAX: f32 = 640.0;
 
-fn page_label(s: &App, page: Page) -> String {
+pub(super) fn page_label(s: &App, page: Page) -> String {
     match page {
         Page::General => t!("settings.general"),
         Page::Appearance => t!("settings.appearance"),
@@ -38,6 +39,7 @@ fn page_label(s: &App, page: Page) -> String {
 /// The settings screen, filling the main panel. Open selects' lists go into `layer`.
 pub fn screen(s: &App, p: &Pal, _cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
     let current = state(s).page;
+    super::search::drawing(s);
     let body = match current {
         Page::General => pages::general(s, p, layer),
         Page::Appearance => pages::appearance(s, p, layer),
@@ -54,6 +56,18 @@ pub fn screen(s: &App, p: &Pal, _cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
 
 /// The app's pages, then the ones plugins added under their own heading.
 fn rail(s: &App, p: &Pal, current: Page) -> El {
+    let rail = col()
+        .key("settings-rail")
+        .w(RAIL_W)
+        .h_full()
+        .px(12.0)
+        .pt(48.0)
+        .gap(12.0)
+        .child(text(t!("settings.title")).font(UI_MED).color(p.muted).px(6.0))
+        .child(super::search::field(s, p));
+    if super::search::active(s) {
+        return rail.child(super::search::results(s, p));
+    }
     let tab = |page: Page| nav_item(p, page, page_label(s, page), page == current);
     let tabs = col().key("settings-tabs").role("tablist").focus_group().gap(2.0).children(Page::ALL.map(tab));
     let added = s.plugins.pages();
@@ -66,16 +80,7 @@ fn rail(s: &App, p: &Pal, current: Page) -> El {
             .child(text(t!("settings.from_plugins")).font(UI_MED).color(p.muted).px(6.0).pb(4.0))
             .children(added.into_iter().map(|(id, _)| tab(Page::Plugin(id))))
     });
-    col()
-        .key("settings-rail")
-        .w(RAIL_W)
-        .h_full()
-        .px(12.0)
-        .pt(48.0)
-        .gap(12.0)
-        .child(text(t!("settings.title")).font(UI_MED).color(p.muted).px(6.0))
-        .child(tabs)
-        .children(from_plugins)
+    rail.child(tabs).children(from_plugins)
 }
 
 fn nav_item(p: &Pal, page: Page, label: String, on: bool) -> El {

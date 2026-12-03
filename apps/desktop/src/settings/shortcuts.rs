@@ -178,12 +178,15 @@ fn shortcut_row(s: &App, p: &Pal, c: &Cmd, recording: bool) -> El {
             dispatch(s, Event::Toggle(id));
         })
         .child(text(shown).font(UI_MED).color(ink));
+    let key = format!("shortcut-{id}");
+    let mark = super::search::reveal_mark(p, &key, 12.0);
     row()
-        .key(format!("shortcut-{id}"))
+        .key(key)
         .w_full()
         .py(10.0)
         .gap(16.0)
         .center_y()
+        .children(mark)
         .child(text(c.title.clone()).font(UI).color(p.text).grow(1.0).truncate())
         .child(keys)
 }
