@@ -265,6 +265,47 @@ fn home_and_end_light_the_first_and_last_rows_and_up_wraps() {
     assert_eq!(lit(&rt), "zoom.reset");
 }
 
+/// The app with `plugins` plugins of `each` commands each ("p<n>.c<m>", titled "Item <m>").
+fn with_many_commands(plugins: usize, each: usize) -> Runtime<App> {
+    let list = (0..plugins)
+        .map(|n| {
+            let manifest = format!(r#"{{"id":"p{n}","name":"Plugin {n}","version":"1.0.0"}}"#);
+            let init = format!(
+                r#"module.exports = {{ activate(ctx) {{ for (let m = 0; m < {each}; m++) {{
+                    ctx.AddCommand({{ id: "p{n}.c" + m, title: "Item " + m, run() {{}} }}); }} }} }};"#
+            );
+            orcflow_plugin::Plugin::from_files(orcflow_plugin::Tier::Bundled, [("plugin.json", manifest.as_str()), ("init.js", init.as_str())]).unwrap()
+        })
+        .collect();
+    let mut rt = Runtime::new(App::with_plugins(list, None), view, crate::WINDOW_SIZE, Env::new(true, 1.0));
+    rt.on_key = Some(keys::on_key);
+    rt.poll = Some(crate::tick::poll);
+    rt.frame(0.0);
+    rt.frame(0.0);
+    rt
+}
+
+#[test]
+fn a_long_list_builds_only_the_rows_near_sight_and_the_keys_reach_every_one() {
+    let mut rt = with_many_commands(5, 60);
+    open_palette(&mut rt);
+    let listed = palette::entries(&rt.state).len();
+    assert!(listed > 300, "{listed} listed");
+    let built = rows(&rt).len();
+    assert!(built < listed / 2, "{built} of {listed} rows built");
+    assert!(shown(&rt, "palette-row-settings.open"), "the first row");
+    press(&mut rt, Key::End, Mods::default());
+    rt.frame(0.0);
+    assert_eq!(lit(&rt), "p4.c59");
+    assert!(shown(&rt, "palette-row-p4.c59"), "End brings the last row into sight");
+    assert!(!shown(&rt, "palette-row-settings.open"), "and the first goes");
+    assert!(shown(&rt, "palette-section-p4"), "its section's header holds the top");
+    press(&mut rt, Key::Down, Mods::default());
+    rt.frame(0.0);
+    assert_eq!(lit(&rt), "settings.open", "down from the last wraps to the first");
+    assert!(shown(&rt, "palette-row-settings.open"));
+}
+
 #[test]
 fn the_pointer_lights_the_row_it_moves_over_and_only_that_one() {
     let mut rt = runtime();

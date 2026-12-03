@@ -8,6 +8,7 @@
 //! one the list scrolls under) light it, and Enter runs it.
 
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::rc::Rc;
 
 use orcflow_i18n::t;
 use orcflow_kernel::{OverlayEntry, OverlayEvent, OverlayKind, Slot};
@@ -324,7 +325,8 @@ fn key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
             if i == 0 {
                 tx.scroll_to_y(SCROLL, 0.0);
             } else {
-                tx.scroll_into_view_in(SCROLL, format!("palette-row-{id}"));
+                // By its line's key: a row out of sight isn't built.
+                tx.scroll_into_view_in(SCROLL, format!("palette-line-{id}"));
             }
             light(s, id);
         }
@@ -392,7 +394,7 @@ pub fn render(s: &App, cx: &mut Cx<App>) -> Vec<El> {
         .child(icon(&ic::MAGNIFYING_GLASS, 16.0).color(p.icon_muted))
         .child(input);
 
-    let (results, content_h) = results(s, p, &list, lit.as_deref(), &st.query.text);
+    let (results, content_h) = results(p, list, lit.clone(), &st.query.text);
     let scroll_h = content_h.min(max_h - HEAD_H).max(0.0);
     // Rows fade out over the last 24 under the list's foot and the stuck header.
     let viewport = col().role("listbox").label(t!("palette.title")).w_full().h(scroll_h).scroll_fade(rune::ScrollFade::strength(24.0).linear().below_sticky());
@@ -422,54 +424,100 @@ pub fn render(s: &App, cx: &mut Cx<App>) -> Vec<El> {
     modal("palette", p, card, Some(size.top(win_h)))
 }
 
-/// The list, in its sections, and its height.
-fn results(s: &App, p: &Pal, list: &[Entry], lit: Option<&str>, q: &str) -> (El, f32) {
+/// One line of the list, as it's built: a section's header, or a row.
+enum Line {
+    /// The header of the section starting at this entry.
+    Header(usize),
+    /// Entry `i`, `n`-th of its section's `size`, with the room above and under it.
+    Row { i: usize, n: usize, size: usize, above: f32, under: f32 },
+}
+
+impl Line {
+    /// Its key in the list: a row's is `palette-line-<id>`, its element's `palette-row-<id>`.
+    fn key(&self, list: &[Entry]) -> String {
+        match *self {
+            Line::Header(i) => format!("palette-section-{}", list[i].group),
+            Line::Row { i, .. } => format!("palette-line-{}", list[i].id),
+        }
+    }
+
+    fn height(&self) -> f32 {
+        match *self {
+            Line::Header(_) => HEADER_H,
+            Line::Row { above, under, .. } => above + ROW_H + under,
+        }
+    }
+}
+
+/// The list's lines, in its sections: a header over each unless there's only one, rows 2 apart
+/// (and 2 under a header, 4 over a lone section's first), a section's last 4 over the next.
+fn lines(list: &[Entry]) -> Vec<Line> {
+    let bare = list.iter().all(|e| e.group == list[0].group);
+    let mut lines = Vec::with_capacity(list.len() + 8);
+    let mut start = 0;
+    while start < list.len() {
+        let group = &list[start].group;
+        let end = list[start..].iter().position(|e| e.group != *group).map_or(list.len(), |n| start + n);
+        if !bare {
+            lines.push(Line::Header(start));
+        }
+        let size = end - start;
+        for (n, i) in (start..end).enumerate() {
+            let above = if n == 0 && bare { 4.0 } else { GAP };
+            let under = if i + 1 == end && end != list.len() { SECTION_PB } else { 0.0 };
+            lines.push(Line::Row { i, n: n + 1, size, above, under });
+        }
+        start = end;
+    }
+    lines
+}
+
+/// The list, in its sections, and its height. Only the lines near sight are built (a virtual
+/// list), so a palette of hundreds of commands lays out a few dozen rows; the section header
+/// over the rows in sight holds the top.
+fn results(p: &Pal, list: Vec<Entry>, lit: Option<String>, q: &str) -> (El, f32) {
     if list.is_empty() {
         let empty = col().key("palette-empty").role("status").w_full().h(EMPTY_H).center().child(text(t!("palette.empty")).font(UI).color(p.muted));
         return (col().key("palette-list").w_full().child(empty), EMPTY_H);
     }
-    // One section needs no header.
-    let bare = list.iter().all(|e| e.group == list[0].group);
-    let mut out = col().key("palette-list").w_full().px(6.0).pb(FOOT);
-    let mut h = FOOT;
-    let mut i = 0;
-    while i < list.len() {
-        let group = &list[i].group;
-        let end = list[i..].iter().position(|e| e.group != *group).map_or(list.len(), |n| i + n);
-        let last = end == list.len();
-        let mut section = col()
-            .key(format!("palette-section-{group}"))
-            .role("group")
-            .label(list[i].header.clone())
-            .w_full()
-            .gap(GAP)
-            .pt(if bare { 4.0 } else { 0.0 })
-            .pb(if last { 0.0 } else { SECTION_PB });
-        h += if bare { 4.0 } else { HEADER_H + GAP };
-        if !bare {
-            // For a reader the section is a group named by its header, the header only a picture.
-            section = section.child(
-                row()
-                    .key("header")
+    let lines = lines(&list);
+    let h = FOOT + lines.iter().map(Line::height).sum::<f32>();
+    let keys: Rc<Vec<String>> = Rc::new(lines.iter().map(|l| l.key(&list)).collect());
+    let headers: Vec<usize> = lines.iter().enumerate().filter(|(_, l)| matches!(l, Line::Header(_))).map(|(n, _)| n).collect();
+    let mut version = DefaultHasher::new();
+    keys.hash(&mut version);
+    let (list, lines, q, pal) = (Rc::new(list), Rc::new(lines), q.to_owned(), *p);
+    let row_keys = keys.clone();
+    let out = col()
+        .key("palette-list")
+        .w_full()
+        .px(6.0)
+        .pb(FOOT)
+        .growth(rune::GrowthSpec::default())
+        .virtual_rows(
+            keys.len(),
+            GAP + ROW_H,
+            move |_: &App, n| row_keys[n].clone().into(),
+            move |s: &App, n| match lines[n] {
+                // For a reader each row says its place in its section; the header is only a picture.
+                Line::Header(i) => row()
                     .w_full()
                     .h(HEADER_H)
                     .pt(10.0)
                     .pb(2.0)
                     .px(8.0)
-                    .fill(p.bg_base)
+                    .fill(pal.bg_base)
                     .sticky_top(0.0)
                     .a11y_hidden()
-                    .child(text(list[i].header.clone()).font(HEADER).color(p.faint)),
-            );
-        }
-        let size = end - i;
-        for (n, e) in list[i..end].iter().enumerate() {
-            section = section.child(memo_row(s, p, e, lit == Some(e.id.as_str()), q, (n + 1, size)));
-        }
-        h += size as f32 * ROW_H + (size - 1) as f32 * GAP + if last { 0.0 } else { SECTION_PB };
-        out = out.child(section);
-        i = end;
-    }
+                    .child(text(list[i].header.clone()).font(HEADER).color(pal.faint)),
+                Line::Row { i, n, size, above, under } => {
+                    let e = &list[i];
+                    col().w_full().pt(above).pb(under).child(memo_row(s, &pal, e, lit.as_deref() == Some(e.id.as_str()), &q, (n, size)))
+                }
+            },
+        )
+        .virtual_rows_version(version.finish())
+        .virtual_sticky_headers(headers);
     (out, h)
 }
 
