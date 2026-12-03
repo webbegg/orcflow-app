@@ -277,7 +277,7 @@ fn normalize(value: &str) -> String {
     value.to_lowercase().split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The results as shown: the first [`SHOWN`], pages before settings; and whether there are more.
+/// The results as shown: the first `SHOWN`, pages before settings; and whether there are more.
 pub fn shown(s: &App) -> (Vec<Entry>, bool) {
     let all = rank(&state(s).find.query.text, index(s));
     let more = all.len() > SHOWN;

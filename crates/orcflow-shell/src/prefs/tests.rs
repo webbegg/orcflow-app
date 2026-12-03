@@ -4,7 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use orcflow_settings::{DEBOUNCE_SECS, Settings};
@@ -21,6 +21,11 @@ fn temp_path() -> PathBuf {
     ));
     let _ = fs::remove_dir_all(&dir);
     dir.join("settings.json")
+}
+
+/// The test app with its preferences in `path`.
+fn open(path: &Path) -> App {
+    App::open(&crate::testing::TEST_DEF, path)
 }
 
 fn runtime(app: App) -> Runtime<App> {
@@ -42,7 +47,7 @@ fn saved(path: &PathBuf) -> serde_json::Value {
 #[test]
 fn a_zoom_key_saves_the_new_level_after_the_debounce() {
     let path = temp_path();
-    let mut rt = runtime(App::open(&path));
+    let mut rt = runtime(open(&path));
     rt.key(KeyEvent { key: Key::Command('='), mods: primary() });
     rt.frame(0.0);
     assert_eq!(rt.state.settings.zoom, 1.1);
@@ -54,7 +59,7 @@ fn a_zoom_key_saves_the_new_level_after_the_debounce() {
 #[test]
 fn closing_flushes_a_pending_save() {
     let path = temp_path();
-    let mut rt = runtime(App::open(&path));
+    let mut rt = runtime(open(&path));
     rt.state.change_settings(|s| s.sidebar_on_launch = false);
     crate::prefs::on_close(&mut rt.state);
     assert_eq!(saved(&path)["sidebarOnLaunch"], false);
@@ -66,7 +71,7 @@ fn the_saved_file_shapes_the_next_launch() {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     let s = Settings { zoom: 1.5, sidebar_on_launch: false, ..Settings::default() };
     fs::write(&path, s.to_json().to_string()).unwrap();
-    let rt = runtime(App::open(&path));
+    let rt = runtime(open(&path));
     assert_eq!(rt.state.settings.zoom, 1.5);
     assert!(!*rt.state.sidebar_open);
 }
@@ -74,7 +79,7 @@ fn the_saved_file_shapes_the_next_launch() {
 #[test]
 fn a_change_that_sets_the_same_value_schedules_nothing() {
     let path = temp_path();
-    let mut app = App::open(&path);
+    let mut app = open(&path);
     app.change_settings(|s| s.zoom = 1.0);
     assert_eq!(app.store.due(), None);
 }

@@ -2370,16 +2370,10 @@ dependencies = [
 name = "orcflow-desktop"
 version = "0.1.0"
 dependencies = [
- "orcflow-i18n",
- "orcflow-kernel",
  "orcflow-plugin",
  "orcflow-settings",
- "orcflow-ui",
- "orcflow-window-list",
+ "orcflow-shell",
  "rune",
- "rune-kit",
- "rune-psychoscript",
- "rune-theme-opencode",
  "serde_json",
 ]
 
@@ -2410,6 +2404,23 @@ dependencies = [
 name = "orcflow-settings"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "orcflow-shell"
+version = "0.1.0"
+dependencies = [
+ "orcflow-i18n",
+ "orcflow-kernel",
+ "orcflow-plugin",
+ "orcflow-settings",
+ "orcflow-ui",
+ "orcflow-window-list",
+ "rune",
+ "rune-kit",
+ "rune-psychoscript",
+ "rune-theme-opencode",
  "serde_json",
 ]
 

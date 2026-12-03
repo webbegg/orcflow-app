@@ -11,7 +11,7 @@ use rune::Runtime;
 
 use super::hot;
 use crate::App;
-use crate::test_support::*;
+use crate::testing::*;
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("orcflow-hot-{name}-{}", std::process::id()));

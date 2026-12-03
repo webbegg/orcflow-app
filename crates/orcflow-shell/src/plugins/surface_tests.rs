@@ -8,7 +8,7 @@ use rune::{Key, Runtime};
 use super::MAX_FIELD;
 use crate::App;
 use crate::settings::{self, Page};
-use crate::test_support::*;
+use crate::testing::*;
 
 fn hello(init: &str) -> Plugin {
     Plugin::from_files(
@@ -642,24 +642,6 @@ fn list_rows_count_against_the_plugin_time_budget() {
         rt.frame(f64::from(i) * 0.05);
     }
     assert_eq!(life(&rt), Life::Errored, "stopped for its rows' time");
-}
-
-#[test]
-fn the_built_in_example_has_a_working_page() {
-    let mut rt = runtime_with(App::with_plugins(crate::plugins::bundled(), None), true);
-    press(&mut rt, Key::Command(','), primary());
-    click(&mut rt, "settings-nav-welcome.settings");
-    assert!(has_text(&rt, "Counted to 0"));
-    click(&mut rt, "welcome-announce");
-    assert_eq!(rt.state.plugins.get("welcome").unwrap().store_value("announce"), Some(serde_json::json!(false)));
-    click(&mut rt, "welcome-name-Orcflow");
-    assert_eq!(rt.state.plugins.get("welcome").unwrap().store_value("name"), Some(serde_json::json!("Orcflow")));
-    click(&mut rt, "welcome-signoff");
-    type_text(&mut rt, "Bye");
-    assert_eq!(rt.state.plugins.get("welcome").unwrap().store_value("signoff"), Some(serde_json::json!("Bye")));
-    click(&mut rt, "welcome-step-trigger");
-    click(&mut rt, "option1");
-    assert_eq!(rt.state.plugins.get("welcome").unwrap().store_value("step"), Some(serde_json::json!("5")));
 }
 
 fn failing(init: &str) -> String {

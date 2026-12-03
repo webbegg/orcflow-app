@@ -1,21 +1,39 @@
-//! Shared helpers for headless UI tests.
+//! Headless UI tests: the shell's own, and apps' (the `testing` feature).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, dead_code)]
 
+use orcflow_plugin::{Plugin, Tier};
 use rune::{Color, Env, Key, KeyEvent, Mods, Runtime};
 
-use crate::App;
+use crate::{App, AppDef};
 
-/// The app on the headless runtime, wired as `spec()` wires it, one frame in.
-pub fn runtime_with(app: App, dark: bool) -> Runtime<App> {
+/// [`TEST_DEF`]'s window size.
+pub const WINDOW_SIZE: (f32, f32) = (1280.0, 800.0);
+
+/// The shell's own test app: Orcflow's window sizes, one built-in plugin (`sample`).
+pub static TEST_DEF: AppDef = AppDef { title: "Test", window_size: WINDOW_SIZE, min_size: (1050.0, 640.0), scenes: &[], bundled: sample };
+
+fn sample() -> Vec<Plugin> {
+    let files = [("plugin.json", r#"{"id":"sample","name":"Sample","version":"1.0.0"}"#), ("init.js", "module.exports = {};")];
+    Plugin::from_files(Tier::Bundled, files).into_iter().collect()
+}
+
+/// `app` on the headless runtime, wired as [`crate::app()`] wires its def's, one frame in.
+pub fn runtime_for(app: App, dark: bool) -> Runtime<App> {
+    let def = app.def;
     let spec = rune::AppSpec {
         poll: Some(crate::tick::poll),
         on_key: Some(crate::shell::keys::on_key),
-        ..rune::AppSpec::new(crate::TITLE, crate::WINDOW_SIZE, App::default, crate::shell::view)
+        ..rune::AppSpec::new(def.title, def.window_size, crate::unlaunched, crate::shell::view)
     };
-    let mut rt = crate::app(spec).init(move || app).headless_runtime(crate::WINDOW_SIZE, Env::new(dark, 1.0));
+    let mut rt = crate::with_hooks(spec).init(move || app).headless_runtime(def.window_size, Env::new(dark, 1.0));
     rt.frame(0.0);
     rt
+}
+
+/// [`runtime_for`], as the shell's tests call it.
+pub fn runtime_with(app: App, dark: bool) -> Runtime<App> {
+    runtime_for(app, dark)
 }
 
 pub fn runtime() -> Runtime<App> {
@@ -54,4 +72,9 @@ pub fn fill_of(rt: &Runtime<App>, key: &str) -> Color {
 
 pub fn texts(rt: &Runtime<App>) -> Vec<String> {
     rt.elements().into_iter().filter_map(|e| e.text).collect()
+}
+
+/// Some text on screen contains `needle`.
+pub fn has_text(rt: &Runtime<App>, needle: &str) -> bool {
+    texts(rt).iter().any(|t| t.contains(needle))
 }

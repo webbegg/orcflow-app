@@ -10,17 +10,14 @@ name = "orcflow"
 path = "src/main.rs"
 
 [dependencies]
-orcflow-i18n = { path = "../../crates/orcflow-i18n" }
-orcflow-kernel = { path = "../../crates/orcflow-kernel" }
 orcflow-plugin = { path = "../../crates/orcflow-plugin" }
 orcflow-settings = { path = "../../crates/orcflow-settings" }
-orcflow-ui = { path = "../../crates/orcflow-ui" }
-orcflow-window-list = { path = "../../crates/orcflow-window-list" }
+orcflow-shell = { path = "../../crates/orcflow-shell" }
 rune.workspace = true
-rune-kit.workspace = true
-rune-psychoscript.workspace = true
+
+[dev-dependencies]
+orcflow-shell = { path = "../../crates/orcflow-shell", features = ["testing"] }
 serde_json.workspace = true
-rune-theme-opencode.workspace = true
 
 [lints]
 workspace = true

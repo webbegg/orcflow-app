@@ -3,7 +3,7 @@
 use rune::{Key, KeyEvent, Mods};
 
 use super::*;
-use crate::test_support::*;
+use crate::testing::*;
 
 #[test]
 fn a_pressed_key_becomes_a_portable_spec() {
@@ -301,9 +301,9 @@ fn a_stored_leader_that_cant_lead_is_dropped_on_open() {
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("settings.json");
     std::fs::write(&path, r#"{"leaderKey":"f2"}"#).unwrap();
-    assert_eq!(App::open(&path).settings.leader_key, "ctrl+a");
+    assert_eq!(App::open(&TEST_DEF, &path).settings.leader_key, "ctrl+a");
     std::fs::write(&path, r#"{"leaderKey":"alt+x"}"#).unwrap();
-    assert_eq!(App::open(&path).settings.leader_key, "alt+x");
+    assert_eq!(App::open(&TEST_DEF, &path).settings.leader_key, "alt+x");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

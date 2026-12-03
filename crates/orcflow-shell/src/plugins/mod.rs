@@ -200,7 +200,7 @@ fn log_writer(id: String, last_error: Rc<RefCell<Option<String>>>) -> impl Fn(ru
 }
 
 /// How long one entry into a plugin's VM may run without awaiting, and how big its heap may
-/// grow. Going over either ends the VM (see [`Loaded::overran`]).
+/// grow. Going over either ends the VM (see `Loaded::overran`).
 pub const VM_TIME_LIMIT: Duration = Duration::from_millis(250);
 pub const VM_MEMORY_LIMIT: usize = 64 << 20;
 
@@ -258,7 +258,7 @@ pub struct PluginPage {
 /// the plugin stops. Only the running VM's entries count: a VM the script engine starts on its own (the
 /// error card's Reload) adds its entries as it starts, and whether it replaces the running one
 /// or fails, the other VM's entries are left behind, holding functions of a dropped VM. Readers
-/// go through [`Loaded::vm`]; [`Contribs::keep`] drops the rest.
+/// go through `Loaded::vm`; `Contribs::keep` drops the rest.
 #[derive(Default)]
 pub struct Contribs {
     commands: Vec<PluginCommand>,
@@ -434,34 +434,15 @@ pub struct Plugins {
     pub lister: windows::Lister,
 }
 
-/// The plugins built into the app.
-pub fn bundled() -> Vec<Plugin> {
-    let welcome = Plugin::from_files(
-        Tier::Bundled,
-        [
-            ("plugin.json", include_str!("../../plugins/welcome/plugin.json")),
-            ("init.js", include_str!("../../plugins/welcome/init.js")),
-        ],
-    );
-    let windows = Plugin::from_files(
-        Tier::Bundled,
-        [
-            ("plugin.json", include_str!("../../plugins/windows/plugin.json")),
-            ("init.js", include_str!("../../plugins/windows/init.js")),
-        ],
-    );
-    welcome.into_iter().chain(windows).collect()
-}
-
-/// Every plugin for this launch: the built-in ones, then folders in `<config>/plugins` and
+/// Every plugin for this launch: the ones built into `def`'s app, then folders in `<config>/plugins` and
 /// `dev_dir` (`--plugin-dir`), each replacing a lower tier's plugin with its id. Their saved
 /// values live in `<config>/plugin-data`.
-pub fn load(config_dir: Option<&Path>, dev_dir: Option<PathBuf>) -> Plugins {
+pub fn load(def: &crate::AppDef, config_dir: Option<&Path>, dev_dir: Option<PathBuf>) -> Plugins {
     let user_dir = config_dir.map(|c| c.join("plugins"));
     let mut roots = Vec::new();
     roots.extend(user_dir.clone().map(|d| (Tier::User, d)));
     roots.extend(dev_dir.map(|d| (Tier::Dev, d)));
-    let found = orcflow_plugin::discover_with(bundled(), &roots);
+    let found = orcflow_plugin::discover_with((def.bundled)(), &roots);
     let mut plugins = Plugins::new(found.plugins, config_dir.map(|c| c.join("plugin-data")));
     plugins.errors = found.errors.into_iter().map(|(dir, e)| (dir.display().to_string(), e.to_string())).collect();
     plugins.user_dir = user_dir;
@@ -952,7 +933,9 @@ pub fn drain(s: &mut App) -> bool {
 }
 
 impl App {
-    /// The app with these plugins (and nothing from disk), saving their values under `store_dir`.
+    /// The test app with these plugins (and nothing from disk), saving their values under
+    /// `store_dir`. Another app's: `App { plugins: Plugins::new(…), ..App::new(def) }`.
+    #[cfg(any(test, feature = "testing"))]
     pub fn with_plugins(plugins: Vec<Plugin>, store_dir: Option<PathBuf>) -> Self {
         Self { plugins: Plugins::new(plugins, store_dir), ..Self::default() }
     }

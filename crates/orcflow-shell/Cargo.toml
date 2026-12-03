@@ -1,0 +1,26 @@
+[package]
+name = "orcflow-shell"
+description = "The app shell (window, sidebar, palette, settings, plugins) apps build on, on the Rune GPU UI framework"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+# `orcflow_shell::testing`: the headless runtime and helpers, for apps' own tests.
+testing = []
+
+[dependencies]
+orcflow-i18n = { path = "../orcflow-i18n" }
+orcflow-kernel = { path = "../orcflow-kernel" }
+orcflow-plugin = { path = "../orcflow-plugin" }
+orcflow-settings = { path = "../orcflow-settings" }
+orcflow-ui = { path = "../orcflow-ui" }
+orcflow-window-list = { path = "../orcflow-window-list" }
+rune.workspace = true
+rune-kit.workspace = true
+rune-psychoscript.workspace = true
+serde_json.workspace = true
+rune-theme-opencode.workspace = true
+
+[lints]
+workspace = true

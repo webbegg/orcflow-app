@@ -26,7 +26,7 @@
 //! A page's render is memoized on its plugin's version (which moves whenever its code runs),
 //! the theme, its fields' text and caret, and which select is open; its time is charged to the
 //! plugin's [`super::Budget`] like any other. Fields and selects reach only the plugin's own
-//! editors and selects: the plugin being drawn is known here ([`Drawing`]), not taken from props.
+//! editors and selects: the plugin being drawn is known here (`Drawing`), not taken from props.
 
 use std::cell::RefCell;
 use std::hash::{Hash, Hasher};

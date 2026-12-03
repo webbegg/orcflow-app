@@ -7,7 +7,7 @@ use orcflow_ui::{palette::pal, themes};
 use rune::{Key, Mods};
 
 use crate::App;
-use crate::test_support::*;
+use crate::testing::*;
 
 fn open_settings(rt: &mut rune::Runtime<App>) {
     press(rt, Key::Command(','), primary());

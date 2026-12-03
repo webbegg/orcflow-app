@@ -6,7 +6,7 @@ use rune::{Key, Mods};
 
 use super::shortcuts::Capture;
 use crate::App;
-use crate::test_support::*;
+use crate::testing::*;
 
 fn on_shortcuts() -> rune::Runtime<App> {
     let mut rt = runtime();

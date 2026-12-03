@@ -5,7 +5,7 @@ use rune::{Key, Mods, Runtime};
 
 use super::*;
 use crate::App;
-use crate::test_support::*;
+use crate::testing::*;
 
 fn hello(init: &str) -> Plugin {
     Plugin::from_files(
@@ -507,9 +507,9 @@ fn load_finds_built_in_and_installed_plugins_and_reports_broken_folders() {
     std::fs::write(mine.join("init.js"), "module.exports = {};").unwrap();
     std::fs::create_dir_all(config.join("plugins/broken")).unwrap();
 
-    let plugins = load(Some(&config), None);
+    let plugins = load(&crate::testing::TEST_DEF, Some(&config), None);
     let ids: Vec<&str> = plugins.iter().map(|p| p.id()).collect();
-    assert_eq!(ids, ["mine", "welcome", "windows"]);
+    assert_eq!(ids, ["mine", "sample"]);
     assert_eq!(plugins.errors.len(), 1);
     assert!(plugins.errors[0].0.ends_with("broken"));
     assert_eq!(plugins.user_dir.as_deref(), Some(config.join("plugins").as_path()));
