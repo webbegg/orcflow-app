@@ -1,16 +1,17 @@
 //! Every command the user can run: the kernel's, in their order, then plugins', by plugin id.
 //! The palette, shortcuts and the Shortcuts page all read this list.
 
-use rune::{Keybind, Tx};
+use rune::Tx;
 
 use crate::App;
+use crate::keymap::Shortcut;
 
 #[derive(Clone, Debug)]
 pub struct Cmd {
     pub id: &'static str,
     pub title: String,
     /// The shortcut it ships with, before the user's override.
-    pub default: Option<Keybind>,
+    pub default: Option<Shortcut>,
     /// Kept out of the palette (still has its shortcut).
     pub hidden: bool,
     pub enabled: bool,
@@ -22,7 +23,7 @@ pub fn all(s: &App) -> Vec<Cmd> {
     let kernel = s.kernel.commands.iter().map(|c| Cmd {
         id: c.id,
         title: c.title_for(s).to_owned(),
-        default: c.parsed_keybind(),
+        default: c.keybind.and_then(|spec| spec.parse::<Shortcut>().ok()).filter(|sc| !sc.combos().is_empty()),
         hidden: c.hidden,
         enabled: c.is_enabled(s),
         plugin: None,

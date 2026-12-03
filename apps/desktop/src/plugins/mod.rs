@@ -36,7 +36,7 @@ use std::time::Duration;
 
 use orcflow_kernel::{Feature, KernelBuilder};
 use orcflow_plugin::{Effect, Event, Life, Plugin, Tier};
-use rune::{Keybind, Tx};
+use rune::Tx;
 use rune_luau::{Script, ScriptOptions, Sources};
 
 use crate::App;
@@ -206,7 +206,7 @@ pub struct PluginCommand {
     vm: u64,
     pub id: &'static str,
     pub title: String,
-    pub keybind: Option<Keybind>,
+    pub keybind: Option<crate::keymap::Shortcut>,
     run: rune_luau::mlua::Function,
 }
 

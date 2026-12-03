@@ -74,7 +74,7 @@ fn dispatch(s: &mut App, event: Event) {
     for effect in effects {
         match effect {
             Effect::Bind(id, spec) => {
-                let default = commands::get(s, id).and_then(|c| c.default).map(|kb| kb.spec_on(rune::KeyPlatform::current()));
+                let default = commands::get(s, id).and_then(|c| c.default).map(|sc| sc.to_string());
                 s.change_settings(|p| {
                     // Recording the default again is no override.
                     if default.as_deref() == Some(spec.as_str()) {
@@ -107,7 +107,7 @@ pub fn key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Escape => Event::Escape,
         Key::Backspace | Key::Delete if bare => Event::Backspace,
         _ => match keymap::chord_of(ev) {
-            Some(chord) => Event::Stroke(chord, keymap::clash(s, id, chord)),
+            Some(chord) => Event::Stroke(chord, keymap::clash(s, id, &[chord])),
             // A modifier alone, or a key no shortcut can name: keep listening.
             None => return true,
         },
@@ -151,7 +151,7 @@ pub fn view(s: &App, p: &Pal) -> El {
 
 fn shortcut_row(s: &App, p: &Pal, c: &Cmd, recording: bool) -> El {
     let id = c.id;
-    let label = keymap::label(s, c);
+    let label = keymap::label_of(s, c);
     let (shown, ink) = if recording {
         (t!("settings.shortcuts.recording").to_owned(), p.text)
     } else if label.is_empty() {

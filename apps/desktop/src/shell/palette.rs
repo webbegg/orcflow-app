@@ -15,7 +15,7 @@ use orcflow_ui::palette::{Elevate as _, Pal, pal};
 use orcflow_ui::scroller::{Bar, scroller};
 use orcflow_ui::style::{UI, UI_SMALL, field};
 use orcflow_ui::widgets::{DialogSize, dialog_window, keycaps, modal};
-use rune::{Color, Cx, El, Key, KeyEvent, KeyPlatform, PointerEvent, Span, Spring, TextEdit, TextStyle, Transition, Tx, col, icon, row, text};
+use rune::{Color, Cx, El, Key, KeyEvent, PointerEvent, Span, Spring, TextEdit, TextStyle, Transition, Tx, col, icon, row, text};
 use rune_theme_opencode::icons as ic;
 
 use crate::App;
@@ -470,8 +470,8 @@ fn results(s: &App, p: &Pal, list: &[Entry], lit: Option<&str>, q: &str) -> (El,
 
 /// The keycaps of `c`'s shortcut here, if it has one.
 fn caps(s: &App, c: &Cmd) -> Vec<String> {
-    let kb = crate::keymap::effective(s, c);
-    kb.and_then(|kb| kb.chords().first().map(|k| k.keycaps_on(KeyPlatform::current()))).unwrap_or_default()
+    let sc = crate::keymap::effective(s, c);
+    sc.and_then(|sc| sc.first().map(crate::keymap::caps)).unwrap_or_default()
 }
 
 /// Where each query word matched `title` as [`rank`] ranked it (at a word's start before inside

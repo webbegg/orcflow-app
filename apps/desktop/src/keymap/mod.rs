@@ -1,64 +1,256 @@
-//! Effective shortcuts: each command's default keybind, or the user's override from
-//! `settings.keybinds` ("none" unbinds; an unreadable override keeps the default).
+//! Effective shortcuts: each command's default, or the user's override from `settings.keybinds`
+//! ("none" unbinds; an unreadable override keeps the default).
+//!
+//! A shortcut is one key or several pressed in turn ("mod+k mod+s"), with commas between
+//! alternatives. Rune's `Keybind` holds single keys only, so [`Shortcut`] reads the spec here and
+//! [`step`] follows the keys pressed so far.
 //!
 //! Key dispatch checks overridden commands first, then everyone else's defaults, so a command
-//! moved onto a chord takes it and one moved off a chord frees it.
+//! moved onto a key takes it and one moved off a key frees it.
 
-use rune::{Chord, ChordKey, ChordMod, Key, KeyEvent, KeyPlatform, Keybind, Tx};
+use std::fmt;
+use std::str::FromStr;
+
+use rune::{Chord, ChordKey, ChordMod, Key, KeyEvent, KeyPlatform, Tx};
 
 use crate::App;
 use crate::commands::{self, Cmd};
 
-/// The override for `id`, parsed: `Some(kb)` (possibly empty, for "none"), or `None` when
-/// there is no usable override.
-fn override_for(s: &App, id: &str) -> Option<Keybind> {
-    s.settings.keybinds.get(id)?.parse::<Keybind>().ok()
+/// A shortcut takes at most this many keys in turn.
+pub const MAX_KEYS: usize = 4;
+
+/// A command's shortcut: alternatives, each one key or several pressed in turn. Empty for "none".
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Shortcut {
+    combos: Vec<Vec<Chord>>,
 }
 
-/// The keybind `cmd` answers to now.
-pub fn effective(s: &App, cmd: &Cmd) -> Option<Keybind> {
-    match override_for(s, cmd.id) {
-        Some(kb) => (!kb.chords().is_empty()).then_some(kb),
-        None => cmd.default.clone().filter(|kb| !kb.chords().is_empty()),
+impl Shortcut {
+    /// Each alternative's keys, in the order they're pressed.
+    pub fn combos(&self) -> &[Vec<Chord>] {
+        &self.combos
+    }
+
+    /// The alternative labels show.
+    pub fn first(&self) -> Option<&[Chord]> {
+        self.combos.first().map(Vec::as_slice)
+    }
+
+    /// The first alternative as it reads ("Ctrl+K Ctrl+S"), or "" when there is none.
+    pub fn label(&self) -> String {
+        self.first().map(label).unwrap_or_default()
     }
 }
 
-/// The spec of command `id`'s effective keybind on this platform ("mod+b"), if it has one.
+impl From<&[Chord]> for Shortcut {
+    fn from(keys: &[Chord]) -> Self {
+        Self { combos: vec![keys.to_vec()] }
+    }
+}
+
+/// A spec that doesn't read as a shortcut.
+#[derive(Debug, PartialEq, Eq)]
+pub struct ShortcutError(pub String);
+
+impl fmt::Display for ShortcutError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "not a shortcut: {:?}", self.0)
+    }
+}
+
+impl std::error::Error for ShortcutError {}
+
+impl FromStr for Shortcut {
+    type Err = ShortcutError;
+
+    fn from_str(spec: &str) -> Result<Self, Self::Err> {
+        let spec = spec.trim();
+        if spec.is_empty() || spec.eq_ignore_ascii_case("none") {
+            return Ok(Self::default());
+        }
+        let fail = || ShortcutError(spec.to_owned());
+        let combo = |c: &str| -> Result<Vec<Chord>, ShortcutError> {
+            // Rune allows spaces around "+" ("mod + k"): that is one key.
+            if let Ok(one) = c.parse::<Chord>() {
+                return Ok(vec![one]);
+            }
+            let keys: Vec<Chord> = c.split_whitespace().map(str::parse).collect::<Result<_, _>>().map_err(|_| fail())?;
+            if keys.is_empty() || keys.len() > MAX_KEYS {
+                return Err(fail());
+            }
+            Ok(keys)
+        };
+        Ok(Self { combos: spec.split(',').map(combo).collect::<Result<_, _>>()? })
+    }
+}
+
+/// The spec it reads back from: "mod+k mod+s, mod+j", or "none".
+impl fmt::Display for Shortcut {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.combos.is_empty() {
+            return f.write_str("none");
+        }
+        let combos: Vec<String> = self.combos.iter().map(|keys| spec_of(keys)).collect();
+        f.write_str(&combos.join(", "))
+    }
+}
+
+/// Keys in turn as a spec: "mod+k mod+s".
+pub fn spec_of(keys: &[Chord]) -> String {
+    keys.iter().map(Chord::to_string).collect::<Vec<_>>().join(" ")
+}
+
+/// Keys in turn as they read: "Ctrl+K Ctrl+S".
+pub fn label(keys: &[Chord]) -> String {
+    keys.iter().map(Chord::label).collect::<Vec<_>>().join(" ")
+}
+
+/// Keys in turn as keycaps: one per key of a single chord (Ctrl, K), one per chord of several
+/// (Ctrl+K, Ctrl+S).
+pub fn caps(keys: &[Chord]) -> Vec<String> {
+    match keys {
+        [one] => one.keycaps_on(KeyPlatform::current()),
+        many => many.iter().map(Chord::label).collect(),
+    }
+}
+
+/// The override for `id`, parsed: `Some` (possibly empty, for "none"), or `None` when there is
+/// no usable override.
+fn override_for(s: &App, id: &str) -> Option<Shortcut> {
+    s.settings.keybinds.get(id)?.parse().ok()
+}
+
+/// The shortcut `cmd` answers to now.
+pub fn effective(s: &App, cmd: &Cmd) -> Option<Shortcut> {
+    override_for(s, cmd.id).or_else(|| cmd.default.clone()).filter(|sc| !sc.combos.is_empty())
+}
+
+/// The spec of command `id`'s effective shortcut ("mod+b"), if it has one.
 pub fn spec(s: &App, id: &str) -> Option<String> {
     let cmd = commands::get(s, id)?;
-    effective(s, &cmd).map(|kb| kb.spec_on(KeyPlatform::current()))
+    effective(s, &cmd).map(|sc| sc.to_string())
 }
 
 /// The label of `cmd`'s effective shortcut ("Ctrl+B", "⌘B"), or "" when it has none.
-pub fn label(s: &App, cmd: &Cmd) -> String {
-    effective(s, cmd).map(|kb| kb.label()).unwrap_or_default()
+pub fn label_of(s: &App, cmd: &Cmd) -> String {
+    effective(s, cmd).map(|sc| sc.label()).unwrap_or_default()
 }
 
-/// The command other than `id` whose effective shortcut is `chord`, if any.
-pub fn clash(s: &App, id: &str, chord: Chord) -> Option<&'static str> {
+/// Whether one of two key runs starts the other, so the shorter would run before the longer
+/// could finish. Equal runs clash too.
+fn overlaps(a: &[Chord], b: &[Chord]) -> bool {
     let platform = KeyPlatform::current();
+    a.iter().zip(b).all(|(x, y)| x.same_keys(y, platform))
+}
+
+/// The command other than `id` whose effective shortcut clashes with `keys`, if any.
+pub fn clash(s: &App, id: &str, keys: &[Chord]) -> Option<&'static str> {
     commands::all(s)
         .into_iter()
         .filter(|c| c.id != id)
-        .find(|c| effective(s, c).is_some_and(|kb| kb.chords().iter().any(|k| k.same_keys(&chord, platform))))
+        .find(|c| effective(s, c).is_some_and(|sc| sc.combos.iter().any(|k| overlaps(k, keys))))
         .map(|c| c.id)
 }
 
-/// The id of the enabled command `ev` triggers: overridden commands first, then defaults. If
-/// the first command on the chord is disabled, nothing runs rather than a second one.
-pub fn find(s: &App, ev: &KeyEvent, tx: &Tx) -> Option<&'static str> {
-    let plain = !(ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.logo);
-    if plain && tx.focused().is_some() {
-        return None;
-    }
+/// A shortcut a command answers to, in dispatch order.
+pub struct Bound {
+    pub id: &'static str,
+    pub title: String,
+    pub enabled: bool,
+    pub keys: Vec<Chord>,
+}
+
+/// Every command's keys: overridden commands' first, then everyone else's defaults.
+pub fn bound(s: &App) -> Vec<Bound> {
     let all = commands::all(s);
-    let overridden = all.iter().find(|c| override_for(s, c.id).is_some_and(|kb| kb.matches_tx(ev, tx)));
-    let hit = overridden.or_else(|| {
-        all.iter().find(|c| {
-            override_for(s, c.id).is_none() && c.default.as_ref().is_some_and(|kb| kb.matches_tx(ev, tx))
-        })
-    })?;
-    hit.enabled.then_some(hit.id)
+    let mut out = Vec::new();
+    for overridden in [true, false] {
+        for c in &all {
+            let own = override_for(s, c.id);
+            if own.is_some() != overridden {
+                continue;
+            }
+            for keys in own.or_else(|| c.default.clone()).unwrap_or_default().combos {
+                out.push(Bound { id: c.id, title: c.title.clone(), enabled: c.enabled, keys });
+            }
+        }
+    }
+    out
+}
+
+/// What a key did.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// No shortcut's: it goes on to whatever else takes it.
+    Pass,
+    /// Taken: the keys so far grew, shrank or were cleared.
+    Held,
+    /// Taken: it finished command `id`'s shortcut.
+    Run(&'static str),
+}
+
+/// `ev` against the keys pressed so far (`held`, each the chord it matched) and the shortcuts
+/// bound. A key that goes on with nothing ends the keys so far and counts on its own. A plain key
+/// starts nothing while a field has focus: there it types. Escape clears the keys so far and
+/// Backspace takes the last one back. If the first command a key finishes is disabled, nothing
+/// runs rather than a second one.
+pub fn step(held: &mut Vec<Chord>, bound: &[Bound], ev: &KeyEvent, tx: &Tx) -> Outcome {
+    let bare = !(ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.shift || ev.mods.logo);
+    match ev.key {
+        // A modifier going down or up, where the window reports them, is no key of its own:
+        // letting it go between keys is fine.
+        Key::Modifier { .. } => return Outcome::Pass,
+        Key::Escape if bare && !held.is_empty() => {
+            held.clear();
+            return Outcome::Held;
+        }
+        Key::Backspace if bare && !held.is_empty() => {
+            held.pop();
+            return Outcome::Held;
+        }
+        _ => {}
+    }
+    let plain = !(ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.logo);
+    if held.is_empty() && plain && tx.focused().is_some() {
+        return Outcome::Pass;
+    }
+    let platform = KeyPlatform::current();
+    let next: Vec<&Bound> = bound
+        .iter()
+        .filter(|b| b.keys.len() > held.len() && held.iter().zip(&b.keys).all(|(x, y)| x.same_keys(y, platform)))
+        .filter(|b| b.keys[held.len()].matches_tx(ev, tx))
+        .collect();
+    let Some(first) = next.first() else {
+        if held.is_empty() {
+            return Outcome::Pass;
+        }
+        held.clear();
+        return step(held, bound, ev, tx);
+    };
+    if let Some(done) = next.iter().find(|b| b.keys.len() == held.len() + 1) {
+        held.clear();
+        return if done.enabled { Outcome::Run(done.id) } else { Outcome::Pass };
+    }
+    held.push(first.keys[held.len()]);
+    Outcome::Held
+}
+
+/// The keys that go on from `held`, for the hint: each key, and the command it runs, or `None`
+/// when more keys follow.
+pub fn continuations(held: &[Chord], bound: &[Bound]) -> Vec<(Chord, Option<String>)> {
+    let platform = KeyPlatform::current();
+    let mut out: Vec<(Chord, Option<String>)> = Vec::new();
+    if held.is_empty() {
+        return out;
+    }
+    for b in bound.iter().filter(|b| b.keys.len() > held.len() && held.iter().zip(&b.keys).all(|(x, y)| x.same_keys(y, platform))) {
+        let key = b.keys[held.len()];
+        let ends = b.keys.len() == held.len() + 1;
+        if !out.iter().any(|(k, _)| k.same_keys(&key, platform)) {
+            out.push((key, ends.then(|| b.title.clone())));
+        }
+    }
+    out
 }
 
 /// The chord a key press makes, for recording: the platform's primary modifier as `mod`, so a

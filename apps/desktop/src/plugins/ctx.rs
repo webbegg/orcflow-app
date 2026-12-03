@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
 
-use rune::Keybind;
+use crate::keymap::Shortcut;
 use rune_luau::Data;
 use rune_luau::mlua::{self, FromLua, Function, Lua, Table, Value};
 use serde_json::Value as Json;
@@ -64,7 +64,7 @@ impl Bindings {
             let run: Function = spec.get("run")?;
             let keybind = match spec.get::<Option<String>>("keybind")? {
                 None => None,
-                Some(k) => Some(k.parse::<Keybind>().map_err(|e| fail(format!("keybind {k:?}: {e}")))?),
+                Some(k) => Some(k.parse::<Shortcut>().map_err(|e| fail(format!("keybind {k:?}: {e}")))?),
             };
             let mut c = contribs.borrow_mut();
             if c.commands_of(Some(vm)).any(|x| x.id == id) {
