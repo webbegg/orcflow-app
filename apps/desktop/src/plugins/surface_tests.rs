@@ -133,6 +133,47 @@ module.exports = { activate(ctx) {
 } };
 "#;
 
+#[test]
+fn actions_that_throw_leave_the_body_drawn_once() {
+    let mut rt = on_page(
+        r#"const ui = require("@rune/ui");
+        let renders = 0;
+        module.exports = { activate(ctx) {
+            ctx.AddSettingsPage({ id: "prefs", title: "Hello prefs",
+                render() { renders += 1; return ui.text("Body " + renders); },
+                renderActions() { throw new Error("no actions"); } });
+        } };"#,
+    );
+    let body = |rt: &Runtime<App>| texts(rt).into_iter().find(|t| t.starts_with("Body ")).unwrap();
+    let first = body(&rt);
+    // Frames that rebuild the view, as a moving pointer's do.
+    for _ in 0..5 {
+        rt.invalidate();
+        rt.frame(0.0);
+    }
+    assert_eq!(body(&rt), first, "the body isn't drawn again");
+    assert!(has_text(&rt, "no actions"), "the actions' error shows: {:?}", texts(&rt));
+}
+
+#[test]
+fn one_editor_in_the_body_and_the_actions_gets_two_keys() {
+    let mut rt = on_page(
+        r#"const ui = require("@rune/ui");
+        module.exports = { activate(ctx) {
+            const q = ctx.CreateEditor("");
+            ctx.AddSettingsPage({ id: "prefs", title: "Hello prefs",
+                render() { return ui.col({}, [ui.field({ editor: q })]); },
+                renderActions() { return ui.row({}, [ui.field({ editor: q })]); } });
+        } };"#,
+    );
+    let keyed = |k: &str| rt.elements().into_iter().filter(|e| e.key.as_deref() == Some(k)).count();
+    assert_eq!(keyed("plugin-field-0"), 1, "the body's");
+    assert_eq!(keyed("actions/plugin-field-0"), 1, "the actions'");
+    click(&mut rt, "actions/plugin-field-0");
+    type_text(&mut rt, "hi");
+    assert_eq!(rt.state.plugins.get("hello").unwrap().editors()[0].text, "hi", "the same editor");
+}
+
 fn rect(rt: &Runtime<App>, key: &str) -> [f32; 4] {
     rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).unwrap_or_else(|| panic!("no {key:?}")).rect
 }

@@ -54,6 +54,8 @@ struct Drawing {
     open: Option<String>,
     /// A section: it shares its page with other plugins' sections.
     section: bool,
+    /// Its actions (`renderActions`) are being drawn, not its body.
+    actions: bool,
 }
 
 thread_local! {
@@ -61,10 +63,13 @@ thread_local! {
 }
 
 /// A select's or field's `key` as the app keys it: in a section, `<plugin>/<key>`, so two
-/// plugins' sections on one page, each with a select keyed alike, don't reach each other's.
+/// plugins' sections on one page, each with a select keyed alike, don't reach each other's; in
+/// a page's actions, `actions/<key>`, so an editor in both the body and the actions (keyed by
+/// its index when unkeyed) is two elements.
 fn scoped(key: String) -> String {
     DRAWING.with_borrow(|d| match d {
         Some(d) if d.section => format!("{}/{key}", d.plugin),
+        Some(d) if d.actions => format!("actions/{key}"),
         _ => key,
     })
 }
@@ -159,10 +164,20 @@ fn draw(s: &App, p: &Pal, id: &'static str, layer: &mut Vec<El>) -> Option<Drawn
     // handlers that VM's functions, could be kept and every press go nowhere.
     plugin.vm().hash(&mut state);
     let version = script.version() ^ (p.theme as u64).rotate_left(40) ^ p.generation.rotate_left(52) ^ state.finish();
-    let drawing = Drawing { plugin: plugin.id().to_owned(), page: id, editors: plugin.editors().to_vec(), open: open.map(|o| o.key.clone()), section };
+    let version = version ^ u64::from(p.dark).rotate_left(36);
+    let drawing = Drawing { plugin: plugin.id().to_owned(), page: id, editors: plugin.editors().to_vec(), open: open.map(|o| o.key.clone()), section, actions: false };
     DRAWING.with_borrow_mut(|d| *d = Some(drawing));
-    let body = Meter::timed(&plugin.meter, || script.render_fn::<App>(&format!("settings-page:{id}"), version, p.dark, &render, &[]));
-    let actions = actions.map(|f| Meter::timed(&plugin.meter, || script.render_fn::<App>(&format!("settings-page-actions:{id}"), version, p.dark, &f, &[])));
+    // Each in a memo of the app's own: a render that throws moves the script's salt, which
+    // misses every memo of the script's, so actions throwing on every build would draw the body
+    // on every frame too. This one moves only with `version` (and the window's environment).
+    let render_once = |part: &str, f: &rune_psychoscript::JsFn| {
+        rune::memo::memo_with_hash(format!("plugin-{part}:{id}"), version, || {
+            Meter::timed(&plugin.meter, || script.render_fn::<App>(&format!("settings-{part}:{id}"), version, p.dark, f, &[]))
+        })
+    };
+    let body = render_once("page", &render);
+    DRAWING.with_borrow_mut(|d| d.iter_mut().for_each(|d| d.actions = true));
+    let actions = actions.map(|f| render_once("page-actions", &f));
     DRAWING.with_borrow_mut(|d| *d = None);
     if let Some(open) = open {
         // Its list, out here: the trigger is inside the memoized render, which may not run.
