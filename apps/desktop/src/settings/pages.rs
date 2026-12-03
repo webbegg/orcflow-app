@@ -107,6 +107,13 @@ pub fn appearance(s: &App, p: &Pal, layer: &mut Vec<El>) -> El {
                 s.change_settings(|p| p.reduce_motion = ReduceMotion::parse(Some(id)))
             }),
         ),
+        setting(
+            p,
+            "system-titlebar",
+            t!("settings.system_titlebar"),
+            t!("settings.system_titlebar.desc"),
+            switch(p, "system-titlebar", s.settings.system_titlebar, |s| s.change_settings(|p| p.system_titlebar = !p.system_titlebar)),
+        ),
     ];
     let fonts = vec![
         setting(

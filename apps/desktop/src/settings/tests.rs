@@ -56,6 +56,19 @@ fn the_launch_switch_flips_the_preference() {
 }
 
 #[test]
+fn the_system_titlebar_switch_flips_the_preference_for_the_next_launch() {
+    let mut rt = runtime();
+    open_settings(&mut rt);
+    click(&mut rt, "settings-nav-appearance");
+    click(&mut rt, "setting-system-titlebar-switch");
+    assert!(rt.state.settings.system_titlebar);
+    assert_eq!(crate::shell::chrome::launch_titlebar(&rt.state.settings), None, "the next window keeps the OS frame");
+    click(&mut rt, "setting-system-titlebar-switch");
+    assert!(!rt.state.settings.system_titlebar);
+    assert!(crate::shell::chrome::launch_titlebar(&rt.state.settings).is_some(), "and the app's own again");
+}
+
+#[test]
 fn a_dark_scheme_paints_dark_on_a_light_system() {
     let mut rt = runtime_with(App::default(), false);
     let light = fill_of(&rt, "panel");
