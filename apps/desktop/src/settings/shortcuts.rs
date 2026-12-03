@@ -9,7 +9,9 @@ use orcflow_ui::palette::Pal;
 use orcflow_ui::style::{HOVER_FADE, UI, UI_MED};
 use rune::{Chord, Color, El, Key, KeyEvent, KeyPlatform, Tx, row, text};
 
-use super::widgets::{page, section, setting};
+use orcflow_settings::KeyHints;
+
+use super::widgets::{page, section, select, setting};
 use super::{Page, state, state_mut};
 use crate::App;
 use crate::commands::{self, Cmd};
@@ -171,7 +173,21 @@ fn recording_text(capture: &Capture) -> String {
     }
 }
 
-pub fn view(s: &App, p: &Pal) -> El {
+fn hints_label(h: KeyHints) -> &'static str {
+    match h {
+        KeyHints::BottomRight => t!("settings.key_hints.bottom_right"),
+        KeyHints::BottomCenter => t!("settings.key_hints.bottom_center"),
+        KeyHints::BottomLeft => t!("settings.key_hints.bottom_left"),
+        KeyHints::TopRight => t!("settings.key_hints.top_right"),
+        KeyHints::TopLeft => t!("settings.key_hints.top_left"),
+    }
+}
+
+fn pick_hints(s: &mut App, id: &str, _: &mut Tx) {
+    s.change_settings(|p| p.key_hints = KeyHints::parse(Some(id)));
+}
+
+pub fn view(s: &App, p: &Pal, layer: &mut Vec<El>) -> El {
     let capture = &state(s).capture;
     let rows: Vec<El> = commands::all(s).iter().map(|c| shortcut_row(s, p, c, capture)).collect();
     let leading = capture.recording() == Some(LEADER_ROW);
@@ -179,6 +195,9 @@ pub fn view(s: &App, p: &Pal) -> El {
     let title = t!("settings.shortcuts.leader");
     let lead_keys = keys_button(p, &format!("setting-{LEADER_ROW}-keys"), title, lead_label, p.text, leading, LEADER_ROW);
     let lead_row = setting(p, LEADER_ROW, title, t!("settings.shortcuts.leader.desc"), lead_keys);
+    let spots = KeyHints::ALL.iter().map(|h| (h.name().to_owned(), hints_label(*h).to_owned())).collect();
+    let where_ = select(s, p, "settings-key-hints", t!("settings.key_hints"), spots, s.settings.key_hints.name(), pick_hints, layer);
+    let hints_row = setting(p, "key-hints", t!("settings.key_hints"), t!("settings.key_hints.desc"), where_);
     let reset = row()
         .key("shortcuts-reset")
         .role("button")
@@ -201,7 +220,7 @@ pub fn view(s: &App, p: &Pal) -> El {
         t!("settings.shortcuts"),
         t!("settings.shortcuts.desc"),
         vec![
-            section(p, "shortcuts-leader", None, vec![lead_row]),
+            section(p, "shortcuts-leader", None, vec![lead_row, hints_row]),
             row().w_full().justify_end().child(reset),
             section(p, "shortcuts-list", None, rows),
         ],

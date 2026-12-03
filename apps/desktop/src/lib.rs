@@ -103,10 +103,15 @@ pub fn spec() -> AppSpec<App> {
     }
 }
 
+/// The app as `spec` describes it, with the hooks `AppSpec` has no field for.
+pub fn app(spec: AppSpec<App>) -> rune::App<App> {
+    rune::App::new(spec).on_key_capture(shell::keys::on_key_capture)
+}
+
 pub fn run() {
     // The frame is chosen when the window opens, so the preference is read before `init`.
     let settings = orcflow_settings::default_path().map(|p| orcflow_settings::Store::open(&p).1).unwrap_or_default();
-    let app = rune::App::new(spec());
+    let app = app(spec());
     // The app draws its own titlebar: no native bar over the theme (GNOME's grey one included).
     let app = match shell::chrome::launch_titlebar(&settings) {
         Some(bar) => app.titlebar(bar).chrome(shell::chrome::LAUNCH_CHROME),

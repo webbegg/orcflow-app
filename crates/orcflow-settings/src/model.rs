@@ -51,6 +51,17 @@ choice! {
     ReduceMotion { System = "system", On = "on", Off = "off" } default System
 }
 
+choice! {
+    /// Where the card listing the keys that go on (after the leader) sits in the window.
+    KeyHints {
+        BottomRight = "bottom-right",
+        BottomCenter = "bottom-center",
+        BottomLeft = "bottom-left",
+        TopRight = "top-right",
+        TopLeft = "top-left",
+    } default BottomRight
+}
+
 impl Scheme {
     pub fn is_dark(self, system_dark: bool) -> bool {
         match self {
@@ -93,6 +104,8 @@ pub struct Settings {
     pub recent_commands: Vec<String>,
     /// The key "leader" stands for in shortcuts ("leader b"), as tmux's prefix.
     pub leader_key: String,
+    /// Where the hint for keys in turn shows.
+    pub key_hints: KeyHints,
     /// Command id → keybind spec ("mod+shift+b"; "none" unbinds). Only overrides are stored.
     pub keybinds: BTreeMap<String, String>,
     /// Ids of plugins the user turned off.
@@ -115,6 +128,7 @@ impl Default for Settings {
             system_titlebar: false,
             recent_commands: Vec::new(),
             leader_key: "ctrl+a".to_owned(),
+            key_hints: KeyHints::BottomRight,
             keybinds: BTreeMap::new(),
             plugins_disabled: BTreeSet::new(),
             plugins_trusted: BTreeMap::new(),
@@ -137,6 +151,7 @@ impl Settings {
             "systemTitlebar": self.system_titlebar,
             "recentCommands": self.recent_commands,
             "leaderKey": self.leader_key,
+            "keyHints": self.key_hints.name(),
             "keybinds": self.keybinds,
             "pluginsDisabled": self.plugins_disabled,
             "pluginsTrusted": self.plugins_trusted,
@@ -175,6 +190,7 @@ impl Settings {
                 .map(|ids| ids.iter().filter_map(|id| Some(id.as_str()?.to_owned())).collect())
                 .unwrap_or_default(),
             leader_key: opt_str("leaderKey").unwrap_or(d.leader_key),
+            key_hints: KeyHints::parse(str_of("keyHints")),
             keybinds,
             plugins_disabled,
             plugins_trusted: string_map(v, "pluginsTrusted"),

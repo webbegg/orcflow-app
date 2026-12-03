@@ -126,6 +126,44 @@ fn the_leader_then_a_key_runs_a_command_and_a_new_leader_moves_them_all() {
     assert!(*rt.state.sidebar_open);
 }
 
+#[test]
+fn the_leader_works_while_typing_in_a_field() {
+    let mut rt = runtime();
+    press(&mut rt, Key::Command('p'), Mods { shift: true, ..primary() });
+    let palette = &crate::shell::palette::PALETTE;
+    assert!(rt.state.kernel.slots.get(palette).open, "the palette's field has focus");
+    press(&mut rt, Key::Command('a'), Mods { ctrl: true, ..Mods::default() });
+    assert!(shown(&rt, "key-sequence"), "the leader, not select-all");
+    type_text(&mut rt, "b");
+    assert!(!*rt.state.sidebar_open, "leader b toggles the sidebar");
+    assert_eq!(rt.state.kernel.slots.get(palette).query.text, "", "the b is the shortcut's, not the field's");
+    type_text(&mut rt, "b");
+    assert_eq!(rt.state.kernel.slots.get(palette).query.text, "b", "after it, typing is the field's again");
+}
+
+#[test]
+fn the_hint_sits_where_the_setting_puts_it() {
+    use orcflow_settings::KeyHints;
+    let mut rt = runtime();
+    let ctrl = Mods { ctrl: true, ..Mods::default() };
+    let place = |rt: &mut rune::Runtime<App>| {
+        press(rt, Key::Command('a'), ctrl);
+        let card = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("key-sequence-card")).unwrap().target;
+        press(rt, Key::Escape, Mods::default());
+        card
+    };
+    let [w, h] = [crate::WINDOW_SIZE.0, crate::WINDOW_SIZE.1];
+    let [x, y, cw, ch] = place(&mut rt);
+    assert!(x + cw > w - 40.0 && x + cw < w - 8.0, "bottom right by default, with room to the edge: {x} {cw}");
+    assert!(y + ch > h - 40.0 && y + ch < h - 8.0, "{y} {ch}");
+    rt.state.change_settings(|s| s.key_hints = KeyHints::TopLeft);
+    let [x, y, ..] = place(&mut rt);
+    assert!(x > 8.0 && x < 40.0 && y > 8.0 && y < 80.0, "top left: {x} {y}");
+    rt.state.change_settings(|s| s.key_hints = KeyHints::BottomCenter);
+    let [x, _, cw, _] = place(&mut rt);
+    assert!(((x + cw / 2.0) - w / 2.0).abs() < 2.0, "centred: {x} {cw}");
+}
+
 fn with_sequence(spec: &str) -> rune::Runtime<App> {
     let mut app = App::default();
     app.change_settings(|s| {
