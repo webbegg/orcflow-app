@@ -326,6 +326,68 @@ fn a_toast_shows_then_expires() {
 }
 
 #[test]
+fn a_toast_stays_as_long_as_the_setting_says() {
+    let mut rt = runtime();
+    rt.state.change_settings(|s| s.toast_secs = 2);
+    toast::say(&mut rt.state, "Saved");
+    rt.frame(0.0);
+    for _ in 0..15 {
+        rt.frame(0.1);
+    }
+    assert!(shown(&rt, "toast-0"), "still there at 1.5s");
+    for _ in 0..10 {
+        rt.frame(0.1);
+    }
+    assert!(!shown(&rt, "toast-0"), "gone after 2s");
+
+    rt.state.change_settings(|s| s.toast_secs = 0);
+    toast::say(&mut rt.state, "Kept");
+    rt.frame(0.0);
+    for _ in 0..600 {
+        rt.frame(0.1);
+    }
+    assert!(shown(&rt, "toast-1"), "0 keeps it until it's closed");
+    click(&mut rt, "toast-1-dismiss");
+    rt.frame(1.0);
+    assert!(!shown(&rt, "toast-1"));
+}
+
+#[test]
+fn a_toast_sits_where_the_setting_puts_it() {
+    use orcflow_settings::Corner;
+    let mut rt = runtime();
+    let [w, h] = [crate::WINDOW_SIZE.0, crate::WINDOW_SIZE.1];
+    let at = |rt: &Runtime<App>, id: &str| rt.elements().into_iter().find(|e| e.key.as_deref() == Some(id)).unwrap().target;
+    toast::say(&mut rt.state, "Saved");
+    rt.frame(0.0);
+    let [x, y, cw, ch] = at(&rt, "toast-0");
+    assert!(x + cw > w - 40.0 && y + ch > h - 40.0, "bottom right by default: {x} {y}");
+    rt.state.change_settings(|s| s.toast_spot = Corner::TopLeft);
+    rt.invalidate();
+    rt.frame(1.0);
+    let [x, y, ..] = at(&rt, "toast-0");
+    assert!(x < 40.0 && y < 80.0, "top left: {x} {y}");
+    assert!(y >= super::chrome::TITLEBAR_H, "below the titlebar, clear of the window's controls: {y}");
+    rt.state.change_settings(|s| s.toast_spot = Corner::BottomCenter);
+    rt.invalidate();
+    rt.frame(1.0);
+    let [x, _, cw, _] = at(&rt, "toast-0");
+    assert!(((x + cw / 2.0) - w / 2.0).abs() < 2.0, "centred: {x} {cw}");
+}
+
+#[test]
+fn every_toast_is_kept_newest_first_even_once_gone() {
+    let mut rt = runtime();
+    toast::notify(&mut rt.state, "First", "one");
+    toast::say(&mut rt.state, "Second");
+    toast::dismiss(&mut rt.state, 0);
+    let past: Vec<_> = toast::history(&rt.state).iter().map(|t| t.title.as_str()).collect();
+    assert_eq!(past, ["Second", "First"]);
+    toast::clear_history(&mut rt.state);
+    assert!(toast::history(&rt.state).is_empty());
+}
+
+#[test]
 fn a_toast_closes_from_its_cross() {
     let mut rt = runtime();
     toast::notify(&mut rt.state, "Saved", "All of it");

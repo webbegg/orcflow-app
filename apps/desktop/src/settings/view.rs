@@ -6,8 +6,8 @@
 //!  │                         search's results while it holds a query
 //!  └ scroller "settings-scroll"
 //!     └ col (max 640 pt, centred)
-//!        └ the page: "settings-general" | "settings-appearance" | "settings-shortcuts" |
-//!                     "settings-plugins" | "settings-about"
+//!        └ the page: "settings-general" | "settings-appearance" | "settings-notifications" |
+//!                     "settings-shortcuts" | "settings-plugins" | "settings-about"
 //! ```
 
 use orcflow_i18n::t;
@@ -26,6 +26,7 @@ pub(super) fn page_label(s: &App, page: Page) -> String {
     match page {
         Page::General => t!("settings.general"),
         Page::Appearance => t!("settings.appearance"),
+        Page::Notifications => t!("settings.notifications"),
         Page::Shortcuts => t!("settings.shortcuts"),
         Page::Plugins => t!("settings.plugins"),
         Page::About => t!("settings.about"),
@@ -43,6 +44,7 @@ pub fn screen(s: &App, p: &Pal, _cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
     let body = match current {
         Page::General => pages::general(s, p, layer),
         Page::Appearance => pages::appearance(s, p, layer),
+        Page::Notifications => super::notifications::view(s, p, layer),
         Page::Shortcuts => super::shortcuts::view(s, p, layer),
         Page::Plugins => crate::plugins::page::view(s, p),
         // A page whose plugin just stopped shows Plugins until the next poll moves there.

@@ -144,3 +144,54 @@ fn about_shows_the_version() {
     let version = env!("CARGO_PKG_VERSION");
     assert!(texts(&rt).iter().any(|t| t.contains(version)), "{version} in {:?}", texts(&rt));
 }
+
+fn on_notifications(rt: &mut rune::Runtime<App>) {
+    open_settings(rt);
+    click(rt, "settings-nav-notifications");
+}
+
+#[test]
+fn notifications_sets_where_toasts_sit_and_how_long_they_stay() {
+    let mut rt = runtime();
+    on_notifications(&mut rt);
+    assert!(shown(&rt, "settings-notifications"));
+    click(&mut rt, "settings-toast-spot-trigger");
+    let at = orcflow_settings::Corner::ALL.iter().position(|c| *c == orcflow_settings::Corner::TopRight).unwrap();
+    click(&mut rt, &format!("option{at}"));
+    assert_eq!(rt.state.settings.toast_spot, orcflow_settings::Corner::TopRight);
+    click(&mut rt, "toast-secs-8");
+    assert_eq!(rt.state.settings.toast_secs, 8);
+    click(&mut rt, "toast-secs-0");
+    assert_eq!(rt.state.settings.toast_secs, 0);
+}
+
+#[test]
+fn notifications_lists_past_toasts_and_clears_them() {
+    let mut rt = runtime();
+    on_notifications(&mut rt);
+    assert!(shown(&rt, "notifications-empty"), "nothing yet");
+    assert!(!shown(&rt, "notifications-clear"));
+    crate::shell::toast::notify(&mut rt.state, "Plugin loaded", "hello 1.0.0");
+    rt.frame(0.0);
+    assert!(shown(&rt, "notification-0"));
+    assert!(texts(&rt).iter().any(|t| t == "hello 1.0.0"));
+    click(&mut rt, "notifications-clear");
+    assert!(!shown(&rt, "notification-0"));
+    assert!(shown(&rt, "notifications-empty"));
+}
+
+#[test]
+fn the_sample_button_shows_a_toast_where_they_go() {
+    let mut rt = runtime();
+    on_notifications(&mut rt);
+    click(&mut rt, "notifications-sample");
+    assert!(shown(&rt, "toast-0"));
+}
+
+#[test]
+fn search_finds_the_notification_settings() {
+    let rows: Vec<_> = super::search::index(&App::default()).into_iter().map(|e| e.id).collect();
+    for id in ["page:notifications", "notifications:toast-spot", "notifications:toast-secs"] {
+        assert!(rows.iter().any(|r| r == id), "{id} in {rows:?}");
+    }
+}

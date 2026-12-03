@@ -6,6 +6,7 @@
 //! pages and rows; Escape clears it before it leaves.
 
 mod apply;
+mod notifications;
 mod pages;
 pub mod search;
 pub mod shortcuts;
@@ -29,6 +30,7 @@ pub enum Page {
     #[default]
     General,
     Appearance,
+    Notifications,
     Shortcuts,
     Plugins,
     About,
@@ -37,12 +39,13 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Page; 5] = [Page::General, Page::Appearance, Page::Shortcuts, Page::Plugins, Page::About];
+    pub const ALL: [Page; 6] = [Page::General, Page::Appearance, Page::Notifications, Page::Shortcuts, Page::Plugins, Page::About];
 
     pub fn id(self) -> &'static str {
         match self {
             Page::General => "general",
             Page::Appearance => "appearance",
+            Page::Notifications => "notifications",
             Page::Shortcuts => "shortcuts",
             Page::Plugins => "plugins",
             Page::About => "about",
