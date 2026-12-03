@@ -62,6 +62,8 @@
   "settings.shortcuts.unassigned": "Unassigned",
   "settings.sidebar_on_launch": "Show sidebar on launch",
   "settings.sidebar_on_launch.desc": "Open new windows with the sidebar showing.",
+  "settings.system_titlebar": "Use system title bar",
+  "settings.system_titlebar.desc": "Show the operating system's title bar instead of Orcflow's. Takes effect after a restart.",
   "settings.theme": "Theme",
   "settings.theme.desc": "The palette for the whole app.",
   "settings.title": "Settings",
