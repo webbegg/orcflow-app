@@ -30,6 +30,7 @@ fn defaults_survive_a_json_round_trip() {
     assert_eq!(s.zoom, 1.0);
     assert!(s.sidebar_on_launch);
     assert!(!s.system_titlebar, "the app draws its own titlebar unless asked not to");
+    assert_eq!(s.leader_key, "ctrl+a", "as in tmux");
 }
 
 #[test]
@@ -45,6 +46,7 @@ fn every_field_survives_a_json_round_trip() {
         sidebar_on_launch: false,
         system_titlebar: true,
         recent_commands: vec!["zoom.in".into(), "sidebar.toggle".into()],
+        leader_key: "ctrl+space".into(),
         ..Settings::default()
     };
     s.keybinds.insert("sidebar.toggle".into(), "mod+shift+b".into());

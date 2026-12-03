@@ -2,14 +2,14 @@
 //! ("none" unbinds; an unreadable override keeps the default).
 //!
 //! A shortcut is one key or several pressed in turn ("mod+k mod+s"), with commas between
-//! alternatives. Rune's `Keybind` holds single keys only, so [`Shortcut`] reads the spec here and
-//! [`step`] follows the keys pressed so far.
+//! alternatives; "leader" stands for the leader key in `settings.leader_key` ("leader b" is
+//! Ctrl+A then B, as with tmux's prefix). Rune's `Keybind` holds single keys only, so
+//! [`Shortcut`] reads the spec here and [`step`] follows the keys pressed so far.
 //!
 //! Key dispatch checks overridden commands first, then everyone else's defaults, so a command
 //! moved onto a key takes it and one moved off a key frees it.
 
 use std::fmt;
-use std::str::FromStr;
 
 use rune::{Chord, ChordKey, ChordMod, Key, KeyEvent, KeyPlatform, Tx};
 
@@ -18,6 +18,18 @@ use crate::commands::{self, Cmd};
 
 /// A shortcut takes at most this many keys in turn.
 pub const MAX_KEYS: usize = 4;
+
+/// What a spec says for the leader key.
+pub const LEADER: &str = "leader";
+
+/// The leader when `settings.leader_key` doesn't read as one key.
+const DEFAULT_LEADER: &str = "ctrl+a";
+
+/// The leader key now.
+pub fn leader(s: &App) -> Chord {
+    let parsed = s.settings.leader_key.parse::<Chord>().or_else(|_| DEFAULT_LEADER.parse());
+    parsed.unwrap_or_else(|e| unreachable!("{DEFAULT_LEADER} is a chord: {e}"))
+}
 
 /// A command's shortcut: alternatives, each one key or several pressed in turn. Empty for "none".
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -60,21 +72,21 @@ impl fmt::Display for ShortcutError {
 
 impl std::error::Error for ShortcutError {}
 
-impl FromStr for Shortcut {
-    type Err = ShortcutError;
-
-    fn from_str(spec: &str) -> Result<Self, Self::Err> {
+impl Shortcut {
+    /// Reads `spec` ("mod+b", "leader b, mod+k mod+s", "none") with `leader` for "leader".
+    pub fn read(spec: &str, leader: Chord) -> Result<Self, ShortcutError> {
         let spec = spec.trim();
         if spec.is_empty() || spec.eq_ignore_ascii_case("none") {
             return Ok(Self::default());
         }
         let fail = || ShortcutError(spec.to_owned());
+        let key = |k: &str| if k.eq_ignore_ascii_case(LEADER) { Ok(leader) } else { k.parse::<Chord>().map_err(|_| fail()) };
         let combo = |c: &str| -> Result<Vec<Chord>, ShortcutError> {
             // Rune allows spaces around "+" ("mod + k"): that is one key.
             if let Ok(one) = c.parse::<Chord>() {
                 return Ok(vec![one]);
             }
-            let keys: Vec<Chord> = c.split_whitespace().map(str::parse).collect::<Result<_, _>>().map_err(|_| fail())?;
+            let keys: Vec<Chord> = c.split_whitespace().map(key).collect::<Result<_, _>>()?;
             if keys.is_empty() || keys.len() > MAX_KEYS {
                 return Err(fail());
             }
@@ -82,22 +94,21 @@ impl FromStr for Shortcut {
         };
         Ok(Self { combos: spec.split(',').map(combo).collect::<Result<_, _>>()? })
     }
-}
 
-/// The spec it reads back from: "mod+k mod+s, mod+j", or "none".
-impl fmt::Display for Shortcut {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    /// The spec it reads back from: "leader b, mod+k mod+s", or "none".
+    pub fn spec(&self, leader: Chord) -> String {
         if self.combos.is_empty() {
-            return f.write_str("none");
+            return "none".into();
         }
-        let combos: Vec<String> = self.combos.iter().map(|keys| spec_of(keys)).collect();
-        f.write_str(&combos.join(", "))
+        self.combos.iter().map(|keys| spec_of(keys, leader)).collect::<Vec<_>>().join(", ")
     }
 }
 
-/// Keys in turn as a spec: "mod+k mod+s".
-pub fn spec_of(keys: &[Chord]) -> String {
-    keys.iter().map(Chord::to_string).collect::<Vec<_>>().join(" ")
+/// Keys in turn as a spec, the leader key as "leader": "leader b", "mod+k mod+s".
+pub fn spec_of(keys: &[Chord], leader: Chord) -> String {
+    let platform = KeyPlatform::current();
+    let key = |k: &Chord| if k.same_keys(&leader, platform) { LEADER.to_owned() } else { k.to_string() };
+    keys.iter().map(key).collect::<Vec<_>>().join(" ")
 }
 
 /// Keys in turn as they read: "Ctrl+K Ctrl+S".
@@ -117,18 +128,23 @@ pub fn caps(keys: &[Chord]) -> Vec<String> {
 /// The override for `id`, parsed: `Some` (possibly empty, for "none"), or `None` when there is
 /// no usable override.
 fn override_for(s: &App, id: &str) -> Option<Shortcut> {
-    s.settings.keybinds.get(id)?.parse().ok()
+    Shortcut::read(s.settings.keybinds.get(id)?, leader(s)).ok()
+}
+
+/// The shortcut `cmd` ships with, read with the leader now.
+pub fn default_of(s: &App, cmd: &Cmd) -> Option<Shortcut> {
+    Shortcut::read(cmd.default.as_deref()?, leader(s)).ok()
 }
 
 /// The shortcut `cmd` answers to now.
 pub fn effective(s: &App, cmd: &Cmd) -> Option<Shortcut> {
-    override_for(s, cmd.id).or_else(|| cmd.default.clone()).filter(|sc| !sc.combos.is_empty())
+    override_for(s, cmd.id).or_else(|| default_of(s, cmd)).filter(|sc| !sc.combos.is_empty())
 }
 
 /// The spec of command `id`'s effective shortcut ("mod+b"), if it has one.
 pub fn spec(s: &App, id: &str) -> Option<String> {
     let cmd = commands::get(s, id)?;
-    effective(s, &cmd).map(|sc| sc.to_string())
+    effective(s, &cmd).map(|sc| sc.spec(leader(s)))
 }
 
 /// The label of `cmd`'s effective shortcut ("Ctrl+B", "⌘B"), or "" when it has none.
@@ -170,7 +186,7 @@ pub fn bound(s: &App) -> Vec<Bound> {
             if own.is_some() != overridden {
                 continue;
             }
-            for keys in own.or_else(|| c.default.clone()).unwrap_or_default().combos {
+            for keys in own.or_else(|| default_of(s, c)).unwrap_or_default().combos {
                 out.push(Bound { id: c.id, title: c.title.clone(), enabled: c.enabled, keys });
             }
         }

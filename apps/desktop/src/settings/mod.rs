@@ -127,7 +127,7 @@ impl Feature<App> for Settings {
         b.schedule(stage::DERIVE, "settings.fonts", apply::fonts_from_fields);
         b.schedule(stage::REACT, "settings.apply", apply::apply);
         b.schedule(stage::REACT, "settings.search", search::poll);
-        b.add_command(CommandEntry::from_key("settings.open", key!("command.settings.open"), 0, toggle).keybind("mod+comma"));
+        b.add_command(CommandEntry::from_key("settings.open", key!("command.settings.open"), 0, toggle).keybind("mod+comma, leader comma"));
         b.add_command(
             CommandEntry::from_key("settings.search", key!("command.settings.search"), 1, search::focus).keybind("mod+f").when(is_open),
         );

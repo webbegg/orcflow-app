@@ -206,7 +206,8 @@ pub struct PluginCommand {
     vm: u64,
     pub id: &'static str,
     pub title: String,
-    pub keybind: Option<crate::keymap::Shortcut>,
+    /// Its keybind spec, checked to read.
+    pub keybind: Option<String>,
     run: rune_luau::mlua::Function,
 }
 

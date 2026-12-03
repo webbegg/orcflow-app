@@ -4,14 +4,14 @@
 use rune::Tx;
 
 use crate::App;
-use crate::keymap::Shortcut;
 
 #[derive(Clone, Debug)]
 pub struct Cmd {
     pub id: &'static str,
     pub title: String,
-    /// The shortcut it ships with, before the user's override.
-    pub default: Option<Shortcut>,
+    /// The spec of the shortcut it ships with, before the user's override ("mod+b, leader b");
+    /// [`crate::keymap`] reads it.
+    pub default: Option<String>,
     /// Kept out of the palette (still has its shortcut).
     pub hidden: bool,
     pub enabled: bool,
@@ -23,7 +23,7 @@ pub fn all(s: &App) -> Vec<Cmd> {
     let kernel = s.kernel.commands.iter().map(|c| Cmd {
         id: c.id,
         title: c.title_for(s).to_owned(),
-        default: c.keybind.and_then(|spec| spec.parse::<Shortcut>().ok()).filter(|sc| !sc.combos().is_empty()),
+        default: c.keybind.map(str::to_owned),
         hidden: c.hidden,
         enabled: c.is_enabled(s),
         plugin: None,

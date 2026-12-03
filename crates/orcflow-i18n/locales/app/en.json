@@ -65,6 +65,8 @@
   "settings.search.refine": "Showing the first 60. Narrow your search to see the rest.",
   "settings.shortcuts": "Shortcuts",
   "settings.shortcuts.desc": "Press a shortcut to record a new one. Escape cancels; Backspace removes it.",
+  "settings.shortcuts.leader": "Leader key",
+  "settings.shortcuts.leader.desc": "Press it, let go, then a shortcut's key, as with tmux's prefix.",
   "settings.shortcuts.recording": "Press keys…",
   "settings.shortcuts.reset": "Reset to defaults",
   "settings.shortcuts.taken": "Shortcut already in use",

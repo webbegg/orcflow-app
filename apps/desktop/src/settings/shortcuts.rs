@@ -1,28 +1,31 @@
-//! Settings › Shortcuts: every command with its shortcut. Pressing one records the next key:
-//! Escape stops, Backspace or Delete alone unbinds, a chord another command has is refused with
-//! a toast naming it, any other becomes the command's. "Reset to defaults" clears every change.
-//!
-//! One chord per command (the reference allows sequences of up to four; not yet needed here).
+//! Settings › Shortcuts: the leader key, then every command with its shortcut. Pressing one
+//! records the next key: Escape stops, Backspace or Delete alone unbinds, a shortcut that clashes
+//! with another command's is refused with a toast naming it, any other becomes the command's.
+//! The leader waits for the key after it ("leader b"), and Backspace then takes it back.
+//! "Reset to defaults" clears every command's change; the leader stays.
 
 use orcflow_i18n::t;
 use orcflow_ui::palette::Pal;
 use orcflow_ui::style::{HOVER_FADE, UI, UI_MED};
-use rune::{Chord, Color, El, Key, KeyEvent, Tx, row, text};
+use rune::{Chord, Color, El, Key, KeyEvent, KeyPlatform, Tx, row, text};
 
-use super::widgets::{page, section};
+use super::widgets::{page, section, setting};
 use super::{Page, state, state_mut};
 use crate::App;
 use crate::commands::{self, Cmd};
 use crate::keymap;
 use crate::shell::toast;
 
+/// The leader key's row, recorded as the commands' are.
+pub const LEADER_ROW: &str = "leader-key";
+
 /// Recording a shortcut.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Capture {
     #[default]
     Idle,
-    /// The next chord becomes this command's shortcut.
-    Recording(&'static str),
+    /// The next key becomes row `id`'s shortcut, after `prefix`: the leader, once pressed.
+    Recording { id: &'static str, prefix: Vec<Chord> },
 }
 
 pub enum Event {
@@ -31,38 +34,58 @@ pub enum Event {
     Escape,
     /// Backspace or Delete with no modifier.
     Backspace,
-    /// A chord, with the command that already has it.
-    Stroke(Chord, Option<&'static str>),
+    /// A key: whether it is the leader, and the command the shortcut would clash with.
+    Stroke { chord: Chord, leader: bool, owner: Option<&'static str> },
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Effect {
-    Bind(&'static str, String),
+    /// Row `id`'s shortcut is these keys in turn; none unbinds it.
+    Bind(&'static str, Vec<Chord>),
     Conflict(&'static str),
 }
 
 impl Capture {
-    pub fn recording(self) -> Option<&'static str> {
+    pub fn recording(&self) -> Option<&'static str> {
         match self {
-            Capture::Recording(id) => Some(id),
+            Capture::Recording { id, .. } => Some(id),
             Capture::Idle => None,
         }
     }
 
+    /// The keys recorded so far.
+    pub fn prefix(&self) -> &[Chord] {
+        match self {
+            Capture::Recording { prefix, .. } => prefix,
+            Capture::Idle => &[],
+        }
+    }
+
     pub fn step(&mut self, event: Event) -> Vec<Effect> {
-        match (event, self.recording()) {
-            (Event::Toggle(id), Some(now)) if now == id => *self = Capture::Idle,
-            (Event::Toggle(id), _) => *self = Capture::Recording(id),
-            (_, None) => {}
-            (Event::Escape, Some(_)) => *self = Capture::Idle,
-            (Event::Backspace, Some(id)) => {
-                *self = Capture::Idle;
-                return vec![Effect::Bind(id, "none".into())];
+        let Some(id) = self.recording() else {
+            if let Event::Toggle(id) = event {
+                *self = Capture::Recording { id, prefix: Vec::new() };
             }
-            (Event::Stroke(_, Some(owner)), Some(_)) => return vec![Effect::Conflict(owner)],
-            (Event::Stroke(chord, None), Some(id)) => {
+            return Vec::new();
+        };
+        let mut keys = self.prefix().to_vec();
+        match event {
+            Event::Toggle(row) if row == id => *self = Capture::Idle,
+            Event::Toggle(row) => *self = Capture::Recording { id: row, prefix: Vec::new() },
+            Event::Escape => *self = Capture::Idle,
+            Event::Backspace if keys.pop().is_some() => *self = Capture::Recording { id, prefix: keys },
+            Event::Backspace => {
                 *self = Capture::Idle;
-                return vec![Effect::Bind(id, chord.to_string())];
+                return vec![Effect::Bind(id, Vec::new())];
+            }
+            Event::Stroke { chord, leader: true, .. } if keys.is_empty() && id != LEADER_ROW => {
+                *self = Capture::Recording { id, prefix: vec![chord] };
+            }
+            Event::Stroke { owner: Some(owner), .. } => return vec![Effect::Conflict(owner)],
+            Event::Stroke { chord, owner: None, .. } => {
+                *self = Capture::Idle;
+                keys.push(chord);
+                return vec![Effect::Bind(id, keys)];
             }
         }
         Vec::new()
@@ -73,11 +96,19 @@ fn dispatch(s: &mut App, event: Event) {
     let effects = state_mut(s).capture.step(event);
     for effect in effects {
         match effect {
-            Effect::Bind(id, spec) => {
-                let default = commands::get(s, id).and_then(|c| c.default).map(|sc| sc.to_string());
+            Effect::Bind(LEADER_ROW, keys) => {
+                if let [key] = keys.as_slice() {
+                    let spec = key.to_string();
+                    s.change_settings(|p| p.leader_key = spec);
+                }
+            }
+            Effect::Bind(id, keys) => {
+                let spec = if keys.is_empty() { "none".to_owned() } else { keymap::spec_of(&keys, keymap::leader(s)) };
+                let default = commands::get(s, id).and_then(|c| keymap::default_of(s, &c));
+                // Recording the default's first alternative again is no override.
+                let same = !keys.is_empty() && default.is_some_and(|d| d.first() == Some(keys.as_slice()));
                 s.change_settings(|p| {
-                    // Recording the default again is no override.
-                    if default.as_deref() == Some(spec.as_str()) {
+                    if same {
                         p.keybinds.remove(id);
                     } else {
                         p.keybinds.insert(id.to_owned(), spec);
@@ -97,17 +128,27 @@ fn dispatch(s: &mut App, event: Event) {
 /// and before Escape closes settings.
 pub fn key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let st = state(s);
-    if !st.open || st.page != Page::Shortcuts || st.capture.recording().is_none() {
+    let Some(id) = st.capture.recording().filter(|_| st.open && st.page == Page::Shortcuts) else {
         return false;
-    }
-    let id = st.capture.recording().unwrap_or_default();
+    };
+    let prefix = st.capture.prefix().to_vec();
     tx.instant();
     let bare = !(ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.shift || ev.mods.logo);
     let event = match &ev.key {
         Key::Escape => Event::Escape,
         Key::Backspace | Key::Delete if bare => Event::Backspace,
         _ => match keymap::chord_of(ev) {
-            Some(chord) => Event::Stroke(chord, keymap::clash(s, id, &[chord])),
+            Some(chord) => {
+                let leader = chord.same_keys(&keymap::leader(s), KeyPlatform::current());
+                let owner = match id {
+                    // The leader again changes nothing; another must start no command's shortcut.
+                    LEADER_ROW if leader => None,
+                    LEADER_ROW => keymap::clash(s, id, &[chord]),
+                    // (The leader alone waits for the key after it: `Capture::step` ignores this.)
+                    _ => keymap::clash(s, id, &[prefix.as_slice(), &[chord]].concat()),
+                };
+                Event::Stroke { chord, leader, owner }
+            }
             // A modifier alone, or a key no shortcut can name: keep listening.
             None => return true,
         },
@@ -121,9 +162,23 @@ fn reset(s: &mut App) {
     s.change_settings(|p| p.keybinds.clear());
 }
 
+/// What a recording button says: the keys so far and "…" once the leader is in, else "Press
+/// keys…".
+fn recording_text(capture: &Capture) -> String {
+    match capture.prefix() {
+        [] => t!("settings.shortcuts.recording").to_owned(),
+        keys => format!("{} …", keymap::label(keys)),
+    }
+}
+
 pub fn view(s: &App, p: &Pal) -> El {
-    let capture = state(s).capture;
-    let rows: Vec<El> = commands::all(s).iter().map(|c| shortcut_row(s, p, c, capture.recording() == Some(c.id))).collect();
+    let capture = &state(s).capture;
+    let rows: Vec<El> = commands::all(s).iter().map(|c| shortcut_row(s, p, c, capture)).collect();
+    let leading = capture.recording() == Some(LEADER_ROW);
+    let lead_label = if leading { recording_text(capture) } else { keymap::leader(s).label() };
+    let title = t!("settings.shortcuts.leader");
+    let lead_keys = keys_button(p, &format!("setting-{LEADER_ROW}-keys"), title, lead_label, p.text, leading, LEADER_ROW);
+    let lead_row = setting(p, LEADER_ROW, title, t!("settings.shortcuts.leader.desc"), lead_keys);
     let reset = row()
         .key("shortcuts-reset")
         .role("button")
@@ -145,24 +200,46 @@ pub fn view(s: &App, p: &Pal) -> El {
         "settings-shortcuts",
         t!("settings.shortcuts"),
         t!("settings.shortcuts.desc"),
-        vec![row().w_full().justify_end().child(reset), section(p, "shortcuts-list", None, rows)],
+        vec![
+            section(p, "shortcuts-leader", None, vec![lead_row]),
+            row().w_full().justify_end().child(reset),
+            section(p, "shortcuts-list", None, rows),
+        ],
     )
 }
 
-fn shortcut_row(s: &App, p: &Pal, c: &Cmd, recording: bool) -> El {
+fn shortcut_row(s: &App, p: &Pal, c: &Cmd, capture: &Capture) -> El {
     let id = c.id;
+    let recording = capture.recording() == Some(id);
     let label = keymap::label_of(s, c);
     let (shown, ink) = if recording {
-        (t!("settings.shortcuts.recording").to_owned(), p.text)
+        (recording_text(capture), p.text)
     } else if label.is_empty() {
         (t!("settings.shortcuts.unassigned").to_owned(), p.muted)
     } else {
         (label, p.text)
     };
-    let keys = row()
-        .key(format!("shortcut-{id}-keys"))
+    let keys = keys_button(p, &format!("shortcut-{id}-keys"), &c.title, shown, ink, recording, id);
+    let key = format!("shortcut-{id}");
+    let mark = super::search::reveal_mark(p, &key, 12.0);
+    row()
+        .key(key)
+        .w_full()
+        .py(10.0)
+        .gap(16.0)
+        .center_y()
+        .children(mark)
+        .child(text(c.title.clone()).font(UI).color(p.text).grow(1.0).truncate())
+        .child(keys)
+}
+
+/// A row's shortcut button: what it is, or what it has recorded so far, outlined, while it
+/// records.
+fn keys_button(p: &Pal, key: &str, title: &str, shown: String, ink: Color, recording: bool, id: &'static str) -> El {
+    row()
+        .key(key.to_owned())
         .role("button")
-        .label(c.title.clone())
+        .label(title.to_owned())
         .focusable(true)
         .h(28.0)
         .min_w(96.0)
@@ -177,16 +254,5 @@ fn shortcut_row(s: &App, p: &Pal, c: &Cmd, recording: bool) -> El {
             tx.instant();
             dispatch(s, Event::Toggle(id));
         })
-        .child(text(shown).font(UI_MED).color(ink));
-    let key = format!("shortcut-{id}");
-    let mark = super::search::reveal_mark(p, &key, 12.0);
-    row()
-        .key(key)
-        .w_full()
-        .py(10.0)
-        .gap(16.0)
-        .center_y()
-        .children(mark)
-        .child(text(c.title.clone()).font(UI).color(p.text).grow(1.0).truncate())
-        .child(keys)
+        .child(text(shown).font(UI_MED).color(ink))
 }

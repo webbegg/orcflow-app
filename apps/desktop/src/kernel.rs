@@ -58,29 +58,29 @@ impl Feature<App> for Shell {
         b.schedule(stage::REACT, "toasts", toast::poll);
         b.add_command(
             CommandEntry::from_key("palette.open", key!("palette.title"), 0, palette::open)
-                .keybind("mod+shift+p, mod+k")
+                .keybind("mod+shift+p, mod+k, leader p")
                 .hidden(),
         )
         .add_command(
             CommandEntry::from_key("sidebar.toggle", key!("command.sidebar.toggle"), 10, |s: &mut App, _: &mut Tx| {
                 s.toggle_sidebar()
             })
-            .keybind("mod+b")
+            .keybind("mod+b, leader b")
             .section("view"),
         )
         .add_command(
             CommandEntry::from_key("zoom.in", key!("command.zoom.in"), 20, |s: &mut App, _: &mut Tx| s.zoom_step(1))
-                .keybind("mod+=, mod+plus, mod+shift+=")
+                .keybind("mod+=, mod+plus, mod+shift+=, leader =")
                 .section("view"),
         )
         .add_command(
             CommandEntry::from_key("zoom.out", key!("command.zoom.out"), 21, |s: &mut App, _: &mut Tx| s.zoom_step(-1))
-                .keybind("mod+-, mod+shift+-")
+                .keybind("mod+-, mod+shift+-, leader -")
                 .section("view"),
         )
         .add_command(
             CommandEntry::from_key("zoom.reset", key!("command.zoom.reset"), 22, |s: &mut App, _: &mut Tx| s.zoom_step(0))
-                .keybind("mod+0")
+                .keybind("mod+0, leader 0")
                 .section("view"),
         );
     }

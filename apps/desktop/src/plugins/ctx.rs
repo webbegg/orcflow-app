@@ -64,7 +64,12 @@ impl Bindings {
             let run: Function = spec.get("run")?;
             let keybind = match spec.get::<Option<String>>("keybind")? {
                 None => None,
-                Some(k) => Some(k.parse::<Shortcut>().map_err(|e| fail(format!("keybind {k:?}: {e}")))?),
+                Some(k) => {
+                    // Whether it reads doesn't depend on the leader key.
+                    let any = rune::Chord::parse("ctrl+a").map_err(|e| fail(e.to_string()))?;
+                    Shortcut::read(&k, any).map_err(|e| fail(format!("keybind {k:?}: {e}")))?;
+                    Some(k)
+                }
             };
             let mut c = contribs.borrow_mut();
             if c.commands_of(Some(vm)).any(|x| x.id == id) {

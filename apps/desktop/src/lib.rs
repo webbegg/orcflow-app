@@ -65,7 +65,7 @@ const SCENES: &[Scene] = &[
     ("settings-shortcuts", |s| {
         settings::open(s);
         settings::show_page(s, settings::Page::Shortcuts);
-        settings::state_mut(s).capture = settings::shortcuts::Capture::Recording("zoom.in");
+        settings::state_mut(s).capture = settings::shortcuts::Capture::Recording { id: "zoom.in", prefix: Vec::new() };
     }),
     ("settings-plugins", |s| {
         settings::open(s);

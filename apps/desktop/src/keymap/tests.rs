@@ -22,7 +22,7 @@ fn a_pressed_key_becomes_a_portable_spec() {
 fn an_override_replaces_the_default_and_none_unbinds() {
     let mut app = App::default();
     let id = "sidebar.toggle";
-    assert_eq!(spec(&app, id).as_deref(), Some("mod+b"));
+    assert_eq!(spec(&app, id).as_deref(), Some("mod+b, leader b"));
     app.change_settings(|s| {
         s.keybinds.insert(id.into(), "mod+shift+y".into());
     });
@@ -34,7 +34,7 @@ fn an_override_replaces_the_default_and_none_unbinds() {
     app.change_settings(|s| {
         s.keybinds.insert(id.into(), "mod+++nonsense".into());
     });
-    assert_eq!(spec(&app, id).as_deref(), Some("mod+b"), "an unreadable override keeps the default");
+    assert_eq!(spec(&app, id).as_deref(), Some("mod+b, leader b"), "an unreadable override keeps the default");
 }
 
 #[test]
@@ -84,15 +84,46 @@ fn keys_that_start_another_shortcut_or_that_it_starts_clash() {
     assert_eq!(clash(&app, "zoom.in", &keys("mod+b mod+i")), None, "mod+b is free now");
 }
 
+fn read(spec: &str) -> Result<Shortcut, ShortcutError> {
+    Shortcut::read(spec, keys("ctrl+a")[0])
+}
+
 #[test]
 fn a_shortcut_is_keys_pressed_in_turn_with_commas_between_alternatives() {
-    let s: Shortcut = "mod+k mod+s, mod+j".parse().unwrap();
+    let s = read("mod+k mod+s, mod+j").unwrap();
     assert_eq!(s.combos(), [keys("mod+k mod+s"), keys("mod+j")]);
-    assert_eq!(s.to_string(), "mod+k mod+s, mod+j");
-    assert_eq!("mod + k".parse::<Shortcut>().unwrap().combos(), [keys("mod+k")], "spaces around + are one key");
-    assert!("none".parse::<Shortcut>().unwrap().combos().is_empty());
-    assert!("a b c d e".parse::<Shortcut>().is_err(), "at most four keys in turn");
-    assert!("mod+k nonsense!".parse::<Shortcut>().is_err());
+    assert_eq!(s.spec(keys("ctrl+a")[0]), "mod+k mod+s, mod+j");
+    assert_eq!(read("mod + k").unwrap().combos(), [keys("mod+k")], "spaces around + are one key");
+    assert!(read("none").unwrap().combos().is_empty());
+    assert!(read("a b c d e").is_err(), "at most four keys in turn");
+    assert!(read("mod+k nonsense!").is_err());
+}
+
+#[test]
+fn leader_stands_for_the_leader_key_both_ways() {
+    let s = read("leader b").unwrap();
+    assert_eq!(s.combos(), [keys("ctrl+a b")]);
+    assert_eq!(s.spec(keys("ctrl+a")[0]), "leader b");
+    let other = Shortcut::read("leader b", keys("ctrl+space")[0]).unwrap();
+    assert_eq!(other.combos(), [keys("ctrl+space b")]);
+}
+
+#[test]
+fn the_leader_then_a_key_runs_a_command_and_a_new_leader_moves_them_all() {
+    let mut rt = runtime();
+    let ctrl = Mods { ctrl: true, ..Mods::default() };
+    press(&mut rt, Key::Command('a'), ctrl);
+    assert!(shown(&rt, "key-sequence"));
+    type_text(&mut rt, "b");
+    assert!(!*rt.state.sidebar_open, "leader b toggles the sidebar");
+
+    rt.state.change_settings(|s| s.leader_key = "ctrl+g".into());
+    press(&mut rt, Key::Command('a'), ctrl);
+    type_text(&mut rt, "b");
+    assert!(!*rt.state.sidebar_open, "ctrl+a is no leader now");
+    press(&mut rt, Key::Command('g'), ctrl);
+    type_text(&mut rt, "b");
+    assert!(*rt.state.sidebar_open);
 }
 
 fn with_sequence(spec: &str) -> rune::Runtime<App> {
