@@ -47,6 +47,22 @@ pub fn view(s: &App, p: &Pal) -> El {
     page(p, "settings-plugins", t!("settings.plugins"), t!("settings.plugins.desc"), body)
 }
 
+/// The most characters of an error the Plugins page shows.
+const MAX_ERROR: usize = 300;
+
+/// An error's first line as the Plugins page shows it: control characters as spaces, without
+/// the characters that reorder text (a file name could otherwise make the line read as
+/// something else), cut to [`MAX_ERROR`] characters.
+pub fn one_line(message: &str) -> String {
+    let first = message.lines().next().unwrap_or_default();
+    let reorders = |c: char| matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+    let clean: String = first.chars().filter(|c| !reorders(*c)).map(|c| if c.is_control() { ' ' } else { c }).collect();
+    match clean.char_indices().nth(MAX_ERROR) {
+        Some((at, _)) => format!("{}…", &clean[..at]),
+        None => clean,
+    }
+}
+
 fn state_label(life: Life) -> &'static str {
     match life {
         Life::Running => t!("settings.plugins.state.running"),
@@ -77,10 +93,10 @@ fn plugin_row(p: &Pal, plugin: &Loaded, approval: Approval) -> El {
     if !m.description.is_empty() {
         about = about.child(text(m.description.clone()).key("about").font(UI).color(p.muted).wrap());
     }
-    // Also while it runs: a reload that couldn't read its folder left the old code running.
-    if let Some(error) = &plugin.error {
-        let first = error.lines().next().unwrap_or_default().to_owned();
-        about = about.child(text(first).key(format!("plugin-{id}-error")).font(UI).color(p.danger).wrap().selectable(true));
+    // A reload that couldn't read its folder shows while the old code runs.
+    let error = plugin.reload_error.as_ref().or(plugin.error.as_ref().filter(|_| plugin.life != Life::Running));
+    if let Some(error) = error {
+        about = about.child(text(one_line(error)).key(format!("plugin-{id}-error")).font(UI).color(p.danger).wrap().selectable(true));
     }
     let waiting = approval.waiting() && plugin.life != Life::Disabled;
     if waiting {

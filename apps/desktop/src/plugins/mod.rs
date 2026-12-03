@@ -258,6 +258,8 @@ pub struct Loaded {
     pub life: Life,
     /// Why it last failed to start.
     pub error: Option<String>,
+    /// Why its folder couldn't be read again; the code it had keeps running.
+    pub reload_error: Option<String>,
     script: Option<Script>,
     contribs: Rc<RefCell<Contribs>>,
     store: Rc<RefCell<PluginStore>>,
@@ -441,6 +443,7 @@ impl Plugins {
                     plugin,
                     life: Life::Stopped,
                     error: None,
+                    reload_error: None,
                     script: None,
                     contribs: Rc::default(),
                     store: Rc::new(RefCell::new(store)),
@@ -644,14 +647,17 @@ impl Plugins {
 
 impl Loaded {
     /// Reads its folder again (one built in has none). Its files are replaced only by a plugin
-    /// that reads and keeps its id; otherwise it keeps what it has and says why in `error`.
+    /// that reads and keeps its id; otherwise it keeps what it has and says why in
+    /// `reload_error`, until a read succeeds.
     /// Returns whether its files changed, `None` if they couldn't be read. An installed plugin
     /// whose files changed needs approval again, since approval is of its digest.
     fn read_again(&mut self) -> Option<bool> {
         let Some(dir) = self.plugin.dir.clone() else { return Some(false) };
-        match orcflow_plugin::read_dir(&dir, self.plugin.tier) {
+        let read = orcflow_plugin::read_dir(&dir, self.plugin.tier);
+        self.reload_error = None;
+        match read {
             Ok(next) if next.manifest.id != self.plugin.manifest.id => {
-                self.error = Some(format!("Couldn't reload: its id changed to \"{}\"; restart Orcflow to load it.", next.manifest.id));
+                self.reload_error = Some(format!("Couldn't reload: its id changed to \"{}\"; restart Orcflow to load it.", next.manifest.id));
                 None
             }
             Ok(next) if next.digest == self.plugin.digest => Some(false),
@@ -660,7 +666,7 @@ impl Loaded {
                 Some(true)
             }
             Err(e) => {
-                self.error = Some(format!("Couldn't reload: {e}"));
+                self.reload_error = Some(format!("Couldn't reload: {e}"));
                 None
             }
         }

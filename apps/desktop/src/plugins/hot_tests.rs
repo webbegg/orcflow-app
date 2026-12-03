@@ -103,12 +103,51 @@ fn a_folder_that_no_longer_reads_keeps_the_running_code() {
     let p = rt.state.plugins.get("hot").unwrap();
     assert_eq!(p.life, Life::Running);
     assert_eq!(title(&rt).as_deref(), Some("One"));
-    assert!(p.error.as_deref().is_some_and(|e| e.contains("Couldn't reload")), "{:?}", p.error);
+    assert!(p.reload_error.as_deref().is_some_and(|e| e.contains("Couldn't reload")), "{:?}", p.reload_error);
+    open_plugins(&mut rt);
+    assert!(shown(&rt, "plugin-hot-error"), "the Plugins page says why while the old code runs");
     write_plugin(&dir, "Two");
     rt.state.plugins.hot().send("hot");
     settle(&mut rt);
     assert_eq!(title(&rt).as_deref(), Some("Two"));
-    assert_eq!(rt.state.plugins.get("hot").unwrap().error, None);
+    assert_eq!(rt.state.plugins.get("hot").unwrap().reload_error, None);
+}
+
+#[test]
+fn putting_the_files_back_clears_the_reload_error() {
+    let dir = scratch("revert");
+    write_plugin(&dir, "One");
+    let mut rt = running(&dir, Tier::Dev);
+    let manifest = fs::read_to_string(dir.join("plugin.json")).unwrap();
+    fs::write(dir.join("plugin.json"), "{ not json").unwrap();
+    rt.state.plugins.hot().send("hot");
+    settle(&mut rt);
+    assert!(rt.state.plugins.get("hot").unwrap().reload_error.is_some());
+    fs::write(dir.join("plugin.json"), manifest).unwrap();
+    rt.state.plugins.hot().send("hot");
+    settle(&mut rt);
+    assert_eq!(rt.state.plugins.get("hot").unwrap().reload_error, None);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_plugin_folder_swapped_for_a_symlink_is_not_followed() {
+    let (dir, elsewhere) = (scratch("swap"), scratch("elsewhere"));
+    write_plugin(&dir, "One");
+    write_plugin(&elsewhere, "Elsewhere");
+    let mut rt = running(&dir, Tier::Dev);
+    fs::remove_dir_all(&dir).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, &dir).unwrap();
+    assert_eq!(orcflow_plugin::fingerprint(&dir), None, "the watcher doesn't look through it");
+    rt.state.plugins.reload("hot");
+    settle(&mut rt);
+    assert_eq!(title(&rt).as_deref(), Some("One"));
+    assert!(rt.state.plugins.get("hot").unwrap().reload_error.is_some());
+}
+
+fn open_plugins(rt: &mut Runtime<App>) {
+    press(rt, rune::Key::Command(','), primary());
+    click(rt, "settings-nav-plugins");
 }
 
 #[test]
@@ -121,7 +160,7 @@ fn a_plugin_cannot_take_another_id_on_reload() {
     settle(&mut rt);
     let p = rt.state.plugins.get("hot").unwrap();
     assert_eq!(p.plugin.manifest.id, "hot");
-    assert!(p.error.as_deref().is_some_and(|e| e.contains("other")), "{:?}", p.error);
+    assert!(p.reload_error.as_deref().is_some_and(|e| e.contains("other")), "{:?}", p.reload_error);
 }
 
 #[test]

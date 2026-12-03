@@ -84,6 +84,11 @@ pub fn kept(rel: &str) -> bool {
 
 /// Reads the plugin in `dir`: its kept files, never following a symlink.
 pub fn read_dir(dir: &Path, tier: Tier) -> Result<Plugin, LoadError> {
+    // The folder itself too: one swapped for a link after launch would lead elsewhere.
+    let io = |e: std::io::Error| LoadError::Io(format!("{}: {e}", dir.display()));
+    if !dir.symlink_metadata().map_err(io)?.is_dir() {
+        return Err(LoadError::Io(format!("{}: not a folder", dir.display())));
+    }
     let mut files = BTreeMap::new();
     walk(dir, "", 0, &mut files)?;
     assemble(tier, Some(dir.to_owned()), files)
@@ -116,13 +121,18 @@ fn walk(dir: &Path, prefix: &str, depth: usize, out: &mut BTreeMap<String, Strin
 
 /// A cheap summary of the kept files in `dir` (paths, sizes, modification times), never
 /// following a symlink: what a watcher compares to see that a plugin changed, without reading it.
-/// `None` when the folder can't be listed.
+/// `None` when the folder can't be listed or is a link. It looks at no more than
+/// [`MAX_ENTRIES`] entries, so a huge tree costs a bounded amount each time.
 pub fn fingerprint(dir: &Path) -> Option<u64> {
     use std::hash::{Hash, Hasher};
     fn walk(dir: &Path, prefix: &str, depth: usize, seen: &mut usize, h: &mut impl Hasher) -> std::io::Result<()> {
-        let mut entries: Vec<_> = fs::read_dir(dir)?.flatten().collect();
+        let mut entries: Vec<_> = fs::read_dir(dir)?.flatten().take(MAX_ENTRIES.saturating_sub(*seen)).collect();
         entries.sort_by_key(|e| e.file_name());
         for entry in entries {
+            *seen += 1;
+            if *seen > MAX_ENTRIES {
+                break;
+            }
             let Some(name) = entry.file_name().to_str().map(str::to_owned) else { continue };
             let rel = format!("{prefix}{name}");
             let Ok(meta) = entry.path().symlink_metadata() else { continue };
@@ -130,17 +140,22 @@ pub fn fingerprint(dir: &Path) -> Option<u64> {
                 if depth < MAX_DEPTH && !name.starts_with('.') && name != "node_modules" {
                     walk(&entry.path(), &format!("{rel}/"), depth + 1, seen, h)?;
                 }
-            } else if meta.is_file() && kept(&rel) && *seen < MAX_FILES {
-                *seen += 1;
+            } else if meta.is_file() && kept(&rel) {
                 (rel, meta.len(), meta.modified().ok()).hash(h);
             }
         }
         Ok(())
     }
+    if !dir.symlink_metadata().ok()?.is_dir() {
+        return None;
+    }
     let mut h = std::collections::hash_map::DefaultHasher::new();
     walk(dir, "", 0, &mut 0, &mut h).ok()?;
     Some(h.finish())
 }
+
+/// The most directory entries [`fingerprint`] looks at in one plugin folder.
+pub const MAX_ENTRIES: usize = 4096;
 
 /// Reads the file `checked` described (from `symlink_metadata`, so not a link), refusing it if
 /// the path now opens something else (swapped for a link to a file outside the plugin, say), and

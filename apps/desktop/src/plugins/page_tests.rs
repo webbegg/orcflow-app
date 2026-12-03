@@ -191,3 +191,12 @@ fn the_built_in_plugins_start_cleanly() {
         assert_eq!(p.life, Life::Running, "{id}: {:?}", p.error);
     }
 }
+
+#[test]
+fn an_error_shows_as_one_short_line_without_control_or_direction_characters() {
+    let long = format!("a\u{202e}b\u{2066}c\td\u{200f}e{}\nsecond line", "x".repeat(1000));
+    let shown = crate::plugins::page::one_line(&long);
+    assert!(shown.starts_with("abc d"), "{shown:?}");
+    assert!(!shown.contains("second"));
+    assert!(shown.chars().count() <= 301, "{}", shown.chars().count());
+}
