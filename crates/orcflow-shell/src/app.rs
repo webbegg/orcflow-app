@@ -56,7 +56,7 @@ impl App {
     pub fn new(def: &'static AppDef) -> Self {
         Self {
             def,
-            kernel: crate::kernel::build(),
+            kernel: crate::kernel::build(def),
             settings: Settings::default().into(),
             store: Store::memory(),
             applied: Default::default(),

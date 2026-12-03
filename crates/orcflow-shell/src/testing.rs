@@ -10,13 +10,22 @@ use crate::{App, AppDef};
 /// [`TEST_DEF`]'s window size.
 pub const WINDOW_SIZE: (f32, f32) = (1280.0, 800.0);
 
-/// The shell's own test app, Quokka: Orcflow's window sizes, one built-in plugin (`sample`).
-pub static TEST_DEF: AppDef = AppDef {
+/// The shell's own test app, Quokka.
+pub static TEST_DEF: AppDef = BASE;
+
+/// [`TEST_DEF`] as a `const`, for a test app that changes a field: `AppDef { features: …, ..BASE }`.
+/// Orcflow's window sizes, one built-in plugin (`sample`), nothing else of its own.
+pub const BASE: AppDef = AppDef {
     id: "quokka",
     name: "Quokka",
     version: "9.8.7",
     title: "Quokka",
-    window_size: WINDOW_SIZE, min_size: (1050.0, 640.0), scenes: &[], bundled: sample };
+    window_size: WINDOW_SIZE,
+    min_size: (1050.0, 640.0),
+    scenes: &[],
+    bundled: sample,
+    features: &[],
+};
 
 fn sample() -> Vec<Plugin> {
     let files = [("plugin.json", r#"{"id":"sample","name":"Sample","version":"1.0.0"}"#), ("init.js", "module.exports = {};")];

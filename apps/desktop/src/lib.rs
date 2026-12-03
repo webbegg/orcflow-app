@@ -18,6 +18,7 @@ pub static DEF: AppDef = AppDef {
     min_size: (1050.0, 640.0),
     scenes: SCENES,
     bundled,
+    features: &[],
 };
 
 /// The plugins built into Orcflow.

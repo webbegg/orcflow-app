@@ -7,6 +7,8 @@
 pub mod app;
 pub mod commands;
 pub mod def;
+#[cfg(test)]
+mod def_tests;
 pub mod kernel;
 pub mod keymap;
 pub mod plugins;

@@ -1,5 +1,6 @@
 //! What an app built on the shell says about itself, once: [`AppDef`].
 
+use orcflow_kernel::Feature;
 use orcflow_plugin::Plugin;
 
 use crate::App;
@@ -26,4 +27,7 @@ pub struct AppDef {
     pub scenes: &'static [Scene],
     /// The plugins built into the app, below the ones the user installs.
     pub bundled: fn() -> Vec<Plugin>,
+    /// The app's own features (commands, slots, overlays, tick hooks), registered after the
+    /// shell's, in this order.
+    pub features: &'static [&'static (dyn Feature<App> + Sync)],
 }
