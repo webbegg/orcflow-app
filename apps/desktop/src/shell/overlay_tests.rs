@@ -7,7 +7,7 @@ use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use super::palette::{self, PALETTE};
 use super::toast::{self, TOAST_SECS};
 use super::*;
-use crate::test_support::click;
+use crate::test_support::{click, texts};
 
 fn runtime() -> Runtime<App> {
     let mut rt = Runtime::new(App::default(), view, crate::WINDOW_SIZE, Env::new(true, 1.0));
@@ -385,6 +385,45 @@ fn every_toast_is_kept_newest_first_even_once_gone() {
     assert_eq!(past, ["Second", "First"]);
     toast::clear_history(&mut rt.state);
     assert!(toast::history(&rt.state).is_empty());
+}
+
+#[test]
+fn a_toast_shows_the_icon_of_its_kind() {
+    use toast::{Kind, Notice};
+    let mut rt = runtime();
+    toast::show(&mut rt.state, Notice::new("Saved").kind(Kind::Success));
+    toast::say(&mut rt.state, "Plain");
+    rt.frame(0.0);
+    assert!(shown(&rt, "toast-0-icon"), "a success toast leads with its icon");
+    assert!(!shown(&rt, "toast-1-icon"), "a plain toast has none");
+    assert_eq!(toast::history(&rt.state)[1].kind, Kind::Success, "the history keeps the kind");
+}
+
+#[test]
+fn an_error_toast_stays_until_closed() {
+    use toast::{Kind, Notice};
+    let mut rt = runtime();
+    toast::show(&mut rt.state, Notice::new("Could not save").kind(Kind::Error));
+    toast::say(&mut rt.state, "Saved");
+    rt.frame(0.0);
+    for _ in 0..((TOAST_SECS + 5.0) * 10.0) as usize {
+        rt.frame(0.1);
+    }
+    assert!(shown(&rt, "toast-0"), "an error waits to be read");
+    assert!(!shown(&rt, "toast-1"), "the plain one went");
+}
+
+#[test]
+fn a_toast_action_runs_its_command_and_closes_the_toast() {
+    use toast::Notice;
+    let mut rt = runtime();
+    toast::show(&mut rt.state, Notice::new("Shortcut taken").action("Open settings", "settings.open"));
+    rt.frame(0.0);
+    assert!(texts(&rt).iter().any(|t| t == "Open settings"));
+    click(&mut rt, "toast-0-action");
+    rt.frame(1.0);
+    assert!(crate::settings::is_open(&rt.state), "the command ran");
+    assert!(!shown(&rt, "toast-0"), "and the toast closed");
 }
 
 #[test]

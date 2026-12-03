@@ -43,7 +43,8 @@ fn save(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     match result {
         Ok(_) => false,
         Err(e) => {
-            toast::notify(s, orcflow_i18n::t!("settings.save_failed"), e.to_string());
+            let notice = toast::Notice::new(orcflow_i18n::t!("settings.save_failed")).body(e.to_string());
+            toast::show(s, notice.kind(toast::Kind::Error));
             true
         }
     }

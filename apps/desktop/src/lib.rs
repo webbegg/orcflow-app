@@ -51,8 +51,10 @@ const SCENES: &[Scene] = &[
         s.kernel.slots.get_mut(&shell::palette::PALETTE).query.replace_text("qqq");
     }),
     ("toast", |s| {
-        shell::toast::say(s, "Saved");
-        shell::toast::notify(s, "Hello from a plugin", "This toast came from plugins/welcome/init.luau, and says a little more.");
+        use shell::toast::{Kind, Notice, show};
+        show(s, Notice::new("Settings saved").kind(Kind::Success));
+        show(s, Notice::new("Shortcut taken").body("“Open settings” already has these keys.").kind(Kind::Warning).action("Open settings", "settings.open"));
+        show(s, Notice::new("Could not save settings").body("Permission denied (os error 13)").kind(Kind::Error));
     }),
     ("collapsed", |s| *s.sidebar_open = false),
     ("settings", |s| settings::open(s)),

@@ -3,13 +3,17 @@
 //! in, closes from its cross, and waits while the pointer is on the stack: a pause pushes every
 //! deadline back by as long as it lasted. Every toast also goes into a history, newest first,
 //! that Settings › Notifications lists.
+//!
+//! A [`Notice`] may have a [`Kind`], which leads the card with its icon (an error also stays
+//! until closed), and an [`Action`]: a button that runs a command and closes the toast.
 
 use orcflow_kernel::Slot;
 use orcflow_settings::Corner;
 use orcflow_ui::palette::{Elevate as _, Pal, pal};
 use orcflow_ui::style::HOVER_FADE;
 use orcflow_ui::widgets::DIALOG_CLOSE;
-use rune::{Curve, Cx, Easing, El, TextStyle, Transition, Tx, col, icon, row, text};
+use rune::{Color, Curve, Cx, Easing, El, Icon, TextStyle, Transition, Tx, col, icon, row, text};
+use rune_theme_opencode::icons as ic;
 
 use crate::App;
 
@@ -23,11 +27,87 @@ const W: f32 = 340.0;
 const TITLE: TextStyle = TextStyle::new(13.0, 530.0).lh(20.0).tracking(-0.04);
 const BODY: TextStyle = TextStyle::new(13.0, 440.0).lh(20.0).tracking(-0.04);
 
+/// What a toast is about, which picks its icon and colour.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Kind {
+    /// No icon.
+    #[default]
+    Plain,
+    Info,
+    Success,
+    Warning,
+    /// Stays until closed.
+    Error,
+}
+
+impl Kind {
+    /// Reads a plugin's `kind`: `info`, `success`, `warning`, or `error`.
+    pub fn parse(s: &str) -> Option<Self> {
+        Some(match s {
+            "info" => Self::Info,
+            "success" => Self::Success,
+            "warning" => Self::Warning,
+            "error" => Self::Error,
+            _ => return None,
+        })
+    }
+
+    /// Its icon and that icon's colour.
+    pub fn icon(self, p: &Pal) -> Option<(&'static Icon, Color)> {
+        match self {
+            Self::Plain => None,
+            Self::Info => Some((&ic::INFO, p.icon)),
+            Self::Success => Some((&ic::CIRCLE_CHECK, p.success)),
+            Self::Warning => Some((&ic::WARNING, p.warning)),
+            Self::Error => Some((&ic::CIRCLE_X, p.danger)),
+        }
+    }
+}
+
+/// A toast's button: runs command `command`, then closes the toast.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Action {
+    pub label: String,
+    pub command: String,
+}
+
+/// What a toast says.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Notice {
+    pub kind: Kind,
+    pub title: String,
+    pub body: String,
+    pub action: Option<Action>,
+}
+
+impl Notice {
+    pub fn new(title: impl Into<String>) -> Self {
+        Self { title: title.into(), ..Self::default() }
+    }
+
+    #[must_use]
+    pub fn body(mut self, body: impl Into<String>) -> Self {
+        self.body = body.into();
+        self
+    }
+
+    #[must_use]
+    pub fn kind(mut self, kind: Kind) -> Self {
+        self.kind = kind;
+        self
+    }
+
+    #[must_use]
+    pub fn action(mut self, label: impl Into<String>, command: impl Into<String>) -> Self {
+        self.action = Some(Action { label: label.into(), command: command.into() });
+        self
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Toast {
     pub id: u64,
-    pub title: String,
-    pub body: String,
+    pub notice: Notice,
     /// The clock time it expires at; `None` until the next poll stamps it.
     pub until: Option<f64>,
 }
@@ -36,6 +116,7 @@ pub struct Toast {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Past {
     pub id: u64,
+    pub kind: Kind,
     pub title: String,
     pub body: String,
 }
@@ -59,15 +140,20 @@ pub fn say(s: &mut App, title: impl Into<String>) {
 
 /// Shows a toast with a title and a body.
 pub fn notify(s: &mut App, title: impl Into<String>, body: impl Into<String>) {
+    show(s, Notice::new(title).body(body));
+}
+
+/// Shows `notice`; returns its toast's id.
+pub fn show(s: &mut App, notice: Notice) -> u64 {
     let t = s.kernel.slots.get_mut(&TOASTS);
     let id = t.next_id;
     t.next_id += 1;
-    let (title, body) = (title.into(), body.into());
-    t.history.insert(0, Past { id, title: title.clone(), body: body.clone() });
+    t.history.insert(0, Past { id, kind: notice.kind, title: notice.title.clone(), body: notice.body.clone() });
     t.history.truncate(HISTORY);
-    t.items.push(Toast { id, title, body, until: None });
+    t.items.push(Toast { id, notice, until: None });
     let overflow = t.items.len().saturating_sub(MAX);
     t.items.drain(..overflow);
+    id
 }
 
 /// Every toast shown, newest first.
@@ -118,7 +204,8 @@ pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     };
     let t = s.kernel.slots.get_mut(&TOASTS);
     for item in &mut t.items {
-        item.until.get_or_insert(now + secs);
+        let stays = item.notice.kind == Kind::Error;
+        item.until.get_or_insert(if stays { f64::INFINITY } else { now + secs });
     }
     if due {
         t.items.retain(|i| i.until.is_some_and(|u| u > now));
@@ -155,17 +242,50 @@ pub fn render(s: &App, cx: &mut Cx<App>) -> Vec<El> {
     vec![super::floating_layer("toast-layer", spot, s.zoom()).child(stack)]
 }
 
-/// A card: the title over its body, which wraps, and the close cross at the top trailing corner.
+/// Runs the action's command, then closes toast `id`.
+fn act(s: &mut App, id: u64, command: &str, tx: &mut Tx) {
+    if !crate::commands::run(s, command, tx) {
+        eprintln!("toast action: no command {command:?}");
+    }
+    dismiss(s, id);
+}
+
+/// A card: its kind's icon, the title over its body, which wraps, and its action under them;
+/// the close cross at the top trailing corner.
 fn card(p: &Pal, t: &Toast, top: bool) -> El {
-    let id = t.id;
-    let body = (!t.body.is_empty()).then(|| text(t.body.clone()).key(format!("toast-{id}-body")).font(BODY).color(p.muted).wrap().w_full());
+    let (id, n) = (t.id, &t.notice);
+    let lead = n.kind.icon(p).map(|(glyph, color)| {
+        // As tall as the title's first line, so the two sit centred on each other.
+        row().key(format!("toast-{id}-icon")).w(16.0).h(20.0).center().child(icon(glyph, 16.0).color(color))
+    });
+    let body = (!n.body.is_empty()).then(|| text(n.body.clone()).key(format!("toast-{id}-body")).font(BODY).color(p.muted).wrap().w_full());
+    let action = n.action.as_ref().map(|a| {
+        let command = a.command.clone();
+        row()
+            .key(format!("toast-{id}-action"))
+            .role("button")
+            .label(a.label.clone())
+            .focusable(true)
+            .mt(6.0)
+            .h(26.0)
+            .px(10.0)
+            .radius(6.0)
+            .center_y()
+            .border(1.0, p.border_muted)
+            .hover(p.hover)
+            .press(p.pressed)
+            .hover_motion(HOVER_FADE, HOVER_FADE)
+            .on_press_tx(move |s: &mut App, tx: &mut Tx| act(s, id, &command, tx))
+            .child(text(a.label.clone()).font(TITLE).color(p.text))
+    });
     let words = col()
         .grow(1.0)
         .shrink()
         .min_w(0.0)
         .gap(2.0)
-        .child(text(t.title.clone()).key(format!("toast-{id}-title")).font(TITLE).color(p.text).wrap().w_full())
-        .children(body);
+        .child(text(n.title.clone()).key(format!("toast-{id}-title")).font(TITLE).color(p.text).wrap().w_full())
+        .children(body)
+        .children(action.map(|a| row().child(a)));
     let close = row()
         .key(format!("toast-{id}-dismiss"))
         .role("button")
@@ -181,7 +301,7 @@ fn card(p: &Pal, t: &Toast, top: bool) -> El {
     row()
         .key(format!("toast-{id}"))
         .role("group")
-        .label(t.title.clone())
+        .label(n.title.clone())
         .w(W)
         .gap(12.0)
         .pl(14.0)
@@ -192,6 +312,7 @@ fn card(p: &Pal, t: &Toast, top: bool) -> El {
         .elevate(p.floating)
         .transition(Transition::offset(0.0, if top { -8.0 } else { 8.0 }).combined(Transition::opacity()))
         .transition_motion(Curve::tween(0.2, Easing::EASE_OUT), Curve::tween(0.15, Easing::EASE_IN))
+        .children(lead)
         .child(words)
         .child(close)
 }

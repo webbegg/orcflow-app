@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use crate::keymap::Shortcut;
+use crate::shell::toast::{Kind, Notice};
 use rune_luau::Data;
 use rune_luau::mlua::{self, FromLua, Function, Lua, Table, Value};
 use serde_json::Value as Json;
@@ -116,14 +117,30 @@ impl Bindings {
         })?;
         ctx.set("AddSettingsPage", add_page)?;
 
-        let requests = self.requests.clone();
-        let toast = lua.create_function(move |_, (_this, title, body): (Value, String, Option<String>)| {
+        let (plugin, requests) = (self.plugin.clone(), self.requests.clone());
+        let toast = lua.create_function(move |_, (_this, title, body, opts): (Value, String, Option<String>, Option<Table>)| {
             let mut queue = requests.borrow_mut();
             if queue.len() >= MAX_QUEUED {
                 return Err(fail(format!("too many toasts at once (over {MAX_QUEUED})")));
             }
-            let (title, body) = (cut(title, MAX_TOAST_TITLE), cut(body.unwrap_or_default(), MAX_TOAST_BODY));
-            queue.push(Request::Toast { title, body });
+            let mut notice = Notice::new(cut(title, MAX_TOAST_TITLE)).body(cut(body.unwrap_or_default(), MAX_TOAST_BODY));
+            if let Some(opts) = opts {
+                if let Some(kind) = opts.get::<Option<String>>("kind")? {
+                    let kind = Kind::parse(&kind)
+                        .ok_or_else(|| fail(format!("toast kind {kind:?} is not info, success, warning, or error")))?;
+                    notice = notice.kind(kind);
+                }
+                if let Some(action) = opts.get::<Option<Table>>("action")? {
+                    let (label, command): (String, String) = (action.get("label")?, action.get("command")?);
+                    // A toast's button runs the plugin's own commands only, as the palette lists them.
+                    let prefix = format!("{plugin}.");
+                    if !command.starts_with(&prefix) {
+                        return Err(fail(format!("toast action command {command:?} must start with \"{prefix}\"")));
+                    }
+                    notice = notice.action(cut(label, MAX_TITLE), command);
+                }
+            }
+            queue.push(Request::Toast(notice));
             Ok(())
         })?;
         ctx.set("Toast", toast)?;
