@@ -114,6 +114,18 @@ fn the_leader_key_is_recorded_on_its_own_row() {
 }
 
 #[test]
+fn a_leader_without_a_modifier_isnt_recorded() {
+    let mut rt = on_shortcuts();
+    click(&mut rt, "setting-leader-key-keys");
+    press(&mut rt, Key::Function(2), Mods::default());
+    type_text(&mut rt, "q");
+    assert_eq!(rt.state.settings.leader_key, "ctrl+a", "F2 or q alone would never lead in a field");
+    assert!(capture(&rt) != Capture::Idle, "still listening");
+    press(&mut rt, Key::Command('x'), Mods { alt: true, ..Mods::default() });
+    assert_eq!(rt.state.settings.leader_key, "alt+x");
+}
+
+#[test]
 fn escape_stops_recording_before_it_leaves_settings() {
     let mut rt = on_shortcuts();
     click(&mut rt, "shortcut-zoom.in-keys");

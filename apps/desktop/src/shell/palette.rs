@@ -410,7 +410,12 @@ pub fn render(s: &App, cx: &mut Cx<App>) -> Vec<El> {
         .transition(Transition::none())
         .motion(Spring::NONE)
         .on_key_preview(key)
-        .modal_tx(true, |s: &mut App, _: &mut Tx| close(s))
+        // A press outside closes it; the keys so far end with it (the sequence's own watcher
+        // sits behind this modal and doesn't hear that press).
+        .modal_tx(true, |s: &mut App, _: &mut Tx| {
+            super::sequence::end(s);
+            close(s);
+        })
         .child(col().key("palette-search").w_full().pt(6.0).px(6.0).child(search))
         .child(rune::hairline(p.border).key("palette-divider").w_full().mt(6.0).mb(2.0))
         .child(scroll);

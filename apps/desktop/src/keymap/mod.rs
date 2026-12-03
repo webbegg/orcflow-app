@@ -6,8 +6,9 @@
 //! Ctrl+A then B, as with tmux's prefix). Rune's `Keybind` holds single keys only, so
 //! [`Shortcut`] reads the spec here and [`step`] follows the keys pressed so far.
 //!
-//! Key dispatch checks overridden commands first, then everyone else's defaults, so a command
-//! moved onto a key takes it and one moved off a key frees it.
+//! Key dispatch checks overridden commands first, then the app's defaults, then plugins', so a
+//! command moved onto a key takes it, one moved off a key frees it, and no plugin shadows the
+//! app (see [`bound`]).
 
 use std::fmt;
 
@@ -22,13 +23,19 @@ pub const MAX_KEYS: usize = 4;
 /// What a spec says for the leader key.
 pub const LEADER: &str = "leader";
 
-/// The leader when `settings.leader_key` doesn't read as one key.
+/// The leader when `settings.leader_key` doesn't read as one that can lead.
 const DEFAULT_LEADER: &str = "ctrl+a";
+
+/// Whether `c` can be the leader: it holds Ctrl, Alt or Super (or `mod`), so a text field
+/// wouldn't type it.
+pub fn can_lead(c: &Chord) -> bool {
+    [ChordMod::Primary, ChordMod::Ctrl, ChordMod::Alt, ChordMod::Super].into_iter().any(|m| c.has(m))
+}
 
 /// The leader key now.
 pub fn leader(s: &App) -> Chord {
-    let parsed = s.settings.leader_key.parse::<Chord>().or_else(|_| DEFAULT_LEADER.parse());
-    parsed.unwrap_or_else(|e| unreachable!("{DEFAULT_LEADER} is a chord: {e}"))
+    let parsed = s.settings.leader_key.parse::<Chord>().ok().filter(can_lead);
+    parsed.unwrap_or_else(|| DEFAULT_LEADER.parse().unwrap_or_else(|e| unreachable!("{DEFAULT_LEADER} is a chord: {e}")))
 }
 
 /// A command's shortcut: alternatives, each one key or several pressed in turn. Empty for "none".
@@ -176,17 +183,24 @@ pub struct Bound {
     pub keys: Vec<Chord>,
 }
 
-/// Every command's keys: overridden commands' first, then everyone else's defaults.
+/// Every command's keys: overridden commands' first, then the app's defaults, then plugins'.
+/// A plugin's default that clashes with one before it ("ctrl+a" while that is the leader) is
+/// dropped: a plugin can't shadow the app's shortcuts or the user's.
 pub fn bound(s: &App) -> Vec<Bound> {
     let all = commands::all(s);
-    let mut out = Vec::new();
-    for overridden in [true, false] {
+    let mut out: Vec<Bound> = Vec::new();
+    // 0: overridden; 1: the app's defaults; 2: plugins' defaults.
+    for pass in 0..3 {
         for c in &all {
             let own = override_for(s, c.id);
-            if own.is_some() != overridden {
+            let rank = if own.is_some() { 0 } else if c.plugin.is_none() { 1 } else { 2 };
+            if rank != pass {
                 continue;
             }
             for keys in own.or_else(|| default_of(s, c)).unwrap_or_default().combos {
+                if rank == 2 && out.iter().any(|b| overlaps(&b.keys, &keys)) {
+                    continue;
+                }
                 out.push(Bound { id: c.id, title: c.title.clone(), enabled: c.enabled, keys });
             }
         }

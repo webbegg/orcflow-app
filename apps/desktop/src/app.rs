@@ -59,7 +59,11 @@ impl Default for App {
 impl App {
     /// The app with its preferences loaded from `path` (and saving there).
     pub fn open(path: &Path) -> Self {
-        let (store, settings) = Store::open(path);
+        let (store, mut settings) = Store::open(path);
+        // One that can't lead is dropped, so the file gets the leader that is used.
+        if !settings.leader_key.parse::<rune::Chord>().is_ok_and(|c| crate::keymap::can_lead(&c)) {
+            settings.leader_key = orcflow_settings::Settings::default().leader_key;
+        }
         Self {
             sidebar_open: settings.sidebar_on_launch.into(),
             settings: settings.into(),
