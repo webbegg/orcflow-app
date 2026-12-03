@@ -5,7 +5,7 @@ use orcflow_i18n::t;
 use orcflow_settings::Corner;
 use orcflow_ui::palette::Pal;
 use orcflow_ui::style::{HOVER_FADE, UI, UI_MED};
-use rune::{El, Tx, col, row, text};
+use rune::{El, Tx, col, icon, row, text};
 
 use super::widgets::{page, section, segmented, select, setting};
 use crate::App;
@@ -40,7 +40,8 @@ pub fn view(s: &App, p: &Pal, layer: &mut Vec<El>) -> El {
         ),
     ];
     let sample = button(p, "notifications-sample", t!("settings.notifications.sample"), |s| {
-        toast::notify(s, t!("settings.notifications.sample.title"), t!("settings.notifications.sample.body"));
+        let sample = toast::Notice::new(t!("settings.notifications.sample.title")).body(t!("settings.notifications.sample.body"));
+        toast::show(s, sample.kind(toast::Kind::Info));
     });
     let past = toast::history(s);
     let clear = (!past.is_empty()).then(|| button(p, "notifications-clear", t!("settings.notifications.clear"), toast::clear_history));
@@ -73,16 +74,20 @@ fn pick_spot(s: &mut App, id: &str, _: &mut Tx) {
     s.change_settings(|p| p.toast_spot = Corner::parse(Some(id)));
 }
 
-/// One past toast: its title over its body.
+/// One past toast: its kind's icon, as the toast had it, and its title over its body.
 fn entry(p: &Pal, n: &toast::Past) -> El {
+    let lead = n.kind.icon(p).map(|(glyph, color)| {
+        row().key(format!("notification-{}-icon", n.id)).w(16.0).h(20.0).center().child(icon(glyph, 16.0).color(color))
+    });
     let body = (!n.body.is_empty()).then(|| text(n.body.clone()).font(UI).color(p.muted).wrap().w_full());
-    col()
-        .key(format!("notification-{}", n.id))
-        .w_full()
-        .py(12.0)
+    let words = col()
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
         .gap(2.0)
         .child(text(n.title.clone()).font(UI_MED).color(p.text).wrap().w_full())
-        .children(body)
+        .children(body);
+    row().key(format!("notification-{}", n.id)).w_full().py(12.0).gap(10.0).children(lead).child(words)
 }
 
 /// A quiet outlined button, as Shortcuts' "Reset to defaults".

@@ -58,6 +58,52 @@ fn a_toast_flood_is_refused_before_it_reaches_the_host() {
 }
 
 #[test]
+fn a_plugin_toast_can_carry_a_kind_and_an_action() {
+    let mut rt = with(
+        r#"return { activate = function(ctx)
+            ctx:AddCommand({ id = "hello.undo", title = "Undo", run = function() ctx:Toast("Undone") end })
+            ctx:AddCommand({ id = "hello.save", title = "Save", run = function()
+                ctx:Toast("Saved", nil, { kind = "success", action = { label = "Undo it", command = "hello.undo" } })
+            end })
+        end }"#,
+    );
+    press(&mut rt, Key::Command('k'), primary());
+    click(&mut rt, "palette-row-hello.save");
+    assert!(shown(&rt, "toast-0-icon"), "a success icon");
+    click(&mut rt, "toast-0-action");
+    assert!(toasted(&rt, "Undone"), "the action ran the plugin's command");
+}
+
+#[test]
+fn a_plugin_toast_action_runs_only_its_own_commands() {
+    let rt = with(r#"return { activate = function(ctx) ctx:Toast("Hi", nil, { action = { label = "Go", command = "settings.open" } }) end }"#);
+    assert!(failed_with(&rt, "must start with \"hello.\""), "{:?}", rt.state.plugins.get("hello").unwrap().error);
+    let rt = with(r#"return { activate = function(ctx) ctx:Toast("Hi", nil, { kind = "loud" }) end }"#);
+    assert!(failed_with(&rt, "kind"), "{:?}", rt.state.plugins.get("hello").unwrap().error);
+    let rt = with(r#"return { activate = function(ctx) ctx:Toast("Hi", nil, { action = { label = "Go", command = "hello." } }) end }"#);
+    assert!(failed_with(&rt, "must start with"), "a name after the dot, as for commands");
+    let rt = with(r#"return { activate = function(ctx) ctx:Toast("Hi", nil, { action = { label = "", command = "hello.x" } }) end }"#);
+    assert!(failed_with(&rt, "label"), "a button says something");
+}
+
+#[test]
+fn a_plugin_named_like_an_app_area_cannot_run_the_apps_commands_from_a_toast() {
+    let sidebar = Plugin::from_files(
+        Tier::Bundled,
+        [
+            ("plugin.json", r#"{"id":"sidebar","name":"Sidebar","version":"1.0.0"}"#),
+            ("init.luau", r#"return { activate = function(ctx) ctx:Toast("Hi", nil, { action = { label = "Go", command = "sidebar.toggle" } }) end }"#),
+        ],
+    )
+    .unwrap();
+    let mut rt = runtime_with(App::with_plugins(vec![sidebar], None), true);
+    assert!(*rt.state.sidebar_open);
+    click(&mut rt, "toast-0-action");
+    assert!(*rt.state.sidebar_open, "the app's sidebar.toggle did not run");
+    assert!(!shown(&rt, "toast-0"), "the toast still closes");
+}
+
+#[test]
 fn toast_text_is_cut_to_a_readable_length() {
     let mut rt = with(
         r#"return { activate = function(ctx)

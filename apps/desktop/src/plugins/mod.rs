@@ -5,7 +5,7 @@
 //! | Call | What it does |
 //! | --- | --- |
 //! | `ctx:AddCommand({ id, title, keybind?, run })` | A command in the palette and on the Shortcuts page; `id` must start with the plugin's id and a dot. |
-//! | `ctx:Toast(title, body?)` | A toast. |
+//! | `ctx:Toast(title, body?, { kind?, action? }?)` | A toast. `kind` is `info`, `success`, `warning`, or `error` (stays until closed); `action = { label, command }` adds a button that runs one of the plugin's own commands and closes the toast. |
 //! | `ctx:Get(key)`, `ctx:Set(key, value)` | The plugin's own saved values (plain data; `nil` removes). |
 //! | `ctx:AddSettingsPage({ id, title, description?, render })` | A page in Settings, drawn by `render(view)` with `@rune/ui` and the settings nodes in [`surface`]. |
 //! | `ctx:CreateEditor(initial?)` | The text of a `ui.field`, kept by the app: `editor:GetText()`, `editor:SetText(text)`. Make editors in `activate`; they last until the plugin stops. |
@@ -58,6 +58,8 @@ pub const MAX_COMMANDS: usize = 64;
 /// Characters in a command id after the `<plugin>.` prefix, and in a command title.
 pub const MAX_NAME: usize = 64;
 pub const MAX_TITLE: usize = 120;
+/// A toast button's label: one short line in the card.
+pub const MAX_ACTION_LABEL: usize = 32;
 /// Characters kept of a toast's title and body.
 pub const MAX_TOAST_TITLE: usize = 200;
 pub const MAX_TOAST_BODY: usize = 1000;
@@ -197,7 +199,7 @@ fn overran_message() -> String {
 /// What a script asked the app for.
 #[derive(Debug, PartialEq)]
 pub enum Request {
-    Toast { title: String, body: String },
+    Toast(toast::Notice),
 }
 
 /// A command a plugin added.
@@ -783,7 +785,9 @@ pub fn drain(s: &mut App) -> bool {
     }
     for request in requests {
         match request {
-            Request::Toast { title, body } => toast::notify(s, title, body),
+            Request::Toast(notice) => {
+                toast::show(s, notice);
+            }
         }
     }
     any

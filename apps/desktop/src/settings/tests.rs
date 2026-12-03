@@ -175,6 +175,11 @@ fn notifications_lists_past_toasts_and_clears_them() {
     rt.frame(0.0);
     assert!(shown(&rt, "notification-0"));
     assert!(texts(&rt).iter().any(|t| t == "hello 1.0.0"));
+    assert!(!shown(&rt, "notification-0-icon"), "a plain toast has no icon");
+    let warn = crate::shell::toast::Notice::new("Shortcut taken").kind(crate::shell::toast::Kind::Warning);
+    crate::shell::toast::show(&mut rt.state, warn);
+    rt.frame(0.0);
+    assert!(shown(&rt, "notification-1-icon"), "its kind's icon, as on the toast");
     click(&mut rt, "notifications-clear");
     assert!(!shown(&rt, "notification-0"));
     assert!(shown(&rt, "notifications-empty"));

@@ -120,7 +120,7 @@ fn dispatch(s: &mut App, event: Event) {
             Effect::Conflict(owner) => {
                 let title = commands::get(s, owner).map_or_else(|| owner.to_owned(), |c| c.title);
                 let body = t!("settings.shortcuts.taken.desc").replace("{command}", &title);
-                toast::notify(s, t!("settings.shortcuts.taken"), body);
+                toast::show(s, toast::Notice::new(t!("settings.shortcuts.taken")).body(body).kind(toast::Kind::Warning));
             }
         }
     }

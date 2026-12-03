@@ -5,12 +5,13 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use crate::keymap::Shortcut;
+use crate::shell::toast::{Kind, Notice};
 use rune_luau::Data;
 use rune_luau::mlua::{self, FromLua, Function, Lua, Table, Value};
 use serde_json::Value as Json;
 
 use super::{
-    Contribs, MAX_COMMANDS, MAX_EDITORS, MAX_FIELD, MAX_NAME, MAX_PAGE_DESC, MAX_PAGES, MAX_QUEUED, MAX_TITLE,
+    Contribs, MAX_ACTION_LABEL, MAX_COMMANDS, MAX_EDITORS, MAX_FIELD, MAX_NAME, MAX_PAGE_DESC, MAX_PAGES, MAX_QUEUED, MAX_TITLE,
     MAX_TOAST_BODY, MAX_TOAST_TITLE, PluginCommand, PluginPage, PluginStore, Request, Texts,
 };
 
@@ -116,14 +117,35 @@ impl Bindings {
         })?;
         ctx.set("AddSettingsPage", add_page)?;
 
-        let requests = self.requests.clone();
-        let toast = lua.create_function(move |_, (_this, title, body): (Value, String, Option<String>)| {
+        let (plugin, requests) = (self.plugin.clone(), self.requests.clone());
+        let toast = lua.create_function(move |_, (_this, title, body, opts): (Value, String, Option<String>, Option<Table>)| {
             let mut queue = requests.borrow_mut();
             if queue.len() >= MAX_QUEUED {
                 return Err(fail(format!("too many toasts at once (over {MAX_QUEUED})")));
             }
-            let (title, body) = (cut(title, MAX_TOAST_TITLE), cut(body.unwrap_or_default(), MAX_TOAST_BODY));
-            queue.push(Request::Toast { title, body });
+            let mut notice = Notice::new(cut(title, MAX_TOAST_TITLE)).body(cut(body.unwrap_or_default(), MAX_TOAST_BODY));
+            if let Some(opts) = opts {
+                if let Some(kind) = opts.get::<Option<String>>("kind")? {
+                    let kind = Kind::parse(&kind)
+                        .ok_or_else(|| fail(format!("toast kind {kind:?} is not info, success, warning, or error")))?;
+                    notice = notice.kind(kind);
+                }
+                if let Some(action) = opts.get::<Option<Table>>("action")? {
+                    let (label, command): (String, String) = (action.get("label")?, action.get("command")?);
+                    // A toast's button runs the plugin's own commands only: the id names one of
+                    // them, and `plugin_action` keeps it off the app's (a plugin may be called
+                    // `sidebar`).
+                    let prefix = format!("{plugin}.");
+                    if !command.starts_with(&prefix) || command.len() == prefix.len() {
+                        return Err(fail(format!("toast action command {command:?} must start with \"{prefix}\" and name a command")));
+                    }
+                    if label.trim().is_empty() {
+                        return Err(fail("toast action label is empty".to_owned()));
+                    }
+                    notice = notice.plugin_action(cut(label, MAX_ACTION_LABEL), command);
+                }
+            }
+            queue.push(Request::Toast(notice));
             Ok(())
         })?;
         ctx.set("Toast", toast)?;
