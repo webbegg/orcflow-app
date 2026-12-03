@@ -3,11 +3,13 @@
 //! - macOS: no titlebar row; the traffic lights share the sidebar's header line.
 //! - Windows, and Linux where Rune draws the frame (GNOME Wayland): a 44 pt row with the
 //!   caption buttons at its trailing end.
-//! - Linux under a native frame: no row.
+//! - Linux under a native frame (X11, KDE, Sway, Hyprland): no row.
+//!
+//! `RUNE_LINUX_FRAME=0` brings GNOME's system bar back; `=1` draws Rune's frame anywhere on Wayland.
 
 use std::cell::Cell;
 
-use rune::{ChromeInsets, Color, Titlebar};
+use rune::{Chrome, ChromeInsets, Color, Titlebar};
 
 /// The titlebar the window declares: 44 pt on Windows and Linux, the sidebar header's 48 on macOS.
 pub const TITLEBAR_H: f32 = if cfg!(any(target_os = "windows", target_os = "linux")) { 44.0 } else { 48.0 };
@@ -40,6 +42,17 @@ pub fn titlebar_height(zoom: f32) -> f32 {
 pub fn mac_titlebar(zoom: f32) -> Titlebar {
     Titlebar::new(TITLEBAR_H).traffic_lights((20.0 * zoom - 7.0).round(), (24.0 * zoom - 7.0).round())
 }
+
+/// The titlebar the window opens with (`rune::App::titlebar`). Rune decides the frame when it
+/// makes the window, so this is what takes GNOME's grey bar away; the view's `set_titlebar` and
+/// `titlebar_height` then follow the zoom.
+pub fn launch_titlebar() -> Titlebar {
+    if cfg!(target_os = "macos") { mac_titlebar(1.0) } else { Titlebar::new(TITLEBAR_H) }
+}
+
+/// macOS: only `.window_drag()` regions move the window, so the sidebar header's controls keep
+/// their presses. Other platforms ignore it.
+pub const LAUNCH_CHROME: Chrome = Chrome { full_size_content: true, traffic_lights: None, drag_regions: true };
 
 /// Notes the chrome for this frame's view, at the app's `zoom`.
 pub fn set_chrome(insets: ChromeInsets, zoom: f32) {

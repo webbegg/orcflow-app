@@ -55,6 +55,35 @@ fn the_window_shows_a_sidebar_beside_a_raised_main_panel() {
     assert!(panel[2] > crate::WINDOW_SIZE.0 - SIDEBAR_W - 40.0, "and fills the rest: {panel:?}");
 }
 
+/// GNOME on Wayland: Rune takes winit's grey bar away and draws its close button at the top
+/// right, 41 pt wide; the app's own row runs across the top in the sidebar's colour.
+#[cfg(target_os = "linux")]
+#[test]
+fn under_runes_own_frame_the_app_draws_the_titlebar_row_in_its_theme() {
+    let mut rt = runtime();
+    let mut frame = rune::ChromeInsets::default();
+    (frame.trailing, frame.height) = (41.0, chrome::TITLEBAR_H);
+    rt.set_chrome_insets(frame);
+    settle(&mut rt);
+    let bar = rect(&rt, "titlebar").expect("a titlebar row");
+    assert_eq!((bar[1], bar[3]), (0.0, chrome::TITLEBAR_H), "across the top, the frame's height");
+    let toggle = rect(&rt, "sidebar-toggle").expect("the toggle");
+    assert!(toggle[1] + toggle[3] <= chrome::TITLEBAR_H, "the toggle sits in the row: {toggle:?}");
+    assert!(rect(&rt, "sidebar-header").is_none(), "no second header line under the row");
+    let panel = rect(&rt, "panel").unwrap();
+    assert!(panel[1] >= chrome::TITLEBAR_H, "the panel starts under the row: {panel:?}");
+    let p = orcflow_ui::palette::pal(true);
+    assert_eq!(crate::test_support::fill_of(&rt, "titlebar"), p.bg_deep, "the sidebar's colour, not a grey bar");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn under_a_native_frame_there_is_no_row() {
+    let rt = runtime();
+    assert!(rect(&rt, "titlebar").is_none());
+    assert!(rect(&rt, "sidebar-header").is_some());
+}
+
 // --- sidebar toggle -----------------------------------------------------------------------
 
 #[test]

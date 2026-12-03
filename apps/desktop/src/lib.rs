@@ -70,5 +70,9 @@ pub fn spec() -> AppSpec<App> {
 }
 
 pub fn run() {
-    rune::App::new(spec()).on_close(|s, _| prefs::on_close(s)).on_quit(|s, _| prefs::on_close(s)).run();
+    rune::App::new(spec())
+        // The app draws its own titlebar: no native bar over the theme (GNOME's grey one included).
+        .titlebar(shell::chrome::launch_titlebar())
+        .chrome(shell::chrome::LAUNCH_CHROME)
+        .on_close(|s, _| prefs::on_close(s)).on_quit(|s, _| prefs::on_close(s)).run();
 }
