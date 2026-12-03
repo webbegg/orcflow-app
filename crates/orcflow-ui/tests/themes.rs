@@ -31,6 +31,31 @@ fn switching_theme_changes_the_painted_palette() {
     assert_eq!(palette::pal(true).bg_base, base, "switching back restores the default palette");
 }
 
+/// WCAG contrast of two colours (their luminance is linear).
+fn contrast(a: rune::Color, b: rune::Color) -> f32 {
+    let (la, lb) = (a.luminance(), b.luminance());
+    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+}
+
+#[test]
+fn warning_text_reads_on_every_theme_in_both_modes() {
+    let mut low = Vec::new();
+    for t in themes::all().iter() {
+        themes::set_active(&t.id);
+        for dark in [true, false] {
+            let p = palette::pal(dark);
+            for (on, bg) in [("bg_base", p.bg_base), ("layer1", p.layer1)] {
+                let r = contrast(p.warning_text, bg);
+                if r < 4.5 {
+                    low.push(format!("{} {} on {on}: {r:.2}", t.id, if dark { "dark" } else { "light" }));
+                }
+            }
+        }
+    }
+    themes::set_active(themes::DEFAULT);
+    assert!(low.is_empty(), "under 4.5:1 — {low:#?}");
+}
+
 #[test]
 fn light_and_dark_palettes_differ() {
     themes::set_active(themes::DEFAULT);

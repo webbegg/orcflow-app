@@ -104,8 +104,8 @@ fn plugin_row(p: &Pal, plugin: &Loaded, approval: Approval) -> El {
     }
     let (label, color) = match (approval, plugin.life) {
         (_, Life::Disabled) => (state_label(Life::Disabled), p.muted),
-        (Approval::New, _) => (t!("settings.plugins.state.new"), p.warning),
-        (Approval::Changed, _) => (t!("settings.plugins.state.changed"), p.warning),
+        (Approval::New, _) => (t!("settings.plugins.state.new"), p.warning_text),
+        (Approval::Changed, _) => (t!("settings.plugins.state.changed"), p.warning_text),
         (_, Life::Running) => (state_label(Life::Running), p.success),
         (_, Life::Errored) => (state_label(Life::Errored), p.danger),
         (_, life) => (state_label(life), p.muted),
