@@ -197,6 +197,31 @@ fn an_open_select_closes_when_its_page_is_left() {
 }
 
 #[test]
+fn a_select_leaves_out_options_whose_label_is_taken() {
+    let mut rt = on_page(&INPUTS.replace(
+        r#"{ value = "blue", label = "Blue" }"#,
+        r#"{ value = "navy", label = "Red" }, { value = "blue", label = "Blue" }"#,
+    ));
+    click(&mut rt, "color-trigger");
+    click(&mut rt, "option1");
+    assert_eq!(saved(&rt, "color"), Some(serde_json::json!("blue")), "the second 'Red' isn't listed");
+}
+
+#[test]
+fn a_field_of_a_stopped_plugin_reaches_nothing() {
+    let mut rt = on_page(INPUTS);
+    click(&mut rt, "name");
+    rt.state.change_settings(|p| {
+        p.plugins_disabled.insert("hello".into());
+    });
+    // The field stays on screen this frame; typing into it must not reach the plugin.
+    type_text(&mut rt, "zz");
+    rt.frame(0.0);
+    assert_eq!(saved(&rt, "name"), None);
+    assert!(rt.state.plugins.get("hello").unwrap().editors().is_empty());
+}
+
+#[test]
 fn editors_are_capped_and_a_field_needs_one() {
     let many = failing(
         r#"return { activate = function(ctx) for i = 1, 100 do ctx:CreateEditor() end end }"#,

@@ -261,6 +261,8 @@ pub struct Loaded {
     meter: Rc<RefCell<Meter>>,
     /// The text its fields edit, owned here so a field edits it in place.
     editors: Vec<rune::TextEdit>,
+    /// Bumped as its editors may have changed, so its page draws again.
+    edits: u64,
     /// Its editors' text as the script sees it.
     texts: Rc<RefCell<Texts>>,
 }
@@ -340,9 +342,17 @@ impl Loaded {
         &self.editors
     }
 
+    /// How many times its editors may have changed.
+    pub fn edits(&self) -> u64 {
+        self.edits
+    }
+
     /// Makes the app's editors match what the script created and set.
     fn sync_editors(&mut self) {
         let mut texts = self.texts.borrow_mut();
+        if !texts.set.is_empty() || texts.texts.len() != self.editors.len() {
+            self.edits += 1;
+        }
         for i in std::mem::take(&mut texts.set) {
             if let (Some(edit), Some(text)) = (self.editors.get_mut(i), texts.texts.get(i)) {
                 edit.replace_text(text.clone());
@@ -430,6 +440,7 @@ impl Plugins {
                     queued: vec![Event::Start],
                     meter: Rc::default(),
                     editors: Vec::new(),
+                    edits: 0,
                     texts: Rc::default(),
                 }
             })
@@ -439,9 +450,16 @@ impl Plugins {
 
     /// Editor `i` of plugin `plugin`, for its field to edit; a scratch one once it's gone.
     pub fn editor_mut(&mut self, plugin: &str, i: usize) -> &mut rune::TextEdit {
-        match self.list.iter_mut().find(|p| p.id() == plugin).and_then(|p| p.editors.get_mut(i)) {
-            Some(edit) => edit,
-            None => &mut self.scratch,
+        match self.list.iter_mut().find(|p| p.id() == plugin).filter(|p| i < p.editors.len()) {
+            Some(p) => {
+                p.edits += 1;
+                &mut p.editors[i]
+            }
+            None => {
+                // Nothing typed into a field whose plugin is gone is kept.
+                self.scratch = rune::TextEdit::default();
+                &mut self.scratch
+            }
         }
     }
 
@@ -452,6 +470,8 @@ impl Plugins {
         let text = p.editors.get(i)?.text.clone();
         let mut texts = p.texts.borrow_mut();
         *texts.texts.get_mut(i)? = text.clone();
+        // The user typed after a SetText not yet shown: what they typed wins.
+        texts.set.retain(|&j| j != i);
         Some(text)
     }
 

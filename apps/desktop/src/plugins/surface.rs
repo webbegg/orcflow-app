@@ -102,9 +102,11 @@ pub fn view(s: &App, p: &Pal, id: &'static str, layer: &mut Vec<El>) -> Option<E
         (title.clone(), description.clone(), render.clone())
     };
     let open = s.plugins.open_select().filter(|o| o.page == id);
+    // Its fields' state, by count of edits rather than by text, which may be secret.
     let mut state = std::collections::hash_map::DefaultHasher::new();
+    plugin.edits().hash(&mut state);
     for e in plugin.editors() {
-        (&e.text, e.anchor, e.focus, e.focused).hash(&mut state);
+        (e.text.len(), e.anchor, e.focus, e.focused).hash(&mut state);
     }
     open.map(|o| &o.key).hash(&mut state);
     let version = script.version() ^ (p.theme as u64).rotate_left(40) ^ p.generation.rotate_left(52) ^ state.finish();
@@ -280,15 +282,21 @@ fn select(a: &mut NodeArgs) -> Result<El, String> {
     let placeholder = cut(a.string("placeholder").unwrap_or_default(), MAX_LABEL);
     let label = cut(a.string("label").unwrap_or(&placeholder), MAX_LABEL);
     let options: Vec<(String, String)> = match a.data("options") {
-        Some(Data::List(items)) => items
-            .iter()
-            .take(MAX_SELECT_OPTIONS)
-            .filter_map(|o| {
-                let value = o.get("value").as_str()?.to_owned();
-                let label = o.get("label").as_str().map_or_else(|| value.clone(), str::to_owned);
-                Some((cut(&value, MAX_LABEL), cut(&label, MAX_LABEL)))
-            })
-            .collect(),
+        Some(Data::List(items)) => {
+            // The list reports a pick by its label: an option whose label (as cut) is taken is
+            // left out, so a pick can't name the wrong value.
+            let mut seen = std::collections::HashSet::new();
+            items
+                .iter()
+                .take(MAX_SELECT_OPTIONS)
+                .filter_map(|o| {
+                    let value = o.get("value").as_str()?.to_owned();
+                    let label = o.get("label").as_str().map_or_else(|| value.clone(), str::to_owned);
+                    Some((cut(&value, MAX_LABEL), cut(&label, MAX_LABEL)))
+                })
+                .filter(|(_, label)| seen.insert(label.clone()))
+                .collect()
+        }
         _ => return Err("options must be a list of { value, label }".into()),
     };
     DRAWING.with_borrow(|d| {
