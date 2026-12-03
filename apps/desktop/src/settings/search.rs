@@ -129,11 +129,17 @@ pub(super) fn drawing(s: &App) {
 /// The highlight behind row `key` while a result reveals it: a first child, pinned under the
 /// row and `inset` past its sides.
 pub fn reveal_mark(p: &Pal, key: &str, inset: f32) -> Option<El> {
+    reveal_mark_around(p, key, inset, 0.0)
+}
+
+/// [`reveal_mark`], also `above` past the top and bottom: for a block whose own edges are drawn
+/// (a plugin's section, its title and card).
+pub fn reveal_mark_around(p: &Pal, key: &str, inset: f32, above: f32) -> Option<El> {
     let lit = REVEALING.with_borrow(|d| d.as_ref().filter(|(row, _)| row == key).map(|(_, lit)| *lit))?;
     let fade = rune::Curve::tween(FADE_S as f32, rune::Easing::cubic(0.0, 0.0, 0.58, 1.0));
     Some(
         el().key("search-reveal")
-            .pin(Some(-inset), Some(0.0), Some(-inset), Some(0.0))
+            .pin(Some(-inset), Some(-above), Some(-inset), Some(-above))
             .radius(6.0)
             .fill(p.layer3)
             .opacity(if lit { 1.0 } else { 0.0 })
@@ -141,7 +147,7 @@ pub fn reveal_mark(p: &Pal, key: &str, inset: f32) -> Option<El> {
     )
 }
 
-/// Every entry: the pages, the app's rows, the shortcuts, the plugins and their pages.
+/// Every entry: the pages, the app's rows, the shortcuts, the plugins, their pages and sections.
 pub fn index(s: &App) -> Vec<Entry> {
     let mut out = Vec::new();
     let mut pages: Vec<Page> = Page::ALL.to_vec();
@@ -196,6 +202,20 @@ pub fn index(s: &App) -> Vec<Entry> {
             where_: plugins.clone(),
             page: Page::Plugins,
             row: Some(format!("setting-plugin-{}", m.id)),
+            top: false,
+        });
+    }
+    // The sections plugins add to the app's pages, found as rows of those pages.
+    for (id, host, title, description) in s.plugins.all_sections() {
+        let Some(page) = Page::ALL.into_iter().find(|p| p.id() == host) else { continue };
+        out.push(Entry {
+            id: format!("section:{id}"),
+            title,
+            description,
+            keywords: "plugin",
+            where_: super::view::page_label(s, page),
+            page,
+            row: Some(format!("plugin-section-{id}")),
             top: false,
         });
     }

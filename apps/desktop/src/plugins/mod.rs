@@ -663,6 +663,17 @@ impl Plugins {
             .collect()
     }
 
+    /// Every plugin section, for settings search: `(id, host page, title, description)`.
+    pub fn all_sections(&self) -> Vec<(&'static str, &'static str, String, String)> {
+        self.list
+            .iter()
+            .flat_map(|p| {
+                let contribs = p.contribs.borrow();
+                contribs.pages_of(p.vm()).filter_map(|pg| Some((pg.id, pg.host?, pg.title.clone(), pg.description.clone()))).collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
     /// Whether a running plugin has settings page or section `id`.
     pub fn has_page(&self, id: &str) -> bool {
         self.list.iter().any(|p| p.contribs.borrow().pages_of(p.vm()).any(|pg| pg.id == id))
