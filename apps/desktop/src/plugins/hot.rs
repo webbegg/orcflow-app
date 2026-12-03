@@ -74,15 +74,16 @@ impl Drop for Watch {
     }
 }
 
-/// The plugin folders in `roots`, as discovery sees them (folders not starting with a dot, not
-/// links), each with its fingerprint.
+/// The plugin folders in `roots` (not starting with a dot), each with its fingerprint. Links
+/// are listed too, with none: a plugin folder swapped for one, or the link then removed, is a
+/// change the app must hear of. (The app loads no plugin from a link, as at launch.)
 fn scan(roots: &[PathBuf]) -> BTreeMap<PathBuf, Option<u64>> {
     let mut seen = BTreeMap::new();
     for root in roots {
         let Ok(entries) = fs::read_dir(root) else { continue };
         for entry in entries.flatten() {
-            let plugin_dir = entry.file_type().is_ok_and(|t| t.is_dir()) && !entry.file_name().to_string_lossy().starts_with('.');
-            if plugin_dir {
+            let kind = entry.file_type().is_ok_and(|t| t.is_dir() || t.is_symlink());
+            if kind && !entry.file_name().to_string_lossy().starts_with('.') {
                 let dir = entry.path();
                 let print = orcflow_plugin::fingerprint(&dir);
                 seen.insert(dir, print);
@@ -97,8 +98,9 @@ fn scan(roots: &[PathBuf]) -> BTreeMap<PathBuf, Option<u64>> {
 pub fn watch(roots: Vec<PathBuf>, interval: Duration, tx: Sender, waker: rune::Waker) -> Watch {
     let stop = Arc::new(AtomicBool::new(false));
     let stopped = stop.clone();
-    let mut last = scan(&roots);
     let spawned = std::thread::Builder::new().name("orcflow-plugin-watch".into()).spawn(move || {
+        // Off the window's thread: a plugins folder can hold many folders.
+        let mut last = scan(&roots);
         while !stopped.load(Ordering::Relaxed) {
             std::thread::sleep(interval);
             let now = scan(&roots);

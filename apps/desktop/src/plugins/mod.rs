@@ -492,7 +492,8 @@ impl Plugins {
         let Some(tier) = self.roots.iter().find(|(_, root)| dir.parent() == Some(root.as_path())).map(|(tier, _)| *tier) else { return };
         let key = dir.display().to_string();
         self.errors.retain(|(d, _)| *d != key);
-        if gone {
+        // A link is no plugin folder, as at launch.
+        if gone || dir.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink()) {
             return;
         }
         match orcflow_plugin::read_dir(dir, tier) {
@@ -661,7 +662,11 @@ impl Plugins {
     /// events until it gets it. Returns whether anything changed.
     fn step(&mut self, settings: &orcflow_settings::Settings, now: f64, tx: &mut Tx) -> bool {
         let mut changed = false;
-        for dir in self.hot.take() {
+        let mut dirs = self.hot.take();
+        // Gone folders first: a renamed folder's plugin leaves before its new name loads, or
+        // the new name would find its id taken.
+        dirs.sort_by_key(|dir| dir.symlink_metadata().is_ok());
+        for dir in dirs {
             self.folder_changed(&dir);
             changed = true;
         }

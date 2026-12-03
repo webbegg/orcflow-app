@@ -143,6 +143,36 @@ fn a_new_folder_cannot_take_a_loaded_plugins_id() {
 }
 
 #[test]
+fn renaming_a_plugin_folder_keeps_the_plugin() {
+    let (root, mut rt) = empty_root("rename", Tier::Dev);
+    let (a, b) = (root.join("a"), root.join("b"));
+    fs::create_dir(&a).unwrap();
+    write_plugin(&a, "One");
+    report(&mut rt, &a);
+    fs::rename(&a, &b).unwrap();
+    // As the watcher reports a rename: the new name, then the old one gone.
+    rt.state.plugins.hot().send(&b);
+    rt.state.plugins.hot().send(&a);
+    settle(&mut rt);
+    assert_eq!(title(&rt).as_deref(), Some("One"), "{:?}", rt.state.plugins.errors);
+    assert_eq!(rt.state.plugins.get("hot").unwrap().plugin.dir.as_deref(), Some(b.as_path()));
+    assert!(rt.state.plugins.errors.is_empty(), "{:?}", rt.state.plugins.errors);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_in_the_plugins_folder_is_not_loaded() {
+    let (root, mut rt) = empty_root("link", Tier::Dev);
+    let elsewhere = scratch("link-target");
+    write_plugin(&elsewhere, "One");
+    let link = root.join("hot");
+    std::os::unix::fs::symlink(&elsewhere, &link).unwrap();
+    report(&mut rt, &link);
+    assert!(rt.state.plugins.get("hot").is_none(), "as at launch, a link isn't followed");
+    assert!(rt.state.plugins.errors.is_empty(), "{:?}", rt.state.plugins.errors);
+}
+
+#[test]
 fn a_folder_outside_the_plugins_folders_is_ignored() {
     let (_root, mut rt) = empty_root("inside", Tier::Dev);
     let elsewhere = scratch("outside").join("hot");
@@ -274,6 +304,20 @@ fn the_watcher_reports_folders_that_come_and_go() {
     assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "hidden folders don't count, as at launch");
     fs::remove_dir_all(&dir).unwrap();
     assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), dir, "a removed one");
+    #[cfg(unix)]
+    {
+        // A plugin folder swapped for a link, then the link removed: both are seen.
+        let elsewhere = scratch("watch-elsewhere");
+        fs::create_dir(&dir).unwrap();
+        write_plugin(&dir, "One");
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), dir);
+        fs::remove_dir_all(&dir).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, &dir).unwrap();
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), dir, "swapped for a link");
+        while rx.recv_timeout(Duration::from_millis(200)).is_ok() {}
+        fs::remove_file(&dir).unwrap();
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), dir, "the link removed");
+    }
 }
 
 #[test]
