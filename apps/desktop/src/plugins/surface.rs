@@ -8,7 +8,7 @@
 //! | `ui.switch(props)` | `checked`, `onChange`, `disabled?` | An on/off switch; `onChange` gets `{ checked }`, the new state. |
 //! | `ui.button(props)` | `label`, `onPress`, `variant?` (`"primary"`), `disabled?` | A button. |
 //! | `ui.segmented(props)` | `value`, `options` (`{ id, label }`), `onChange` | Mutually exclusive buttons, keyed `<key>-<id>`; `onChange` gets `{ value }`. |
-//! | `ui.field(props)` | `editor` (`ctx:CreateEditor`), `placeholder?`, `secure?`, `invalid?`, `disabled?`, `multiline?`, `rows?` (1–20), `mono?`, `clearable?`, `icon?` (an app icon's name), `w?` (points or `"full"`), `keys?`, `onChange?`, `onSubmit?`, `onKey?` | A text field over the plugin's editor. `onChange` and `onSubmit` get `{ text }`: Enter submits one line; a `multiline` field takes Enter as a new line and submits on mod+Enter. `keys` lists keys handed to `onKey` (`{ key }`) instead of the field: `ArrowUp`, `ArrowDown`, `Escape`, `Tab`, `Shift+Tab`. |
+//! | `ui.field(props)` | `editor` (`ctx:CreateEditor`), `placeholder?`, `secure?`, `invalid?`, `disabled?`, `multiline?`, `rows?` (1–20), `mono?`, `clearable?`, `icon?` (an app icon's name), `w?` (points or `"full"`), `keys?`, `onChange?`, `onSubmit?`, `onKey?` | A text field over the plugin's editor. `onChange` and `onSubmit` get `{ text }`: Enter submits one line; a `multiline` field takes Enter as a new line and submits on mod+Enter. `keys` lists keys handed to `onKey` (`{ key }`) instead of the field: `ArrowUp`, `ArrowDown`, `Escape` (a second Escape in a row is the app's). The app holds a field to 2000 characters, inserting only what fits. |
 //! | `ui.select(props)` | `value?`, `options` (`{ value, label }`), `placeholder?`, `label?`, `disabled?`, `onChange` | A dropdown; `onChange` gets `{ value }`. |
 //!
 //! Colour names: `text`, `muted`, `faint`, `accent`, `success`, `warning`, `danger`, `info`,
@@ -29,7 +29,7 @@ use rune::{Color, El, Key, KeyEvent, TextEdit, Tx, col, el, row, text};
 use rune_kit::{Select, SelectAppearance, Switch, TextArea, TextInput};
 use rune_luau::{Data, HostNode, NodeArgs, ScriptOptions};
 
-use super::{Meter, OpenSelect, PluginPage};
+use super::{MAX_FIELD, Meter, OpenSelect, PluginPage};
 use crate::App;
 use crate::settings::widgets::{page, section, setting};
 use crate::settings::{self, Page};
@@ -230,10 +230,32 @@ fn button(a: &mut NodeArgs) -> Result<El, String> {
 const HANDED_KEYS: &[(&str, Key, bool)] = &[
     ("ArrowUp", Key::Up, false),
     ("ArrowDown", Key::Down, false),
+    // A second Escape in a row is the app's, so no field keeps the keyboard; Tab is never handed.
     ("Escape", Key::Escape, false),
-    ("Tab", Key::Tab, false),
-    ("Shift+Tab", Key::Tab, true),
 ];
+
+/// How many characters of the selection's replacement fit in `edit` under [`MAX_FIELD`].
+fn room(edit: &TextEdit) -> usize {
+    let (a, b) = edit.range();
+    let selected = edit.text.get(a.min(b)..a.max(b)).map_or(0, |s| s.chars().count());
+    MAX_FIELD.saturating_sub(edit.text.chars().count() - selected)
+}
+
+/// Puts what fits of `text` in place of editor `i`'s selection, if not all of it does; returns
+/// whether it did (the field's own edit then mustn't run). Like a field's own length limit,
+/// which a kit field has no setter for.
+fn insert_what_fits(s: &mut App, plugin: &str, i: usize, text: &str) -> bool {
+    let edit = s.plugins.editor_mut(plugin, i);
+    let room = room(edit);
+    if text.chars().count() <= room {
+        return false;
+    }
+    let fits: String = text.chars().take(room).collect();
+    if !fits.is_empty() {
+        edit.insert(&fits);
+    }
+    true
+}
 
 /// `ui.field`: a text field over editor `editor.id` of the plugin being drawn; one line, or
 /// several with `multiline` (Enter makes a new line, mod+Enter submits).
@@ -292,15 +314,42 @@ fn field(a: &mut NodeArgs) -> Result<El, String> {
             })
         });
         let on_key = a.press_later("onKey").filter(|_| !keys.is_empty());
+        let (plugin, report) = (d.plugin.clone(), changed.clone());
+        // Keys the plugin asked for go to it; text that would go past the limit is cut.
         let hand_key = move |s: &mut App, ev: &KeyEvent, tx: &mut Tx| {
-            let Some(cb) = &on_key else { return false };
             let plain = !(ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.logo);
-            let Some((name, _, _)) = keys.iter().find(|(_, k, shift)| plain && ev.key == *k && ev.mods.shift == *shift) else {
+            let escaped = std::mem::take(&mut s.plugins.escaped);
+            if let Key::Text(t) = &ev.key
+                && plain
+                && insert_what_fits(s, &plugin, i, t)
+            {
+                report(s, tx);
+                return true;
+            }
+            let Some(cb) = &on_key else { return false };
+            let Some((name, key, _)) = keys.iter().find(|(_, k, shift)| plain && ev.key == *k && ev.mods.shift == *shift) else {
                 return false;
             };
+            if *key == Key::Escape {
+                if escaped.as_ref().is_some_and(|(p, j)| *p == plugin && *j == i) {
+                    return false;
+                }
+                s.plugins.escaped = Some((plugin.clone(), i));
+            }
             tx.instant();
+            if tx.key_repeat() {
+                return true;
+            }
             cb.run(s, tx, vec![("key", Data::String((*name).to_owned()))]);
             true
+        };
+        let (plugin, report) = (d.plugin.clone(), changed.clone());
+        let paste = move |s: &mut App, content: &rune::ClipboardContent, tx: &mut Tx| {
+            let took = insert_what_fits(s, &plugin, i, content.text());
+            if took {
+                report(s, tx);
+            }
+            took
         };
         let built = if a.flag("multiline") {
             let rows = a.number("rows").map_or(3, |r| r.clamp(1.0, 20.0) as usize);
@@ -312,13 +361,14 @@ fn field(a: &mut NodeArgs) -> Result<El, String> {
                 // Enter makes a new line and mod+Enter submits (the editor's own Return would
                 // submit a paragraph).
                 let (plugin, report) = (d.plugin.clone(), changed.clone());
-                area = area.on_edit(on_edit).on_change(changed).on_key(move |s: &mut App, ev: &KeyEvent, tx: &mut Tx| {
+                area = area.on_edit(on_edit).on_change(changed).on_input_paste(paste).on_key(move |s: &mut App, ev: &KeyEvent, tx: &mut Tx| {
                     if ev.key == Key::Enter && !ev.mods.alt && !ev.mods.shift {
                         if ev.mods.cmd || ev.mods.ctrl || ev.mods.logo {
-                            if let Some(submit) = &submit {
+                            // Once a press, as a field's own submit.
+                            if let Some(submit) = submit.as_ref().filter(|_| !tx.key_repeat()) {
                                 submit(s, tx);
                             }
-                        } else {
+                        } else if room(s.plugins.editor_mut(&plugin, i)) > 0 {
                             s.plugins.editor_mut(&plugin, i).insert("\n");
                             report(s, tx);
                         }
@@ -350,7 +400,7 @@ fn field(a: &mut NodeArgs) -> Result<El, String> {
                         report(s, tx);
                     });
                 }
-                input = input.on_change(changed).on_key(hand_key);
+                input = input.on_change(changed).on_input_paste(paste).on_key(hand_key);
                 if let Some(submit) = submit {
                     input = input.on_submit(move |s: &mut App, tx: &mut Tx| submit(s, tx));
                 }

@@ -209,6 +209,32 @@ fn a_field_hands_the_keys_it_lists_to_the_plugin() {
 }
 
 #[test]
+fn a_second_escape_in_a_row_is_the_apps_so_a_field_cannot_trap_it() {
+    let mut rt = on_page(FIELDS);
+    click(&mut rt, "query");
+    press(&mut rt, Key::Escape, rune::Mods::default());
+    assert_eq!(saved(&rt, "key"), Some(serde_json::json!("Escape")));
+    rt.state.plugins.get("hello").unwrap();
+    let focused = |rt: &Runtime<App>| rt.state.plugins.get("hello").unwrap().editors()[1].focused;
+    assert!(focused(&rt), "the plugin took the first");
+    press(&mut rt, Key::Escape, rune::Mods::default());
+    assert!(!focused(&rt) || !settings::is_open(&rt.state), "the second left the field");
+}
+
+#[test]
+fn typing_past_the_limit_keeps_the_text_already_there() {
+    let mut rt = on_page(FIELDS);
+    click(&mut rt, "code");
+    press(&mut rt, Key::End, rune::Mods::default());
+    type_text(&mut rt, &"x".repeat(MAX_FIELD - 10));
+    press(&mut rt, Key::Home, rune::Mods::default());
+    type_text(&mut rt, &"y".repeat(50));
+    let text = rt.state.plugins.get("hello").unwrap().editors()[2].text.clone();
+    assert_eq!(text.chars().count(), MAX_FIELD);
+    assert!(text.starts_with("yyyyylet x"), "only what fits went in: {}…", &text[..20]);
+}
+
+#[test]
 fn a_field_holds_no_more_than_its_limit() {
     let mut rt = on_page(FIELDS);
     click(&mut rt, "notes");

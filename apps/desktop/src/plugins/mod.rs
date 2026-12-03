@@ -389,6 +389,8 @@ pub struct Plugins {
     /// Plugins whose folders changed, as the watcher reports them.
     hot: hot::Channel,
     watch: Option<hot::Watch>,
+    /// The field that last handed Escape to its plugin: the next Escape there is the app's.
+    pub(crate) escaped: Option<(String, usize)>,
 }
 
 /// The plugins built into the app.
