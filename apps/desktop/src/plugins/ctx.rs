@@ -163,6 +163,12 @@ impl Bindings {
             if description.chars().count() > MAX_PAGE_DESC {
                 return Err(fail(format!("settings page description is too long (over {MAX_PAGE_DESC} characters)")));
             }
+            let host = match opt_string(ctx, field(ctx, spec, "page"), "page")? {
+                None => None,
+                Some(page) => Some(*HOST_PAGES.iter().find(|h| **h == page).ok_or_else(|| {
+                    fail(format!("settings page {id:?} can't go on page {page:?}: it can be general, appearance or notifications"))
+                })?),
+            };
             let render = field(ctx, spec, "render");
             let render = JsFn::pin(ctx, render).ok_or_else(|| JsError::type_error("render must be a function"))?;
             let actions = field(ctx, spec, "renderActions");
@@ -178,7 +184,7 @@ impl Bindings {
             if c.pages_of(Some(vm)).count() >= MAX_PAGES {
                 return Err(fail(format!("too many settings pages (a plugin can add {MAX_PAGES})")));
             }
-            c.pages.push(PluginPage { vm, id, title, description, render, actions });
+            c.pages.push(PluginPage { vm, id, title, description, host, render, actions });
             Ok(Val::UNDEFINED)
         });
 
@@ -308,6 +314,9 @@ fn valid_word(id: &str) -> bool {
 
 /// Distinct command and page ids kept for the whole run, across every plugin and reload.
 pub(super) const MAX_IDS: usize = 4096;
+
+/// The app's pages a plugin's settings page can be a section of (`page`), by id.
+const HOST_PAGES: [&str; 3] = ["general", "appearance", "notifications"];
 
 /// A command or page id as `&'static str`, which the app's lists use. Each distinct id is
 /// leaked once; plugins add a handful, and a plugin making new ones on every reload runs out at

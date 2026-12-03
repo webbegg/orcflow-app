@@ -1,7 +1,9 @@
 //! What plugins draw with: the colour names and `ui.*` settings nodes every plugin VM gets,
 //! and the settings pages they add (`ctx.AddSettingsPage`), drawn by their `render(view)`, with
 //! what their optional `renderActions(view)` draws at the end of the page's header (a link out,
-//! a refresh button), drawn and charged as the page is. Its root node takes the app's key, so a
+//! a refresh button), drawn and charged as the page is. With `page` (`general`, `appearance`,
+//! `notifications`) the page is a section at the end of that app page instead, with no rail tab,
+//! header or actions: it titles itself with `ui.settingsList({ title })`. Its root node takes the app's key, so a
 //! test reaching a control by its `key` wraps it (`ui.row({}, [...])`).
 //!
 //! | Node | Props | What it is |
@@ -50,10 +52,21 @@ struct Drawing {
     editors: Vec<TextEdit>,
     /// The key of its open select.
     open: Option<String>,
+    /// A section: it shares its page with other plugins' sections.
+    section: bool,
 }
 
 thread_local! {
     static DRAWING: RefCell<Option<Drawing>> = const { RefCell::new(None) };
+}
+
+/// A select's or field's `key` as the app keys it: in a section, `<plugin>/<key>`, so two
+/// plugins' sections on one page, each with a select keyed alike, don't reach each other's.
+fn scoped(key: String) -> String {
+    DRAWING.with_borrow(|d| match d {
+        Some(d) if d.section => format!("{}/{key}", d.plugin),
+        _ => key,
+    })
 }
 
 /// The palette, text style and nodes every plugin VM starts with.
@@ -97,12 +110,37 @@ fn color(name: &str, dark: bool) -> Option<Color> {
 /// Settings page `id` of a running plugin, drawn, its open select's list into `layer`; `None`
 /// once it's gone.
 pub fn view(s: &App, p: &Pal, id: &'static str, layer: &mut Vec<El>) -> Option<El> {
+    let drawn = draw(s, p, id, layer)?;
+    Some(page_with(p, &format!("settings-page-{id}"), &drawn.title, &drawn.description, drawn.actions, vec![drawn.body]))
+}
+
+/// The plugins' sections of the app's page `host` (`general`...), drawn, for the end of that page.
+/// A section draws its own title (`ui.settingsList({ title })`); its page's title and actions
+/// aren't shown.
+pub fn sections(s: &App, p: &Pal, host: &str, layer: &mut Vec<El>) -> Vec<El> {
+    let ids = s.plugins.sections(host);
+    ids.into_iter()
+        .filter_map(|id| Some(col().key(format!("plugin-section-{id}")).w_full().child(draw(s, p, id, layer)?.body)))
+        .collect()
+}
+
+/// A plugin settings page or section, drawn.
+struct Drawn {
+    title: String,
+    description: String,
+    body: El,
+    actions: Option<El>,
+}
+
+/// Settings page or section `id` of a running plugin, drawn, its open select's list into `layer`.
+fn draw(s: &App, p: &Pal, id: &'static str, layer: &mut Vec<El>) -> Option<Drawn> {
     let plugin = s.plugins.list.iter().find(|pl| pl.contribs.borrow().pages_of(pl.vm()).any(|pg| pg.id == id))?;
     let script = plugin.script.as_ref()?;
-    let (title, description, render, actions) = {
+    let (title, description, render, actions, section) = {
         let contribs = plugin.contribs.borrow();
-        let PluginPage { title, description, render, actions, .. } = contribs.pages_of(plugin.vm()).find(|pg| pg.id == id)?;
-        (title.clone(), description.clone(), render.clone(), actions.clone())
+        let PluginPage { title, description, render, actions, host, .. } = contribs.pages_of(plugin.vm()).find(|pg| pg.id == id)?;
+        // A section has no header for its actions.
+        (title.clone(), description.clone(), render.clone(), actions.clone().filter(|_| host.is_none()), host.is_some())
     };
     let open = s.plugins.open_select().filter(|o| o.page == id);
     // Its fields' state, by count of edits rather than by text, which may be secret.
@@ -116,7 +154,7 @@ pub fn view(s: &App, p: &Pal, id: &'static str, layer: &mut Vec<El>) -> Option<E
     // handlers that VM's functions, could be kept and every press go nowhere.
     plugin.vm().hash(&mut state);
     let version = script.version() ^ (p.theme as u64).rotate_left(40) ^ p.generation.rotate_left(52) ^ state.finish();
-    let drawing = Drawing { plugin: plugin.id().to_owned(), page: id, editors: plugin.editors().to_vec(), open: open.map(|o| o.key.clone()) };
+    let drawing = Drawing { plugin: plugin.id().to_owned(), page: id, editors: plugin.editors().to_vec(), open: open.map(|o| o.key.clone()), section };
     DRAWING.with_borrow_mut(|d| *d = Some(drawing));
     let body = Meter::timed(&plugin.meter, || script.render_fn::<App>(&format!("settings-page:{id}"), version, p.dark, &render, &[]));
     let actions = actions.map(|f| Meter::timed(&plugin.meter, || script.render_fn::<App>(&format!("settings-page-actions:{id}"), version, p.dark, &f, &[])));
@@ -125,7 +163,7 @@ pub fn view(s: &App, p: &Pal, id: &'static str, layer: &mut Vec<El>) -> Option<E
         // Its list, out here: the trigger is inside the memoized render, which may not run.
         select_list(p, plugin.id(), open, layer);
     }
-    Some(page_with(p, &format!("settings-page-{id}"), &title, &description, actions, vec![body]))
+    Some(Drawn { title, description, body, actions })
 }
 
 /// The list of a plugin page's open select, anchored to its trigger.
@@ -159,11 +197,13 @@ fn select_list(p: &Pal, plugin: &str, open: &OpenSelect, layer: &mut Vec<El>) {
 /// Leaves a plugin's settings page that is no longer there (its plugin stopped) for Plugins,
 /// and closes a select whose page isn't showing.
 pub fn leave_missing_page(s: &mut App) -> bool {
-    let showing = match settings::state(s).page {
-        Page::Plugin(id) if settings::state(s).open => Some(id),
-        _ => None,
+    let st = settings::state(s);
+    let showing = |id: &str| match st.page {
+        _ if !st.open => false,
+        Page::Plugin(page) => page == id,
+        host => s.plugins.sections(host.id()).contains(&id),
     };
-    if s.plugins.open_select().is_some_and(|o| Some(o.page) != showing || !s.plugins.pages().iter().any(|(pg, _)| *pg == o.page)) {
+    if s.plugins.open_select().is_some_and(|o| !showing(o.page) || !s.plugins.has_page(o.page)) {
         s.plugins.close_select();
     }
     let Page::Plugin(id) = settings::state(s).page else { return false };
@@ -302,7 +342,7 @@ fn field(a: &mut NodeArgs) -> Result<El, String> {
     DRAWING.with_borrow(|d| {
         let d = d.as_ref().ok_or("ui.field draws only on a settings page")?;
         let edit = d.editors.get(i).ok_or_else(|| format!("ui.field: no editor {i} (make one with ctx.CreateEditor)"))?;
-        let key = a.string("key").map_or_else(|| format!("plugin-field-{i}"), str::to_owned);
+        let key = scoped(a.string("key").map_or_else(|| format!("plugin-field-{i}"), str::to_owned));
         let placeholder = cut(a.string("placeholder").unwrap_or_default(), MAX_LABEL);
         let off = a.flag("disabled");
         let on_edit = editor_of(d.plugin.clone(), i);
@@ -426,7 +466,7 @@ fn editor_of(plugin: String, i: usize) -> impl for<'a> Fn(&'a mut App) -> &'a mu
 /// `ui.select`: the trigger; its list is drawn by [`view`] while it's open.
 fn select(a: &mut NodeArgs) -> Result<El, String> {
     let p = p(a);
-    let key = a.string("key").unwrap_or("plugin-select").to_owned();
+    let key = scoped(a.string("key").unwrap_or("plugin-select").to_owned());
     let current = a.string("value").unwrap_or_default().to_owned();
     let placeholder = cut(a.string("placeholder").unwrap_or_default(), MAX_LABEL);
     let label = cut(a.string("label").unwrap_or(&placeholder), MAX_LABEL);

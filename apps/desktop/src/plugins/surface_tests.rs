@@ -137,6 +137,105 @@ fn rect(rt: &Runtime<App>, key: &str) -> [f32; 4] {
     rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).unwrap_or_else(|| panic!("no {key:?}")).rect
 }
 
+const SECTION: &str = r#"
+const ui = require("@rune/ui");
+module.exports = { activate(ctx) {
+    ctx.AddSettingsPage({ id: "extra", title: "Hello extras", page: "general", render() {
+        const loud = ctx.Get("loud") === true;
+        return ui.settingsList({ title: "Hello" }, [
+            ui.settingsRow({ id: "loud", title: "Greet loudly" },
+                ui.switch({ key: "loud", checked: loud, onChange: (e) => ctx.Set("loud", e.checked) })),
+            ui.settingsRow({ id: "color", title: "Colour" },
+                ui.select({ key: "color", value: ctx.Get("color"), placeholder: "Pick a colour",
+                    options: [{ value: "red", label: "Red" }, { value: "blue", label: "Blue" }],
+                    onChange: (e) => ctx.Set("color", e.value) })),
+        ]);
+    } });
+} };
+"#;
+
+fn on_general(init: &str) -> Runtime<App> {
+    let mut rt = runtime_with(App::with_plugins(vec![hello(init)], None), true);
+    press(&mut rt, Key::Command(','), primary());
+    rt
+}
+
+#[test]
+fn a_section_for_a_host_page_is_drawn_at_its_end_and_not_in_the_rail() {
+    let mut rt = on_general(SECTION);
+    assert_eq!(settings::state(&rt.state).page, Page::General);
+    assert!(!shown(&rt, "settings-nav-hello.extra"), "no page of its own");
+    let language = rect(&rt, "setting-language");
+    let section = rect(&rt, "plugin-section-hello.extra");
+    assert!(section[1] > language[1], "after the page's own rows");
+    assert!(has_text(&rt, "Greet loudly"));
+    click(&mut rt, "loud");
+    assert_eq!(saved(&rt, "loud"), Some(serde_json::json!(true)));
+    click(&mut rt, "settings-nav-appearance");
+    assert!(!shown(&rt, "plugin-section-hello.extra"), "only on its host page");
+}
+
+#[test]
+fn a_section_s_select_opens_and_picks() {
+    let mut rt = on_general(SECTION);
+    click(&mut rt, "hello/color-trigger");
+    assert!(has_text(&rt, "Blue"), "its list is open: {:?}", texts(&rt));
+    click(&mut rt, "option1");
+    assert_eq!(saved(&rt, "color"), Some(serde_json::json!("blue")));
+}
+
+#[test]
+fn two_plugins_sections_on_one_page_keep_their_selects_apart() {
+    let plugin = |id: &str| {
+        let init = format!(
+            r#"const ui = require("@rune/ui");
+            module.exports = {{ activate(ctx) {{
+                ctx.AddSettingsPage({{ id: "extra", title: "{id}", page: "general", render() {{
+                    return ui.settingsList({{ title: "{id}" }}, [ui.settingsRow({{ id: "pick", title: "Pick" }},
+                        ui.select({{ options: [{{ value: "a", label: "A {id}" }}, {{ value: "b", label: "B {id}" }}],
+                            onChange: (e) => ctx.Set("pick", e.value) }}))]);
+                }} }});
+            }} }};"#
+        );
+        let manifest = format!(r#"{{"id":"{id}","name":"{id}","version":"1.0.0"}}"#);
+        Plugin::from_files(Tier::Bundled, [("plugin.json", manifest.as_str()), ("init.js", init.as_str())]).unwrap()
+    };
+    let mut rt = runtime_with(App::with_plugins(vec![plugin("aaa"), plugin("bbb")], None), true);
+    press(&mut rt, Key::Command(','), primary());
+    let trigger = rect(&rt, "bbb/plugin-select-trigger");
+    click(&mut rt, "bbb/plugin-select-trigger");
+    let list = rect(&rt, "bbb/plugin-select-content");
+    assert!(list[1] >= trigger[1] + trigger[3] - 0.5, "its list opens under its own trigger: {list:?} {trigger:?}");
+    assert!(has_text(&rt, "B bbb") && !has_text(&rt, "B aaa"));
+    click(&mut rt, "option1");
+    assert_eq!(rt.state.plugins.get("bbb").unwrap().store_value("pick"), Some(serde_json::json!("b")));
+    assert_eq!(rt.state.plugins.get("aaa").unwrap().store_value("pick"), None);
+}
+
+#[test]
+fn a_select_open_across_a_reload_closes_and_opens_again_working() {
+    let mut rt = on_general(SECTION);
+    click(&mut rt, "hello/color-trigger");
+    rt.state.plugins.reload("hello");
+    rt.frame(0.0);
+    rt.frame(0.0);
+    assert!(!shown(&rt, "option1"), "the old code's list closed");
+    click(&mut rt, "hello/color-trigger");
+    click(&mut rt, "option1");
+    assert_eq!(saved(&rt, "color"), Some(serde_json::json!("blue")));
+}
+
+#[test]
+fn a_section_for_a_page_the_app_does_not_have_fails_the_plugin() {
+    let init = r#"module.exports = { activate(ctx) {
+        ctx.AddSettingsPage({ id: "extra", title: "Hello extras", page: "servers", render() { return null; } });
+    } };"#;
+    let rt = runtime_with(App::with_plugins(vec![hello(init)], None), true);
+    assert_ne!(life(&rt), Life::Running);
+    let error = rt.state.plugins.get("hello").unwrap().error.clone().unwrap_or_default();
+    assert!(error.contains("general, appearance or notifications"), "{error}");
+}
+
 #[test]
 fn a_reloaded_page_s_switch_still_runs_the_plugin() {
     let mut rt = on_page(PAGE);
