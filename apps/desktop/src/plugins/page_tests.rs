@@ -193,6 +193,15 @@ fn the_built_in_plugins_start_cleanly() {
 }
 
 #[test]
+fn the_example_page_says_hello_from_its_header() {
+    let mut rt = runtime_with(App::with_plugins(crate::plugins::bundled(), None), true);
+    press(&mut rt, Key::Command(','), primary());
+    click(&mut rt, "settings-nav-welcome.settings");
+    click(&mut rt, "welcome-hello");
+    assert!(has_text(&rt, "Hello from a plugin"));
+}
+
+#[test]
 fn an_error_shows_as_one_short_line_without_control_or_direction_characters() {
     let long = format!("a\u{202e}b\u{2066}c\td\u{200f}e{}\nsecond line", "x".repeat(1000));
     let shown = crate::plugins::page::one_line(&long);

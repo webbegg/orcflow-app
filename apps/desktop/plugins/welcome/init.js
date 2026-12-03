@@ -118,9 +118,10 @@ module.exports = {
 					]),
 				]);
 			},
-			// Optional: controls at the end of the page's header.
+			// Optional: controls at the end of the page's header. The app keys the root node
+			// it gets, so the button sits in a row to keep its own key.
 			renderActions() {
-				return ui.button({ key: "welcome-hello", label: "Say hello", onPress: hello });
+				return ui.row({ gap: 8 }, [ui.button({ key: "welcome-hello", label: "Say hello", onPress: hello })]);
 			},
 		});
 	},
