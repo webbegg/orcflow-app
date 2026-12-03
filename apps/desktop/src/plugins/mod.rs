@@ -244,6 +244,9 @@ pub struct PluginPage {
     pub id: &'static str,
     pub title: String,
     pub description: String,
+    /// The app's page it's a section of (`page`: `general`, `appearance`, `notifications`), at
+    /// that page's end; `None` for a page of its own in the rail.
+    pub host: Option<&'static str>,
     render: JsFn,
     /// `renderActions`: what it draws at the end of its header.
     actions: Option<JsFn>,
@@ -644,8 +647,21 @@ impl Plugins {
     pub fn pages(&self) -> Vec<(&'static str, String)> {
         self.list
             .iter()
-            .flat_map(|p| p.contribs.borrow().pages_of(p.vm()).map(|pg| (pg.id, pg.title.clone())).collect::<Vec<_>>())
+            .flat_map(|p| p.contribs.borrow().pages_of(p.vm()).filter(|pg| pg.host.is_none()).map(|pg| (pg.id, pg.title.clone())).collect::<Vec<_>>())
             .collect()
+    }
+
+    /// The plugins' sections of the app's page `host` (`general`...), in order.
+    pub fn sections(&self, host: &str) -> Vec<&'static str> {
+        self.list
+            .iter()
+            .flat_map(|p| p.contribs.borrow().pages_of(p.vm()).filter(|pg| pg.host == Some(host)).map(|pg| pg.id).collect::<Vec<_>>())
+            .collect()
+    }
+
+    /// Whether a running plugin has settings page or section `id`.
+    pub fn has_page(&self, id: &str) -> bool {
+        self.list.iter().any(|p| p.contribs.borrow().pages_of(p.vm()).any(|pg| pg.id == id))
     }
 
     /// Writes every plugin's changed values.

@@ -51,6 +51,11 @@ pub fn screen(s: &App, p: &Pal, _cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
         Page::Plugin(id) => crate::plugins::surface::view(s, p, id, layer).unwrap_or_else(|| crate::plugins::page::view(s, p)),
         Page::About => pages::about(p),
     };
+    // The sections plugins add to the page, at its end (`AddSettingsPage({ page })`).
+    let body = match current {
+        Page::General | Page::Appearance | Page::Notifications => body.children(crate::plugins::surface::sections(s, p, current.id(), layer)),
+        _ => body,
+    };
     let content = row().w_full().justify_center().px(32.0).child(col().w_full().max_w(CONTENT_MAX).child(body));
     let scroll = scroller("settings-scroll").build::<App>(p, col().grow(1.0).h_full().min_w(0.0), content);
     row().key("settings").role("region").label(t!("settings.title")).w_full().h_full().child(rail(s, p, current)).child(scroll)
