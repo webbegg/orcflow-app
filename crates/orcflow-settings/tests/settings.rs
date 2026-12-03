@@ -36,6 +36,16 @@ fn defaults_survive_a_json_round_trip() {
 }
 
 #[test]
+fn the_default_animates_even_when_the_os_reduces_motion() {
+    assert!(!Settings::default().reduce_motion.resolve(true));
+    assert!(ReduceMotion::System.resolve(true), "System still follows the OS");
+    for junk in [json!("bogus"), json!(3)] {
+        let s = Settings::from_json(&json!({ "reduceMotion": junk }));
+        assert_eq!(s.reduce_motion, ReduceMotion::Off, "an unknown value falls back to the default");
+    }
+}
+
+#[test]
 fn every_field_survives_a_json_round_trip() {
     let mut s = Settings {
         scheme: Scheme::Light,
