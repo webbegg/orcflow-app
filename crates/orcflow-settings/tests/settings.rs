@@ -28,10 +28,22 @@ fn defaults_survive_a_json_round_trip() {
     assert_eq!(Settings::from_json(&s.to_json()), s);
     assert_eq!(s.scheme, Scheme::System);
     assert_eq!(s.zoom, 1.0);
+    assert_eq!(s.reduce_motion, ReduceMotion::Off, "animations play even when the OS asks to reduce motion");
+    assert_eq!(ReduceMotion::parse(None), ReduceMotion::Off, "a file without the key keeps animations");
     assert!(s.sidebar_on_launch);
     assert!(!s.system_titlebar, "the app draws its own titlebar unless asked not to");
     assert_eq!(s.leader_key, "ctrl+a", "as in tmux");
     assert_eq!(s.key_hints, KeyHints::BottomRight);
+}
+
+#[test]
+fn the_default_animates_even_when_the_os_reduces_motion() {
+    assert!(!Settings::default().reduce_motion.resolve(true));
+    assert!(ReduceMotion::System.resolve(true), "System still follows the OS");
+    for junk in [json!("bogus"), json!(3)] {
+        let s = Settings::from_json(&json!({ "reduceMotion": junk }));
+        assert_eq!(s.reduce_motion, ReduceMotion::Off, "an unknown value falls back to the default");
+    }
 }
 
 #[test]
