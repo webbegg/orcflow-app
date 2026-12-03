@@ -56,6 +56,13 @@ const SCENES: &[Scene] = &[
         show(s, Notice::new("Shortcut taken").body("“Open settings” already has these keys.").kind(Kind::Warning).action("Open settings", "settings.open"));
         show(s, Notice::new("Could not save settings").body("Permission denied (os error 13)").kind(Kind::Error));
     }),
+    ("key-sequence-toast", |s| {
+        use shell::toast::{Kind, Notice, show};
+        s.settings.keybinds.insert("sidebar.toggle".into(), "mod+j mod+s".into());
+        s.settings.keybinds.insert("zoom.in".into(), "mod+j mod+i".into());
+        show(s, Notice::new("Settings saved").kind(Kind::Success));
+        s.kernel.slots.get_mut(&shell::sequence::HELD).0 = vec![rune::Chord::parse("mod+j").unwrap_or_else(|e| panic!("{e}"))];
+    }),
     ("collapsed", |s| *s.sidebar_open = false),
     ("settings", |s| settings::open(s)),
     ("settings-appearance", |s| {
