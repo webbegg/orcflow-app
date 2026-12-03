@@ -105,7 +105,9 @@ fn a_command_the_engine_stops_for_running_too_long_stops_the_plugin() {
     rt.frame(0.016);
     let p = rt.state.plugins.get("hello").unwrap();
     assert_eq!(p.life, Life::Errored, "a VM the engine ended runs nothing more: {:?}", p.error);
-    assert!(failed_with(&rt, "stopped"), "{:?}", rt.state.plugins.get("hello").unwrap().error);
+    // The engine's slice, not the app's budget, stopped it, and the message says so.
+    assert!(failed_with(&rt, "stopped by the script engine"), "{:?}", rt.state.plugins.get("hello").unwrap().error);
+    assert!(failed_with(&rt, "250ms"), "{:?}", rt.state.plugins.get("hello").unwrap().error);
 }
 
 #[test]
@@ -117,8 +119,22 @@ fn a_command_the_engine_stops_for_memory_says_so() {
     rt.frame(0.016);
     let p = rt.state.plugins.get("hello").unwrap();
     assert_eq!(p.life, Life::Errored, "{:?}", p.error);
-    let error = p.error.as_deref().unwrap_or_default().to_lowercase();
-    assert!(error.contains("memory"), "names the limit it ran into, not only time: {error:?}");
+    let error = p.error.as_deref().unwrap_or_default();
+    assert!(error.contains("stopped by the script engine") && error.contains("memory limit"), "names the limit it ran into: {error:?}");
+}
+
+#[test]
+fn an_error_the_plugin_logs_is_not_taken_for_why_the_engine_stopped_it() {
+    let mut rt = with(r#"module.exports = { activate(ctx) {
+        ctx.AddCommand({ id: "hello.say", title: "Say", run() { console.error("my own memory limit message"); } });
+        ctx.AddCommand({ id: "hello.spin", title: "Spin", run() { while (true) {} } });
+    } };"#);
+    run_from_palette(&mut rt, "hello.say");
+    run_from_palette(&mut rt, "hello.spin");
+    rt.frame(0.016);
+    let error = rt.state.plugins.get("hello").unwrap().error.clone().unwrap_or_default();
+    assert!(!error.contains("my own"), "{error:?}");
+    assert!(error.contains("250ms"), "{error:?}");
 }
 
 #[test]
