@@ -60,6 +60,9 @@ pub struct Pal {
     pub success: Color,
     pub danger: Color,
     pub warning: Color,
+    /// `warning` for words: the same hue, darkened or lightened until it reads at 4.5:1 on the
+    /// window and its sections (the light themes' yellows are icon colours, too faint for text).
+    pub warning_text: Color,
     pub bg_accent: Color,
     /// `--icon-interactive-base`: the code views' gutter `+`.
     pub interactive: Color,
@@ -466,6 +469,7 @@ fn build(theme: usize, dark: bool, raised: bool) -> Pal {
         success,
         danger,
         warning: c("state-fg-warning"),
+        warning_text: readable(c("state-fg-warning"), &[c("background-bg-base"), c("background-bg-layer-01")], dark),
         bg_accent: c("background-bg-accent"),
         interactive: c("icon-interactive-base"),
         search_bg: t.alpha(layer2, 0.6),
@@ -625,6 +629,27 @@ pub(crate) fn mix_lab(a: Color, b: Color, t: f32) -> Color {
     Color { r, g, b: b2, a: a.a + (b.a - a.a) * t }
 }
 /// The tokens for an appearance in this thread's theme (`themes::active`), built once each.
+/// WCAG contrast of two colours.
+fn contrast(a: Color, b: Color) -> f32 {
+    let (la, lb) = (a.luminance(), b.luminance());
+    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+}
+
+/// `fg`, kept as it is if it reads at 4.5:1 on every one of `bgs`, else darkened (light) or
+/// lightened (dark) in small steps until it does, its hue kept.
+fn readable(fg: Color, bgs: &[Color], dark: bool) -> Color {
+    const AA: f32 = 4.5;
+    let step = if dark { 1.04 } else { 0.96 };
+    let mut c = fg;
+    for _ in 0..60 {
+        if bgs.iter().all(|&bg| contrast(c, bg) >= AA) {
+            break;
+        }
+        c = c.brightness(step);
+    }
+    c
+}
+
 pub fn pal(dark: bool) -> &'static Pal {
     type PalKey = (usize, u64, bool, bool, bool);
     static PALS: [[[OnceLock<Pal>; 2]; 2]; 2] = [const { [const { [const { OnceLock::new() }; 2] }; 2] }; 2];

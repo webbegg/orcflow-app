@@ -251,7 +251,7 @@ fn shortcut_row(s: &App, p: &Pal, c: &Cmd, capture: &Capture) -> El {
     let note = gave_way.map(|owner| {
         let owner = commands::get(s, owner).map_or_else(|| owner.to_owned(), |o| o.title);
         let body = t!("settings.shortcuts.gave_way").replace("{command}", &owner);
-        text(body).key(format!("shortcut-{id}-clash")).font(UI_SMALL).color(p.warning).truncate()
+        text(body).key(format!("shortcut-{id}-clash")).font(UI_SMALL).color(p.warning_text).truncate()
     });
     let name = col().grow(1.0).shrink().min_w(0.0).gap(2.0).child(text(c.title.clone()).font(UI).color(p.text).truncate()).children(note);
     row().key(key).w_full().py(10.0).gap(16.0).center_y().children(mark).child(name).child(keys)

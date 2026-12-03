@@ -201,7 +201,8 @@ fn with_plugin_keybind(keybind: &str) -> rune::Runtime<App> {
     );
     let files = [("plugin.json", r#"{"id":"hello","name":"Hello","version":"1.0.0"}"#), ("init.luau", init.as_str())];
     let plugin = orcflow_plugin::Plugin::from_files(orcflow_plugin::Tier::Bundled, files).unwrap();
-    let mut rt = runtime_with(App::with_plugins(vec![plugin], None), true);
+    // Light, where the warning yellow is too faint for words.
+    let mut rt = runtime_with(App::with_plugins(vec![plugin], None), false);
     press(&mut rt, Key::Command(','), primary());
     click(&mut rt, "settings-nav-shortcuts");
     rt
@@ -211,6 +212,8 @@ fn with_plugin_keybind(keybind: &str) -> rune::Runtime<App> {
 fn a_plugin_shortcut_that_gives_way_says_which_command_has_it() {
     let rt = with_plugin_keybind("mod+b");
     assert!(shown(&rt, "shortcut-hello.greet-clash"), "marked");
+    let colour = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("shortcut-hello.greet-clash")).and_then(|e| e.text_color);
+    assert_eq!(colour, Some(orcflow_ui::palette::pal(false).warning_text), "in the warning tone made for words");
     let note = texts(&rt).into_iter().find(|t| t.contains("Toggle sidebar")).unwrap_or_default();
     assert!(note.contains("Toggle sidebar"), "names the command that has the keys: {:?}", texts(&rt));
 
