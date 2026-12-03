@@ -120,7 +120,12 @@ pub fn view(s: &App, p: &Pal, id: &'static str, layer: &mut Vec<El>) -> Option<E
 pub fn sections(s: &App, p: &Pal, host: &str, layer: &mut Vec<El>) -> Vec<El> {
     let ids = s.plugins.sections(host);
     ids.into_iter()
-        .filter_map(|id| Some(col().key(format!("plugin-section-{id}")).w_full().child(draw(s, p, id, layer)?.body)))
+        .filter_map(|id| {
+            let key = format!("plugin-section-{id}");
+            // Lit while a settings search result reveals it.
+            let mark = crate::settings::search::reveal_mark_around(p, &key, 12.0, 12.0);
+            Some(col().key(key).w_full().children(mark).child(draw(s, p, id, layer)?.body))
+        })
         .collect()
 }
 

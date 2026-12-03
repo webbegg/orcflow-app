@@ -175,3 +175,29 @@ fn shortcuts_and_plugin_pages_are_found() {
     assert_eq!(state(&rt.state).page, Page::Plugin("welcome.settings"));
     assert!(state(&rt.state).find.reveal_row().is_none(), "a page reveals no row");
 }
+
+#[test]
+fn a_plugin_s_section_is_found_on_its_host_page() {
+    let init = r#"const ui = require("@rune/ui");
+    module.exports = { activate(ctx) {
+        ctx.AddSettingsPage({ id: "extra", title: "Greeting style", description: "How loudly to say hello.",
+            page: "appearance", render() { return ui.settingsList({ title: "Greeting style" }, []); } });
+    } };"#;
+    let hello = orcflow_plugin::Plugin::from_files(
+        orcflow_plugin::Tier::Bundled,
+        [("plugin.json", r#"{"id":"hello","name":"Hello","version":"1.0.0"}"#), ("init.js", init)],
+    )
+    .unwrap();
+    let mut rt = runtime_with(App::with_plugins(vec![hello], None), true);
+    search_for(&mut rt, "loudly");
+    let list = search::shown(&rt.state).0;
+    let found = list.iter().find(|e| e.title == "Greeting style").expect("found by its description");
+    assert_eq!(found.page, Page::Appearance);
+    assert!(!found.top, "a section, not a page");
+    assert_eq!(found.where_, "Appearance");
+    assert!(!list.iter().any(|e| e.page == Page::Plugin("hello.extra")), "no page of its own");
+    press(&mut rt, Key::Enter, Mods::default());
+    assert_eq!(state(&rt.state).page, Page::Appearance);
+    assert_eq!(state(&rt.state).find.reveal_row(), Some("plugin-section-hello.extra"));
+    assert!(shown(&rt, "search-reveal"), "the section is lit");
+}
