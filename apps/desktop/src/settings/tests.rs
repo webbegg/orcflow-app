@@ -200,3 +200,20 @@ fn search_finds_the_notification_settings() {
         assert!(rows.iter().any(|r| r == id), "{id} in {rows:?}");
     }
 }
+
+#[test]
+fn a_page_taller_than_the_window_scrolls_inside_the_panel() {
+    let mut rt = runtime();
+    rt.state.change_settings(|s| s.zoom = 1.5);
+    open_settings(&mut rt);
+    click(&mut rt, "settings-nav-shortcuts");
+    rt.frame(0.0);
+    let rect = |key: &str| rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).map(|e| e.rect).unwrap();
+    let window_h = crate::WINDOW_SIZE.1;
+    let page = rect("settings-shortcuts");
+    assert!(page[3] > window_h, "the page is taller than the window: {page:?}");
+    for key in ["panel", "settings", "settings-scroll"] {
+        let r = rect(key);
+        assert!(r[1] + r[3] <= window_h + 0.5, "{key} ends inside the window: {r:?}");
+    }
+}

@@ -77,6 +77,8 @@ fn shell(s: &App, p: &Pal, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
         .key("panel")
         .role("main")
         .grow(1.0)
+        // Never taller than the room left: a long page scrolls inside it.
+        .min_h(0.0)
         .ml(if open { 0.0 } else { PANEL_INSET })
         .mt(ch.top())
         .mr(PANEL_INSET)
