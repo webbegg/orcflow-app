@@ -419,7 +419,8 @@ pub struct Plugins {
     /// The folders plugin folders are found in, and the tier of what's found there.
     pub(crate) roots: Vec<(Tier, PathBuf)>,
     /// A plugin page's open select, and which plugin's.
-    open_select: Option<(String, OpenSelect)>,
+    /// The plugin and VM it was opened under, and the select.
+    open_select: Option<(String, Option<u64>, OpenSelect)>,
     /// What a field edits once its plugin is gone.
     scratch: rune::TextEdit,
     /// Plugins whose folders changed, as the watcher reports them.
@@ -520,7 +521,7 @@ impl Plugins {
         {
             eprintln!("orcflow: couldn't save plugin {}'s data: {e}", p.id());
         }
-        if self.open_select.as_ref().is_some_and(|(id, _)| id == p.id()) {
+        if self.open_select.as_ref().is_some_and(|(id, _, _)| id == p.id()) {
             self.open_select = None;
         }
         if self.escaped.as_ref().is_some_and(|(id, _)| id == p.id()) {
@@ -561,19 +562,22 @@ impl Plugins {
         Some(text)
     }
 
-    /// The open select of a plugin page, if any.
+    /// The open select of a plugin page, if any: one opened under a VM that has since stopped
+    /// (a reload) holds that VM's `onChange`, and counts as closed.
     pub fn open_select(&self) -> Option<&OpenSelect> {
-        self.open_select.as_ref().map(|(_, s)| s)
+        let (plugin, vm, select) = self.open_select.as_ref()?;
+        (self.get(plugin).and_then(Loaded::vm) == *vm).then_some(select)
     }
 
     /// Opens `select` of plugin `plugin`, or closes it if it's the one open.
     pub fn toggle_select(&mut self, plugin: &str, select: OpenSelect) {
         let same = self.open_select().is_some_and(|o| o.page == select.page && o.key == select.key);
-        self.open_select = (!same).then(|| (plugin.to_owned(), select));
+        let vm = self.get(plugin).and_then(Loaded::vm);
+        self.open_select = (!same).then(|| (plugin.to_owned(), vm, select));
     }
 
-    pub fn close_select(&mut self) -> Option<(String, OpenSelect)> {
-        self.open_select.take()
+    pub fn close_select(&mut self) {
+        self.open_select = None;
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &Loaded> {

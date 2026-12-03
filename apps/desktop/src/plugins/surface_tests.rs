@@ -178,8 +178,49 @@ fn a_section_for_a_host_page_is_drawn_at_its_end_and_not_in_the_rail() {
 #[test]
 fn a_section_s_select_opens_and_picks() {
     let mut rt = on_general(SECTION);
-    click(&mut rt, "color-trigger");
+    click(&mut rt, "hello/color-trigger");
     assert!(has_text(&rt, "Blue"), "its list is open: {:?}", texts(&rt));
+    click(&mut rt, "option1");
+    assert_eq!(saved(&rt, "color"), Some(serde_json::json!("blue")));
+}
+
+#[test]
+fn two_plugins_sections_on_one_page_keep_their_selects_apart() {
+    let plugin = |id: &str| {
+        let init = format!(
+            r#"const ui = require("@rune/ui");
+            module.exports = {{ activate(ctx) {{
+                ctx.AddSettingsPage({{ id: "extra", title: "{id}", page: "general", render() {{
+                    return ui.settingsList({{ title: "{id}" }}, [ui.settingsRow({{ id: "pick", title: "Pick" }},
+                        ui.select({{ options: [{{ value: "a", label: "A {id}" }}, {{ value: "b", label: "B {id}" }}],
+                            onChange: (e) => ctx.Set("pick", e.value) }}))]);
+                }} }});
+            }} }};"#
+        );
+        let manifest = format!(r#"{{"id":"{id}","name":"{id}","version":"1.0.0"}}"#);
+        Plugin::from_files(Tier::Bundled, [("plugin.json", manifest.as_str()), ("init.js", init.as_str())]).unwrap()
+    };
+    let mut rt = runtime_with(App::with_plugins(vec![plugin("aaa"), plugin("bbb")], None), true);
+    press(&mut rt, Key::Command(','), primary());
+    let trigger = rect(&rt, "bbb/plugin-select-trigger");
+    click(&mut rt, "bbb/plugin-select-trigger");
+    let list = rect(&rt, "bbb/plugin-select-content");
+    assert!(list[1] >= trigger[1] + trigger[3] - 0.5, "its list opens under its own trigger: {list:?} {trigger:?}");
+    assert!(has_text(&rt, "B bbb") && !has_text(&rt, "B aaa"));
+    click(&mut rt, "option1");
+    assert_eq!(rt.state.plugins.get("bbb").unwrap().store_value("pick"), Some(serde_json::json!("b")));
+    assert_eq!(rt.state.plugins.get("aaa").unwrap().store_value("pick"), None);
+}
+
+#[test]
+fn a_select_open_across_a_reload_closes_and_opens_again_working() {
+    let mut rt = on_general(SECTION);
+    click(&mut rt, "hello/color-trigger");
+    rt.state.plugins.reload("hello");
+    rt.frame(0.0);
+    rt.frame(0.0);
+    assert!(!shown(&rt, "option1"), "the old code's list closed");
+    click(&mut rt, "hello/color-trigger");
     click(&mut rt, "option1");
     assert_eq!(saved(&rt, "color"), Some(serde_json::json!("blue")));
 }

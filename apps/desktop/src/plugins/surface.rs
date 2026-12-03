@@ -52,10 +52,21 @@ struct Drawing {
     editors: Vec<TextEdit>,
     /// The key of its open select.
     open: Option<String>,
+    /// A section: it shares its page with other plugins' sections.
+    section: bool,
 }
 
 thread_local! {
     static DRAWING: RefCell<Option<Drawing>> = const { RefCell::new(None) };
+}
+
+/// A select's or field's `key` as the app keys it: in a section, `<plugin>/<key>`, so two
+/// plugins' sections on one page, each with a select keyed alike, don't reach each other's.
+fn scoped(key: String) -> String {
+    DRAWING.with_borrow(|d| match d {
+        Some(d) if d.section => format!("{}/{key}", d.plugin),
+        _ => key,
+    })
 }
 
 /// The palette, text style and nodes every plugin VM starts with.
@@ -125,11 +136,11 @@ struct Drawn {
 fn draw(s: &App, p: &Pal, id: &'static str, layer: &mut Vec<El>) -> Option<Drawn> {
     let plugin = s.plugins.list.iter().find(|pl| pl.contribs.borrow().pages_of(pl.vm()).any(|pg| pg.id == id))?;
     let script = plugin.script.as_ref()?;
-    let (title, description, render, actions) = {
+    let (title, description, render, actions, section) = {
         let contribs = plugin.contribs.borrow();
         let PluginPage { title, description, render, actions, host, .. } = contribs.pages_of(plugin.vm()).find(|pg| pg.id == id)?;
         // A section has no header for its actions.
-        (title.clone(), description.clone(), render.clone(), actions.clone().filter(|_| host.is_none()))
+        (title.clone(), description.clone(), render.clone(), actions.clone().filter(|_| host.is_none()), host.is_some())
     };
     let open = s.plugins.open_select().filter(|o| o.page == id);
     // Its fields' state, by count of edits rather than by text, which may be secret.
@@ -143,7 +154,7 @@ fn draw(s: &App, p: &Pal, id: &'static str, layer: &mut Vec<El>) -> Option<Drawn
     // handlers that VM's functions, could be kept and every press go nowhere.
     plugin.vm().hash(&mut state);
     let version = script.version() ^ (p.theme as u64).rotate_left(40) ^ p.generation.rotate_left(52) ^ state.finish();
-    let drawing = Drawing { plugin: plugin.id().to_owned(), page: id, editors: plugin.editors().to_vec(), open: open.map(|o| o.key.clone()) };
+    let drawing = Drawing { plugin: plugin.id().to_owned(), page: id, editors: plugin.editors().to_vec(), open: open.map(|o| o.key.clone()), section };
     DRAWING.with_borrow_mut(|d| *d = Some(drawing));
     let body = Meter::timed(&plugin.meter, || script.render_fn::<App>(&format!("settings-page:{id}"), version, p.dark, &render, &[]));
     let actions = actions.map(|f| Meter::timed(&plugin.meter, || script.render_fn::<App>(&format!("settings-page-actions:{id}"), version, p.dark, &f, &[])));
@@ -331,7 +342,7 @@ fn field(a: &mut NodeArgs) -> Result<El, String> {
     DRAWING.with_borrow(|d| {
         let d = d.as_ref().ok_or("ui.field draws only on a settings page")?;
         let edit = d.editors.get(i).ok_or_else(|| format!("ui.field: no editor {i} (make one with ctx.CreateEditor)"))?;
-        let key = a.string("key").map_or_else(|| format!("plugin-field-{i}"), str::to_owned);
+        let key = scoped(a.string("key").map_or_else(|| format!("plugin-field-{i}"), str::to_owned));
         let placeholder = cut(a.string("placeholder").unwrap_or_default(), MAX_LABEL);
         let off = a.flag("disabled");
         let on_edit = editor_of(d.plugin.clone(), i);
@@ -455,7 +466,7 @@ fn editor_of(plugin: String, i: usize) -> impl for<'a> Fn(&'a mut App) -> &'a mu
 /// `ui.select`: the trigger; its list is drawn by [`view`] while it's open.
 fn select(a: &mut NodeArgs) -> Result<El, String> {
     let p = p(a);
-    let key = a.string("key").unwrap_or("plugin-select").to_owned();
+    let key = scoped(a.string("key").unwrap_or("plugin-select").to_owned());
     let current = a.string("value").unwrap_or_default().to_owned();
     let placeholder = cut(a.string("placeholder").unwrap_or_default(), MAX_LABEL);
     let label = cut(a.string("label").unwrap_or(&placeholder), MAX_LABEL);
