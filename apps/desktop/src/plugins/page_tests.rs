@@ -231,11 +231,16 @@ fn desk() -> Result<Snapshot, String> {
     if n > 0 {
         windows.push(window(4, "Finder", "Downloads", false));
     }
-    Ok(Snapshot { windows, titles: true })
+    Ok(Snapshot { windows, titles: true, truncated: false })
 }
 
 fn hidden_titles() -> Result<Snapshot, String> {
-    Ok(Snapshot { windows: vec![window(1, "Rex", "", true)], titles: false })
+    Ok(Snapshot { windows: vec![window(1, "Rex", "", true)], titles: false, truncated: false })
+}
+
+/// A list cut at its cap.
+fn capped() -> Result<Snapshot, String> {
+    Ok(Snapshot { windows: vec![window(1, "Rex", "zsh", true), window(2, "Rex", "vim", true)], titles: true, truncated: true })
 }
 
 fn no_list() -> Result<Snapshot, String> {
@@ -291,6 +296,19 @@ fn the_windows_command_counts_them() {
     press(&mut rt, Key::Command('k'), primary());
     click(&mut rt, "palette-row-windows.count");
     assert!(has_text(&rt, "windows in"), "{:?}", texts(&rt));
+}
+
+#[test]
+fn a_cut_list_never_reads_as_complete() {
+    let mut rt = on_windows_page(capped);
+    for words in ["2+ windows in 1 app", "Only the front-most 2 are listed"] {
+        assert!(has_text(&rt, words), "{words:?} in {:?}", texts(&rt));
+    }
+    press(&mut rt, Key::Escape, Default::default());
+    press(&mut rt, Key::Command('k'), primary());
+    click(&mut rt, "palette-row-windows.count");
+    assert!(has_text(&rt, "lists each one"), "the toast shows: {:?}", texts(&rt));
+    assert!(!has_text(&rt, "2 windows"), "the toast counts a floor: {:?}", texts(&rt));
 }
 
 #[test]

@@ -3,7 +3,7 @@
 
 const ui = require("@rune/ui");
 
-// The system's windows now: `{ windows, titles }`, or `{ error }` where there is no list.
+// The system's windows now: `{ windows, titles, truncated }`, or `{ error }` where there is no list.
 function list(ctx) {
 	try {
 		return ctx.ListWindows();
@@ -25,8 +25,10 @@ function byApp(windows) {
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-function summary(windows) {
-	return `${plural(windows.length, "window", "windows")} in ${plural(byApp(windows).length, "app", "apps")}`;
+// "3 windows in 2 apps"; with `truncated`, "500+ windows in …", the count being a floor.
+function summary(windows, truncated) {
+	const count = truncated ? `${windows.length}+ windows` : plural(windows.length, "window", "windows");
+	return `${count} in ${plural(byApp(windows).length, "app", "apps")}`;
 }
 
 function describe(w) {
@@ -53,7 +55,7 @@ module.exports = {
 					.slice(0, 5)
 					.map((a) => `${a.name} ${a.windows.length}`)
 					.join(" · ");
-				ctx.Toast(summary(s.windows), `${top}\nSettings › Windows lists each one.`);
+				ctx.Toast(summary(s.windows, s.truncated), `${top}\nSettings › Windows lists each one.`);
 			},
 		});
 
@@ -78,10 +80,11 @@ module.exports = {
 						),
 					),
 				);
-				const note = s.titles ? "Front to back, as macOS stacks them." : HIDDEN_TITLES;
+				const order = s.titles ? "Front to back, as macOS stacks them." : HIDDEN_TITLES;
+				const note = s.truncated ? `${order} Only the front-most ${s.windows.length} are listed.` : order;
 				return ui.col({ gap: 24 }, [
 					ui.settingsList({ key: "windows-summary" }, [
-						ui.settingsRow({ id: "windows-summary", title: summary(s.windows), description: note }, refresh),
+						ui.settingsRow({ id: "windows-summary", title: summary(s.windows, s.truncated), description: note }, refresh),
 					]),
 					...apps,
 				]);

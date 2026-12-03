@@ -32,6 +32,13 @@ fn an_untitled_window_is_kept_only_while_it_shows() {
 }
 
 #[test]
+fn a_title_of_only_hidden_characters_is_no_title() {
+    // It would reach the plugin empty, so it must not make a hidden placeholder count as a window.
+    let got = titles(vec![raw("Ghost", "\u{200e}\u{202e}\n", 54.0, 54.0, false)]);
+    assert!(got.is_empty(), "{got:?}");
+}
+
+#[test]
 fn strips_and_placeholders_apps_keep_are_not_windows() {
     let mut menu = raw("Finder", "Item-0", 1920.0, 24.0, true);
     menu.layer = 25;
@@ -60,7 +67,13 @@ fn names_and_titles_read_as_one_line_and_are_cut() {
 #[test]
 fn the_list_is_capped() {
     let many: Vec<Raw> = (0..MAX_WINDOWS + 5).map(|i| raw("App", &format!("w{i}"), 800.0, 600.0, true)).collect();
-    assert_eq!(snapshot(many, true).windows.len(), MAX_WINDOWS);
+    let s = snapshot(many, true);
+    assert_eq!(s.windows.len(), MAX_WINDOWS);
+    assert!(s.truncated, "the plugin is told the list is cut");
+    assert_eq!(s.to_json()["truncated"], true);
+
+    let few: Vec<Raw> = (0..MAX_WINDOWS).map(|i| raw("App", &format!("w{i}"), 800.0, 600.0, true)).collect();
+    assert!(!snapshot(few, true).truncated, "exactly the cap is the whole list");
 }
 
 #[test]

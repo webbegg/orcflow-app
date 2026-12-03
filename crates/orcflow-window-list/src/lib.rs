@@ -43,6 +43,8 @@ pub struct Raw {
 pub struct List {
     pub entries: Vec<Raw>,
     pub titles: bool,
+    /// Whether the system had more than [`MAX_ENTRIES`] entries, the back-most left out.
+    pub truncated: bool,
 }
 
 /// Entries read at most.
@@ -70,13 +72,15 @@ mod mac {
         let titles = CGPreflightScreenCaptureAccess();
         let options = CGWindowListOption::OptionAll | CGWindowListOption::ExcludeDesktopElements;
         let all = CGWindowListCopyWindowInfo(options, kCGNullWindowID).ok_or("macOS gave no list of windows")?;
-        let entries = objects(&all)
+        let all = objects(&all);
+        let truncated = all.len() > MAX_ENTRIES;
+        let entries = all
             .iter()
             .take(MAX_ENTRIES)
             .filter_map(|entry| entry.downcast::<CFDictionary>().ok())
             .map(|d| read(string_keyed(&d)))
             .collect();
-        Ok(List { entries, titles })
+        Ok(List { entries, titles, truncated })
     }
 
     /// One entry. Its keys' values are the keys' names: `kCGWindowOwnerName` is

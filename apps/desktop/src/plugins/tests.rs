@@ -588,7 +588,7 @@ fn two_windows() -> Result<windows::Snapshot, String> {
         h: 600.0,
         on_screen,
     };
-    Ok(windows::Snapshot { windows: vec![window(1, "Rex", "zsh", true), window(2, "Chrome", "Docs", false)], titles: true })
+    Ok(windows::Snapshot { windows: vec![window(1, "Rex", "zsh", true), window(2, "Chrome", "Docs", false)], titles: true, truncated: false })
 }
 
 fn no_windows() -> Result<windows::Snapshot, String> {
