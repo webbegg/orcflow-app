@@ -15,10 +15,15 @@
 //! Each plugin's total time in its VM is capped by a [`Budget`], and its output by a
 //! [`LogThrottle`].
 //!
+//! A plugin with a folder reloads from it when its files change ([`hot`]) or its Reload is
+//! pressed. An installed one whose code changed waits for approval again; a folder that no
+//! longer reads leaves the running code as it is and says why.
+//!
 //! Script code never holds the app: what it asks for queues as a [`Request`] and is carried out
 //! once the VM returns, by [`drain`].
 
 mod ctx;
+pub mod hot;
 pub mod page;
 mod store;
 pub mod surface;
@@ -379,6 +384,9 @@ pub struct Plugins {
     open_select: Option<(String, OpenSelect)>,
     /// What a field edits once its plugin is gone.
     scratch: rune::TextEdit,
+    /// Plugins whose folders changed, as the watcher reports them.
+    hot: hot::Channel,
+    watch: Option<hot::Watch>,
 }
 
 /// The plugins built into the app.
@@ -502,10 +510,35 @@ impl Plugins {
         self.list.iter_mut().find(|p| p.id() == id)
     }
 
-    /// Restarts plugin `id` on the next poll.
+    /// Restarts plugin `id` on the next poll, with its folder's files as they are now. If the
+    /// folder no longer reads, it keeps running as it is and says why.
     pub fn reload(&mut self, id: &str) {
-        if let Some(p) = self.get_mut(id) {
+        if let Some(p) = self.get_mut(id)
+            && p.read_again().is_some()
+        {
             p.queued.push(Event::Reload);
+        }
+    }
+
+    /// Reads plugin `id`'s folder again, and restarts it if its code changed.
+    pub fn refresh(&mut self, id: &str) {
+        if let Some(p) = self.get_mut(id)
+            && p.read_again() == Some(true)
+        {
+            p.queued.push(Event::Reload);
+        }
+    }
+
+    /// Where to report a plugin whose folder changed.
+    pub fn hot(&self) -> hot::Sender {
+        self.hot.sender()
+    }
+
+    /// Starts checking the plugins' folders for changes (see [`hot`]).
+    pub fn watch(&mut self, waker: rune::Waker) {
+        let dirs: Vec<(String, PathBuf)> = self.list.iter().filter_map(|p| Some((p.id().to_owned(), p.plugin.dir.clone()?))).collect();
+        if !dirs.is_empty() {
+            self.watch = Some(hot::watch(dirs, hot::INTERVAL, self.hot.sender(), waker));
         }
     }
 
@@ -547,6 +580,10 @@ impl Plugins {
     /// events until it gets it. Returns whether anything changed.
     fn step(&mut self, settings: &orcflow_settings::Settings, now: f64, tx: &mut Tx) -> bool {
         let mut changed = false;
+        for id in self.hot.take() {
+            self.refresh(&id);
+            changed = true;
+        }
         let requests = self.requests.clone();
         for p in &mut self.list {
             let off = settings.plugins_disabled.contains(p.id());
@@ -606,6 +643,29 @@ impl Plugins {
 }
 
 impl Loaded {
+    /// Reads its folder again (one built in has none). Its files are replaced only by a plugin
+    /// that reads and keeps its id; otherwise it keeps what it has and says why in `error`.
+    /// Returns whether its files changed, `None` if they couldn't be read. An installed plugin
+    /// whose files changed needs approval again, since approval is of its digest.
+    fn read_again(&mut self) -> Option<bool> {
+        let Some(dir) = self.plugin.dir.clone() else { return Some(false) };
+        match orcflow_plugin::read_dir(&dir, self.plugin.tier) {
+            Ok(next) if next.manifest.id != self.plugin.manifest.id => {
+                self.error = Some(format!("Couldn't reload: its id changed to \"{}\"; restart Orcflow to load it.", next.manifest.id));
+                None
+            }
+            Ok(next) if next.digest == self.plugin.digest => Some(false),
+            Ok(next) => {
+                self.plugin = next;
+                Some(true)
+            }
+            Err(e) => {
+                self.error = Some(format!("Couldn't reload: {e}"));
+                None
+            }
+        }
+    }
+
     /// Starts a fresh VM; `Booted` or `Failed` for the life machine.
     fn boot(&mut self, requests: &Rc<RefCell<Vec<Request>>>) -> Event {
         self.shut_down();
@@ -731,9 +791,12 @@ impl Feature<App> for PluginsFeature {
             false
         });
         b.add_close("plugins.flush", |s: &mut App| s.plugins.flush());
+        b.add_setup("plugins.watch", |s: &mut App, waker| s.plugins.watch(waker));
     }
 }
 
+#[cfg(test)]
+mod hot_tests;
 #[cfg(test)]
 mod page_tests;
 #[cfg(test)]

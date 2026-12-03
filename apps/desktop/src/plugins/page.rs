@@ -77,7 +77,8 @@ fn plugin_row(p: &Pal, plugin: &Loaded, approval: Approval) -> El {
     if !m.description.is_empty() {
         about = about.child(text(m.description.clone()).key("about").font(UI).color(p.muted).wrap());
     }
-    if let Some(error) = plugin.error.as_ref().filter(|_| plugin.life != Life::Running) {
+    // Also while it runs: a reload that couldn't read its folder left the old code running.
+    if let Some(error) = &plugin.error {
         let first = error.lines().next().unwrap_or_default().to_owned();
         about = about.child(text(first).key(format!("plugin-{id}-error")).font(UI).color(p.danger).wrap().selectable(true));
     }

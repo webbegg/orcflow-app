@@ -114,6 +114,34 @@ fn walk(dir: &Path, prefix: &str, depth: usize, out: &mut BTreeMap<String, Strin
     Ok(())
 }
 
+/// A cheap summary of the kept files in `dir` (paths, sizes, modification times), never
+/// following a symlink: what a watcher compares to see that a plugin changed, without reading it.
+/// `None` when the folder can't be listed.
+pub fn fingerprint(dir: &Path) -> Option<u64> {
+    use std::hash::{Hash, Hasher};
+    fn walk(dir: &Path, prefix: &str, depth: usize, seen: &mut usize, h: &mut impl Hasher) -> std::io::Result<()> {
+        let mut entries: Vec<_> = fs::read_dir(dir)?.flatten().collect();
+        entries.sort_by_key(|e| e.file_name());
+        for entry in entries {
+            let Some(name) = entry.file_name().to_str().map(str::to_owned) else { continue };
+            let rel = format!("{prefix}{name}");
+            let Ok(meta) = entry.path().symlink_metadata() else { continue };
+            if meta.is_dir() {
+                if depth < MAX_DEPTH && !name.starts_with('.') && name != "node_modules" {
+                    walk(&entry.path(), &format!("{rel}/"), depth + 1, seen, h)?;
+                }
+            } else if meta.is_file() && kept(&rel) && *seen < MAX_FILES {
+                *seen += 1;
+                (rel, meta.len(), meta.modified().ok()).hash(h);
+            }
+        }
+        Ok(())
+    }
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    walk(dir, "", 0, &mut 0, &mut h).ok()?;
+    Some(h.finish())
+}
+
 /// Reads the file `checked` described (from `symlink_metadata`, so not a link), refusing it if
 /// the path now opens something else (swapped for a link to a file outside the plugin, say), and
 /// reading at most [`MAX_FILE_BYTES`] whatever its size is now.
