@@ -58,6 +58,8 @@ pub const MAX_COMMANDS: usize = 64;
 /// Characters in a command id after the `<plugin>.` prefix, and in a command title.
 pub const MAX_NAME: usize = 64;
 pub const MAX_TITLE: usize = 120;
+/// A toast button's label: one short line in the card.
+pub const MAX_ACTION_LABEL: usize = 32;
 /// Characters kept of a toast's title and body.
 pub const MAX_TOAST_TITLE: usize = 200;
 pub const MAX_TOAST_BODY: usize = 1000;

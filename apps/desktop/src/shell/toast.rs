@@ -69,6 +69,8 @@ impl Kind {
 pub struct Action {
     pub label: String,
     pub command: String,
+    /// A plugin's toast: runs plugin commands only, never the app's, whatever the id says.
+    pub plugins_only: bool,
 }
 
 /// What a toast says.
@@ -99,7 +101,14 @@ impl Notice {
 
     #[must_use]
     pub fn action(mut self, label: impl Into<String>, command: impl Into<String>) -> Self {
-        self.action = Some(Action { label: label.into(), command: command.into() });
+        self.action = Some(Action { label: label.into(), command: command.into(), plugins_only: false });
+        self
+    }
+
+    /// The action a plugin asked for: it can't reach the app's commands.
+    #[must_use]
+    pub fn plugin_action(mut self, label: impl Into<String>, command: impl Into<String>) -> Self {
+        self.action = Some(Action { label: label.into(), command: command.into(), plugins_only: true });
         self
     }
 }
@@ -243,9 +252,10 @@ pub fn render(s: &App, cx: &mut Cx<App>) -> Vec<El> {
 }
 
 /// Runs the action's command, then closes toast `id`.
-fn act(s: &mut App, id: u64, command: &str, tx: &mut Tx) {
-    if !crate::commands::run(s, command, tx) {
-        eprintln!("toast action: no command {command:?}");
+fn act(s: &mut App, id: u64, a: &Action, tx: &mut Tx) {
+    let ran = if a.plugins_only { crate::plugins::run_command(s, &a.command, tx) } else { crate::commands::run(s, &a.command, tx) };
+    if !ran {
+        eprintln!("toast action: no command {:?}", a.command);
     }
     dismiss(s, id);
 }
@@ -260,7 +270,7 @@ fn card(p: &Pal, t: &Toast, top: bool) -> El {
     });
     let body = (!n.body.is_empty()).then(|| text(n.body.clone()).key(format!("toast-{id}-body")).font(BODY).color(p.muted).wrap().w_full());
     let action = n.action.as_ref().map(|a| {
-        let command = a.command.clone();
+        let action = a.clone();
         row()
             .key(format!("toast-{id}-action"))
             .role("button")
@@ -275,7 +285,7 @@ fn card(p: &Pal, t: &Toast, top: bool) -> El {
             .hover(p.hover)
             .press(p.pressed)
             .hover_motion(HOVER_FADE, HOVER_FADE)
-            .on_press_tx(move |s: &mut App, tx: &mut Tx| act(s, id, &command, tx))
+            .on_press_tx(move |s: &mut App, tx: &mut Tx| act(s, id, &action, tx))
             .child(text(a.label.clone()).font(TITLE).color(p.text))
     });
     let words = col()
