@@ -10,11 +10,19 @@ use crate::App;
 
 /// A page: its title, a muted line under it, and its body.
 pub fn page(p: &Pal, key: &str, title: &str, desc: &str, body: Vec<El>) -> El {
-    let header = col()
-        .key(format!("{key}-header"))
+    page_with(p, key, title, desc, None, body)
+}
+
+/// A [`page`] with `actions` at the end of its header, centred on its title and description.
+pub fn page_with(p: &Pal, key: &str, title: &str, desc: &str, actions: Option<El>, body: Vec<El>) -> El {
+    let about = col()
+        .grow(1.0)
+        .min_w(0.0)
         .gap(4.0)
         .child(text(title.to_owned()).font(H2).color(p.text).role("heading"))
         .child(text(desc.to_owned()).font(UI).color(p.muted).wrap());
+    let actions = actions.map(|a| row().key(format!("{key}-actions")).gap(8.0).center_y().child(a));
+    let header = row().key(format!("{key}-header")).w_full().gap(16.0).child(about).children(actions);
     col().key(key.to_owned()).w_full().gap(24.0).pt(48.0).pb(80.0).child(header).children(body)
 }
 

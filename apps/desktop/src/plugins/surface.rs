@@ -1,5 +1,8 @@
 //! What plugins draw with: the colour names and `ui.*` settings nodes every plugin VM gets,
-//! and the settings pages they add (`ctx.AddSettingsPage`), drawn by their `render(view)`.
+//! and the settings pages they add (`ctx.AddSettingsPage`), drawn by their `render(view)`, with
+//! what their optional `renderActions(view)` draws at the end of the page's header (a link out,
+//! a refresh button), drawn and charged as the page is. Its root node takes the app's key, so a
+//! test reaching a control by its `key` wraps it (`ui.row({}, [...])`).
 //!
 //! | Node | Props | What it is |
 //! | --- | --- | --- |
@@ -31,7 +34,7 @@ use rune_psychoscript::{Data, HostNode, NodeArgs, ScriptOptions};
 
 use super::{MAX_FIELD, Meter, OpenSelect, PluginPage};
 use crate::App;
-use crate::settings::widgets::{page, section, setting};
+use crate::settings::widgets::{page_with, section, setting};
 use crate::settings::{self, Page};
 
 /// Labels and options kept of a segmented control, and options of a select.
@@ -96,10 +99,10 @@ fn color(name: &str, dark: bool) -> Option<Color> {
 pub fn view(s: &App, p: &Pal, id: &'static str, layer: &mut Vec<El>) -> Option<El> {
     let plugin = s.plugins.list.iter().find(|pl| pl.contribs.borrow().pages_of(pl.vm()).any(|pg| pg.id == id))?;
     let script = plugin.script.as_ref()?;
-    let (title, description, render) = {
+    let (title, description, render, actions) = {
         let contribs = plugin.contribs.borrow();
-        let PluginPage { title, description, render, .. } = contribs.pages_of(plugin.vm()).find(|pg| pg.id == id)?;
-        (title.clone(), description.clone(), render.clone())
+        let PluginPage { title, description, render, actions, .. } = contribs.pages_of(plugin.vm()).find(|pg| pg.id == id)?;
+        (title.clone(), description.clone(), render.clone(), actions.clone())
     };
     let open = s.plugins.open_select().filter(|o| o.page == id);
     // Its fields' state, by count of edits rather than by text, which may be secret.
@@ -113,12 +116,13 @@ pub fn view(s: &App, p: &Pal, id: &'static str, layer: &mut Vec<El>) -> Option<E
     let drawing = Drawing { plugin: plugin.id().to_owned(), page: id, editors: plugin.editors().to_vec(), open: open.map(|o| o.key.clone()) };
     DRAWING.with_borrow_mut(|d| *d = Some(drawing));
     let body = Meter::timed(&plugin.meter, || script.render_fn::<App>(&format!("settings-page:{id}"), version, p.dark, &render, &[]));
+    let actions = actions.map(|f| Meter::timed(&plugin.meter, || script.render_fn::<App>(&format!("settings-page-actions:{id}"), version, p.dark, &f, &[])));
     DRAWING.with_borrow_mut(|d| *d = None);
     if let Some(open) = open {
         // Its list, out here: the trigger is inside the memoized render, which may not run.
         select_list(p, plugin.id(), open, layer);
     }
-    Some(page(p, &format!("settings-page-{id}"), &title, &description, vec![body]))
+    Some(page_with(p, &format!("settings-page-{id}"), &title, &description, actions, vec![body]))
 }
 
 /// The list of a plugin page's open select, anchored to its trigger.
