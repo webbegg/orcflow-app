@@ -13,13 +13,14 @@ use orcflow_i18n::t;
 use orcflow_kernel::{OverlayEntry, OverlayEvent, OverlayKind, Slot};
 use orcflow_ui::palette::{Elevate as _, Pal, pal};
 use orcflow_ui::scroller::{Bar, scroller};
-use orcflow_ui::style::{UI, field};
+use orcflow_ui::style::{UI, UI_SMALL, field};
 use orcflow_ui::widgets::{DialogSize, dialog_window, keycaps, modal};
 use rune::{Color, Cx, El, Key, KeyEvent, KeyPlatform, PointerEvent, Span, Spring, TextEdit, TextStyle, Transition, Tx, col, icon, row, text};
 use rune_theme_opencode::icons as ic;
 
 use crate::App;
 use crate::commands::{self, Cmd};
+use crate::settings::search;
 
 pub const ID: &str = "palette";
 const SCROLL: &str = "palette-scroll";
@@ -41,7 +42,7 @@ pub struct Palette {
     pub open: bool,
     pub query: TextEdit,
     /// The row lit, and the query it was lit under: typing lights the first row again.
-    lit: Option<&'static str>,
+    lit: Option<String>,
     lit_for: String,
     /// Where the pointer last lit a row from: only a pointer that moves lights one, not a list
     /// that scrolls under it.
@@ -58,16 +59,30 @@ fn state_mut(s: &mut App) -> &mut Palette {
     s.kernel.slots.get_mut(&PALETTE)
 }
 
-/// A command as the palette lists it.
+/// What a row does.
+pub enum Action {
+    Command(Cmd),
+    /// Opens settings on what settings search found.
+    Setting(search::Entry),
+}
+
+/// A command or a setting as the palette lists it.
 pub struct Entry {
-    pub cmd: Cmd,
-    /// Its section: "app", or the plugin's id.
+    /// The command's id, or `setting:` and the search entry's; the row's key follows it.
+    pub id: String,
+    pub action: Action,
+    /// Its section: "recent", "app", the plugin's id, or "settings".
     group: String,
     /// The section's header.
     header: String,
     /// Its title as the row shows it: a plugin's without its name in front, which the header shows.
     title: String,
+    /// Where a setting is ("Appearance"), muted at the row's end.
+    place: Option<String>,
 }
+
+/// How many settings a query lists, under the commands.
+const SETTINGS_SHOWN: usize = 5;
 
 /// The shortest word that finds a command by its id: a letter or two of "zoom.reset" would list
 /// "Actual size" with nothing in it to show why.
@@ -153,12 +168,37 @@ pub fn entries(s: &App) -> Vec<Entry> {
                 groups.push(group.clone());
                 groups.len() - 1
             });
-            Some((g, r, recency(c.id), Entry { cmd: c, group, header, title }))
+            Some((g, r, recency(c.id), Entry { id: c.id.to_owned(), action: Action::Command(c), group, header, title, place: None }))
         })
         .collect();
     let best: Vec<u8> = (0..groups.len()).map(|g| ranked.iter().filter(|e| e.0 == g).map(|e| e.1).min().unwrap_or(u8::MAX)).collect();
     ranked.sort_by_key(|(g, r, age, _)| (best[*g], *g, *r, *age));
-    ranked.into_iter().map(|(.., e)| e).collect()
+    let mut list: Vec<Entry> = ranked.into_iter().map(|(.., e)| e).collect();
+    if !bare {
+        list.extend(settings(s, query));
+    }
+    list
+}
+
+/// The settings and pages `query` finds, as rows of the "Settings" section, best first: ranked
+/// as commands are, by title with the keywords standing in for an id, but never by letters in
+/// order, which under the commands would list half of them for two letters. Not settings
+/// search's shortcuts, which the commands above already are.
+fn settings(s: &App, query: &str) -> impl Iterator<Item = Entry> {
+    let mut found: Vec<(u8, search::Entry)> = search::index(s)
+        .into_iter()
+        .filter(|e| !e.id.starts_with("shortcut:"))
+        .filter_map(|e| Some((rank(query, &e.title, e.keywords).filter(|&r| r < 4)?, e)))
+        .collect();
+    found.sort_by_key(|(r, _)| *r);
+    found.into_iter().take(SETTINGS_SHOWN).map(|(_, e)| Entry {
+        id: format!("setting:{}", e.id),
+        group: "settings".to_owned(),
+        header: t!("palette.group.settings").to_owned(),
+        title: e.title.clone(),
+        place: (!e.top).then(|| e.where_.clone()),
+        action: Action::Setting(e),
+    })
 }
 
 /// Notes `id` as the newest command run from the palette.
@@ -171,16 +211,16 @@ fn remember(s: &mut App, id: &str) {
 }
 
 /// The row lit: the one the keys or the pointer lit under this query, else the first.
-pub fn lit(s: &App) -> Option<&'static str> {
+pub fn lit(s: &App) -> Option<String> {
     lit_in(state(s), &entries(s))
 }
 
-fn lit_in(st: &Palette, list: &[Entry]) -> Option<&'static str> {
-    let kept = st.lit.filter(|id| st.lit_for == st.query.text && list.iter().any(|e| e.cmd.id == *id));
-    kept.or_else(|| list.first().map(|e| e.cmd.id))
+fn lit_in(st: &Palette, list: &[Entry]) -> Option<String> {
+    let kept = st.lit.as_ref().filter(|id| st.lit_for == st.query.text && list.iter().any(|e| e.id == **id));
+    kept.or_else(|| list.first().map(|e| &e.id)).cloned()
 }
 
-fn light(s: &mut App, id: &'static str) {
+fn light(s: &mut App, id: String) {
     let st = state_mut(s);
     st.lit = Some(id);
     st.lit_for = st.query.text.clone();
@@ -203,10 +243,22 @@ pub fn close(s: &mut App) {
     s.kernel.step_overlay(OverlayEvent::Close(ID));
 }
 
+/// Runs row `id`: its command, or settings opened on its setting.
 fn run(s: &mut App, id: &str, tx: &mut Tx) {
+    let Some(e) = entries(s).into_iter().find(|e| e.id == id) else { return };
     close(s);
-    remember(s, id);
-    commands::run(s, id, tx);
+    match e.action {
+        Action::Command(c) => {
+            remember(s, c.id);
+            commands::run(s, c.id, tx);
+        }
+        Action::Setting(found) => {
+            if !crate::settings::is_open(s) {
+                crate::settings::open(s);
+            }
+            search::open(s, &found, tx);
+        }
+    }
 }
 
 /// Where a key moves the light.
@@ -264,10 +316,10 @@ fn key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let list = entries(s);
     let lit = lit_in(state(s), &list);
     if let Some(mv) = move_for(ev) {
-        let at = list.iter().position(|e| Some(e.cmd.id) == lit).unwrap_or(0);
+        let at = list.iter().position(|e| Some(&e.id) == lit.as_ref()).unwrap_or(0);
         let groups: Vec<&str> = list.iter().map(|e| e.group.as_str()).collect();
         if let Some(i) = target(&groups, at, mv) {
-            let id = list[i].cmd.id;
+            let id = list[i].id.clone();
             tx.instant();
             if i == 0 {
                 tx.scroll_to_y(SCROLL, 0.0);
@@ -280,7 +332,7 @@ fn key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
     if ev.key == Key::Enter && !ev.mods.shift {
         if let Some(id) = lit {
-            run(s, id, tx);
+            run(s, &id, tx);
         }
         return true;
     }
@@ -289,14 +341,14 @@ fn key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
 /// A pointer moving over row `id` lights it; one that hasn't moved (the list scrolled under it)
 /// leaves the light where the keys put it.
-fn point(s: &mut App, id: &'static str, ev: PointerEvent, tx: &mut Tx) {
+fn point(s: &mut App, id: &str, ev: PointerEvent, tx: &mut Tx) {
     let at = [ev.window_x, ev.window_y];
     let moved = state_mut(s).pointer.replace(at) != Some(at);
-    if !moved || lit(s) == Some(id) {
+    if !moved || lit(s).as_deref() == Some(id) {
         return tx.live_only();
     }
     tx.instant();
-    light(s, id);
+    light(s, id.to_owned());
 }
 
 /// The overlay's render: nothing while closed.
@@ -327,7 +379,7 @@ pub fn render(s: &App, cx: &mut Cx<App>) -> Vec<El> {
         .on_edit(|s: &mut App| &mut state_mut(s).query);
     // The lit row is the field's active descendant: the arrows keep focus in the field, and a
     // reader says each row they land on.
-    if let Some(id) = lit {
+    if let Some(id) = &lit {
         input = input.active_descendant(format!("palette-row-{id}"));
     }
     let search = row()
@@ -340,7 +392,7 @@ pub fn render(s: &App, cx: &mut Cx<App>) -> Vec<El> {
         .child(icon(&ic::MAGNIFYING_GLASS, 16.0).color(p.icon_muted))
         .child(input);
 
-    let (results, content_h) = results(s, p, &list, lit, &st.query.text);
+    let (results, content_h) = results(s, p, &list, lit.as_deref(), &st.query.text);
     let scroll_h = content_h.min(max_h - HEAD_H).max(0.0);
     // Rows fade out over the last 24 under the list's foot and the stuck header.
     let viewport = col().role("listbox").label(t!("palette.title")).w_full().h(scroll_h).scroll_fade(rune::ScrollFade::strength(24.0).linear().below_sticky());
@@ -407,7 +459,7 @@ fn results(s: &App, p: &Pal, list: &[Entry], lit: Option<&str>, q: &str) -> (El,
         }
         let size = end - i;
         for (n, e) in list[i..end].iter().enumerate() {
-            section = section.child(memo_row(s, p, e, lit == Some(e.cmd.id), q, (n + 1, size)));
+            section = section.child(memo_row(s, p, e, lit == Some(e.id.as_str()), q, (n + 1, size)));
         }
         h += size as f32 * ROW_H + (size - 1) as f32 * GAP + if last { 0.0 } else { SECTION_PB };
         out = out.child(section);
@@ -456,20 +508,25 @@ fn spans(title: &str, q: &str, accent: Color) -> Vec<Span> {
 
 /// A row is rebuilt only when what it draws changes: not the query, only what matched of it.
 fn memo_row(s: &App, p: &Pal, e: &Entry, lit: bool, q: &str, place: (usize, usize)) -> El {
-    let caps = caps(s, &e.cmd);
+    let caps = match &e.action {
+        Action::Command(c) => caps(s, c),
+        Action::Setting(_) => Vec::new(),
+    };
     let marks = marks(&e.title, q);
     let mut v = DefaultHasher::new();
-    (e.cmd.id, &e.title, lit, place, &caps, &marks, p.theme, p.generation, p.dark, p.forced, orcflow_i18n::locale().id()).hash(&mut v);
+    (&e.id, &e.title, &e.place, lit, place, &caps, &marks, p.theme, p.generation, p.dark, p.forced, orcflow_i18n::locale().id()).hash(&mut v);
     // The memo's id is the row's key.
-    rune::memo(format!("palette-row-{}", e.cmd.id), v.finish(), || entry_row(p, e, lit, q, &caps).position_in_set(place.0, place.1))
+    rune::memo(format!("palette-row-{}", e.id), v.finish(), || entry_row(p, e, lit, q, &caps).position_in_set(place.0, place.1))
 }
 
 /// A row: 32 tall, 8 and 6 in, 6 pt corners, the hover overlay while lit (an edge too in a
-/// contrast theme, where a wash alone may be lost), its title and its keycaps at the end.
+/// contrast theme, where a wash alone may be lost), its title and at its end its keycaps, or
+/// where a setting is.
 fn entry_row(p: &Pal, e: &Entry, lit: bool, q: &str, caps: &[String]) -> El {
-    let id = e.cmd.id;
+    let (id, press) = (e.id.clone(), e.id.clone());
     let title = text(e.title.clone()).font(UI).color(p.text).spans(spans(&e.title, q, p.accent)).truncate_fade().grow(1.0).shrink().min_w(0.0);
     let keys = (!caps.is_empty()).then(|| keycaps(p, caps));
+    let place = e.place.clone().map(|w| text(w).key("place").font(UI_SMALL).color(p.muted));
     row()
         .role("option")
         .label(e.title.clone())
@@ -485,8 +542,9 @@ fn entry_row(p: &Pal, e: &Entry, lit: bool, q: &str, caps: &[String]) -> El {
         .border(if lit && p.forced { 2.0 } else { 0.0 }, p.text)
         .transition(Transition::none())
         .motion(Spring::NONE)
-        .on_pointer_move_local(move |s: &mut App, ev: PointerEvent, tx: &mut Tx| point(s, id, ev, tx))
-        .on_press_tx(move |s: &mut App, tx: &mut Tx| run(s, id, tx))
+        .on_pointer_move_local(move |s: &mut App, ev: PointerEvent, tx: &mut Tx| point(s, &id, ev, tx))
+        .on_press_tx(move |s: &mut App, tx: &mut Tx| run(s, &press, tx))
         .child(title)
         .children(keys)
+        .children(place)
 }

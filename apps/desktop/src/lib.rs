@@ -30,6 +30,14 @@ const SCENES: &[Scene] = &[
         shell::palette::show(s);
         s.kernel.slots.get_mut(&shell::palette::PALETTE).query.replace_text("o");
     }),
+    ("palette-recent", |s| {
+        s.settings.recent_commands = vec!["zoom.in".into(), "sidebar.toggle".into()];
+        shell::palette::show(s);
+    }),
+    ("palette-settings", |s| {
+        shell::palette::show(s);
+        s.kernel.slots.get_mut(&shell::palette::PALETTE).query.replace_text("zoom");
+    }),
     ("palette-empty", |s| {
         shell::palette::show(s);
         s.kernel.slots.get_mut(&shell::palette::PALETTE).query.replace_text("qqq");
