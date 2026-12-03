@@ -40,8 +40,9 @@ pub fn click(rt: &mut Runtime<App>, key: &str) {
     rt.frame(0.0);
 }
 
+/// Element `key` is on screen, and not on its way out.
 pub fn shown(rt: &Runtime<App>, key: &str) -> bool {
-    rt.elements().iter().any(|e| e.key.as_deref() == Some(key))
+    rt.elements().iter().any(|e| e.key.as_deref() == Some(key) && !e.exiting)
 }
 
 pub fn fill_of(rt: &Runtime<App>, key: &str) -> Color {

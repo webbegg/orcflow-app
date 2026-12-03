@@ -7,6 +7,7 @@ use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use super::palette::{self, PALETTE};
 use super::toast::{self, TOAST_SECS};
 use super::*;
+use crate::test_support::click;
 
 fn runtime() -> Runtime<App> {
     let mut rt = Runtime::new(App::default(), view, crate::WINDOW_SIZE, Env::new(true, 1.0));
@@ -321,4 +322,47 @@ fn a_toast_shows_then_expires() {
         rt.frame(0.1);
     }
     assert!(!shown(&rt, "toast-0"), "gone after {TOAST_SECS}s");
+}
+
+#[test]
+fn a_toast_closes_from_its_cross() {
+    let mut rt = runtime();
+    toast::notify(&mut rt.state, "Saved", "All of it");
+    rt.frame(0.0);
+    click(&mut rt, "toast-0-dismiss");
+    rt.frame(0.5);
+    assert!(!shown(&rt, "toast-0"));
+}
+
+#[test]
+fn a_toast_waits_while_the_pointer_is_on_it() {
+    let mut rt = runtime();
+    toast::say(&mut rt.state, "Saved");
+    rt.frame(0.0);
+    let (x, y) = rt.find("toast-0").unwrap();
+    rt.pointer_move(x, y);
+    for _ in 0..((TOAST_SECS + 1.0) * 10.0) as usize {
+        rt.frame(0.1);
+    }
+    assert!(shown(&rt, "toast-0"), "held under the pointer");
+    rt.pointer_move(1.0, 1.0);
+    rt.frame(0.0);
+    rt.frame(TOAST_SECS - 0.5);
+    assert!(shown(&rt, "toast-0"), "its time starts again from where it stopped, not at once");
+    for _ in 0..30 {
+        rt.frame(0.1);
+    }
+    assert!(!shown(&rt, "toast-0"), "then it goes");
+}
+
+#[test]
+fn a_long_toast_body_wraps_instead_of_running_off() {
+    let mut rt = runtime();
+    toast::notify(&mut rt.state, "Hello from a plugin", "This toast came from plugins/welcome/init.luau, and says a little more.");
+    rt.frame(0.0);
+    let card = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("toast-0")).unwrap();
+    let body = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("toast-0-body")).unwrap();
+    let ([cx, _, cw, _], [bx, _, bw, bh]) = (card.target, body.target);
+    assert!(bh > 20.0, "two lines at least: {:?}", body.target);
+    assert!(bx + bw <= cx + cw, "inside the card");
 }
