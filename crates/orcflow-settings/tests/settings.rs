@@ -4,7 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use orcflow_settings::{DEBOUNCE_SECS, KeyHints, ReduceMotion, Scheme, Settings, Store};
+use orcflow_settings::{Corner, DEBOUNCE_SECS, KeyHints, ReduceMotion, Scheme, Settings, Store};
 use serde_json::json;
 
 fn temp_path() -> PathBuf {
@@ -34,6 +34,18 @@ fn defaults_survive_a_json_round_trip() {
     assert!(!s.system_titlebar, "the app draws its own titlebar unless asked not to");
     assert_eq!(s.leader_key, "ctrl+a", "as in tmux");
     assert_eq!(s.key_hints, KeyHints::BottomRight);
+    assert_eq!(s.toast_spot, Corner::BottomRight);
+    assert_eq!(s.toast_secs, 4, "as before the setting");
+}
+
+#[test]
+fn toast_settings_keep_what_they_can() {
+    let s = Settings::from_json(&json!({ "toastSpot": "top-left", "toastSecs": 0 }));
+    assert_eq!((s.toast_spot, s.toast_secs), (Corner::TopLeft, 0), "0 keeps a toast until it's closed");
+    let s = Settings::from_json(&json!({ "toastSpot": "middle", "toastSecs": 9000 }));
+    assert_eq!((s.toast_spot, s.toast_secs), (Corner::BottomRight, 60), "an unknown spot defaults; a long time caps");
+    let s = Settings::from_json(&json!({ "toastSecs": -3 }));
+    assert_eq!(s.toast_secs, 4);
 }
 
 #[test]
@@ -61,6 +73,8 @@ fn every_field_survives_a_json_round_trip() {
         recent_commands: vec!["zoom.in".into(), "sidebar.toggle".into()],
         leader_key: "ctrl+space".into(),
         key_hints: KeyHints::TopLeft,
+        toast_spot: Corner::TopRight,
+        toast_secs: 8,
         ..Settings::default()
     };
     s.keybinds.insert("sidebar.toggle".into(), "mod+shift+b".into());

@@ -150,6 +150,7 @@ pub fn index(s: &App) -> Vec<Entry> {
         let label = super::view::page_label(s, page);
         let keywords = match page {
             Page::Appearance => "look colors theme fonts",
+            Page::Notifications => "toasts alerts messages history",
             Page::Shortcuts => "keybind keyboard hotkey keys",
             Page::Plugins => "extensions addons scripts",
             Page::About => "version license credits",
@@ -212,6 +213,8 @@ const ROWS: &[(Page, &str, I18nKey, I18nKey, &str)] = &[
     (Page::Appearance, "system-titlebar", key!("settings.system_titlebar"), key!("settings.system_titlebar.desc"), "window frame native decorations"),
     (Page::Appearance, "ui-font", key!("settings.ui_font"), key!("settings.ui_font.desc"), "interface typeface"),
     (Page::Appearance, "code-font", key!("settings.code_font"), key!("settings.code_font.desc"), "monospace typeface"),
+    (Page::Notifications, "toast-spot", key!("settings.toast_spot"), key!("settings.toast_spot.desc"), "toast position corner where"),
+    (Page::Notifications, "toast-secs", key!("settings.toast_secs"), key!("settings.toast_secs.desc"), "toast duration timeout seconds dismiss"),
     (Page::Shortcuts, "leader-key", key!("settings.shortcuts.leader"), key!("settings.shortcuts.leader.desc"), "prefix tmux vim keys in turn"),
     (Page::Shortcuts, "key-hints", key!("settings.key_hints"), key!("settings.key_hints.desc"), "which-key leader popup position corner"),
 ];

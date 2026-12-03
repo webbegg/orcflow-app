@@ -53,8 +53,8 @@ choice! {
 }
 
 choice! {
-    /// Where the card listing the keys that go on (after the leader) sits in the window.
-    KeyHints {
+    /// Where something floating sits in the window: the key hints, the toasts.
+    Corner {
         BottomRight = "bottom-right",
         BottomCenter = "bottom-center",
         BottomLeft = "bottom-left",
@@ -62,6 +62,14 @@ choice! {
         TopLeft = "top-left",
     } default BottomRight
 }
+
+/// Where the card listing the keys that go on (after the leader) sits.
+pub type KeyHints = Corner;
+
+/// How long a toast stays when nothing says otherwise.
+pub const TOAST_SECS: u32 = 4;
+/// The longest a toast may be set to stay; `0` keeps it until it's closed.
+pub const TOAST_SECS_MAX: u32 = 60;
 
 impl Scheme {
     pub fn is_dark(self, system_dark: bool) -> bool {
@@ -107,6 +115,10 @@ pub struct Settings {
     pub leader_key: String,
     /// Where the hint for keys in turn shows.
     pub key_hints: KeyHints,
+    /// Where toasts stack.
+    pub toast_spot: Corner,
+    /// Seconds a toast stays, at most [`TOAST_SECS_MAX`]; `0` keeps it until it's closed.
+    pub toast_secs: u32,
     /// Command id → keybind spec ("mod+shift+b"; "none" unbinds). Only overrides are stored.
     pub keybinds: BTreeMap<String, String>,
     /// Ids of plugins the user turned off.
@@ -130,6 +142,8 @@ impl Default for Settings {
             recent_commands: Vec::new(),
             leader_key: "ctrl+a".to_owned(),
             key_hints: KeyHints::BottomRight,
+            toast_spot: Corner::BottomRight,
+            toast_secs: TOAST_SECS,
             keybinds: BTreeMap::new(),
             plugins_disabled: BTreeSet::new(),
             plugins_trusted: BTreeMap::new(),
@@ -153,6 +167,8 @@ impl Settings {
             "recentCommands": self.recent_commands,
             "leaderKey": self.leader_key,
             "keyHints": self.key_hints.name(),
+            "toastSpot": self.toast_spot.name(),
+            "toastSecs": self.toast_secs,
             "keybinds": self.keybinds,
             "pluginsDisabled": self.plugins_disabled,
             "pluginsTrusted": self.plugins_trusted,
@@ -192,6 +208,8 @@ impl Settings {
                 .unwrap_or_default(),
             leader_key: opt_str("leaderKey").unwrap_or(d.leader_key),
             key_hints: KeyHints::parse(str_of("keyHints")),
+            toast_spot: Corner::parse(str_of("toastSpot")),
+            toast_secs: v.get("toastSecs").and_then(Value::as_u64).map_or(d.toast_secs, |n| n.min(u64::from(TOAST_SECS_MAX)) as u32),
             keybinds,
             plugins_disabled,
             plugins_trusted: string_map(v, "pluginsTrusted"),

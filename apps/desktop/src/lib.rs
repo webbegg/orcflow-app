@@ -70,6 +70,13 @@ const SCENES: &[Scene] = &[
         settings::show_page(s, settings::Page::Shortcuts);
         settings::state_mut(s).capture = settings::shortcuts::Capture::Recording { id: "zoom.in", prefix: Vec::new() };
     }),
+    ("settings-notifications", |s| {
+        settings::open(s);
+        settings::show_page(s, settings::Page::Notifications);
+        shell::toast::notify(s, "Plugin loaded", "Welcome 1.0.0 is running.");
+        shell::toast::say(s, "Settings saved");
+        s.settings.toast_spot = orcflow_settings::Corner::TopRight;
+    }),
     ("settings-plugins", |s| {
         settings::open(s);
         settings::show_page(s, settings::Page::Plugins);

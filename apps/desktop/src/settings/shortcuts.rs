@@ -175,7 +175,8 @@ fn recording_text(capture: &Capture) -> String {
     }
 }
 
-fn hints_label(h: KeyHints) -> &'static str {
+/// A spot in the window, as the key hints' and the toasts' selects name it.
+pub(super) fn corner_label(h: KeyHints) -> &'static str {
     match h {
         KeyHints::BottomRight => t!("settings.key_hints.bottom_right"),
         KeyHints::BottomCenter => t!("settings.key_hints.bottom_center"),
@@ -197,7 +198,7 @@ pub fn view(s: &App, p: &Pal, layer: &mut Vec<El>) -> El {
     let title = t!("settings.shortcuts.leader");
     let lead_keys = keys_button(p, &format!("setting-{LEADER_ROW}-keys"), title, lead_label, p.text, leading, LEADER_ROW);
     let lead_row = setting(p, LEADER_ROW, title, t!("settings.shortcuts.leader.desc"), lead_keys);
-    let spots = KeyHints::ALL.iter().map(|h| (h.name().to_owned(), hints_label(*h).to_owned())).collect();
+    let spots = KeyHints::ALL.iter().map(|h| (h.name().to_owned(), corner_label(*h).to_owned())).collect();
     let where_ = select(s, p, "settings-key-hints", t!("settings.key_hints"), spots, s.settings.key_hints.name(), pick_hints, layer);
     let hints_row = setting(p, "key-hints", t!("settings.key_hints"), t!("settings.key_hints.desc"), where_);
     let reset = row()

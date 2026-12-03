@@ -27,6 +27,25 @@ use chrome::{caption_color, chrome, set_chrome};
 
 pub const PANEL_RADIUS: f32 = 10.0;
 const PANEL_INSET: f32 = 8.0;
+/// From the window's edges, for what floats over it: the toasts, the key hints.
+pub const FLOAT_INSET: f32 = 20.0;
+
+/// A full-window layer, inset from the edges, that puts its child at `at`. A top corner starts
+/// below the titlebar, clear of the window's controls.
+pub fn floating_layer(key: &'static str, at: orcflow_settings::Corner, zoom: f32) -> El {
+    use orcflow_settings::Corner;
+    let layer = col().key(key).absolute(0.0, 0.0).w_full().h_full().padding(FLOAT_INSET);
+    let layer = match at {
+        // The layer is drawn zoomed; the titlebar holds its height when zoomed out.
+        Corner::TopLeft | Corner::TopRight => layer.justify_start().pt(chrome::titlebar_height(zoom) / zoom),
+        _ => layer.justify_end(),
+    };
+    match at {
+        Corner::BottomLeft | Corner::TopLeft => layer.items_start(),
+        Corner::BottomCenter => layer.items_center(),
+        Corner::BottomRight | Corner::TopRight => layer.items_end(),
+    }
+}
 
 pub fn view(s: &App, cx: &mut Cx<App>) -> El {
     let zoom = s.zoom();
