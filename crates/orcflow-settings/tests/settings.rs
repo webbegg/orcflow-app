@@ -28,6 +28,8 @@ fn defaults_survive_a_json_round_trip() {
     assert_eq!(Settings::from_json(&s.to_json()), s);
     assert_eq!(s.scheme, Scheme::System);
     assert_eq!(s.zoom, 1.0);
+    assert_eq!(s.reduce_motion, ReduceMotion::Off, "animations play even when the OS asks to reduce motion");
+    assert_eq!(ReduceMotion::parse(None), ReduceMotion::Off, "a file without the key keeps animations");
     assert!(s.sidebar_on_launch);
     assert!(!s.system_titlebar, "the app draws its own titlebar unless asked not to");
     assert_eq!(s.leader_key, "ctrl+a", "as in tmux");

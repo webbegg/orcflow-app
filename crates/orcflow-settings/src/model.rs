@@ -47,8 +47,9 @@ choice! {
 }
 
 choice! {
-    /// Animations: follow the system's reduce-motion setting, or force it on or off.
-    ReduceMotion { System = "system", On = "on", Off = "off" } default System
+    /// Animations: follow the system's reduce-motion setting, or force it on or off. Off by
+    /// default: the app animates even where the OS asks to reduce motion.
+    ReduceMotion { System = "system", On = "on", Off = "off" } default Off
 }
 
 impl Scheme {
@@ -109,7 +110,7 @@ impl Default for Settings {
             ui_font: String::new(),
             code_font: String::new(),
             zoom: 1.0,
-            reduce_motion: ReduceMotion::System,
+            reduce_motion: ReduceMotion::Off,
             language: None,
             sidebar_on_launch: true,
             system_titlebar: false,
