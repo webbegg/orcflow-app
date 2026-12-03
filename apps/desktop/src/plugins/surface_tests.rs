@@ -315,6 +315,36 @@ fn a_select_leaves_out_options_whose_label_is_taken() {
 }
 
 #[test]
+fn a_reload_keeps_what_was_typed_and_a_restart_does_not() {
+    let mut rt = on_page(FIELDS);
+    click(&mut rt, "code");
+    type_text(&mut rt, "!");
+    assert!(has_text(&rt, "let x!"), "{:?}", texts(&rt));
+    rt.state.plugins.reload("hello");
+    rt.frame(0.0);
+    rt.frame(0.0);
+    assert_eq!(life(&rt), Life::Running);
+    assert!(has_text(&rt, "let x!"), "the reloaded code finds the text as the user left it: {:?}", texts(&rt));
+    click(&mut rt, "code");
+    type_text(&mut rt, "?");
+    assert!(has_text(&rt, "let x!?"), "and it still edits: {:?}", texts(&rt));
+    rt.state.change_settings(|p| {
+        p.plugins_disabled.insert("hello".into());
+    });
+    rt.frame(0.0);
+    rt.state.change_settings(|p| {
+        p.plugins_disabled.remove("hello");
+    });
+    for _ in 0..3 {
+        rt.frame(0.0);
+    }
+    assert_eq!(life(&rt), Life::Running);
+    click(&mut rt, "settings-nav-hello.prefs");
+    rt.frame(0.0);
+    assert!(has_text(&rt, "let x") && !has_text(&rt, "let x!?"), "turned off and on, it starts afresh: {:?}", texts(&rt));
+}
+
+#[test]
 fn a_field_of_a_stopped_plugin_reaches_nothing() {
     let mut rt = on_page(INPUTS);
     click(&mut rt, "name");

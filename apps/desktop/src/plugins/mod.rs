@@ -509,7 +509,7 @@ impl Plugins {
     /// Stops plugin `i`, saves its values, and drops it, with anything of it the app holds.
     fn remove(&mut self, i: usize) {
         let mut p = self.list.remove(i);
-        p.shut_down();
+        p.shut_down(Typed::Drop);
         if let Some(dir) = &self.store_dir
             && let Err(e) = p.store.borrow_mut().flush(dir, p.id())
         {
@@ -676,7 +676,7 @@ impl Plugins {
             if !off && p.approval(&settings.plugins_trusted).waiting() {
                 if p.script.is_some() {
                     // Approval withdrawn while it ran: stop it, and start once approved again.
-                    p.shut_down();
+                    p.shut_down(Typed::Drop);
                     p.life = Life::Stopped;
                     p.queued = vec![Event::Start];
                     changed = true;
@@ -703,7 +703,8 @@ impl Plugins {
                 for event in std::mem::take(&mut events) {
                     for effect in p.life.step(event) {
                         match effect {
-                            Effect::Shutdown => p.shut_down(),
+                            // A reload is the same plugin carrying on: what the user typed stays.
+                            Effect::Shutdown => p.shut_down(if event == Event::Reload { Typed::Keep } else { Typed::Drop }),
                             Effect::Boot => events.push(p.boot(&requests)),
                             Effect::RetryLater => {
                                 p.retry_at = Some(now + RETRY_SECS);
@@ -778,7 +779,8 @@ impl Loaded {
 
     /// Starts a fresh VM; `Booted` or `Failed` for the life machine.
     fn boot(&mut self, requests: &Rc<RefCell<Vec<Request>>>) -> Event {
-        self.shut_down();
+        // Whatever stopped the last VM dropped its typing already, unless it was a reload.
+        self.shut_down(Typed::Keep);
         // A fresh VM isn't charged for the last one's time.
         {
             let mut meter = self.meter.borrow_mut();
@@ -837,20 +839,35 @@ impl Loaded {
         let message = if self.timed_out() { stopped_by_engine_message(self.last_error.borrow().as_deref()) } else { overran_message() };
         for effect in self.life.step(Event::Overran) {
             if effect == Effect::Shutdown {
-                self.shut_down();
+                self.shut_down(Typed::Drop);
             }
         }
         eprintln!("plugin {}: {message}", self.id());
         self.error = Some(message);
     }
 
-    fn shut_down(&mut self) {
+    /// Ends its VM and its contributions; its editors' text goes or stays as `typed` says.
+    fn shut_down(&mut self, typed: Typed) {
         self.contribs.borrow_mut().clear();
         self.script = None;
-        // A stopped plugin's typing isn't kept; a reload starts its editors afresh.
-        *self.texts.borrow_mut() = Texts::default();
-        self.editors.clear();
+        match typed {
+            Typed::Drop => {
+                *self.texts.borrow_mut() = Texts::default();
+                self.editors.clear();
+            }
+            // The next VM's `CreateEditor` n finds editor n as the user left it.
+            Typed::Keep => self.texts.borrow_mut().set.clear(),
+        }
     }
+}
+
+/// What a stopping plugin does with the text in its editors.
+#[derive(Clone, Copy)]
+enum Typed {
+    /// Turned off, stopped, removed: the next start makes its editors afresh.
+    Drop,
+    /// Reloaded: the next start finds them as the user left them.
+    Keep,
 }
 
 /// Runs plugin command `id` as a task in its VM.
