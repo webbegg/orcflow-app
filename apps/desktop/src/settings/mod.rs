@@ -2,10 +2,12 @@
 //! a rail of pages, and rows whose controls change [`crate::App::settings`] live.
 //!
 //! A key-only overlay in the kernel's stack, so Escape closes whatever is on top first (the
-//! command palette, an open select) and the screen after.
+//! command palette, an open select) and the screen after. The rail's search ([`search`]) finds
+//! pages and rows; Escape clears it before it leaves.
 
 mod apply;
 mod pages;
+pub mod search;
 pub mod shortcuts;
 mod view;
 pub(crate) mod widgets;
@@ -59,6 +61,7 @@ pub struct Screen {
     pub ui_font: TextEdit,
     pub code_font: TextEdit,
     pub capture: shortcuts::Capture,
+    pub find: search::Find,
 }
 
 pub static SCREEN: Slot<Screen> = Slot::new();
@@ -104,6 +107,7 @@ pub fn show_page(s: &mut App, page: Page) {
     st.page = page;
     st.select = None;
     st.capture = shortcuts::Capture::Idle;
+    search::leave(s);
 }
 
 pub struct Settings;
@@ -122,10 +126,16 @@ impl Feature<App> for Settings {
             );
         b.schedule(stage::DERIVE, "settings.fonts", apply::fonts_from_fields);
         b.schedule(stage::REACT, "settings.apply", apply::apply);
+        b.schedule(stage::REACT, "settings.search", search::poll);
         b.add_command(CommandEntry::from_key("settings.open", key!("command.settings.open"), 0, toggle).keybind("mod+comma"));
+        b.add_command(
+            CommandEntry::from_key("settings.search", key!("command.settings.search"), 1, search::focus).keybind("mod+f").when(is_open),
+        );
     }
 }
 
+#[cfg(test)]
+mod search_tests;
 #[cfg(test)]
 mod shortcuts_tests;
 #[cfg(test)]

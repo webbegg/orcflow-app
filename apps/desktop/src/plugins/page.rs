@@ -149,5 +149,7 @@ fn plugin_row(p: &Pal, plugin: &Loaded, approval: Approval) -> El {
         .label(m.name.clone());
     let action = if waiting { Some(approve) } else { (plugin.life != Life::Disabled).then_some(reload) };
     let controls = row().gap(12.0).center_y().child(status).children(action).child(switch);
-    row().key(format!("setting-plugin-{id}")).w_full().py(16.0).gap(16.0).center_y().child(about).child(controls)
+    let key = format!("setting-plugin-{id}");
+    let mark = crate::settings::search::reveal_mark(p, &key, 12.0);
+    row().key(key).w_full().py(16.0).gap(16.0).center_y().children(mark).child(about).child(controls)
 }

@@ -52,6 +52,13 @@ const SCENES: &[Scene] = &[
         // Plugins start on the first poll; the page is shown once its plugin is running.
         settings::show_page(s, settings::Page::Plugin("welcome.settings"));
     }),
+    ("settings-search", |s| {
+        settings::open(s);
+        settings::show_page(s, settings::Page::Appearance);
+        let find = &mut settings::state_mut(s).find;
+        find.query = rune::TextEdit::new("font".to_owned());
+        find.query.focused = true;
+    }),
     ("settings-about", |s| {
         settings::open(s);
         settings::show_page(s, settings::Page::About);
