@@ -2375,6 +2375,7 @@ dependencies = [
  "orcflow-plugin",
  "orcflow-settings",
  "orcflow-ui",
+ "orcflow-window-list",
  "rune",
  "rune-kit",
  "rune-psychoscript",
@@ -2422,6 +2423,14 @@ dependencies = [
  "rune-theme-opencode",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "orcflow-window-list"
+version = "0.1.0"
+dependencies = [
+ "objc2-core-foundation",
+ "objc2-core-graphics",
 ]
 
 [[package]]

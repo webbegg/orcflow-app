@@ -61,6 +61,7 @@
   "settings.plugins.empty": "No plugins installed.",
   "settings.plugins.failed": "Couldn’t load",
   "settings.plugins.folder": "Put plugin folders in {path}.",
+  "settings.plugins.permission.windows": "Can see every app’s open windows and their titles.",
   "settings.plugins.reload": "Reload",
   "settings.plugins.state.changed": "Changed since you approved it",
   "settings.plugins.state.errored": "Failed",

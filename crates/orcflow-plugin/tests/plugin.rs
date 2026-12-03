@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use orcflow_plugin::{
-    Effect, Event, Life, LoadError, ManifestError, Tier, discover, kept, parse_manifest, read_dir,
+    Effect, Event, Life, LoadError, ManifestError, Permission, Tier, discover, kept, parse_manifest, read_dir,
 };
 
 fn scratch() -> PathBuf {
@@ -43,6 +43,30 @@ fn a_minimal_manifest_gets_defaults() {
     assert_eq!(m.entry, "init.js");
     assert_eq!(m.api, 1);
     assert_eq!(m.description, "");
+    assert!(m.permissions.is_empty(), "a plugin reaches nothing outside the app unless it asks");
+}
+
+#[test]
+fn a_manifest_asks_for_permissions_by_name() {
+    let m = parse_manifest(r#"{"id":"a","name":"A","version":"1","permissions":["windows","windows"]}"#).unwrap();
+    assert_eq!(m.permissions, vec![Permission::Windows], "each once");
+    assert!(m.has(Permission::Windows));
+    assert!(parse_manifest(r#"{"id":"a","name":"A","version":"1","permissions":[]}"#).unwrap().permissions.is_empty());
+}
+
+#[test]
+fn a_permission_this_build_does_not_know_is_refused() {
+    // Run without it, the plugin would fail in ways its author never saw.
+    assert_eq!(
+        parse_manifest(r#"{"id":"a","name":"A","version":"1","permissions":["windows","network"]}"#).unwrap_err(),
+        ManifestError::Permission("network".into())
+    );
+    for bad in [r#""windows""#, r#"[3]"#, r#"{"windows":true}"#] {
+        let json = format!(r#"{{"id":"a","name":"A","version":"1","permissions":{bad}}}"#);
+        assert!(matches!(parse_manifest(&json).unwrap_err(), ManifestError::Permission(_)), "{bad}");
+    }
+    let why = ManifestError::Permission("network".into()).to_string();
+    assert!(why.contains("network") && why.contains("windows"), "{why}");
 }
 
 #[test]
