@@ -5,6 +5,7 @@
 use orcflow_plugin::{Life, Plugin, Tier};
 use rune::{Key, Runtime};
 
+use super::MAX_FIELD;
 use crate::App;
 use crate::settings::{self, Page};
 use crate::test_support::*;
@@ -142,6 +143,112 @@ end }
 
 fn saved(rt: &Runtime<App>, key: &str) -> Option<serde_json::Value> {
     rt.state.plugins.get("hello").unwrap().store_value(key)
+}
+
+const FIELDS: &str = r#"
+local ui = require("@rune/ui")
+return { activate = function(ctx)
+    local notes = ctx:CreateEditor("")
+    local query = ctx:CreateEditor("abc")
+    local code = ctx:CreateEditor("let x")
+    ctx:AddSettingsPage({ id = "prefs", title = "Hello prefs", render = function()
+        return ui.col({ gap = 12 }, {
+            ui.field({ key = "notes", editor = notes, multiline = true, rows = 4,
+                onChange = function(e) ctx:Set("notes", e.text) end,
+                onSubmit = function(e) ctx:Set("notesSent", e.text) end }),
+            ui.field({ key = "query", editor = query, clearable = true, icon = "magnifying-glass",
+                keys = { "ArrowDown", "Escape" },
+                onKey = function(e) ctx:Set("key", e.key) end,
+                onChange = function(e) ctx:Set("query", e.text) end }),
+            ui.field({ key = "code", editor = code, mono = true, w = "full" }),
+        })
+    end })
+end }
+"#;
+
+fn text_of(v: Option<serde_json::Value>) -> String {
+    v.and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default()
+}
+
+#[test]
+fn a_multiline_field_takes_enter_as_a_new_line_and_mod_enter_submits() {
+    let mut rt = on_page(FIELDS);
+    click(&mut rt, "notes");
+    type_text(&mut rt, "one");
+    press(&mut rt, Key::Enter, rune::Mods::default());
+    type_text(&mut rt, "two");
+    assert_eq!(text_of(saved(&rt, "notes")), "one\ntwo");
+    assert_eq!(saved(&rt, "notesSent"), None, "Enter alone doesn't submit");
+    press(&mut rt, Key::Enter, primary());
+    assert_eq!(text_of(saved(&rt, "notesSent")), "one\ntwo");
+}
+
+#[test]
+fn a_clearable_field_empties_its_editor_and_says_so() {
+    let mut rt = on_page(FIELDS);
+    assert!(shown(&rt, "leading"), "its icon");
+    click(&mut rt, "action");
+    assert_eq!(saved(&rt, "query"), Some(serde_json::json!("")));
+    assert_eq!(rt.state.plugins.get("hello").unwrap().editors()[1].text, "");
+}
+
+#[test]
+fn a_field_hands_the_keys_it_lists_to_the_plugin() {
+    let mut rt = on_page(FIELDS);
+    click(&mut rt, "query");
+    press(&mut rt, Key::Up, rune::Mods::default());
+    press(&mut rt, Key::End, rune::Mods::default());
+    assert_eq!(saved(&rt, "key"), None, "a key it didn't list stays the field's");
+    press(&mut rt, Key::Down, rune::Mods::default());
+    assert_eq!(saved(&rt, "key"), Some(serde_json::json!("ArrowDown")));
+    press(&mut rt, Key::Escape, rune::Mods::default());
+    assert_eq!(saved(&rt, "key"), Some(serde_json::json!("Escape")));
+    assert!(settings::is_open(&rt.state), "the plugin took Escape, so Settings stays");
+    type_text(&mut rt, "d");
+    assert_eq!(saved(&rt, "query"), Some(serde_json::json!("abcd")), "other keys type as usual");
+}
+
+#[test]
+fn a_second_escape_in_a_row_is_the_apps_so_a_field_cannot_trap_it() {
+    let mut rt = on_page(FIELDS);
+    click(&mut rt, "query");
+    press(&mut rt, Key::Escape, rune::Mods::default());
+    assert_eq!(saved(&rt, "key"), Some(serde_json::json!("Escape")));
+    rt.state.plugins.get("hello").unwrap();
+    let focused = |rt: &Runtime<App>| rt.state.plugins.get("hello").unwrap().editors()[1].focused;
+    assert!(focused(&rt), "the plugin took the first");
+    press(&mut rt, Key::Escape, rune::Mods::default());
+    assert!(!focused(&rt) || !settings::is_open(&rt.state), "the second left the field");
+}
+
+#[test]
+fn typing_past_the_limit_keeps_the_text_already_there() {
+    let mut rt = on_page(FIELDS);
+    click(&mut rt, "code");
+    press(&mut rt, Key::End, rune::Mods::default());
+    type_text(&mut rt, &"x".repeat(MAX_FIELD - 10));
+    press(&mut rt, Key::Home, rune::Mods::default());
+    type_text(&mut rt, &"y".repeat(50));
+    let text = rt.state.plugins.get("hello").unwrap().editors()[2].text.clone();
+    assert_eq!(text.chars().count(), MAX_FIELD);
+    assert!(text.starts_with("yyyyylet x"), "only what fits went in: {}…", &text[..20]);
+}
+
+#[test]
+fn a_field_holds_no_more_than_its_limit() {
+    let mut rt = on_page(FIELDS);
+    click(&mut rt, "notes");
+    type_text(&mut rt, &"x".repeat(MAX_FIELD + 50));
+    assert_eq!(text_of(saved(&rt, "notes")).chars().count(), MAX_FIELD);
+    assert_eq!(rt.state.plugins.get("hello").unwrap().editors()[0].text.chars().count(), MAX_FIELD);
+}
+
+#[test]
+fn a_field_with_an_unknown_icon_or_key_says_so() {
+    let rt = on_page(&FIELDS.replace("magnifying-glass", "no-such-icon"));
+    assert!(has_text(&rt, "no-such-icon"), "{:?}", texts(&rt));
+    let rt = on_page(&FIELDS.replace("\"Escape\" }", "\"Enter\" }"));
+    assert!(has_text(&rt, "Enter"), "{:?}", texts(&rt));
 }
 
 #[test]

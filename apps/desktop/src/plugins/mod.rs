@@ -389,6 +389,8 @@ pub struct Plugins {
     /// Plugins whose folders changed, as the watcher reports them.
     hot: hot::Channel,
     watch: Option<hot::Watch>,
+    /// The field that last handed Escape to its plugin: the next Escape there is the app's.
+    pub(crate) escaped: Option<(String, usize)>,
 }
 
 /// The plugins built into the app.
@@ -477,8 +479,14 @@ impl Plugins {
     /// Copies what the user typed into editor `i` of `plugin` to where its script reads it.
     /// Returns the text.
     pub fn editor_changed(&mut self, plugin: &str, i: usize) -> Option<String> {
-        let p = self.list.iter().find(|p| p.id() == plugin)?;
-        let text = p.editors.get(i)?.text.clone();
+        let p = self.list.iter_mut().find(|p| p.id() == plugin)?;
+        let edit = p.editors.get_mut(i)?;
+        // The app holds a field to its limit, whatever the field's own does.
+        if let Some((at, _)) = edit.text.char_indices().nth(MAX_FIELD) {
+            let kept = edit.text[..at].to_owned();
+            edit.replace_text(kept);
+        }
+        let text = edit.text.clone();
         let mut texts = p.texts.borrow_mut();
         *texts.texts.get_mut(i)? = text.clone();
         // The user typed after a SetText not yet shown: what they typed wins.
