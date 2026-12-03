@@ -1,5 +1,6 @@
 {
   "app.name": "Orcflow",
+  "common.dismiss": "Dismiss",
   "command.settings.open": "Open settings",
   "command.settings.search": "Search settings",
   "command.sidebar.toggle": "Toggle sidebar",

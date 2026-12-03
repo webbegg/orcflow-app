@@ -50,7 +50,10 @@ const SCENES: &[Scene] = &[
         shell::palette::show(s);
         s.kernel.slots.get_mut(&shell::palette::PALETTE).query.replace_text("qqq");
     }),
-    ("toast", |s| shell::toast::notify(s, "Saved", "Your preferences were saved.")),
+    ("toast", |s| {
+        shell::toast::say(s, "Saved");
+        shell::toast::notify(s, "Hello from a plugin", "This toast came from plugins/welcome/init.luau, and says a little more.");
+    }),
     ("collapsed", |s| *s.sidebar_open = false),
     ("settings", |s| settings::open(s)),
     ("settings-appearance", |s| {
