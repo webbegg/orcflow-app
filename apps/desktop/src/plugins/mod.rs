@@ -19,7 +19,9 @@
 //!
 //! A plugin with a folder reloads from it when its files change ([`hot`]) or its Reload is
 //! pressed. An installed one whose code changed waits for approval again; a folder that no
-//! longer reads leaves the running code as it is and says why.
+//! longer reads leaves the running code as it is and says why. A folder added to a plugins
+//! folder while the app runs is loaded as at launch (an installed one waits for approval), and
+//! a plugin whose folder is removed stops and leaves the list.
 //!
 //! Script code never holds the app: what it asks for queues as a [`Request`] and is carried out
 //! once the VM returns, by [`drain`].
@@ -409,6 +411,8 @@ pub struct Plugins {
     pub errors: Vec<(String, String)>,
     /// Where the user installs plugins, shown on the Plugins page.
     pub user_dir: Option<PathBuf>,
+    /// The folders plugin folders are found in, and the tier of what's found there.
+    pub(crate) roots: Vec<(Tier, PathBuf)>,
     /// A plugin page's open select, and which plugin's.
     open_select: Option<(String, OpenSelect)>,
     /// What a field edits once its plugin is gone.
@@ -444,6 +448,7 @@ pub fn load(config_dir: Option<&Path>, dev_dir: Option<PathBuf>) -> Plugins {
     let mut plugins = Plugins::new(found.plugins, config_dir.map(|c| c.join("plugin-data")));
     plugins.errors = found.errors.into_iter().map(|(dir, e)| (dir.display().to_string(), e.to_string())).collect();
     plugins.user_dir = user_dir;
+    plugins.roots = roots;
     plugins
 }
 
@@ -464,29 +469,57 @@ pub fn dev_dir_arg(args: impl IntoIterator<Item = String>) -> Option<PathBuf> {
 impl Plugins {
     /// `plugins`, each to start on the next poll, saving values under `store_dir`.
     pub fn new(plugins: Vec<Plugin>, store_dir: Option<PathBuf>) -> Self {
-        let list = plugins
-            .into_iter()
-            .map(|plugin| {
-                let store = PluginStore::open(store_dir.as_deref(), &plugin.manifest.id);
-                Loaded {
-                    plugin,
-                    life: Life::Stopped,
-                    error: None,
-                    reload_error: None,
-                    script: None,
-                    contribs: Rc::default(),
-                    store: Rc::new(RefCell::new(store)),
-                    retry_at: None,
-                    queued: vec![Event::Start],
-                    meter: Rc::default(),
-                    last_error: Rc::default(),
-                    editors: Vec::new(),
-                    edits: 0,
-                    texts: Rc::default(),
-                }
-            })
-            .collect();
+        let list = plugins.into_iter().map(|plugin| Loaded::new(plugin, store_dir.as_deref())).collect();
         Self { list, store_dir, requests: Rc::default(), ..Self::default() }
+    }
+
+    /// Acts on plugin folder `dir` having changed, appeared, or gone (see [`hot`]). A plugin's
+    /// own folder reloads, or, once nothing is left at its path, drops the plugin. Any other
+    /// folder directly in a plugins folder loads as at launch; one that doesn't read, or whose
+    /// id is taken, is listed with why until it does.
+    pub fn folder_changed(&mut self, dir: &Path) {
+        // Nothing at all: a link left in its place is a folder that no longer reads.
+        let gone = dir.symlink_metadata().is_err();
+        if let Some(i) = self.list.iter().position(|p| p.plugin.dir.as_deref() == Some(dir)) {
+            if gone {
+                self.remove(i);
+            } else {
+                let id = self.list[i].id().to_owned();
+                self.refresh(&id);
+            }
+            return;
+        }
+        let Some(tier) = self.roots.iter().find(|(_, root)| dir.parent() == Some(root.as_path())).map(|(tier, _)| *tier) else { return };
+        let key = dir.display().to_string();
+        self.errors.retain(|(d, _)| *d != key);
+        if gone {
+            return;
+        }
+        match orcflow_plugin::read_dir(dir, tier) {
+            Ok(plugin) if self.get(&plugin.manifest.id).is_some() => {
+                let why = format!("a plugin with id \"{}\" is already loaded; restart Orcflow to load this one instead", plugin.manifest.id);
+                self.errors.push((key, why));
+            }
+            Ok(plugin) => self.list.push(Loaded::new(plugin, self.store_dir.as_deref())),
+            Err(e) => self.errors.push((key, e.to_string())),
+        }
+    }
+
+    /// Stops plugin `i`, saves its values, and drops it, with anything of it the app holds.
+    fn remove(&mut self, i: usize) {
+        let mut p = self.list.remove(i);
+        p.shut_down();
+        if let Some(dir) = &self.store_dir
+            && let Err(e) = p.store.borrow_mut().flush(dir, p.id())
+        {
+            eprintln!("orcflow: couldn't save plugin {}'s data: {e}", p.id());
+        }
+        if self.open_select.as_ref().is_some_and(|(id, _)| id == p.id()) {
+            self.open_select = None;
+        }
+        if self.escaped.as_ref().is_some_and(|(id, _)| id == p.id()) {
+            self.escaped = None;
+        }
     }
 
     /// Editor `i` of plugin `plugin`, for its field to edit; a scratch one once it's gone.
@@ -573,11 +606,12 @@ impl Plugins {
         self.hot.sender()
     }
 
-    /// Starts checking the plugins' folders for changes (see [`hot`]).
+    /// Starts checking the plugins folders for plugin folders that change, appear, or go (see
+    /// [`hot`]).
     pub fn watch(&mut self, waker: rune::Waker) {
-        let dirs: Vec<(String, PathBuf)> = self.list.iter().filter_map(|p| Some((p.id().to_owned(), p.plugin.dir.clone()?))).collect();
-        if !dirs.is_empty() {
-            self.watch = Some(hot::watch(dirs, hot::INTERVAL, self.hot.sender(), waker));
+        let roots: Vec<PathBuf> = self.roots.iter().map(|(_, root)| root.clone()).collect();
+        if !roots.is_empty() {
+            self.watch = Some(hot::watch(roots, hot::INTERVAL, self.hot.sender(), waker));
         }
     }
 
@@ -627,8 +661,8 @@ impl Plugins {
     /// events until it gets it. Returns whether anything changed.
     fn step(&mut self, settings: &orcflow_settings::Settings, now: f64, tx: &mut Tx) -> bool {
         let mut changed = false;
-        for id in self.hot.take() {
-            self.refresh(&id);
+        for dir in self.hot.take() {
+            self.folder_changed(&dir);
             changed = true;
         }
         let requests = self.requests.clone();
@@ -690,6 +724,27 @@ impl Plugins {
 }
 
 impl Loaded {
+    /// `plugin`, to start on the next poll, its values kept under `store_dir`.
+    fn new(plugin: Plugin, store_dir: Option<&Path>) -> Self {
+        let store = PluginStore::open(store_dir, &plugin.manifest.id);
+        Self {
+            plugin,
+            life: Life::Stopped,
+            error: None,
+            reload_error: None,
+            script: None,
+            contribs: Rc::default(),
+            store: Rc::new(RefCell::new(store)),
+            retry_at: None,
+            queued: vec![Event::Start],
+            meter: Rc::default(),
+            last_error: Rc::default(),
+            editors: Vec::new(),
+            edits: 0,
+            texts: Rc::default(),
+        }
+    }
+
     /// Reads its folder again (one built in has none). Its files are replaced only by a plugin
     /// that reads and keeps its id; otherwise it keeps what it has and says why in
     /// `reload_error`, until a read succeeds.

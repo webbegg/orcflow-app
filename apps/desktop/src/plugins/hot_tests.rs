@@ -51,6 +51,108 @@ fn settle(rt: &mut Runtime<App>) {
     rt.frame(0.0);
 }
 
+/// A plugins folder of tier `tier`, watched by an app that has no plugins yet.
+fn empty_root(name: &str, tier: Tier) -> (PathBuf, Runtime<App>) {
+    let root = scratch(name);
+    let mut app = App::with_plugins(Vec::new(), None);
+    app.plugins.roots = vec![(tier, root.clone())];
+    let mut rt = runtime_with(app, true);
+    rt.frame(0.0);
+    (root, rt)
+}
+
+/// The watcher saw `dir` change, appear, or go.
+fn report(rt: &mut Runtime<App>, dir: &Path) {
+    rt.state.plugins.hot().send(dir);
+    settle(rt);
+}
+
+#[test]
+fn a_new_folder_in_the_plugins_folder_shows_up_waiting_for_approval() {
+    let (root, mut rt) = empty_root("new", Tier::User);
+    let dir = root.join("hot");
+    fs::create_dir(&dir).unwrap();
+    write_plugin(&dir, "One");
+    report(&mut rt, &dir);
+    let p = rt.state.plugins.get("hot").expect("listed without a restart");
+    assert_eq!(p.approval(&rt.state.settings.plugins_trusted), super::Approval::New);
+    assert_eq!(title(&rt), None, "installed code waits for approval");
+    open_plugins(&mut rt);
+    assert!(shown(&rt, "plugin-hot-approve"), "and the Plugins page asks for it");
+    click(&mut rt, "plugin-hot-approve");
+    settle(&mut rt);
+    assert_eq!(title(&rt).as_deref(), Some("One"), "approved, it runs");
+}
+
+#[test]
+fn a_new_dev_folder_starts_at_once() {
+    let (root, mut rt) = empty_root("new-dev", Tier::Dev);
+    let dir = root.join("hot");
+    fs::create_dir(&dir).unwrap();
+    write_plugin(&dir, "One");
+    report(&mut rt, &dir);
+    assert_eq!(title(&rt).as_deref(), Some("One"));
+}
+
+#[test]
+fn a_removed_folder_stops_its_plugin_and_drops_it() {
+    let (root, mut rt) = empty_root("gone", Tier::Dev);
+    let dir = root.join("hot");
+    fs::create_dir(&dir).unwrap();
+    write_plugin(&dir, "One");
+    report(&mut rt, &dir);
+    assert_eq!(title(&rt).as_deref(), Some("One"));
+    fs::remove_dir_all(&dir).unwrap();
+    report(&mut rt, &dir);
+    assert!(rt.state.plugins.get("hot").is_none(), "gone from the list");
+    assert_eq!(title(&rt), None, "its command went with it");
+}
+
+#[test]
+fn a_new_folder_that_does_not_read_is_listed_until_it_does() {
+    let (root, mut rt) = empty_root("half", Tier::Dev);
+    let dir = root.join("hot");
+    fs::create_dir(&dir).unwrap();
+    fs::write(dir.join("plugin.json"), "{ not json").unwrap();
+    report(&mut rt, &dir);
+    assert!(rt.state.plugins.get("hot").is_none());
+    assert_eq!(rt.state.plugins.errors.len(), 1, "{:?}", rt.state.plugins.errors);
+    write_plugin(&dir, "One");
+    report(&mut rt, &dir);
+    assert_eq!(title(&rt).as_deref(), Some("One"));
+    assert!(rt.state.plugins.errors.is_empty(), "its error went once it read");
+    fs::write(dir.join("plugin.json"), "{ not json").unwrap();
+    fs::remove_dir_all(&dir).unwrap();
+    report(&mut rt, &dir);
+    assert!(rt.state.plugins.errors.is_empty());
+}
+
+#[test]
+fn a_new_folder_cannot_take_a_loaded_plugins_id() {
+    let (root, mut rt) = empty_root("twin", Tier::Dev);
+    let (first, twin) = (root.join("a"), root.join("b"));
+    fs::create_dir(&first).unwrap();
+    write_plugin(&first, "One");
+    report(&mut rt, &first);
+    fs::create_dir(&twin).unwrap();
+    write_plugin(&twin, "Twin");
+    report(&mut rt, &twin);
+    assert_eq!(title(&rt).as_deref(), Some("One"), "the one loaded keeps its id");
+    assert_eq!(rt.state.plugins.get("hot").unwrap().plugin.dir.as_deref(), Some(first.as_path()));
+    assert!(rt.state.plugins.errors.iter().any(|(_, why)| why.contains("hot")), "{:?}", rt.state.plugins.errors);
+}
+
+#[test]
+fn a_folder_outside_the_plugins_folders_is_ignored() {
+    let (_root, mut rt) = empty_root("inside", Tier::Dev);
+    let elsewhere = scratch("outside").join("hot");
+    fs::create_dir(&elsewhere).unwrap();
+    write_plugin(&elsewhere, "One");
+    report(&mut rt, &elsewhere);
+    assert!(rt.state.plugins.get("hot").is_none());
+    assert!(rt.state.plugins.errors.is_empty());
+}
+
 #[test]
 fn reload_reads_the_folder_again() {
     let dir = scratch("reload");
@@ -69,12 +171,10 @@ fn a_changed_folder_reloads_on_its_own_and_an_unchanged_one_does_not() {
     write_plugin(&dir, "One");
     let mut rt = running(&dir, Tier::Dev);
     let vm = rt.state.plugins.get("hot").unwrap().vm();
-    rt.state.plugins.hot().send("hot");
-    settle(&mut rt);
+    report(&mut rt, &dir);
     assert_eq!(rt.state.plugins.get("hot").unwrap().vm(), vm, "same files: the VM stays");
     write_plugin(&dir, "Two");
-    rt.state.plugins.hot().send("hot");
-    settle(&mut rt);
+    report(&mut rt, &dir);
     assert_eq!(title(&rt).as_deref(), Some("Two"));
 }
 
@@ -85,8 +185,7 @@ fn an_installed_plugin_that_changes_waits_for_approval_again() {
     let mut rt = running(&dir, Tier::User);
     assert_eq!(title(&rt).as_deref(), Some("One"));
     write_plugin(&dir, "Two");
-    rt.state.plugins.hot().send("hot");
-    settle(&mut rt);
+    report(&mut rt, &dir);
     let p = rt.state.plugins.get("hot").unwrap();
     assert_eq!(p.approval(&rt.state.settings.plugins_trusted), super::Approval::Changed);
     assert_eq!(title(&rt), None, "its changed code doesn't run, and the old code stopped");
@@ -98,8 +197,7 @@ fn a_folder_that_no_longer_reads_keeps_the_running_code() {
     write_plugin(&dir, "One");
     let mut rt = running(&dir, Tier::Dev);
     fs::write(dir.join("plugin.json"), "{ not json").unwrap();
-    rt.state.plugins.hot().send("hot");
-    settle(&mut rt);
+    report(&mut rt, &dir);
     let p = rt.state.plugins.get("hot").unwrap();
     assert_eq!(p.life, Life::Running);
     assert_eq!(title(&rt).as_deref(), Some("One"));
@@ -107,8 +205,7 @@ fn a_folder_that_no_longer_reads_keeps_the_running_code() {
     open_plugins(&mut rt);
     assert!(shown(&rt, "plugin-hot-error"), "the Plugins page says why while the old code runs");
     write_plugin(&dir, "Two");
-    rt.state.plugins.hot().send("hot");
-    settle(&mut rt);
+    report(&mut rt, &dir);
     assert_eq!(title(&rt).as_deref(), Some("Two"));
     assert_eq!(rt.state.plugins.get("hot").unwrap().reload_error, None);
 }
@@ -120,12 +217,10 @@ fn putting_the_files_back_clears_the_reload_error() {
     let mut rt = running(&dir, Tier::Dev);
     let manifest = fs::read_to_string(dir.join("plugin.json")).unwrap();
     fs::write(dir.join("plugin.json"), "{ not json").unwrap();
-    rt.state.plugins.hot().send("hot");
-    settle(&mut rt);
+    report(&mut rt, &dir);
     assert!(rt.state.plugins.get("hot").unwrap().reload_error.is_some());
     fs::write(dir.join("plugin.json"), manifest).unwrap();
-    rt.state.plugins.hot().send("hot");
-    settle(&mut rt);
+    report(&mut rt, &dir);
     assert_eq!(rt.state.plugins.get("hot").unwrap().reload_error, None);
 }
 
@@ -164,8 +259,28 @@ fn a_plugin_cannot_take_another_id_on_reload() {
 }
 
 #[test]
+fn the_watcher_reports_folders_that_come_and_go() {
+    let root = scratch("watch-root");
+    let (tx, rx) = std::sync::mpsc::channel();
+    let waker: rune::Waker = std::sync::Arc::new(|| {});
+    let _watch = hot::watch(vec![root.clone()], Duration::from_millis(20), hot::Sender::new(tx), waker);
+    std::thread::sleep(Duration::from_millis(100));
+    let dir = root.join("hot");
+    fs::create_dir(&dir).unwrap();
+    write_plugin(&dir, "One");
+    assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), dir, "a new folder");
+    while rx.recv_timeout(Duration::from_millis(200)).is_ok() {}
+    fs::create_dir(root.join(".hidden")).unwrap();
+    assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "hidden folders don't count, as at launch");
+    fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), dir, "a removed one");
+}
+
+#[test]
 fn the_watcher_reports_a_plugin_whose_kept_files_change() {
-    let dir = scratch("watch");
+    let root = scratch("watch");
+    let dir = root.join("hot");
+    fs::create_dir(&dir).unwrap();
     write_plugin(&dir, "One");
     let (tx, rx) = std::sync::mpsc::channel();
     let woken = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
@@ -173,11 +288,11 @@ fn the_watcher_reports_a_plugin_whose_kept_files_change() {
     let waker: rune::Waker = std::sync::Arc::new(move || {
         w.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     });
-    let _watch = hot::watch(vec![("hot".into(), dir.clone())], Duration::from_millis(20), hot::Sender::new(tx), waker);
+    let _watch = hot::watch(vec![root.clone()], Duration::from_millis(20), hot::Sender::new(tx), waker);
     std::thread::sleep(Duration::from_millis(100));
     fs::write(dir.join("notes.txt"), "not a plugin file").unwrap();
     assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "files it doesn't keep don't count");
     write_plugin(&dir, "Two, longer");
-    assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), "hot");
+    assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), dir);
     assert!(woken.load(std::sync::atomic::Ordering::SeqCst) > 0, "the window is woken");
 }
