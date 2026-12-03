@@ -17,6 +17,8 @@ pub struct Manifest {
     /// The module that runs first, relative to the folder: `init.js` by default, or `init.ts`
     /// in a folder that has only that (see [`crate::read_dir`]).
     pub entry: String,
+    /// Whether the manifest names `entry`; a named one is never swapped for another.
+    pub entry_named: bool,
     /// The plugin API it was written for.
     pub api: u32,
 }
@@ -77,6 +79,7 @@ pub fn parse_manifest(json: &str) -> Result<Manifest, ManifestError> {
         version: version.to_owned(),
         description: text("description").unwrap_or_default().to_owned(),
         entry: entry.to_owned(),
+        entry_named: obj.contains_key("entry"),
         api,
     })
 }

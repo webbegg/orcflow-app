@@ -90,6 +90,61 @@ fn ctx_is_read_only_to_the_plugin() {
     assert!(toasted(&rt, "Still the app's, editor 0"), "{:?}", rt.state.plugins.get("hello").unwrap().error);
 }
 
+/// Runs command `id` from the palette.
+fn run_from_palette(rt: &mut Runtime<App>, id: &str) {
+    press(rt, Key::Command('k'), primary());
+    click(rt, &format!("palette-row-{id}"));
+}
+
+#[test]
+fn a_command_the_engine_stops_for_running_too_long_stops_the_plugin() {
+    let mut rt = with(r#"module.exports = { activate(ctx) {
+        ctx.AddCommand({ id: "hello.spin", title: "Spin", run() { while (true) {} } });
+    } };"#);
+    run_from_palette(&mut rt, "hello.spin");
+    rt.frame(0.016);
+    let p = rt.state.plugins.get("hello").unwrap();
+    assert_eq!(p.life, Life::Errored, "a VM the engine ended runs nothing more: {:?}", p.error);
+    assert!(failed_with(&rt, "stopped"), "{:?}", rt.state.plugins.get("hello").unwrap().error);
+}
+
+#[test]
+fn a_command_the_engine_stops_for_memory_says_so() {
+    let mut rt = with(r#"module.exports = { activate(ctx) {
+        ctx.AddCommand({ id: "hello.hog", title: "Hog", run() { const a = []; while (true) a.push("x".repeat(100000) + a.length); } });
+    } };"#);
+    run_from_palette(&mut rt, "hello.hog");
+    rt.frame(0.016);
+    let p = rt.state.plugins.get("hello").unwrap();
+    assert_eq!(p.life, Life::Errored, "{:?}", p.error);
+    let error = p.error.as_deref().unwrap_or_default().to_lowercase();
+    assert!(error.contains("memory"), "names the limit it ran into, not only time: {error:?}");
+}
+
+#[test]
+fn a_spec_getter_that_calls_back_into_ctx_is_safe() {
+    // Reading a spec runs script code; the host reads it all before touching its own lists.
+    let rt = with(
+        r#"module.exports = { activate(ctx) {
+            ctx.AddCommand({
+                id: "hello.outer",
+                title: "Outer",
+                run() {},
+                get keybind() {
+                    ctx.AddCommand({ id: "hello.inner", title: "Inner", run() {} });
+                    ctx.AddSettingsPage({ id: "inner", title: "Inner", render: () => null });
+                    ctx.Toast("From a getter");
+                    return undefined;
+                },
+            });
+        } };"#,
+    );
+    assert_eq!(rt.state.plugins.get("hello").unwrap().life, Life::Running, "{:?}", rt.state.plugins.get("hello").unwrap().error);
+    let ids: Vec<&str> = rt.state.plugins.commands().iter().map(|c| c.id).collect();
+    assert!(ids.contains(&"hello.outer") && ids.contains(&"hello.inner"), "{ids:?}");
+    assert!(toasted(&rt, "From a getter"));
+}
+
 #[test]
 fn a_toast_flood_is_refused_before_it_reaches_the_host() {
     let rt = with(

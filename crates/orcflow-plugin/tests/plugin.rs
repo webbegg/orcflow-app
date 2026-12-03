@@ -160,6 +160,15 @@ fn a_typescript_plugin_starts_from_init_ts() {
     assert_eq!(read_dir(&dir, Tier::User).unwrap().manifest.entry, "init.js");
 }
 
+#[test]
+fn an_entry_the_manifest_names_is_never_swapped_for_another() {
+    let root = scratch();
+    let dir = root.join("named");
+    write(&dir, "plugin.json", r#"{"id":"named","name":"Named","version":"1","entry":"init.js"}"#);
+    write(&dir, "init.ts", "export default {};");
+    assert_eq!(read_dir(&dir, Tier::User).unwrap_err(), LoadError::NoEntry("init.js".into()));
+}
+
 #[cfg(unix)]
 #[test]
 fn symlinks_are_not_followed() {

@@ -179,15 +179,35 @@ pub fn log_line(id: &str, text: &str) -> String {
 
 /// Writes a plugin's output line to stderr, within its [`LogThrottle`]. A closed stderr is
 /// ignored rather than taking the app down.
-fn log_writer(id: String) -> impl Fn(rune_psychoscript::LogLevel, &str) + 'static {
+/// The first line of its last error goes to `last_error`, for why the engine stopped it.
+fn log_writer(id: String, last_error: Rc<RefCell<Option<String>>>) -> impl Fn(rune_psychoscript::LogLevel, &str) + 'static {
     use std::io::Write as _;
     let (throttle, clock) = (RefCell::new(LogThrottle::default()), std::time::Instant::now());
     move |level, text| {
+        if level == rune_psychoscript::LogLevel::Error {
+            *last_error.borrow_mut() = Some(ctx::cut(text.lines().next().unwrap_or_default().to_owned(), MAX_LOG_LINE));
+        }
         let text = format!("[{level:?}] {text}");
         let mut stderr = std::io::stderr().lock();
         for line in throttle.borrow_mut().lines(clock.elapsed().as_secs_f64(), &id, &text) {
             let _ = writeln!(stderr, "{line}");
         }
+    }
+}
+
+/// How long one entry into a plugin's VM may run without awaiting, and how big its heap may
+/// grow. Going over either ends the VM (see [`Loaded::overran`]).
+pub const VM_TIME_LIMIT: Duration = Duration::from_millis(250);
+pub const VM_MEMORY_LIMIT: usize = 64 << 20;
+
+fn stopped_by_engine_message(why: Option<&str>) -> String {
+    match why {
+        Some(why) => format!("was stopped by the script engine: {why}"),
+        None => format!(
+            "was stopped by the script engine (a run over {} ms without awaiting, or memory over {} MiB)",
+            VM_TIME_LIMIT.as_millis(),
+            VM_MEMORY_LIMIT >> 20
+        ),
     }
 }
 
@@ -271,6 +291,8 @@ pub struct Loaded {
     retry_at: Option<f64>,
     queued: Vec<Event>,
     meter: Rc<RefCell<Meter>>,
+    /// The first line of the last error its VM logged.
+    last_error: Rc<RefCell<Option<String>>>,
     /// The text its fields edit, owned here so a field edits it in place.
     editors: Vec<rune::TextEdit>,
     /// Bumped as its editors may have changed, so its page draws again.
@@ -457,6 +479,7 @@ impl Plugins {
                     retry_at: None,
                     queued: vec![Event::Start],
                     meter: Rc::default(),
+                    last_error: Rc::default(),
                     editors: Vec::new(),
                     edits: 0,
                     texts: Rc::default(),
@@ -702,6 +725,7 @@ impl Loaded {
             meter.budget = Budget::default();
             meter.over = false;
         }
+        *self.last_error.borrow_mut() = None;
         let m = &self.plugin.manifest;
         let mut sources = Sources::new().folder(m.id.clone()).entry(&m.entry);
         for (path, text) in self.plugin.files.iter().filter(|(p, _)| orcflow_plugin::is_script(p)) {
@@ -716,6 +740,8 @@ impl Loaded {
         };
         let (meter, read_meter) = (self.meter.clone(), self.meter.clone());
         let options = surface::options(ScriptOptions::new())
+            .time_limit(VM_TIME_LIMIT)
+            .memory_limit(VM_MEMORY_LIMIT)
             .setup(ctx::setup)
             .start(move |ctx, module, vm| bindings.activate(ctx, module, vm))
             // A press on one of its pages is charged; what it asked for is carried out by the
@@ -723,7 +749,7 @@ impl Loaded {
             .around(move |_state, tx, run| Meter::timed(&meter, || run(tx)))
             // List rows and their keys, built as the page lays out.
             .around_read(move |_state, run| Meter::timed(&read_meter, run))
-            .on_log(log_writer(m.id.clone()));
+            .on_log(log_writer(m.id.clone(), self.last_error.clone()));
         let script = Script::with_options(&m.id, sources, options);
         match script.error() {
             Some(err) => {
@@ -746,19 +772,19 @@ impl Loaded {
         self.script.as_ref().and_then(|s| s.with_session(|s| s.is_fatal())) == Some(true)
     }
 
-    /// Stops a plugin that went over its [`Budget`].
+    /// Stops a plugin that went over its [`Budget`], or whose VM the engine ended, saying which.
     fn overran(&mut self) {
+        let message = if self.timed_out() { stopped_by_engine_message(self.last_error.borrow().as_deref()) } else { overran_message() };
         for effect in self.life.step(Event::Overran) {
             if effect == Effect::Shutdown {
                 self.shut_down();
             }
         }
-        self.error = Some(overran_message());
-        eprintln!("plugin {}: {}", self.id(), overran_message());
+        eprintln!("plugin {}: {message}", self.id());
+        self.error = Some(message);
     }
 
     fn shut_down(&mut self) {
-        // Callbacks first: they hold on to the VM.
         self.contribs.borrow_mut().clear();
         self.script = None;
         // A stopped plugin's typing isn't kept; a reload starts its editors afresh.

@@ -65,7 +65,7 @@ impl Plugin {
 fn assemble(tier: Tier, dir: Option<PathBuf>, files: BTreeMap<String, String>) -> Result<Plugin, LoadError> {
     let mut manifest = parse_manifest(files.get("plugin.json").ok_or(LoadError::NoManifest)?).map_err(LoadError::Manifest)?;
     // A TypeScript plugin may start from `init.ts`, as the script engine does without `init.js`.
-    if manifest.entry == DEFAULT_ENTRY && !files.contains_key(DEFAULT_ENTRY) && files.contains_key(DEFAULT_ENTRY_TS) {
+    if !manifest.entry_named && !files.contains_key(DEFAULT_ENTRY) && files.contains_key(DEFAULT_ENTRY_TS) {
         DEFAULT_ENTRY_TS.clone_into(&mut manifest.entry);
     }
     if !files.contains_key(&manifest.entry) {
