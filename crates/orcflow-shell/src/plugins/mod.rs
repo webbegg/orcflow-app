@@ -410,6 +410,9 @@ impl Loaded {
 /// Every plugin the app found.
 #[derive(Default)]
 pub struct Plugins {
+    /// The app's id and name (`AppDef`), for log lines, the watcher's thread and messages.
+    app_id: &'static str,
+    app_name: &'static str,
     list: Vec<Loaded>,
     /// Where plugins' saved values go; `None` keeps them in memory.
     store_dir: Option<PathBuf>,
@@ -437,13 +440,13 @@ pub struct Plugins {
 /// Every plugin for this launch: the ones built into `def`'s app, then folders in `<config>/plugins` and
 /// `dev_dir` (`--plugin-dir`), each replacing a lower tier's plugin with its id. Their saved
 /// values live in `<config>/plugin-data`.
-pub fn load(def: &crate::AppDef, config_dir: Option<&Path>, dev_dir: Option<PathBuf>) -> Plugins {
+pub fn load(def: &'static crate::AppDef, config_dir: Option<&Path>, dev_dir: Option<PathBuf>) -> Plugins {
     let user_dir = config_dir.map(|c| c.join("plugins"));
     let mut roots = Vec::new();
     roots.extend(user_dir.clone().map(|d| (Tier::User, d)));
     roots.extend(dev_dir.map(|d| (Tier::Dev, d)));
     let found = orcflow_plugin::discover_with((def.bundled)(), &roots);
-    let mut plugins = Plugins::new(found.plugins, config_dir.map(|c| c.join("plugin-data")));
+    let mut plugins = Plugins::new(def, found.plugins, config_dir.map(|c| c.join("plugin-data")));
     plugins.errors = found.errors.into_iter().map(|(dir, e)| (dir.display().to_string(), e.to_string())).collect();
     plugins.user_dir = user_dir;
     plugins.roots = roots;
@@ -465,10 +468,10 @@ pub fn dev_dir_arg(args: impl IntoIterator<Item = String>) -> Option<PathBuf> {
 }
 
 impl Plugins {
-    /// `plugins`, each to start on the next poll, saving values under `store_dir`.
-    pub fn new(plugins: Vec<Plugin>, store_dir: Option<PathBuf>) -> Self {
+    /// `def`'s app's `plugins`, each to start on the next poll, saving values under `store_dir`.
+    pub fn new(def: &'static crate::AppDef, plugins: Vec<Plugin>, store_dir: Option<PathBuf>) -> Self {
         let list = plugins.into_iter().map(|plugin| Loaded::new(plugin, store_dir.as_deref())).collect();
-        Self { list, store_dir, requests: Rc::default(), ..Self::default() }
+        Self { app_id: def.id, app_name: def.name, list, store_dir, requests: Rc::default(), ..Self::default() }
     }
 
     /// Acts on plugin folder `dir` having changed, appeared, or gone (see [`hot`]). A plugin's
@@ -496,7 +499,7 @@ impl Plugins {
         }
         match orcflow_plugin::read_dir(dir, tier) {
             Ok(plugin) if self.get(&plugin.manifest.id).is_some() => {
-                let why = format!("a plugin with id \"{}\" is already loaded; restart Orcflow to load this one instead", plugin.manifest.id);
+                let why = format!("a plugin with id \"{}\" is already loaded; restart {} to load this one instead", plugin.manifest.id, self.app_name);
                 self.errors.push((key, why));
             }
             Ok(plugin) => self.list.push(Loaded::new(plugin, self.store_dir.as_deref())),
@@ -511,7 +514,7 @@ impl Plugins {
         if let Some(dir) = &self.store_dir
             && let Err(e) = p.store.borrow_mut().flush(dir, p.id())
         {
-            eprintln!("orcflow: couldn't save plugin {}'s data: {e}", p.id());
+            eprintln!("{}: couldn't save plugin {}'s data: {e}", self.app_id, p.id());
         }
         if self.open_select.as_ref().is_some_and(|(id, _, _)| id == p.id()) {
             self.open_select = None;
@@ -587,8 +590,9 @@ impl Plugins {
     /// Restarts plugin `id` on the next poll, with its folder's files as they are now. If the
     /// folder no longer reads, it keeps running as it is and says why.
     pub fn reload(&mut self, id: &str) {
+        let app = self.app_name;
         if let Some(p) = self.get_mut(id)
-            && p.read_again().is_some()
+            && p.read_again(app).is_some()
         {
             p.queued.push(Event::Reload);
         }
@@ -596,8 +600,9 @@ impl Plugins {
 
     /// Reads plugin `id`'s folder again, and restarts it if its code changed.
     pub fn refresh(&mut self, id: &str) {
+        let app = self.app_name;
         if let Some(p) = self.get_mut(id)
-            && p.read_again() == Some(true)
+            && p.read_again(app) == Some(true)
         {
             p.queued.push(Event::Reload);
         }
@@ -613,7 +618,7 @@ impl Plugins {
     pub fn watch(&mut self, waker: rune::Waker) {
         let roots: Vec<PathBuf> = self.roots.iter().map(|(_, root)| root.clone()).collect();
         if !roots.is_empty() {
-            self.watch = Some(hot::watch(roots, hot::INTERVAL, self.hot.sender(), waker));
+            self.watch = Some(hot::watch(self.app_id, roots, hot::INTERVAL, self.hot.sender(), waker));
         }
     }
 
@@ -677,7 +682,7 @@ impl Plugins {
         for p in &self.list {
             let id = p.plugin.manifest.id.clone();
             if let Err(e) = p.store.borrow_mut().flush(&dir, &id) {
-                eprintln!("orcflow: couldn't save plugin {id}'s data: {e}");
+                eprintln!("{}: couldn't save plugin {id}'s data: {e}", self.app_id);
             }
         }
     }
@@ -780,14 +785,15 @@ impl Loaded {
     /// that reads and keeps its id; otherwise it keeps what it has and says why in
     /// `reload_error`, until a read succeeds.
     /// Returns whether its files changed, `None` if they couldn't be read. An installed plugin
-    /// whose files changed needs approval again, since approval is of its digest.
-    fn read_again(&mut self) -> Option<bool> {
+    /// whose files changed needs approval again, since approval is of its digest. `app` is the
+    /// app's name, for the message when it can't.
+    fn read_again(&mut self, app: &str) -> Option<bool> {
         let Some(dir) = self.plugin.dir.clone() else { return Some(false) };
         let read = orcflow_plugin::read_dir(&dir, self.plugin.tier);
         self.reload_error = None;
         match read {
             Ok(next) if next.manifest.id != self.plugin.manifest.id => {
-                self.reload_error = Some(format!("Couldn't reload: its id changed to \"{}\"; restart Orcflow to load it.", next.manifest.id));
+                self.reload_error = Some(format!("Couldn't reload: its id changed to \"{}\"; restart {app} to load it.", next.manifest.id));
                 None
             }
             Ok(next) if next.digest == self.plugin.digest => Some(false),
@@ -934,10 +940,10 @@ pub fn drain(s: &mut App) -> bool {
 
 impl App {
     /// The test app with these plugins (and nothing from disk), saving their values under
-    /// `store_dir`. Another app's: `App { plugins: Plugins::new(…), ..App::new(def) }`.
+    /// `store_dir`. Another app's: `App { plugins: Plugins::new(def, …), ..App::new(def) }`.
     #[cfg(any(test, feature = "testing"))]
     pub fn with_plugins(plugins: Vec<Plugin>, store_dir: Option<PathBuf>) -> Self {
-        Self { plugins: Plugins::new(plugins, store_dir), ..Self::default() }
+        Self { plugins: Plugins::new(&crate::testing::TEST_DEF, plugins, store_dir), ..Self::default() }
     }
 }
 

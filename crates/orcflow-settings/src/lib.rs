@@ -7,4 +7,4 @@ mod model;
 mod store;
 
 pub use model::{Corner, DEFAULT_MONO, DEFAULT_SANS, KeyHints, TOAST_SECS, TOAST_SECS_MAX, ReduceMotion, Scheme, Settings, ZOOM_MAX, ZOOM_MIN, families};
-pub use store::{DEBOUNCE_SECS, Store, default_path};
+pub use store::{DEBOUNCE_SECS, Store, config_dir, default_path, path_in};

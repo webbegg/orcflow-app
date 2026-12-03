@@ -80,7 +80,7 @@ mod tests {
 
     #[test]
     fn keys_resolve_to_english_text() {
-        assert_eq!(t!("app.name"), "Orcflow");
+        assert_eq!(t!("command.sidebar.toggle"), "Toggle sidebar");
         assert_eq!(lookup("command.sidebar.toggle"), Some("Toggle sidebar"));
         assert_eq!(lookup("no.such.key"), None);
     }

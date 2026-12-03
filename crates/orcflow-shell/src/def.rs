@@ -10,6 +10,13 @@ pub type Scene = (&'static str, fn(&mut App));
 /// An app built on the shell: its window and what it brings. Apps declare one as a
 /// `pub static` and hand it to [`run`](crate::run).
 pub struct AppDef {
+    /// Names the app's folders (its settings in `<config>/<id>/settings.json`), its log lines and
+    /// its threads: lowercase, no spaces.
+    pub id: &'static str,
+    /// What the app is called wherever the shell names it (sidebar, About, messages), and its
+    /// version, shown in About.
+    pub name: &'static str,
+    pub version: &'static str,
     /// The window's title.
     pub title: &'static str,
     /// The window's size at launch, and the smallest it may shrink to, in points.

@@ -137,12 +137,29 @@ fn reduce_motion_can_be_forced_on() {
 }
 
 #[test]
-fn about_shows_the_version() {
+fn about_shows_the_apps_name_and_version() {
     let mut rt = runtime();
     open_settings(&mut rt);
     click(&mut rt, "settings-nav-about");
-    let version = env!("CARGO_PKG_VERSION");
-    assert!(texts(&rt).iter().any(|t| t.contains(version)), "{version} in {:?}", texts(&rt));
+    for words in [TEST_DEF.name, TEST_DEF.version] {
+        assert!(has_text(&rt, words), "{words} in {:?}", texts(&rt));
+    }
+}
+
+/// The shell names the app it runs, wherever it names one: never "Orcflow" for another app.
+#[test]
+fn the_shell_says_the_apps_own_name() {
+    let mut rt = runtime();
+    assert!(has_text(&rt, TEST_DEF.name), "the sidebar: {:?}", texts(&rt));
+    open_settings(&mut rt);
+    let expect = [("general", None), ("appearance", Some("How Quokka looks")), ("appearance", Some("instead of Quokka's")), ("plugins", Some("to Quokka")), ("about", None)];
+    for (page, words) in expect {
+        click(&mut rt, &format!("settings-nav-{page}"));
+        if let Some(words) = words {
+            assert!(has_text(&rt, words), "{words:?} on {page}: {:?}", texts(&rt));
+        }
+        assert!(!has_text(&rt, "Orcflow"), "{page}: {:?}", texts(&rt));
+    }
 }
 
 fn on_notifications(rt: &mut rune::Runtime<App>) {

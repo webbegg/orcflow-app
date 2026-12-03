@@ -13,7 +13,13 @@ use rune::{Key, Runtime};
 
 /// Orcflow with `plugins` (and nothing from disk).
 fn orcflow_with(plugins: Vec<Plugin>) -> App {
-    App { plugins: Plugins::new(plugins, None), ..App::new(&DEF) }
+    App { plugins: Plugins::new(&DEF, plugins, None), ..App::new(&DEF) }
+}
+
+/// Orcflow keeps its name, version and settings folder (`…/orcflow/settings.json`).
+#[test]
+fn orcflow_is_orcflow() {
+    assert_eq!((DEF.id, DEF.name, DEF.title, DEF.version), ("orcflow", "Orcflow", "Orcflow", env!("CARGO_PKG_VERSION")));
 }
 
 /// The window won't shrink narrower than settings' side list beside a comfortable page, and no

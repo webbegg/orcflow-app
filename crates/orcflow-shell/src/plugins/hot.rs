@@ -93,12 +93,18 @@ fn scan(roots: &[PathBuf]) -> BTreeMap<PathBuf, Option<u64>> {
     seen
 }
 
+/// The watcher's thread, named for app `app_id`.
+pub fn thread_name(app_id: &str) -> String {
+    format!("{app_id}-plugin-watch")
+}
+
 /// Checks the plugin folders in `roots` every `interval`, sending each folder whose fingerprint
-/// changed, that appeared, or that went, and waking the window.
-pub fn watch(roots: Vec<PathBuf>, interval: Duration, tx: Sender, waker: rune::Waker) -> Watch {
+/// changed, that appeared, or that went, and waking the window. `app_id` names its thread and
+/// its log line.
+pub fn watch(app_id: &str, roots: Vec<PathBuf>, interval: Duration, tx: Sender, waker: rune::Waker) -> Watch {
     let stop = Arc::new(AtomicBool::new(false));
     let stopped = stop.clone();
-    let spawned = std::thread::Builder::new().name("orcflow-plugin-watch".into()).spawn(move || {
+    let spawned = std::thread::Builder::new().name(thread_name(app_id)).spawn(move || {
         // Off the window's thread: a plugins folder can hold many folders.
         let mut last = scan(&roots);
         while !stopped.load(Ordering::Relaxed) {
@@ -120,7 +126,7 @@ pub fn watch(roots: Vec<PathBuf>, interval: Duration, tx: Sender, waker: rune::W
         }
     });
     if let Err(e) = spawned {
-        eprintln!("orcflow: plugins won't reload on change: {e}");
+        eprintln!("{app_id}: plugins won't reload on change: {e}");
     }
     Watch { stop }
 }

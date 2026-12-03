@@ -154,6 +154,15 @@ fn a_new_visit_starts_with_an_empty_search() {
 }
 
 #[test]
+fn a_result_names_the_app_it_runs() {
+    let mut rt = runtime();
+    search_for(&mut rt, "native decorations");
+    let list = search::shown(&rt.state).0;
+    let row = list.iter().find(|e| e.row.as_deref() == Some("setting-system-titlebar")).expect("the titlebar row");
+    assert!(row.description.contains("instead of Quokka's"), "{:?}", row.description);
+}
+
+#[test]
 fn shortcuts_are_found() {
     let mut rt = runtime();
     search_for(&mut rt, "command palette");

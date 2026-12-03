@@ -8,6 +8,9 @@ use orcflow_shell::{AppDef, Scene, settings, shell};
 
 /// Orcflow.
 pub static DEF: AppDef = AppDef {
+    id: "orcflow",
+    name: "Orcflow",
+    version: env!("CARGO_PKG_VERSION"),
     title: "Orcflow",
     window_size: (1280.0, 800.0),
     // Wide enough for settings' side list beside a comfortable page; short enough for a 768 pt

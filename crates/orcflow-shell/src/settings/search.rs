@@ -169,7 +169,7 @@ pub fn index(s: &App) -> Vec<Entry> {
         out.push(Entry {
             id: format!("{}:{row}", page.id()),
             title: orcflow_i18n::I18N.text(title).to_owned(),
-            description: orcflow_i18n::I18N.text(description).to_owned(),
+            description: orcflow_i18n::I18N.format(description, &[("name", &s.def.name)]),
             keywords,
             where_: super::view::page_label(s, page),
             page,

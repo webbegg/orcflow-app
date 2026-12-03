@@ -23,6 +23,13 @@ fn read(path: &PathBuf) -> serde_json::Value {
 }
 
 #[test]
+fn an_apps_settings_live_in_a_folder_named_by_its_id() {
+    let base = PathBuf::from("config");
+    assert_eq!(orcflow_settings::path_in(Some(base), "orcflow"), Some(PathBuf::from("config/orcflow/settings.json")));
+    assert_eq!(orcflow_settings::path_in(None, "orcflow"), None, "no config folder: settings stay in memory");
+}
+
+#[test]
 fn defaults_survive_a_json_round_trip() {
     let s = Settings::default();
     assert_eq!(Settings::from_json(&s.to_json()), s);

@@ -285,7 +285,12 @@ fn a_plugin_cannot_take_another_id_on_reload() {
     settle(&mut rt);
     let p = rt.state.plugins.get("hot").unwrap();
     assert_eq!(p.plugin.manifest.id, "hot");
-    assert!(p.reload_error.as_deref().is_some_and(|e| e.contains("other")), "{:?}", p.reload_error);
+    assert!(p.reload_error.as_deref().is_some_and(|e| e.contains("other") && e.contains("restart Quokka")), "{:?}", p.reload_error);
+}
+
+#[test]
+fn the_watcher_thread_is_named_for_the_app() {
+    assert_eq!(hot::thread_name("quokka"), "quokka-plugin-watch");
 }
 
 #[test]
@@ -293,7 +298,7 @@ fn the_watcher_reports_folders_that_come_and_go() {
     let root = scratch("watch-root");
     let (tx, rx) = std::sync::mpsc::channel();
     let waker: rune::Waker = std::sync::Arc::new(|| {});
-    let _watch = hot::watch(vec![root.clone()], Duration::from_millis(20), hot::Sender::new(tx), waker);
+    let _watch = hot::watch("quokka", vec![root.clone()], Duration::from_millis(20), hot::Sender::new(tx), waker);
     std::thread::sleep(Duration::from_millis(100));
     let dir = root.join("hot");
     fs::create_dir(&dir).unwrap();
@@ -332,7 +337,7 @@ fn the_watcher_reports_a_plugin_whose_kept_files_change() {
     let waker: rune::Waker = std::sync::Arc::new(move || {
         w.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     });
-    let _watch = hot::watch(vec![root.clone()], Duration::from_millis(20), hot::Sender::new(tx), waker);
+    let _watch = hot::watch("quokka", vec![root.clone()], Duration::from_millis(20), hot::Sender::new(tx), waker);
     std::thread::sleep(Duration::from_millis(100));
     fs::write(dir.join("notes.txt"), "not a plugin file").unwrap();
     assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "files it doesn't keep don't count");
