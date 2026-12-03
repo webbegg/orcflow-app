@@ -139,7 +139,7 @@ fn a_new_folder_cannot_take_a_loaded_plugins_id() {
     report(&mut rt, &twin);
     assert_eq!(title(&rt).as_deref(), Some("One"), "the one loaded keeps its id");
     assert_eq!(rt.state.plugins.get("hot").unwrap().plugin.dir.as_deref(), Some(first.as_path()));
-    assert!(rt.state.plugins.errors.iter().any(|(_, why)| why.contains("hot")), "{:?}", rt.state.plugins.errors);
+    assert!(rt.state.plugins.errors.iter().any(|(_, why)| why.contains("hot") && why.contains("restart Quokka")), "{:?}", rt.state.plugins.errors);
 }
 
 #[test]

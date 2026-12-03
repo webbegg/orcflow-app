@@ -25,13 +25,18 @@ pub mod layer {
 }
 
 /// The shell's features, then `def`'s.
+///
+/// # Panics
+///
+/// When two features share an id: the kernel would skip the second without a word.
 pub fn build(def: &AppDef) -> Kernel<App> {
     let mut b = Kernel::builder();
     b.add_stages(stage::ALL).add_overlay_key_bands(band::ALL).add_overlay_layers(layer::ALL);
-    for feature in features() {
-        b.with_feature(feature);
-    }
-    for &feature in def.features {
+    let mut ids = Vec::new();
+    let app = def.features.iter().map(|f| *f as &dyn Feature<App>);
+    for feature in features().into_iter().chain(app) {
+        assert!(!ids.contains(&feature.id()), "feature id {:?} is taken: give {}'s feature another", feature.id(), def.name);
+        ids.push(feature.id());
         b.with_feature(feature);
     }
     b.build()
