@@ -69,6 +69,13 @@ fn typing_replaces_the_pages_with_results() {
 }
 
 #[test]
+fn the_titlebar_switch_is_found_by_window_words() {
+    let mut rt = runtime();
+    search_for(&mut rt, "window frame");
+    assert!(texts(&rt).iter().any(|t| t == "Use system title bar"));
+}
+
+#[test]
 fn no_match_says_so() {
     let mut rt = runtime();
     search_for(&mut rt, "qqxyzzy");

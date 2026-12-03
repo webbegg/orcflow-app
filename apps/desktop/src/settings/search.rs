@@ -209,6 +209,7 @@ const ROWS: &[(Page, &str, I18nKey, I18nKey, &str)] = &[
     (Page::Appearance, "theme", key!("settings.theme"), key!("settings.theme.desc"), "colors palette"),
     (Page::Appearance, "zoom", key!("settings.zoom"), key!("settings.zoom.desc"), "scale size text larger bigger smaller accessibility"),
     (Page::Appearance, "reduce-motion", key!("settings.reduce_motion"), key!("settings.reduce_motion.desc"), "animation accessibility"),
+    (Page::Appearance, "system-titlebar", key!("settings.system_titlebar"), key!("settings.system_titlebar.desc"), "window frame native decorations"),
     (Page::Appearance, "ui-font", key!("settings.ui_font"), key!("settings.ui_font.desc"), "interface typeface"),
     (Page::Appearance, "code-font", key!("settings.code_font"), key!("settings.code_font.desc"), "monospace typeface"),
 ];
