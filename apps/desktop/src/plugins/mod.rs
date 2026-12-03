@@ -558,10 +558,18 @@ impl Plugins {
         self.list
             .iter()
             .flat_map(|p| {
+                let m = &p.plugin.manifest;
                 p.contribs
                     .borrow()
                     .commands_of(p.vm())
-                    .map(|c| Cmd { id: c.id, title: c.title.clone(), default: c.keybind.clone(), hidden: false, enabled: true })
+                    .map(|c| Cmd {
+                        id: c.id,
+                        title: c.title.clone(),
+                        default: c.keybind.clone(),
+                        hidden: false,
+                        enabled: true,
+                        plugin: Some((m.id.clone(), m.name.clone())),
+                    })
                     .collect::<Vec<_>>()
             })
             .collect()

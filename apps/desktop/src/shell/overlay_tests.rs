@@ -47,6 +47,11 @@ fn rows(rt: &Runtime<App>) -> Vec<String> {
     rows.into_iter().map(|(_, id)| id).collect()
 }
 
+/// The id of the row the palette has lit.
+fn lit(rt: &Runtime<App>) -> String {
+    palette::lit(&rt.state).unwrap_or_default().to_owned()
+}
+
 #[test]
 fn mod_shift_p_opens_the_palette_listing_every_command_with_the_field_focused() {
     let mut rt = runtime();
@@ -104,6 +109,93 @@ fn clicking_a_row_runs_its_command() {
     rt.frame(0.0);
     assert!(!*rt.state.sidebar_open);
     assert!(!rt.state.kernel.slots.get(&PALETTE).open);
+}
+
+#[test]
+fn the_best_matches_come_first() {
+    let mut rt = runtime();
+    open_palette(&mut rt);
+    // "Zoom in" has a word that starts with it; "Open settings" only holds it.
+    type_text(&mut rt, "in");
+    assert_eq!(rows(&rt), ["zoom.in", "settings.open"]);
+}
+
+#[test]
+fn the_accent_marks_the_match_that_ranked_the_row() {
+    assert_eq!(palette::marks("Zoom out", "o"), [(5, 6)], "the word that starts with it");
+    assert_eq!(palette::marks("Open settings", "set op"), [(0, 2), (5, 8)]);
+    assert_eq!(palette::marks("Toggle sidebar", "gg"), [(2, 4)]);
+}
+
+#[test]
+fn only_a_word_of_three_letters_or_more_finds_a_command_by_its_id() {
+    let mut rt = runtime();
+    open_palette(&mut rt);
+    type_text(&mut rt, "o");
+    assert!(!rows(&rt).contains(&"zoom.reset".to_owned()), "\"Actual size\" has no o");
+    press(&mut rt, Key::Backspace, Mods::default());
+    type_text(&mut rt, "reset");
+    assert_eq!(rows(&rt), ["zoom.reset"]);
+}
+
+#[test]
+fn home_and_end_light_the_first_and_last_rows_and_up_wraps() {
+    let mut rt = runtime();
+    open_palette(&mut rt);
+    press(&mut rt, Key::Up, Mods::default());
+    assert_eq!(lit(&rt), "zoom.reset", "up from the first wraps to the last");
+    press(&mut rt, Key::Home, Mods::default());
+    assert_eq!(lit(&rt), "settings.open");
+    press(&mut rt, Key::End, Mods::default());
+    assert_eq!(lit(&rt), "zoom.reset");
+}
+
+#[test]
+fn the_pointer_lights_the_row_it_moves_over_and_only_that_one() {
+    let mut rt = runtime();
+    open_palette(&mut rt);
+    let (x, y) = rt.find("palette-row-zoom.in").unwrap();
+    rt.pointer_move(x, y);
+    rt.frame(0.0);
+    assert_eq!(lit(&rt), "zoom.in");
+    let fill = |rt: &Runtime<App>, k: &str| crate::test_support::fill_of(rt, &format!("palette-row-{k}"));
+    assert_eq!(fill(&rt, "settings.open").a, 0.0, "the first row lets the highlight go");
+    assert!(fill(&rt, "zoom.in").a > 0.0);
+    press(&mut rt, Key::Enter, Mods::default());
+    assert!(rt.state.zoom() > 1.0, "Enter runs the lit row");
+}
+
+#[test]
+fn a_pointer_that_has_not_moved_leaves_the_light_where_the_keys_put_it() {
+    let mut rt = runtime();
+    open_palette(&mut rt);
+    let (x, y) = rt.find("palette-row-zoom.in").unwrap();
+    rt.pointer_move(x, y);
+    rt.frame(0.0);
+    press(&mut rt, Key::Down, Mods::default());
+    assert_eq!(lit(&rt), "zoom.out");
+    // The list scrolling under a still pointer reports it at the same place.
+    rt.pointer_move(x, y);
+    rt.frame(0.0);
+    assert_eq!(lit(&rt), "zoom.out");
+}
+
+#[test]
+fn a_shortcut_shows_as_keycaps() {
+    let mut rt = runtime();
+    open_palette(&mut rt);
+    let texts = crate::test_support::texts(&rt);
+    assert!(texts.iter().any(|t| t == "B"), "each key its own cap: {texts:?}");
+    assert!(!texts.iter().any(|t| t.contains("+B")), "not one joined label");
+}
+
+#[test]
+fn no_match_says_so() {
+    let mut rt = runtime();
+    open_palette(&mut rt);
+    type_text(&mut rt, "qqqq");
+    assert!(rows(&rt).is_empty());
+    assert!(shown(&rt, "palette-empty"));
 }
 
 #[test]
