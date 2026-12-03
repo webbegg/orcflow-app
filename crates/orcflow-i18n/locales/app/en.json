@@ -8,6 +8,7 @@
   "command.zoom.reset": "Actual size",
   "palette.empty": "No matching commands",
   "palette.group.app": "General",
+  "palette.group.recent": "Recently used",
   "palette.placeholder": "Search commands",
   "palette.title": "Command palette",
   "settings.about": "About",

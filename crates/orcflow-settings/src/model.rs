@@ -89,6 +89,8 @@ pub struct Settings {
     pub sidebar_on_launch: bool,
     /// Whether windows keep the OS's title bar instead of the app's own; read when a window opens.
     pub system_titlebar: bool,
+    /// The commands last run from the palette, newest first.
+    pub recent_commands: Vec<String>,
     /// Command id → keybind spec ("mod+shift+b"; "none" unbinds). Only overrides are stored.
     pub keybinds: BTreeMap<String, String>,
     /// Ids of plugins the user turned off.
@@ -109,6 +111,7 @@ impl Default for Settings {
             language: None,
             sidebar_on_launch: true,
             system_titlebar: false,
+            recent_commands: Vec::new(),
             keybinds: BTreeMap::new(),
             plugins_disabled: BTreeSet::new(),
             plugins_trusted: BTreeMap::new(),
@@ -129,6 +132,7 @@ impl Settings {
             "language": self.language,
             "sidebarOnLaunch": self.sidebar_on_launch,
             "systemTitlebar": self.system_titlebar,
+            "recentCommands": self.recent_commands,
             "keybinds": self.keybinds,
             "pluginsDisabled": self.plugins_disabled,
             "pluginsTrusted": self.plugins_trusted,
@@ -161,6 +165,11 @@ impl Settings {
             language: opt_str("language"),
             sidebar_on_launch: v.get("sidebarOnLaunch").and_then(Value::as_bool).unwrap_or(d.sidebar_on_launch),
             system_titlebar: v.get("systemTitlebar").and_then(Value::as_bool).unwrap_or(d.system_titlebar),
+            recent_commands: v
+                .get("recentCommands")
+                .and_then(Value::as_array)
+                .map(|ids| ids.iter().filter_map(|id| Some(id.as_str()?.to_owned())).collect())
+                .unwrap_or_default(),
             keybinds,
             plugins_disabled,
             plugins_trusted: string_map(v, "pluginsTrusted"),

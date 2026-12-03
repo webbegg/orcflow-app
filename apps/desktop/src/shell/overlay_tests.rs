@@ -165,6 +165,58 @@ fn letters_in_order_must_start_at_a_word() {
     assert_eq!(rows(&rt), ["settings.open"]);
 }
 
+fn run_from_palette(rt: &mut Runtime<App>, query: &str) {
+    open_palette(rt);
+    type_text(rt, query);
+    press(rt, Key::Enter, Mods::default());
+}
+
+#[test]
+fn commands_run_from_the_palette_lead_it_next_time_newest_first() {
+    let mut rt = runtime();
+    run_from_palette(&mut rt, "zoom out");
+    run_from_palette(&mut rt, "zoom in");
+    run_from_palette(&mut rt, "zoom out");
+    assert_eq!(rt.state.settings.recent_commands, ["zoom.out", "zoom.in"], "saved once each, newest first");
+    open_palette(&mut rt);
+    assert!(shown(&rt, "palette-section-recent"));
+    assert_eq!(rows(&rt), ["zoom.out", "zoom.in", "settings.open", "sidebar.toggle", "zoom.reset"], "each listed once");
+    assert_eq!(lit(&rt), "zoom.out", "Enter runs the last one again");
+}
+
+#[test]
+fn only_the_last_five_are_kept() {
+    let mut rt = runtime();
+    for q in ["zoom in", "zoom out", "actual", "zoom in", "zoom out", "actual", "toggle", "open set"] {
+        run_from_palette(&mut rt, q);
+        if crate::settings::is_open(&rt.state) {
+            press(&mut rt, Key::Escape, Mods::default());
+        }
+    }
+    assert_eq!(rt.state.settings.recent_commands, ["settings.open", "sidebar.toggle", "zoom.reset", "zoom.out", "zoom.in"]);
+}
+
+#[test]
+fn a_recent_command_wins_a_tie_under_a_query() {
+    let mut rt = runtime();
+    run_from_palette(&mut rt, "zoom out");
+    open_palette(&mut rt);
+    type_text(&mut rt, "zoom");
+    assert_eq!(rows(&rt)[..2], ["zoom.out", "zoom.in"]);
+}
+
+#[test]
+fn a_recent_command_that_is_gone_is_skipped() {
+    let mut app = App::default();
+    app.settings.recent_commands = vec!["gone.away".into()];
+    let mut rt = Runtime::new(app, view, crate::WINDOW_SIZE, Env::new(true, 1.0));
+    rt.on_key = Some(keys::on_key);
+    rt.frame(0.0);
+    open_palette(&mut rt);
+    assert!(!shown(&rt, "palette-section-recent"));
+    assert_eq!(rows(&rt), ["settings.open", "sidebar.toggle", "zoom.in", "zoom.out", "zoom.reset"]);
+}
+
 #[test]
 fn home_and_end_light_the_first_and_last_rows_and_up_wraps() {
     let mut rt = runtime();

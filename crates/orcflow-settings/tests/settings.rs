@@ -44,6 +44,7 @@ fn every_field_survives_a_json_round_trip() {
         language: Some("en".into()),
         sidebar_on_launch: false,
         system_titlebar: true,
+        recent_commands: vec!["zoom.in".into(), "sidebar.toggle".into()],
         ..Settings::default()
     };
     s.keybinds.insert("sidebar.toggle".into(), "mod+shift+b".into());

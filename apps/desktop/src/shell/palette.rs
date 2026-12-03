@@ -123,17 +123,26 @@ pub fn matches(query: &str, title: &str, id: &str) -> bool {
     rank(query, title, id).is_some()
 }
 
+/// How many commands run from the palette it remembers.
+pub const RECENT: usize = 5;
+
 /// The commands the palette lists for the current query, in palette order: sections in their
-/// best match's order (the app's first on a tie), and in each the best matches first.
+/// best match's order (the app's first on a tie), and in each the best matches first, the most
+/// recently run first among equals. Without a query, the recently run lead in a section of their
+/// own.
 pub fn entries(s: &App) -> Vec<Entry> {
     let query = &state(s).query.text;
-    let mut groups: Vec<String> = Vec::new();
-    let mut ranked: Vec<(usize, u8, Entry)> = commands::all(s)
+    let recent = &s.settings.recent_commands;
+    let recency = |id: &str| recent.iter().position(|r| r == id).unwrap_or(usize::MAX);
+    let bare = query.trim().is_empty();
+    let mut groups: Vec<String> = if bare { vec!["recent".to_owned()] } else { Vec::new() };
+    let mut ranked: Vec<(usize, u8, usize, Entry)> = commands::all(s)
         .into_iter()
         .filter(|c| c.enabled && !c.hidden)
         .filter_map(|c| {
             let r = rank(query, &c.title, c.id)?;
             let (group, header, title) = match &c.plugin {
+                _ if bare && recency(c.id) != usize::MAX => ("recent".to_owned(), t!("palette.group.recent").to_owned(), c.title.clone()),
                 Some((id, name)) => {
                     let short = c.title.strip_prefix(name.as_str()).and_then(|t| t.strip_prefix(':')).map(str::trim).filter(|t| !t.is_empty());
                     (id.clone(), name.clone(), short.unwrap_or(&c.title).to_owned())
@@ -144,12 +153,21 @@ pub fn entries(s: &App) -> Vec<Entry> {
                 groups.push(group.clone());
                 groups.len() - 1
             });
-            Some((g, r, Entry { cmd: c, group, header, title }))
+            Some((g, r, recency(c.id), Entry { cmd: c, group, header, title }))
         })
         .collect();
     let best: Vec<u8> = (0..groups.len()).map(|g| ranked.iter().filter(|e| e.0 == g).map(|e| e.1).min().unwrap_or(u8::MAX)).collect();
-    ranked.sort_by_key(|(g, r, _)| (best[*g], *g, *r));
-    ranked.into_iter().map(|(_, _, e)| e).collect()
+    ranked.sort_by_key(|(g, r, age, _)| (best[*g], *g, *r, *age));
+    ranked.into_iter().map(|(.., e)| e).collect()
+}
+
+/// Notes `id` as the newest command run from the palette.
+fn remember(s: &mut App, id: &str) {
+    s.change_settings(|p| {
+        p.recent_commands.retain(|r| r != id);
+        p.recent_commands.insert(0, id.to_owned());
+        p.recent_commands.truncate(RECENT);
+    });
 }
 
 /// The row lit: the one the keys or the pointer lit under this query, else the first.
@@ -187,6 +205,7 @@ pub fn close(s: &mut App) {
 
 fn run(s: &mut App, id: &str, tx: &mut Tx) {
     close(s);
+    remember(s, id);
     commands::run(s, id, tx);
 }
 
