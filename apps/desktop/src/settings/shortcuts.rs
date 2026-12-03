@@ -6,8 +6,8 @@
 
 use orcflow_i18n::t;
 use orcflow_ui::palette::Pal;
-use orcflow_ui::style::{HOVER_FADE, UI, UI_MED};
-use rune::{Chord, Color, El, Key, KeyEvent, KeyPlatform, Tx, row, text};
+use orcflow_ui::style::{HOVER_FADE, UI, UI_MED, UI_SMALL};
+use rune::{Chord, Color, El, Key, KeyEvent, KeyPlatform, Tx, col, row, text};
 
 use orcflow_settings::KeyHints;
 
@@ -233,25 +233,27 @@ fn shortcut_row(s: &App, p: &Pal, c: &Cmd, capture: &Capture) -> El {
     let id = c.id;
     let recording = capture.recording() == Some(id);
     let label = keymap::label_of(s, c);
+    // A plugin's shortcut the app's (or the user's) took: it does nothing, so say whose it is.
+    let gave_way = keymap::gives_way_to(s, c).filter(|_| !recording);
     let (shown, ink) = if recording {
         (recording_text(capture), p.text)
     } else if label.is_empty() {
         (t!("settings.shortcuts.unassigned").to_owned(), p.muted)
+    } else if gave_way.is_some() {
+        (label, p.muted)
     } else {
         (label, p.text)
     };
     let keys = keys_button(p, &format!("shortcut-{id}-keys"), &c.title, shown, ink, recording, id);
     let key = format!("shortcut-{id}");
     let mark = super::search::reveal_mark(p, &key, 12.0);
-    row()
-        .key(key)
-        .w_full()
-        .py(10.0)
-        .gap(16.0)
-        .center_y()
-        .children(mark)
-        .child(text(c.title.clone()).font(UI).color(p.text).grow(1.0).truncate())
-        .child(keys)
+    let note = gave_way.map(|owner| {
+        let owner = commands::get(s, owner).map_or_else(|| owner.to_owned(), |o| o.title);
+        let body = t!("settings.shortcuts.gave_way").replace("{command}", &owner);
+        text(body).key(format!("shortcut-{id}-clash")).font(UI_SMALL).color(p.warning).truncate()
+    });
+    let name = col().grow(1.0).shrink().min_w(0.0).gap(2.0).child(text(c.title.clone()).font(UI).color(p.text).truncate()).children(note);
+    row().key(key).w_full().py(10.0).gap(16.0).center_y().children(mark).child(name).child(keys)
 }
 
 /// A row's shortcut button: what it is, or what it has recorded so far, outlined, while it

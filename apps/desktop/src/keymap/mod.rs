@@ -208,6 +208,23 @@ pub fn bound(s: &App) -> Vec<Bound> {
     out
 }
 
+/// The command a plugin's default shortcut gives way to, when [`bound`] dropped some of its
+/// keys for clashing with that command's. `None` for the app's commands, overridden ones, and
+/// plugin shortcuts that work.
+pub fn gives_way_to(s: &App, c: &Cmd) -> Option<&'static str> {
+    if c.plugin.is_none() || override_for(s, c.id).is_some() {
+        return None;
+    }
+    let all = bound(s);
+    let own = default_of(s, c)?;
+    own.combos.iter().find_map(|keys| {
+        if all.iter().any(|b| b.id == c.id && &b.keys == keys) {
+            return None;
+        }
+        all.iter().find(|b| b.id != c.id && overlaps(&b.keys, keys)).map(|b| b.id)
+    })
+}
+
 /// What a key did.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Outcome {
