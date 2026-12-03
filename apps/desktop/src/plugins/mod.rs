@@ -8,6 +8,7 @@
 //! | `ctx:Toast(title, body?)` | A toast. |
 //! | `ctx:Get(key)`, `ctx:Set(key, value)` | The plugin's own saved values (plain data; `nil` removes). |
 //! | `ctx:AddSettingsPage({ id, title, description?, render })` | A page in Settings, drawn by `render(view)` with `@rune/ui` and the settings nodes in [`surface`]. |
+//! | `ctx:CreateEditor(initial?)` | The text of a `ui.field`, kept by the app: `editor:GetText()`, `editor:SetText(text)`. Make editors in `activate`; they last until the plugin stops. |
 //!
 //! Installed plugins (`<config>/plugins`) run only once the user approves their exact code on
 //! the Plugins page (see [`Approval`]); built-in and `--plugin-dir` plugins need no approval.
@@ -58,6 +59,9 @@ pub const MAX_TOAST_BODY: usize = 1000;
 /// Settings pages one plugin can add, and the characters of a page's description.
 pub const MAX_PAGES: usize = 8;
 pub const MAX_PAGE_DESC: usize = 300;
+/// Editors (`ctx:CreateEditor`) one plugin can make, and the characters each holds.
+pub const MAX_EDITORS: usize = 16;
+pub const MAX_FIELD: usize = 2000;
 
 /// How long one plugin may run inside each [`BUDGET_WINDOW`] seconds of app time.
 pub const BUDGET: Duration = Duration::from_millis(300);
@@ -255,6 +259,32 @@ pub struct Loaded {
     retry_at: Option<f64>,
     queued: Vec<Event>,
     meter: Rc<RefCell<Meter>>,
+    /// The text its fields edit, owned here so a field edits it in place.
+    editors: Vec<rune::TextEdit>,
+    /// Its editors' text as the script sees it.
+    texts: Rc<RefCell<Texts>>,
+}
+
+/// The text of a plugin's editors as its script reads and sets it. The app's [`rune::TextEdit`]s
+/// are the truth while the user types (copied in here on each change); `set` lists the ones the
+/// script replaced, which the app copies out at the next poll.
+#[derive(Default)]
+pub struct Texts {
+    pub texts: Vec<String>,
+    pub set: Vec<usize>,
+}
+
+/// The select a plugin's page has open: drawn by the app outside the page's memoized render.
+#[derive(Clone)]
+pub struct OpenSelect {
+    /// The page it's on.
+    pub page: &'static str,
+    pub key: String,
+    pub label: String,
+    /// `(value, label)`.
+    pub options: Vec<(String, String)>,
+    pub current: String,
+    pub on_change: Option<rune_luau::Press>,
 }
 
 /// Whether a plugin may run, as far as the user's approval goes.
@@ -304,6 +334,24 @@ impl Loaded {
     pub fn store_value(&self, key: &str) -> Option<serde_json::Value> {
         self.store.borrow().get(key)
     }
+
+    /// Its editors, as its fields draw them.
+    pub fn editors(&self) -> &[rune::TextEdit] {
+        &self.editors
+    }
+
+    /// Makes the app's editors match what the script created and set.
+    fn sync_editors(&mut self) {
+        let mut texts = self.texts.borrow_mut();
+        for i in std::mem::take(&mut texts.set) {
+            if let (Some(edit), Some(text)) = (self.editors.get_mut(i), texts.texts.get(i)) {
+                edit.replace_text(text.clone());
+            }
+        }
+        for text in texts.texts.iter().skip(self.editors.len()) {
+            self.editors.push(rune::TextEdit::new(text.clone()));
+        }
+    }
 }
 
 /// Every plugin the app found.
@@ -317,6 +365,10 @@ pub struct Plugins {
     pub errors: Vec<(String, String)>,
     /// Where the user installs plugins, shown on the Plugins page.
     pub user_dir: Option<PathBuf>,
+    /// A plugin page's open select, and which plugin's.
+    open_select: Option<(String, OpenSelect)>,
+    /// What a field edits once its plugin is gone.
+    scratch: rune::TextEdit,
 }
 
 /// The plugins built into the app.
@@ -377,10 +429,45 @@ impl Plugins {
                     retry_at: None,
                     queued: vec![Event::Start],
                     meter: Rc::default(),
+                    editors: Vec::new(),
+                    texts: Rc::default(),
                 }
             })
             .collect();
-        Self { list, store_dir, requests: Rc::default(), errors: Vec::new(), user_dir: None }
+        Self { list, store_dir, requests: Rc::default(), ..Self::default() }
+    }
+
+    /// Editor `i` of plugin `plugin`, for its field to edit; a scratch one once it's gone.
+    pub fn editor_mut(&mut self, plugin: &str, i: usize) -> &mut rune::TextEdit {
+        match self.list.iter_mut().find(|p| p.id() == plugin).and_then(|p| p.editors.get_mut(i)) {
+            Some(edit) => edit,
+            None => &mut self.scratch,
+        }
+    }
+
+    /// Copies what the user typed into editor `i` of `plugin` to where its script reads it.
+    /// Returns the text.
+    pub fn editor_changed(&mut self, plugin: &str, i: usize) -> Option<String> {
+        let p = self.list.iter().find(|p| p.id() == plugin)?;
+        let text = p.editors.get(i)?.text.clone();
+        let mut texts = p.texts.borrow_mut();
+        *texts.texts.get_mut(i)? = text.clone();
+        Some(text)
+    }
+
+    /// The open select of a plugin page, if any.
+    pub fn open_select(&self) -> Option<&OpenSelect> {
+        self.open_select.as_ref().map(|(_, s)| s)
+    }
+
+    /// Opens `select` of plugin `plugin`, or closes it if it's the one open.
+    pub fn toggle_select(&mut self, plugin: &str, select: OpenSelect) {
+        let same = self.open_select().is_some_and(|o| o.page == select.page && o.key == select.key);
+        self.open_select = (!same).then(|| (plugin.to_owned(), select));
+    }
+
+    pub fn close_select(&mut self) -> Option<(String, OpenSelect)> {
+        self.open_select.take()
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &Loaded> {
@@ -488,6 +575,7 @@ impl Plugins {
                 changed |= Meter::timed(&p.meter, || script.poll(now, tx));
             }
             p.contribs.borrow_mut().keep(p.vm());
+            p.sync_editors();
             if std::mem::take(&mut p.meter.borrow_mut().over) && p.life == Life::Running {
                 p.overran();
                 changed = true;
@@ -517,6 +605,7 @@ impl Loaded {
             contribs: self.contribs.clone(),
             store: self.store.clone(),
             requests: requests.clone(),
+            texts: self.texts.clone(),
         };
         let (meter, read_meter) = (self.meter.clone(), self.meter.clone());
         let options = surface::options(ScriptOptions::new())
@@ -557,6 +646,9 @@ impl Loaded {
         // Callbacks first: they hold on to the VM.
         self.contribs.borrow_mut().clear();
         self.script = None;
+        // A stopped plugin's typing isn't kept; a reload starts its editors afresh.
+        *self.texts.borrow_mut() = Texts::default();
+        self.editors.clear();
     }
 }
 
@@ -583,6 +675,9 @@ pub fn run_command(s: &mut App, id: &str, tx: &mut Tx) -> bool {
 pub fn drain(s: &mut App) -> bool {
     let requests = std::mem::take(&mut *s.plugins.requests.borrow_mut());
     let any = !requests.is_empty();
+    for p in &mut s.plugins.list {
+        p.sync_editors();
+    }
     for request in requests {
         match request {
             Request::Toast { title, body } => toast::notify(s, title, body),

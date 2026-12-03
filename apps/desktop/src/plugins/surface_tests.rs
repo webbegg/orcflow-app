@@ -118,6 +118,101 @@ fn a_render_error_shows_why_and_the_app_goes_on() {
     assert!(shown(&rt, "settings-rail"));
 }
 
+const INPUTS: &str = r#"
+local ui = require("@rune/ui")
+return { activate = function(ctx)
+    local name = ctx:CreateEditor(ctx:Get("name") or "Ada")
+    ctx:AddSettingsPage({ id = "prefs", title = "Hello prefs", render = function()
+        return ui.col({ gap = 12 }, {
+            ui.text("Saved: " .. (ctx:Get("name") or "-")),
+            ui.text("Submitted: " .. (ctx:Get("sent") or "-")),
+            ui.text("Color: " .. (ctx:Get("color") or "none")),
+            ui.field({ key = "name", editor = name, placeholder = "Your name",
+                onChange = function(e) ctx:Set("name", e.text) end,
+                onSubmit = function(e) ctx:Set("sent", e.text) end }),
+            ui.button({ key = "clear", label = "Clear", onPress = function() name:SetText("") end }),
+            ui.text("Reads: " .. name:GetText()),
+            ui.select({ key = "color", value = ctx:Get("color"), placeholder = "Pick a colour",
+                options = { { value = "red", label = "Red" }, { value = "blue", label = "Blue" } },
+                onChange = function(e) ctx:Set("color", e.value) end }),
+        })
+    end })
+end }
+"#;
+
+fn saved(rt: &Runtime<App>, key: &str) -> Option<serde_json::Value> {
+    rt.state.plugins.get("hello").unwrap().store_value(key)
+}
+
+#[test]
+fn a_field_shows_its_editor_and_reports_typing() {
+    let mut rt = on_page(INPUTS);
+    assert!(has_text(&rt, "Ada"), "the editor's initial text");
+    click(&mut rt, "name");
+    type_text(&mut rt, "x");
+    assert_eq!(saved(&rt, "name"), Some(serde_json::json!("Adax")), "onChange gets the text");
+    assert!(has_text(&rt, "Reads: Adax"), "GetText reads what was typed");
+    press(&mut rt, Key::Enter, rune::Mods::default());
+    assert_eq!(saved(&rt, "sent"), Some(serde_json::json!("Adax")), "onSubmit on Enter");
+}
+
+#[test]
+fn set_text_changes_the_field() {
+    let mut rt = on_page(INPUTS);
+    click(&mut rt, "clear");
+    rt.frame(0.0);
+    assert!(has_text(&rt, "Reads: "));
+    assert!(!texts(&rt).iter().any(|t| t == "Ada"), "the field is empty: {:?}", texts(&rt));
+    click(&mut rt, "name");
+    type_text(&mut rt, "Bo");
+    assert_eq!(saved(&rt, "name"), Some(serde_json::json!("Bo")));
+}
+
+#[test]
+fn a_select_opens_and_reports_the_pick() {
+    let mut rt = on_page(INPUTS);
+    assert!(has_text(&rt, "Pick a colour"));
+    click(&mut rt, "color-trigger");
+    assert!(has_text(&rt, "Blue"), "the list is open");
+    click(&mut rt, "option1");
+    assert_eq!(saved(&rt, "color"), Some(serde_json::json!("blue")));
+    assert!(has_text(&rt, "Color: blue"));
+    assert!(!shown(&rt, "option0"), "the list closed");
+}
+
+#[test]
+fn an_open_select_closes_when_its_page_is_left() {
+    let mut rt = on_page(INPUTS);
+    click(&mut rt, "color-trigger");
+    press(&mut rt, Key::Escape, rune::Mods::default());
+    assert!(settings::is_open(&rt.state), "Escape closed the list, not settings");
+    assert!(!shown(&rt, "option0"));
+    click(&mut rt, "color-trigger");
+    rt.state.plugins.reload("hello");
+    rt.frame(0.0);
+    rt.frame(0.0);
+    settings::show_page(&mut rt.state, Page::General);
+    rt.frame(0.0);
+    assert!(rt.state.plugins.open_select().is_none());
+}
+
+#[test]
+fn editors_are_capped_and_a_field_needs_one() {
+    let many = failing(
+        r#"return { activate = function(ctx) for i = 1, 100 do ctx:CreateEditor() end end }"#,
+    );
+    assert!(many.contains("too many editors"), "{many}");
+    let rt = on_page(
+        r#"local ui = require("@rune/ui")
+        return { activate = function(ctx)
+            ctx:AddSettingsPage({ id = "prefs", title = "Hello prefs", render = function()
+                return ui.col({}, { ui.field({ editor = { id = 0 } }) })
+            end })
+        end }"#,
+    );
+    assert!(has_text(&rt, "no editor"), "{:?}", texts(&rt));
+}
+
 /// Counts its starts in saved data; the second start adds a command, then fails.
 const RESTARTS: &str = r#"
 return { activate = function(ctx)
@@ -189,6 +284,12 @@ fn the_built_in_example_has_a_working_page() {
     assert_eq!(rt.state.plugins.get("welcome").unwrap().store_value("announce"), Some(serde_json::json!(false)));
     click(&mut rt, "welcome-name-Orcflow");
     assert_eq!(rt.state.plugins.get("welcome").unwrap().store_value("name"), Some(serde_json::json!("Orcflow")));
+    click(&mut rt, "welcome-signoff");
+    type_text(&mut rt, "Bye");
+    assert_eq!(rt.state.plugins.get("welcome").unwrap().store_value("signoff"), Some(serde_json::json!("Bye")));
+    click(&mut rt, "welcome-step-trigger");
+    click(&mut rt, "option1");
+    assert_eq!(rt.state.plugins.get("welcome").unwrap().store_value("step"), Some(serde_json::json!("5")));
 }
 
 fn failing(init: &str) -> String {
