@@ -192,3 +192,36 @@ fn the_recorder_is_a_small_state_machine() {
     let step = c.step(Event::Stroke { chord: lead, leader: true, owner: None });
     assert_eq!(step, vec![Effect::Bind(super::shortcuts::LEADER_ROW, vec![lead])], "the leader's own row takes it as it is");
 }
+
+fn with_plugin_keybind(keybind: &str) -> rune::Runtime<App> {
+    let init = format!(
+        r#"return {{ activate = function(ctx)
+            ctx:AddCommand({{ id = "hello.greet", title = "Say hello", keybind = {keybind:?}, run = function() end }})
+        end }}"#
+    );
+    let files = [("plugin.json", r#"{"id":"hello","name":"Hello","version":"1.0.0"}"#), ("init.luau", init.as_str())];
+    let plugin = orcflow_plugin::Plugin::from_files(orcflow_plugin::Tier::Bundled, files).unwrap();
+    let mut rt = runtime_with(App::with_plugins(vec![plugin], None), true);
+    press(&mut rt, Key::Command(','), primary());
+    click(&mut rt, "settings-nav-shortcuts");
+    rt
+}
+
+#[test]
+fn a_plugin_shortcut_that_gives_way_says_which_command_has_it() {
+    let rt = with_plugin_keybind("mod+b");
+    assert!(shown(&rt, "shortcut-hello.greet-clash"), "marked");
+    let note = texts(&rt).into_iter().find(|t| t.contains("Toggle sidebar")).unwrap_or_default();
+    assert!(note.contains("Toggle sidebar"), "names the command that has the keys: {:?}", texts(&rt));
+
+    let rt = with_plugin_keybind("mod+shift+h");
+    assert!(!shown(&rt, "shortcut-hello.greet-clash"), "a shortcut that works isn't marked");
+}
+
+#[test]
+fn recording_another_shortcut_clears_the_mark() {
+    let mut rt = with_plugin_keybind("mod+b");
+    click(&mut rt, "shortcut-hello.greet-keys");
+    press(&mut rt, Key::Command('h'), Mods { shift: true, ..primary() });
+    assert!(!shown(&rt, "shortcut-hello.greet-clash"));
+}
