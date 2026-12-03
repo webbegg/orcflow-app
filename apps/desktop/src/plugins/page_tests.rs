@@ -11,15 +11,15 @@ use crate::test_support::*;
 fn hello(init: &str) -> Plugin {
     Plugin::from_files(
         Tier::Bundled,
-        [("plugin.json", r#"{"id":"hello","name":"Hello","version":"1.2.3","description":"Says hello."}"#), ("init.luau", init)],
+        [("plugin.json", r#"{"id":"hello","name":"Hello","version":"1.2.3","description":"Says hello."}"#), ("init.js", init)],
     )
     .unwrap()
 }
 
 const GREET: &str = r#"
-return { activate = function(ctx)
-    ctx:AddCommand({ id = "hello.greet", title = "Say hello", run = function() ctx:Toast("Hello") end })
-end }
+module.exports = { activate(ctx) {
+    ctx.AddCommand({ id: "hello.greet", title: "Say hello", run() { ctx.Toast("Hello"); } });
+} };
 "#;
 
 fn on_plugins(app: App) -> Runtime<App> {
@@ -68,7 +68,7 @@ fn turning_a_plugin_off_stops_it_and_is_saved() {
 
 #[test]
 fn a_plugin_turned_off_never_starts() {
-    let mut app = App::with_plugins(vec![hello("error('should not run')")], None);
+    let mut app = App::with_plugins(vec![hello("throw new Error('should not run');")], None);
     app.change_settings(|s| {
         s.plugins_disabled.insert("hello".into());
     });
@@ -80,7 +80,7 @@ fn a_plugin_turned_off_never_starts() {
 
 #[test]
 fn a_failed_plugin_shows_why_and_reload_tries_again() {
-    let mut rt = on_plugins(App::with_plugins(vec![hello("error('boom')")], None));
+    let mut rt = on_plugins(App::with_plugins(vec![hello("throw new Error('boom');")], None));
     rt.frame(crate::plugins::RETRY_SECS + 0.1);
     rt.frame(0.0);
     assert!(has_text(&rt, "boom"));
@@ -99,12 +99,12 @@ fn folders_that_failed_to_load_are_listed() {
 }
 
 fn installed(tier: Tier, init: &str) -> Plugin {
-    Plugin::from_files(tier, [("plugin.json", r#"{"id":"hello","name":"Hello","version":"1.2.3"}"#), ("init.luau", init)]).unwrap()
+    Plugin::from_files(tier, [("plugin.json", r#"{"id":"hello","name":"Hello","version":"1.2.3"}"#), ("init.js", init)]).unwrap()
 }
 
 #[test]
 fn an_installed_plugin_waits_for_approval_and_none_of_its_code_runs() {
-    let mut rt = on_plugins(App::with_plugins(vec![installed(Tier::User, "error('it ran')")], None));
+    let mut rt = on_plugins(App::with_plugins(vec![installed(Tier::User, "throw new Error('it ran');")], None));
     rt.frame(crate::plugins::RETRY_SECS + 0.1);
     let p = rt.state.plugins.get("hello").unwrap();
     assert_eq!(p.life, Life::Stopped);
@@ -158,9 +158,9 @@ fn a_command_of_a_plugin_whose_approval_was_withdrawn_does_not_run() {
 }
 
 const GREET_KEYED: &str = r#"
-return { activate = function(ctx)
-    ctx:AddCommand({ id = "hello.greet", title = "Say hello", keybind = "mod+shift+h", run = function() ctx:Toast("Hello") end })
-end }
+module.exports = { activate(ctx) {
+    ctx.AddCommand({ id: "hello.greet", title: "Say hello", keybind: "mod+shift+h", run() { ctx.Toast("Hello"); } });
+} };
 "#;
 
 #[test]

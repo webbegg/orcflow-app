@@ -1,14 +1,13 @@
-//! `ctx`, the table a plugin's `activate` receives: everything a plugin can reach.
+//! `ctx`, the object a plugin's `activate` receives: everything a plugin can reach.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
 
 use crate::keymap::Shortcut;
 use crate::shell::toast::{Kind, Notice};
-use rune_luau::Data;
-use rune_luau::mlua::{self, FromLua, Function, Lua, Table, Value};
-use serde_json::Value as Json;
+use rune_psychoscript::bridge::{DirectArgs, HostCtx, Val};
+use rune_psychoscript::{Data, Host, JsError, JsFn, JsResult};
 
 use super::{
     Contribs, MAX_ACTION_LABEL, MAX_COMMANDS, MAX_EDITORS, MAX_FIELD, MAX_NAME, MAX_PAGE_DESC, MAX_PAGES, MAX_QUEUED, MAX_TITLE,
@@ -24,8 +23,8 @@ pub(super) struct Bindings {
     pub texts: Rc<RefCell<Texts>>,
 }
 
-fn fail(msg: String) -> mlua::Error {
-    mlua::Error::runtime(msg)
+fn fail(msg: String) -> JsError {
+    JsError::runtime(msg)
 }
 
 /// The first `max` characters of `s`, with an ellipsis if any were cut.
@@ -37,20 +36,82 @@ pub(super) fn cut(mut s: String, max: usize) -> String {
     s
 }
 
+/// `obj[name] = f`, a host function whose error is thrown in the script.
+fn method(ctx: &mut HostCtx<'_>, obj: Val, name: &str, f: impl Fn(&mut HostCtx<'_>, DirectArgs<'_>) -> JsResult<Val> + 'static) {
+    let func = ctx.new_local_fn(name, move |ctx, args| f(ctx, args).map_err(|e| e.to_val(ctx)));
+    ctx.obj_set_str(obj, name, func);
+}
+
+fn field(ctx: &HostCtx<'_>, obj: Val, key: &str) -> Val {
+    ctx.obj_get_str(obj, key).unwrap_or(Val::UNDEFINED)
+}
+
+fn string(ctx: &HostCtx<'_>, v: Val, what: &str) -> JsResult<String> {
+    ctx.as_str(v).ok_or_else(|| JsError::type_error(format!("{what} must be a string, not {}", ctx.type_name(v))))
+}
+
+fn opt_string(ctx: &HostCtx<'_>, v: Val, what: &str) -> JsResult<Option<String>> {
+    if v.is_nullish() { Ok(None) } else { string(ctx, v, what).map(Some) }
+}
+
+fn object(ctx: &HostCtx<'_>, v: Val, what: &str) -> JsResult<Val> {
+    if ctx.is_object(v) && !ctx.is_fn(v) {
+        Ok(v)
+    } else {
+        Err(JsError::type_error(format!("{what} must be an object, not {}", ctx.type_name(v))))
+    }
+}
+
+/// `Object.freeze`, as the VM started: taken before any plugin code runs, so a plugin can't
+/// swap it for something that leaves `ctx` writable.
+#[derive(Clone)]
+struct Freeze(JsFn);
+
+/// [`super::ScriptOptions::setup`]: keeps `Object.freeze` for [`freeze`].
+pub(super) fn setup(host: &mut Host<'_>) -> JsResult<()> {
+    let ctx = host.ctx();
+    let object = ctx.get_global("Object").ok_or_else(|| fail("no Object".into()))?;
+    let freeze = ctx.obj_get_str(object, "freeze").ok_or_else(|| fail("no Object.freeze".into()))?;
+    let freeze = JsFn::pin(ctx, freeze).ok_or_else(|| fail("Object.freeze is not a function".into()))?;
+    ctx.set_user_data(Freeze(freeze));
+    Ok(())
+}
+
+/// Makes `obj` read-only to the script.
+fn freeze(ctx: &mut HostCtx<'_>, obj: Val) -> JsResult<()> {
+    let f = ctx.get_user_data::<Freeze>().ok_or_else(|| fail("Object.freeze was not kept".into()))?;
+    let f = f.0.val(ctx);
+    ctx.call_fn_val(f, Val::UNDEFINED, &[obj]).map(|_| ()).map_err(|e| fail(ctx.format_val(e)))
+}
+
 impl Bindings {
     /// Calls the entry module's `activate(ctx)`, if it has one, for the VM `vm` starting.
-    pub fn activate(&self, lua: &Lua, module: &Table, vm: u64) -> mlua::Result<()> {
-        let Some(activate) = module.get::<Option<Function>>("activate")? else { return Ok(()) };
-        activate.call::<()>(self.ctx(lua, vm)?)
+    pub fn activate(&self, ctx: &mut HostCtx<'_>, module: Val, vm: u64) -> JsResult<()> {
+        let activate = field(ctx, module, "activate");
+        if activate.is_nullish() {
+            return Ok(());
+        }
+        if !ctx.is_fn(activate) {
+            return Err(JsError::type_error(format!("activate must be a function, not {}", ctx.type_name(activate))));
+        }
+        let plugin_ctx = self.ctx(ctx, vm)?;
+        let out = ctx.call_fn_val(activate, module, &[plugin_ctx]).map_err(|e| fail(ctx.format_val(e)))?;
+        // What it awaits would run after the plugin counts as started, failing nowhere.
+        if ctx.is_object(out) && ctx.obj_get_str(out, "then").is_some_and(|t| ctx.is_fn(t)) {
+            return Err(fail("activate must not be async: it must add what the plugin has before it returns".into()));
+        }
+        Ok(())
     }
 
     /// `ctx` for VM `vm`: what it adds is tagged with it, and counted against it alone.
-    fn ctx(&self, lua: &Lua, vm: u64) -> mlua::Result<Table> {
-        let ctx = lua.create_table()?;
+    fn ctx(&self, ctx: &mut HostCtx<'_>, vm: u64) -> JsResult<Val> {
+        let obj = ctx.new_object(6);
 
         let (plugin, contribs) = (self.plugin.clone(), self.contribs.clone());
-        let add_command = lua.create_function(move |_, (_this, spec): (Value, Table)| {
-            let id: String = spec.get("id")?;
+        method(ctx, obj, "AddCommand", move |ctx, args| {
+            // Every read of the spec (which may run script code) comes before the borrow.
+            let spec = object(ctx, args.get(0), "AddCommand's spec")?;
+            let id = string(ctx, field(ctx, spec, "id"), "id")?;
             let prefix = format!("{plugin}.");
             if !id.starts_with(&prefix) || id.len() == prefix.len() {
                 return Err(fail(format!("command id {id:?} must start with \"{prefix}\"")));
@@ -58,12 +119,13 @@ impl Bindings {
             if id.len() - prefix.len() > MAX_NAME {
                 return Err(fail(format!("command id is too long (over {MAX_NAME} characters after \"{prefix}\")")));
             }
-            let title: String = spec.get("title")?;
+            let title = string(ctx, field(ctx, spec, "title"), "title")?;
             if title.chars().count() > MAX_TITLE {
                 return Err(fail(format!("command title is too long (over {MAX_TITLE} characters)")));
             }
-            let run: Function = spec.get("run")?;
-            let keybind = match spec.get::<Option<String>>("keybind")? {
+            let run = field(ctx, spec, "run");
+            let run = JsFn::pin(ctx, run).ok_or_else(|| JsError::type_error("run must be a function"))?;
+            let keybind = match opt_string(ctx, field(ctx, spec, "keybind"), "keybind")? {
                 None => None,
                 Some(k) => {
                     // Whether it reads doesn't depend on the leader key.
@@ -83,27 +145,26 @@ impl Bindings {
                 return Err(fail(format!("too many commands (a plugin can add {MAX_COMMANDS})")));
             }
             c.commands.push(PluginCommand { vm, id: intern(&id)?, title, keybind, run });
-            Ok(())
-        })?;
-        ctx.set("AddCommand", add_command)?;
+            Ok(Val::UNDEFINED)
+        });
 
         let (plugin, contribs) = (self.plugin.clone(), self.contribs.clone());
-        let add_page = lua.create_function(move |_, (_this, spec): (Value, Table)| {
-            let id: String = spec.get("id")?;
+        method(ctx, obj, "AddSettingsPage", move |ctx, args| {
+            let spec = object(ctx, args.get(0), "AddSettingsPage's spec")?;
+            let id = string(ctx, field(ctx, spec, "id"), "id")?;
             if !valid_word(&id) {
-                return Err(fail(format!(
-                    "settings page id {id:?} must be 1 to {MAX_NAME} lowercase letters, digits or dashes"
-                )));
+                return Err(fail(format!("settings page id {id:?} must be 1 to {MAX_NAME} lowercase letters, digits or dashes")));
             }
-            let title: String = spec.get("title")?;
+            let title = string(ctx, field(ctx, spec, "title"), "title")?;
             if title.chars().count() > MAX_NAME {
                 return Err(fail(format!("settings page title is too long (over {MAX_NAME} characters)")));
             }
-            let description = spec.get::<Option<String>>("description")?.unwrap_or_default();
+            let description = opt_string(ctx, field(ctx, spec, "description"), "description")?.unwrap_or_default();
             if description.chars().count() > MAX_PAGE_DESC {
                 return Err(fail(format!("settings page description is too long (over {MAX_PAGE_DESC} characters)")));
             }
-            let render: Function = spec.get("render")?;
+            let render = field(ctx, spec, "render");
+            let render = JsFn::pin(ctx, render).ok_or_else(|| JsError::type_error("render must be a function"))?;
             let id = intern(&format!("{plugin}.{id}"))?;
             let mut c = contribs.borrow_mut();
             if c.pages_of(Some(vm)).any(|p| p.id == id) {
@@ -113,25 +174,29 @@ impl Bindings {
                 return Err(fail(format!("too many settings pages (a plugin can add {MAX_PAGES})")));
             }
             c.pages.push(PluginPage { vm, id, title, description, render });
-            Ok(())
-        })?;
-        ctx.set("AddSettingsPage", add_page)?;
+            Ok(Val::UNDEFINED)
+        });
 
         let (plugin, requests) = (self.plugin.clone(), self.requests.clone());
-        let toast = lua.create_function(move |_, (_this, title, body, opts): (Value, String, Option<String>, Option<Table>)| {
-            let mut queue = requests.borrow_mut();
-            if queue.len() >= MAX_QUEUED {
+        method(ctx, obj, "Toast", move |ctx, args| {
+            if requests.borrow().len() >= MAX_QUEUED {
                 return Err(fail(format!("too many toasts at once (over {MAX_QUEUED})")));
             }
+            let title = string(ctx, args.get(0), "the toast's title")?;
+            let body = opt_string(ctx, args.get(1), "the toast's body")?;
             let mut notice = Notice::new(cut(title, MAX_TOAST_TITLE)).body(cut(body.unwrap_or_default(), MAX_TOAST_BODY));
-            if let Some(opts) = opts {
-                if let Some(kind) = opts.get::<Option<String>>("kind")? {
-                    let kind = Kind::parse(&kind)
-                        .ok_or_else(|| fail(format!("toast kind {kind:?} is not info, success, warning, or error")))?;
+            let opts = args.get(2);
+            if !opts.is_nullish() {
+                let opts = object(ctx, opts, "the toast's options")?;
+                if let Some(kind) = opt_string(ctx, field(ctx, opts, "kind"), "kind")? {
+                    let kind = Kind::parse(&kind).ok_or_else(|| fail(format!("toast kind {kind:?} is not info, success, warning, or error")))?;
                     notice = notice.kind(kind);
                 }
-                if let Some(action) = opts.get::<Option<Table>>("action")? {
-                    let (label, command): (String, String) = (action.get("label")?, action.get("command")?);
+                let action = field(ctx, opts, "action");
+                if !action.is_nullish() {
+                    let action = object(ctx, action, "action")?;
+                    let label = string(ctx, field(ctx, action, "label"), "action.label")?;
+                    let command = string(ctx, field(ctx, action, "command"), "action.command")?;
                     // A toast's button runs the plugin's own commands only: the id names one of
                     // them, and `plugin_action` keeps it off the app's (a plugin may be called
                     // `sidebar`).
@@ -145,93 +210,82 @@ impl Bindings {
                     notice = notice.plugin_action(cut(label, MAX_ACTION_LABEL), command);
                 }
             }
-            queue.push(Request::Toast(notice));
-            Ok(())
-        })?;
-        ctx.set("Toast", toast)?;
-
-        let store = self.store.clone();
-        let get = lua.create_function(move |lua, (_this, key): (Value, String)| {
-            let value = store.borrow().get(&key).map_or(Data::Nil, |v| data(&v));
-            mlua::IntoLua::into_lua(value, lua)
-        })?;
-        ctx.set("Get", get)?;
-
-        let store = self.store.clone();
-        let set = lua.create_function(move |lua, (_this, key, value): (Value, String, Value)| {
-            if matches!(value, Value::Function(_) | Value::Thread(_) | Value::UserData(_)) {
-                return Err(fail(format!("ctx:Set({key:?}): only plain values can be saved")));
+            let mut queue = requests.borrow_mut();
+            // Reading the options may have run script code that queued toasts of its own.
+            if queue.len() >= MAX_QUEUED {
+                return Err(fail(format!("too many toasts at once (over {MAX_QUEUED})")));
             }
-            let json = Data::from_lua(value, lua)?.to_json();
-            store.borrow_mut().set(&key, json).map_err(fail)
-        })?;
-        ctx.set("Set", set)?;
+            queue.push(Request::Toast(notice));
+            Ok(Val::UNDEFINED)
+        });
 
-        ctx.set("CreateEditor", self.create_editor(lua)?)?;
+        let store = self.store.clone();
+        method(ctx, obj, "Get", move |ctx, args| {
+            let key = string(ctx, args.get(0), "key")?;
+            let value = store.borrow().get(&key).map_or(Data::Nil, |v| Data::from_json(&v));
+            Ok(value.to_val(ctx))
+        });
 
-        ctx.set_readonly(true);
-        Ok(ctx)
+        let store = self.store.clone();
+        method(ctx, obj, "Set", move |ctx, args| {
+            let key = string(ctx, args.get(0), "key")?;
+            let value = args.get(1);
+            if ctx.is_fn(value) || !matches!(ctx.type_name(value), "undefined" | "null" | "boolean" | "number" | "string" | "object") {
+                return Err(fail(format!("ctx.Set({key:?}): only plain values can be saved")));
+            }
+            let json = Data::from_val(ctx, value).to_json();
+            store.borrow_mut().set(&key, json).map_err(fail)?;
+            Ok(Val::UNDEFINED)
+        });
+
+        let create_editor = self.create_editor(ctx);
+        ctx.obj_set_str(obj, "CreateEditor", create_editor);
+
+        freeze(ctx, obj)?;
+        Ok(obj)
     }
-}
 
-impl Bindings {
-    /// `ctx:CreateEditor(initial?)`: editor `{ id = n }`, the n-th this start made, with
+    /// `ctx.CreateEditor(initial?)`: editor `{ id: n }`, the n-th this start made, with
     /// `GetText` and `SetText` methods. A start that finds editor n already there (the error
     /// card's Reload) gets it as the user left it.
-    fn create_editor(&self, lua: &Lua) -> mlua::Result<Function> {
-        let methods = lua.create_table()?;
-        let texts = self.texts.clone();
-        methods.set(
-            "GetText",
-            lua.create_function(move |_, this: Table| {
-                let i = this.raw_get::<usize>("id")?;
-                Ok(texts.borrow().texts.get(i).cloned().unwrap_or_default())
-            })?,
-        )?;
-        let texts = self.texts.clone();
-        methods.set(
-            "SetText",
-            lua.create_function(move |_, (this, text): (Table, String)| {
-                let i = this.raw_get::<usize>("id")?;
-                let mut t = texts.borrow_mut();
-                let Some(slot) = t.texts.get_mut(i) else { return Err(fail(format!("no editor {i}"))) };
-                *slot = clip(text);
-                if !t.set.contains(&i) {
-                    t.set.push(i);
-                }
-                Ok(())
-            })?,
-        )?;
-        let meta = lua.create_table()?;
-        meta.set("__index", methods)?;
-        meta.set("__metatable", false)?;
-        methods_readonly(&meta)?;
-
-        let (texts, made) = (self.texts.clone(), std::cell::Cell::new(0usize));
-        lua.create_function(move |lua, (_this, initial): (Value, Option<String>)| {
+    fn create_editor(&self, ctx: &mut HostCtx<'_>) -> Val {
+        let (texts, made) = (self.texts.clone(), Cell::new(0usize));
+        let make = move |ctx: &mut HostCtx<'_>, args: DirectArgs<'_>| -> JsResult<Val> {
+            let initial = opt_string(ctx, args.get(0), "the editor's text")?;
             let i = made.get();
             if i >= MAX_EDITORS {
                 return Err(fail(format!("too many editors (a plugin can make {MAX_EDITORS})")));
             }
             made.set(i + 1);
-            let mut t = texts.borrow_mut();
-            if i >= t.texts.len() {
-                t.texts.push(clip(initial.unwrap_or_default()));
+            {
+                let mut t = texts.borrow_mut();
+                if i >= t.texts.len() {
+                    t.texts.push(clip(initial.unwrap_or_default()));
+                }
             }
-            let editor = lua.create_table()?;
-            editor.raw_set("id", i)?;
-            editor.set_metatable(Some(meta.clone()))?;
+            let editor = ctx.new_object(3);
+            ctx.obj_set_str(editor, "id", Val::from(i));
+            let t = texts.clone();
+            method(ctx, editor, "GetText", move |ctx, _| {
+                let text = t.borrow().texts.get(i).cloned().unwrap_or_default();
+                Ok(ctx.new_str(&text))
+            });
+            let t = texts.clone();
+            method(ctx, editor, "SetText", move |ctx, args| {
+                let text = string(ctx, args.get(0), "text")?;
+                let mut t = t.borrow_mut();
+                let Some(slot) = t.texts.get_mut(i) else { return Err(fail(format!("no editor {i}"))) };
+                *slot = clip(text);
+                if !t.set.contains(&i) {
+                    t.set.push(i);
+                }
+                Ok(Val::UNDEFINED)
+            });
+            freeze(ctx, editor)?;
             Ok(editor)
-        })
+        };
+        ctx.new_local_fn("CreateEditor", move |ctx, args| make(ctx, args).map_err(|e| e.to_val(ctx)))
     }
-}
-
-fn methods_readonly(meta: &Table) -> mlua::Result<()> {
-    if let Value::Table(methods) = meta.raw_get::<Value>("__index")? {
-        methods.set_readonly(true);
-    }
-    meta.set_readonly(true);
-    Ok(())
 }
 
 /// At most [`MAX_FIELD`] characters of `s`.
@@ -247,24 +301,13 @@ fn valid_word(id: &str) -> bool {
     (1..=MAX_NAME).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
-fn data(v: &Json) -> Data {
-    match v {
-        Json::Null => Data::Nil,
-        Json::Bool(b) => Data::Bool(*b),
-        Json::Number(n) => n.as_i64().map_or_else(|| Data::Number(n.as_f64().unwrap_or_default()), Data::Integer),
-        Json::String(s) => Data::String(s.clone()),
-        Json::Array(items) => Data::List(items.iter().map(data).collect()),
-        Json::Object(fields) => Data::Map(fields.iter().map(|(k, v)| (k.clone(), data(v))).collect()),
-    }
-}
-
 /// Distinct command and page ids kept for the whole run, across every plugin and reload.
 pub(super) const MAX_IDS: usize = 4096;
 
 /// A command or page id as `&'static str`, which the app's lists use. Each distinct id is
 /// leaked once; plugins add a handful, and a plugin making new ones on every reload runs out at
 /// [`MAX_IDS`] rather than growing the app without end.
-fn intern(id: &str) -> mlua::Result<&'static str> {
+fn intern(id: &str) -> JsResult<&'static str> {
     thread_local! {
         static IDS: RefCell<HashSet<&'static str>> = RefCell::new(HashSet::new());
     }

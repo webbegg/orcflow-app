@@ -24,11 +24,11 @@ fn scratch(name: &str) -> PathBuf {
 fn write_plugin(dir: &Path, title: &str) {
     fs::write(dir.join("plugin.json"), r#"{"id":"hot","name":"Hot","version":"1.0.0"}"#).unwrap();
     let init = format!(
-        r#"return {{ activate = function(ctx)
-            ctx:AddCommand({{ id = "hot.say", title = "{title}", run = function() end }})
-        end }}"#
+        r#"module.exports = {{ activate(ctx) {{
+            ctx.AddCommand({{ id: "hot.say", title: "{title}", run() {{}} }});
+        }} }};"#
     );
-    fs::write(dir.join("init.luau"), init).unwrap();
+    fs::write(dir.join("init.js"), init).unwrap();
 }
 
 fn running(dir: &Path, tier: Tier) -> Runtime<App> {

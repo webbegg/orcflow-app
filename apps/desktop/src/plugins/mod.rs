@@ -1,14 +1,16 @@
-//! Plugins in the app: one sandboxed Luau VM ([`rune_luau::Script`]) per plugin, stepped through
-//! its [`Life`]. A plugin's entry module returns `{ activate = function(ctx) ... end }`; `ctx`
-//! is all it can reach:
+//! Plugins in the app: one sandboxed JavaScript VM ([`rune_psychoscript::Script`]) per plugin,
+//! stepped through its [`Life`]. A plugin's entry module (`init.js`, or `init.ts`) exports
+//! `{ activate(ctx) { ... } }`; `ctx` is all it can reach, and is frozen:
 //!
 //! | Call | What it does |
 //! | --- | --- |
-//! | `ctx:AddCommand({ id, title, keybind?, run })` | A command in the palette and on the Shortcuts page; `id` must start with the plugin's id and a dot. |
-//! | `ctx:Toast(title, body?, { kind?, action? }?)` | A toast. `kind` is `info`, `success`, `warning`, or `error` (stays until closed); `action = { label, command }` adds a button that runs one of the plugin's own commands and closes the toast. |
-//! | `ctx:Get(key)`, `ctx:Set(key, value)` | The plugin's own saved values (plain data; `nil` removes). |
-//! | `ctx:AddSettingsPage({ id, title, description?, render })` | A page in Settings, drawn by `render(view)` with `@rune/ui` and the settings nodes in [`surface`]. |
-//! | `ctx:CreateEditor(initial?)` | The text of a `ui.field`, kept by the app: `editor:GetText()`, `editor:SetText(text)`. Make editors in `activate`; they last until the plugin stops. |
+//! | `ctx.AddCommand({ id, title, keybind?, run })` | A command in the palette and on the Shortcuts page; `id` must start with the plugin's id and a dot. |
+//! | `ctx.Toast(title, body?, { kind?, action? }?)` | A toast. `kind` is `info`, `success`, `warning`, or `error` (stays until closed); `action = { label, command }` adds a button that runs one of the plugin's own commands and closes the toast. |
+//! | `ctx.Get(key)`, `ctx.Set(key, value)` | The plugin's own saved values (plain data; `null` or `undefined` removes, and `Get` of a missing key is `null`). |
+//! | `ctx.AddSettingsPage({ id, title, description?, render })` | A page in Settings, drawn by `render(view)` with `@rune/ui` and the settings nodes in [`surface`]. |
+//! | `ctx.CreateEditor(initial?)` | The text of a `ui.field`, kept by the app: `editor.GetText()`, `editor.SetText(text)`. Make editors in `activate`; they last until the plugin stops. |
+//!
+//! `activate` runs to the end before the plugin counts as started, so it can't be `async`.
 //!
 //! Installed plugins (`<config>/plugins`) run only once the user approves their exact code on
 //! the Plugins page (see [`Approval`]); built-in and `--plugin-dir` plugins need no approval.
@@ -37,7 +39,7 @@ use std::time::Duration;
 use orcflow_kernel::{Feature, KernelBuilder};
 use orcflow_plugin::{Effect, Event, Life, Plugin, Tier};
 use rune::Tx;
-use rune_luau::{Script, ScriptOptions, Sources};
+use rune_psychoscript::{JsFn, Script, ScriptOptions, Sources};
 
 use crate::App;
 use crate::commands::Cmd;
@@ -49,7 +51,7 @@ pub use store::PluginStore;
 /// How long a plugin that failed to start waits before its one retry.
 pub const RETRY_SECS: f64 = 2.0;
 
-// Caps on what a script can make the host hold. Luau's own memory limit covers the VM, not
+// Caps on what a script can make the host hold. The VM's own memory limit covers the VM, not
 // copies on the Rust side; these keep those small whatever a script does.
 /// Requests waiting to be carried out, across all plugins.
 pub const MAX_QUEUED: usize = 32;
@@ -66,7 +68,7 @@ pub const MAX_TOAST_BODY: usize = 1000;
 /// Settings pages one plugin can add, and the characters of a page's description.
 pub const MAX_PAGES: usize = 8;
 pub const MAX_PAGE_DESC: usize = 300;
-/// Editors (`ctx:CreateEditor`) one plugin can make, and the characters each holds.
+/// Editors (`ctx.CreateEditor`) one plugin can make, and the characters each holds.
 pub const MAX_EDITORS: usize = 16;
 pub const MAX_FIELD: usize = 2000;
 
@@ -177,7 +179,7 @@ pub fn log_line(id: &str, text: &str) -> String {
 
 /// Writes a plugin's output line to stderr, within its [`LogThrottle`]. A closed stderr is
 /// ignored rather than taking the app down.
-fn log_writer(id: String) -> impl Fn(rune_luau::LogLevel, &str) + 'static {
+fn log_writer(id: String) -> impl Fn(rune_psychoscript::LogLevel, &str) + 'static {
     use std::io::Write as _;
     let (throttle, clock) = (RefCell::new(LogThrottle::default()), std::time::Instant::now());
     move |level, text| {
@@ -210,7 +212,7 @@ pub struct PluginCommand {
     pub title: String,
     /// Its keybind spec, checked to read.
     pub keybind: Option<String>,
-    run: rune_luau::mlua::Function,
+    run: JsFn,
 }
 
 /// A settings page a plugin added.
@@ -220,11 +222,11 @@ pub struct PluginPage {
     pub id: &'static str,
     pub title: String,
     pub description: String,
-    render: rune_luau::mlua::Function,
+    render: JsFn,
 }
 
 /// What a plugin's VMs contributed, each entry tagged with the VM that added it; cleared when
-/// the plugin stops. Only the running VM's entries count: a VM rune-luau starts on its own (the
+/// the plugin stops. Only the running VM's entries count: a VM the script engine starts on its own (the
 /// error card's Reload) adds its entries as it starts, and whether it replaces the running one
 /// or fails, the other VM's entries are left behind, holding functions of a dropped VM. Readers
 /// go through [`Loaded::vm`]; [`Contribs::keep`] drops the rest.
@@ -296,7 +298,7 @@ pub struct OpenSelect {
     /// `(value, label)`.
     pub options: Vec<(String, String)>,
     pub current: String,
-    pub on_change: Option<rune_luau::Press>,
+    pub on_change: Option<rune_psychoscript::Press>,
 }
 
 /// Whether a plugin may run, as far as the user's approval goes.
@@ -402,7 +404,7 @@ pub fn bundled() -> Vec<Plugin> {
         Tier::Bundled,
         [
             ("plugin.json", include_str!("../../plugins/welcome/plugin.json")),
-            ("init.luau", include_str!("../../plugins/welcome/init.luau")),
+            ("init.js", include_str!("../../plugins/welcome/init.js")),
         ],
     );
     welcome.into_iter().collect()
@@ -655,7 +657,7 @@ impl Plugins {
             }
             p.contribs.borrow_mut().keep(p.vm());
             p.sync_editors();
-            if std::mem::take(&mut p.meter.borrow_mut().over) && p.life == Life::Running {
+            if (std::mem::take(&mut p.meter.borrow_mut().over) || p.timed_out()) && p.life == Life::Running {
                 p.overran();
                 changed = true;
             }
@@ -702,7 +704,7 @@ impl Loaded {
         }
         let m = &self.plugin.manifest;
         let mut sources = Sources::new().folder(m.id.clone()).entry(&m.entry);
-        for (path, text) in self.plugin.files.iter().filter(|(p, _)| p.ends_with(".luau") || p.as_str() == ".luaurc") {
+        for (path, text) in self.plugin.files.iter().filter(|(p, _)| orcflow_plugin::is_script(p)) {
             sources.insert(path, text.as_str());
         }
         let bindings = ctx::Bindings {
@@ -714,7 +716,8 @@ impl Loaded {
         };
         let (meter, read_meter) = (self.meter.clone(), self.meter.clone());
         let options = surface::options(ScriptOptions::new())
-            .start(move |lua, module, vm| bindings.activate(lua, module, vm))
+            .setup(ctx::setup)
+            .start(move |ctx, module, vm| bindings.activate(ctx, module, vm))
             // A press on one of its pages is charged; what it asked for is carried out by the
             // poll later in the same frame.
             .around(move |_state, tx, run| Meter::timed(&meter, || run(tx)))
@@ -734,6 +737,13 @@ impl Loaded {
                 Event::Booted
             }
         }
+    }
+
+    /// Whether its VM was ended by the engine's own limits (one entry ran too long, or the heap
+    /// grew too big): a VM that ran into one runs nothing more, so the plugin is stopped as if
+    /// it went over its [`Budget`].
+    fn timed_out(&self) -> bool {
+        self.script.as_ref().and_then(|s| s.with_session(|s| s.is_fatal())) == Some(true)
     }
 
     /// Stops a plugin that went over its [`Budget`].
@@ -762,8 +772,8 @@ pub fn run_command(s: &mut App, id: &str, tx: &mut Tx) -> bool {
     let ran = s.plugins.list.iter_mut().find_map(|p| {
         let run = p.contribs.borrow().commands_of(p.vm()).find(|c| c.id == id).map(|c| c.run.clone())?;
         let script = p.script.as_ref()?;
-        let ran = Meter::timed(&p.meter, || script.spawn_fn(&run, (), Some(&mut *tx)));
-        if std::mem::take(&mut p.meter.borrow_mut().over) {
+        let ran = Meter::timed(&p.meter, || script.spawn_fn(&run, &[], Some(&mut *tx)));
+        if std::mem::take(&mut p.meter.borrow_mut().over) || p.timed_out() {
             p.overran();
         }
         Some(ran)

@@ -29,7 +29,7 @@ fn write(dir: &Path, rel: &str, body: &str) {
 fn plugin(root: &Path, folder: &str, id: &str) -> PathBuf {
     let dir = root.join(folder);
     write(&dir, "plugin.json", &format!(r#"{{"id":"{id}","name":"Hello {folder}","version":"1.0.0"}}"#));
-    write(&dir, "init.luau", "return {}");
+    write(&dir, "init.js", "module.exports = {};");
     dir
 }
 
@@ -40,7 +40,7 @@ fn a_minimal_manifest_gets_defaults() {
     let m = parse_manifest(r#"{"id":"hello","name":"Hello","version":"0.1.0"}"#).unwrap();
     assert_eq!(m.id, "hello");
     assert_eq!(m.name, "Hello");
-    assert_eq!(m.entry, "init.luau");
+    assert_eq!(m.entry, "init.js");
     assert_eq!(m.api, 1);
     assert_eq!(m.description, "");
 }
@@ -64,7 +64,7 @@ fn a_bad_manifest_says_why() {
     assert_eq!(parse_manifest(r#"{"id":"a","version":"1"}"#).unwrap_err(), ManifestError::Name);
     assert_eq!(parse_manifest(r#"{"id":"a","name":" ","version":"1"}"#).unwrap_err(), ManifestError::Name);
     assert_eq!(parse_manifest(r#"{"id":"a","name":"A"}"#).unwrap_err(), ManifestError::Version);
-    for entry in ["../x.luau", "/abs.luau", "init.lua", "a\\b.luau", "a/../b.luau"] {
+    for entry in ["../x.js", "/abs.js", "init.luau", "types.d.ts", "a\\b.js", "a/../b.ts"] {
         let json = format!(r#"{{"id":"a","name":"A","version":"1","entry":"{}"}}"#, entry.replace('\\', "\\\\"));
         assert_eq!(parse_manifest(&json).unwrap_err(), ManifestError::Entry, "{entry}");
     }
@@ -78,10 +78,20 @@ fn a_bad_manifest_says_why() {
 
 #[test]
 fn only_script_and_manifest_files_are_kept() {
-    for yes in ["init.luau", "lib/util.luau", "plugin.json", ".luaurc", "locales/en.json"] {
+    for yes in ["init.js", "init.ts", "lib/util.js", "lib/view.ts", "plugin.json", "locales/en.json"] {
         assert!(kept(yes), "{yes}");
     }
-    for no in ["README.md", "build.sh", "locales/x/en.json", "lib/data.json", ".git/config", "node_modules/a.luau"] {
+    for no in [
+        "README.md",
+        "build.sh",
+        "locales/x/en.json",
+        "lib/data.json",
+        ".git/config",
+        "node_modules/a.js",
+        "init.luau",
+        ".luaurc",
+        "types.d.ts",
+    ] {
         assert!(!kept(no), "{no}");
     }
 }
@@ -90,13 +100,13 @@ fn only_script_and_manifest_files_are_kept() {
 fn reading_a_folder_takes_kept_files_and_hashes_them() {
     let root = scratch();
     let dir = plugin(&root, "hello", "hello");
-    write(&dir, "lib/util.luau", "return 1");
+    write(&dir, "lib/util.js", "module.exports = 1;");
     write(&dir, "README.md", "ignored");
     let p = read_dir(&dir, Tier::User).unwrap();
     assert_eq!(p.manifest.id, "hello");
     assert_eq!(p.tier, Tier::User);
     let names: Vec<&str> = p.files.keys().map(String::as_str).collect();
-    assert_eq!(names, ["init.luau", "lib/util.luau", "plugin.json"]);
+    assert_eq!(names, ["init.js", "lib/util.js", "plugin.json"]);
 
     let before = p.digest.clone();
     assert_eq!(before.len(), 64, "a BLAKE3 digest in hex: {before}");
@@ -104,11 +114,11 @@ fn reading_a_folder_takes_kept_files_and_hashes_them() {
     assert_eq!(read_dir(&dir, Tier::User).unwrap().digest, before, "same files, same digest");
     write(&dir, "README.md", "changed");
     assert_eq!(read_dir(&dir, Tier::User).unwrap().digest, before, "ignored files don't count");
-    write(&dir, "lib/util.luau", "return 2");
+    write(&dir, "lib/util.js", "module.exports = 2;");
     assert_ne!(read_dir(&dir, Tier::User).unwrap().digest, before);
     // Moving bytes between a path and its contents changes the digest too.
-    let a = orcflow_plugin::Plugin::from_files(Tier::User, [("plugin.json", MANIFEST), ("init.luau", "x"), ("a.luau", "b")]).unwrap();
-    let b = orcflow_plugin::Plugin::from_files(Tier::User, [("plugin.json", MANIFEST), ("init.luau", "x"), ("a.luaub", "")]).unwrap();
+    let a = orcflow_plugin::Plugin::from_files(Tier::User, [("plugin.json", MANIFEST), ("init.js", "x"), ("a.js", "b")]).unwrap();
+    let b = orcflow_plugin::Plugin::from_files(Tier::User, [("plugin.json", MANIFEST), ("init.js", "x"), ("a.jsb", "")]).unwrap();
     assert_ne!(a.digest, b.digest);
 }
 
@@ -120,8 +130,12 @@ fn a_folder_without_its_entry_or_manifest_fails() {
     let dir = root.join("empty");
     fs::create_dir_all(&dir).unwrap();
     assert_eq!(read_dir(&dir, Tier::User).unwrap_err(), LoadError::NoManifest);
-    write(&dir, "plugin.json", r#"{"id":"a","name":"A","version":"1","entry":"main.luau"}"#);
-    assert_eq!(read_dir(&dir, Tier::User).unwrap_err(), LoadError::NoEntry("main.luau".into()));
+    write(&dir, "plugin.json", r#"{"id":"a","name":"A","version":"1","entry":"main.js"}"#);
+    assert_eq!(read_dir(&dir, Tier::User).unwrap_err(), LoadError::NoEntry("main.js".into()));
+    // A Luau plugin from before: its init.luau isn't read, so its default entry is missing.
+    write(&dir, "plugin.json", r#"{"id":"a","name":"A","version":"1"}"#);
+    write(&dir, "init.luau", "return {}");
+    assert_eq!(read_dir(&dir, Tier::User).unwrap_err(), LoadError::NoEntry("init.js".into()));
     write(&dir, "plugin.json", "{");
     assert_eq!(read_dir(&dir, Tier::User).unwrap_err(), LoadError::Manifest(ManifestError::Json));
 }
@@ -130,20 +144,32 @@ fn a_folder_without_its_entry_or_manifest_fails() {
 fn an_oversized_file_fails_the_plugin() {
     let root = scratch();
     let dir = plugin(&root, "big", "big");
-    write(&dir, "huge.luau", &"-".repeat(orcflow_plugin::MAX_FILE_BYTES + 1));
-    assert_eq!(read_dir(&dir, Tier::User).unwrap_err(), LoadError::TooLarge("huge.luau".into()));
+    write(&dir, "huge.js", &"-".repeat(orcflow_plugin::MAX_FILE_BYTES + 1));
+    assert_eq!(read_dir(&dir, Tier::User).unwrap_err(), LoadError::TooLarge("huge.js".into()));
+}
+
+#[test]
+fn a_typescript_plugin_starts_from_init_ts() {
+    let root = scratch();
+    let dir = root.join("typed");
+    write(&dir, "plugin.json", r#"{"id":"typed","name":"Typed","version":"1"}"#);
+    write(&dir, "init.ts", "export default {};");
+    assert_eq!(read_dir(&dir, Tier::User).unwrap().manifest.entry, "init.ts");
+    // With both, init.js comes first, as the script engine picks it.
+    write(&dir, "init.js", "module.exports = {};");
+    assert_eq!(read_dir(&dir, Tier::User).unwrap().manifest.entry, "init.js");
 }
 
 #[cfg(unix)]
 #[test]
 fn symlinks_are_not_followed() {
     let root = scratch();
-    let outside = root.join("outside.luau");
-    fs::write(&outside, "return 'secret'").unwrap();
+    let outside = root.join("outside.js");
+    fs::write(&outside, "module.exports = 'secret';").unwrap();
     let dir = plugin(&root, "linky", "linky");
-    std::os::unix::fs::symlink(&outside, dir.join("leak.luau")).unwrap();
+    std::os::unix::fs::symlink(&outside, dir.join("leak.js")).unwrap();
     let p = read_dir(&dir, Tier::User).unwrap();
-    assert!(!p.files.contains_key("leak.luau"));
+    assert!(!p.files.contains_key("leak.js"));
 }
 
 // --- discovery ---
@@ -210,7 +236,7 @@ fn a_lower_tier_duplicate_does_not_unseat_a_higher_one() {
 fn bundled_plugins_come_from_memory() {
     let p = orcflow_plugin::Plugin::from_files(
         Tier::Bundled,
-        [("plugin.json", r#"{"id":"b","name":"B","version":"1"}"#), ("init.luau", "return {}")],
+        [("plugin.json", r#"{"id":"b","name":"B","version":"1"}"#), ("init.js", "module.exports = {};")],
     )
     .unwrap();
     assert_eq!(p.manifest.id, "b");
@@ -221,7 +247,7 @@ fn bundled_plugins_come_from_memory() {
 fn a_folder_plugin_replaces_a_bundled_one_with_its_id() {
     let bundled = |id: &str| {
         let manifest = format!(r#"{{"id":"{id}","name":"B","version":"1"}}"#);
-        orcflow_plugin::Plugin::from_files(Tier::Bundled, [("plugin.json", manifest.as_str()), ("init.luau", "return {}")]).unwrap()
+        orcflow_plugin::Plugin::from_files(Tier::Bundled, [("plugin.json", manifest.as_str()), ("init.js", "module.exports = {};")]).unwrap()
     };
     let user = scratch();
     plugin(&user, "hello", "hello");

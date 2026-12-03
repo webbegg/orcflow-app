@@ -10,7 +10,7 @@ use crate::test_support::*;
 fn hello(init: &str) -> Plugin {
     Plugin::from_files(
         Tier::Bundled,
-        [("plugin.json", r#"{"id":"hello","name":"Hello","version":"1.0.0"}"#), ("init.luau", init)],
+        [("plugin.json", r#"{"id":"hello","name":"Hello","version":"1.0.0"}"#), ("init.js", init)],
     )
     .unwrap()
 }
@@ -20,16 +20,16 @@ fn with(init: &str) -> Runtime<App> {
 }
 
 const GREET: &str = r#"
-return {
-    activate = function(ctx)
-        ctx:AddCommand({
-            id = "hello.greet",
-            title = "Say hello",
-            keybind = "mod+shift+h",
-            run = function() ctx:Toast("Hello", "from Luau") end,
-        })
-    end,
-}
+module.exports = {
+    activate(ctx) {
+        ctx.AddCommand({
+            id: "hello.greet",
+            title: "Say hello",
+            keybind: "mod+shift+h",
+            run() { ctx.Toast("Hello", "from JS"); },
+        });
+    },
+};
 "#;
 
 fn shift_primary() -> Mods {
@@ -46,12 +46,57 @@ fn failed_with(rt: &Runtime<App>, needle: &str) -> bool {
 }
 
 #[test]
+fn a_typescript_plugin_starts_from_init_ts() {
+    let plugin = Plugin::from_files(
+        Tier::Bundled,
+        [
+            ("plugin.json", r#"{"id":"hello","name":"Hello","version":"1.0.0"}"#),
+            (
+                "init.ts",
+                r#"interface Ctx { AddCommand(spec: { id: string; title: string; run(): void }): void; Toast(title: string): void }
+                export function activate(ctx: Ctx): void {
+                    ctx.AddCommand({ id: "hello.typed", title: "Typed", run: () => ctx.Toast("From TypeScript") });
+                }"#,
+            ),
+        ],
+    )
+    .unwrap();
+    let mut rt = runtime_with(App::with_plugins(vec![plugin], None), true);
+    assert_eq!(rt.state.plugins.get("hello").unwrap().life, Life::Running, "{:?}", rt.state.plugins.get("hello").unwrap().error);
+    press(&mut rt, Key::Command('k'), primary());
+    click(&mut rt, "palette-row-hello.typed");
+    assert!(toasted(&rt, "From TypeScript"));
+}
+
+#[test]
+fn an_async_activate_is_refused() {
+    // What it awaits would add commands after the plugin counted as started.
+    let rt = with(r#"module.exports = { async activate(ctx) { await task.wait(0); ctx.Toast("late"); } };"#);
+    assert!(failed_with(&rt, "must not be async"), "{:?}", rt.state.plugins.get("hello").unwrap().error);
+    assert_ne!(rt.state.plugins.get("hello").unwrap().life, Life::Running);
+}
+
+#[test]
+fn ctx_is_read_only_to_the_plugin() {
+    let rt = with(
+        r#"module.exports = { activate(ctx) {
+            try { ctx.Toast = () => {}; } catch (e) {}
+            try { delete ctx.Toast; } catch (e) {}
+            const editor = ctx.CreateEditor("x");
+            try { editor.id = 5; } catch (e) {}
+            ctx.Toast(`Still the app's, editor ${editor.id}`);
+        } };"#,
+    );
+    assert!(toasted(&rt, "Still the app's, editor 0"), "{:?}", rt.state.plugins.get("hello").unwrap().error);
+}
+
+#[test]
 fn a_toast_flood_is_refused_before_it_reaches_the_host() {
     let rt = with(
-        r#"return { activate = function(ctx)
-            local s = string.rep("x", 10000)
-            for i = 1, 100000 do ctx:Toast(s) end
-        end }"#,
+        r#"module.exports = { activate(ctx) {
+            const s = "x".repeat(10000);
+            for (let i = 1; i <= 100000; i++) { ctx.Toast(s); }
+        } };"#,
     );
     assert!(failed_with(&rt, "too many toasts"));
     assert!(rt.state.plugins.requests.borrow().len() <= MAX_QUEUED);
@@ -60,12 +105,12 @@ fn a_toast_flood_is_refused_before_it_reaches_the_host() {
 #[test]
 fn a_plugin_toast_can_carry_a_kind_and_an_action() {
     let mut rt = with(
-        r#"return { activate = function(ctx)
-            ctx:AddCommand({ id = "hello.undo", title = "Undo", run = function() ctx:Toast("Undone") end })
-            ctx:AddCommand({ id = "hello.save", title = "Save", run = function()
-                ctx:Toast("Saved", nil, { kind = "success", action = { label = "Undo it", command = "hello.undo" } })
-            end })
-        end }"#,
+        r#"module.exports = { activate(ctx) {
+            ctx.AddCommand({ id: "hello.undo", title: "Undo", run() { ctx.Toast("Undone"); } });
+            ctx.AddCommand({ id: "hello.save", title: "Save", run() {
+                ctx.Toast("Saved", null, { kind: "success", action: { label: "Undo it", command: "hello.undo" } });
+            } });
+        } };"#,
     );
     press(&mut rt, Key::Command('k'), primary());
     click(&mut rt, "palette-row-hello.save");
@@ -76,13 +121,13 @@ fn a_plugin_toast_can_carry_a_kind_and_an_action() {
 
 #[test]
 fn a_plugin_toast_action_runs_only_its_own_commands() {
-    let rt = with(r#"return { activate = function(ctx) ctx:Toast("Hi", nil, { action = { label = "Go", command = "settings.open" } }) end }"#);
+    let rt = with(r#"module.exports = { activate(ctx) { ctx.Toast("Hi", null, { action: { label: "Go", command: "settings.open" } }); } };"#);
     assert!(failed_with(&rt, "must start with \"hello.\""), "{:?}", rt.state.plugins.get("hello").unwrap().error);
-    let rt = with(r#"return { activate = function(ctx) ctx:Toast("Hi", nil, { kind = "loud" }) end }"#);
+    let rt = with(r#"module.exports = { activate(ctx) { ctx.Toast("Hi", null, { kind: "loud" }); } };"#);
     assert!(failed_with(&rt, "kind"), "{:?}", rt.state.plugins.get("hello").unwrap().error);
-    let rt = with(r#"return { activate = function(ctx) ctx:Toast("Hi", nil, { action = { label = "Go", command = "hello." } }) end }"#);
+    let rt = with(r#"module.exports = { activate(ctx) { ctx.Toast("Hi", null, { action: { label: "Go", command: "hello." } }); } };"#);
     assert!(failed_with(&rt, "must start with"), "a name after the dot, as for commands");
-    let rt = with(r#"return { activate = function(ctx) ctx:Toast("Hi", nil, { action = { label = "", command = "hello.x" } }) end }"#);
+    let rt = with(r#"module.exports = { activate(ctx) { ctx.Toast("Hi", null, { action: { label: "", command: "hello.x" } }); } };"#);
     assert!(failed_with(&rt, "label"), "a button says something");
 }
 
@@ -92,7 +137,7 @@ fn a_plugin_named_like_an_app_area_cannot_run_the_apps_commands_from_a_toast() {
         Tier::Bundled,
         [
             ("plugin.json", r#"{"id":"sidebar","name":"Sidebar","version":"1.0.0"}"#),
-            ("init.luau", r#"return { activate = function(ctx) ctx:Toast("Hi", nil, { action = { label = "Go", command = "sidebar.toggle" } }) end }"#),
+            ("init.js", r#"module.exports = { activate(ctx) { ctx.Toast("Hi", null, { action: { label: "Go", command: "sidebar.toggle" } }); } };"#),
         ],
     )
     .unwrap();
@@ -106,11 +151,11 @@ fn a_plugin_named_like_an_app_area_cannot_run_the_apps_commands_from_a_toast() {
 #[test]
 fn toast_text_is_cut_to_a_readable_length() {
     let mut rt = with(
-        r#"return { activate = function(ctx)
-            ctx:AddCommand({ id = "hello.long", title = "Long", run = function()
-                ctx:Toast(string.rep("t", 5000), string.rep("b", 50000))
-            end })
-        end }"#,
+        r#"module.exports = { activate(ctx) {
+            ctx.AddCommand({ id: "hello.long", title: "Long", run() {
+                ctx.Toast("t".repeat(5000), "b".repeat(50000));
+            } });
+        } };"#,
     );
     press(&mut rt, Key::Command('k'), primary());
     click(&mut rt, "palette-row-hello.long");
@@ -122,22 +167,22 @@ fn toast_text_is_cut_to_a_readable_length() {
 #[test]
 fn commands_are_capped_in_number_and_length() {
     let rt = with(
-        r#"return { activate = function(ctx)
-            for i = 1, 1000 do
-                ctx:AddCommand({ id = "hello.c" .. i, title = "C", run = function() end })
-            end
-        end }"#,
+        r#"module.exports = { activate(ctx) {
+            for (let i = 1; i <= 1000; i++) {
+                ctx.AddCommand({ id: "hello.c" + i, title: "C", run() {} });
+            }
+        } };"#,
     );
     assert!(failed_with(&rt, "too many commands"));
     assert!(rt.state.plugins.commands().is_empty(), "a plugin that failed to start adds nothing");
 
-    let rt = with(r#"return { activate = function(ctx)
-        ctx:AddCommand({ id = "hello." .. string.rep("x", 200), title = "C", run = function() end })
-    end }"#);
+    let rt = with(r#"module.exports = { activate(ctx) {
+        ctx.AddCommand({ id: "hello." + "x".repeat(200), title: "C", run() {} });
+    } };"#);
     assert!(failed_with(&rt, "too long"));
-    let rt = with(r#"return { activate = function(ctx)
-        ctx:AddCommand({ id = "hello.x", title = string.rep("t", 1000), run = function() end })
-    end }"#);
+    let rt = with(r#"module.exports = { activate(ctx) {
+        ctx.AddCommand({ id: "hello.x", title: "t".repeat(1000), run() {} });
+    } };"#);
     assert!(failed_with(&rt, "too long"));
 }
 
@@ -209,11 +254,11 @@ fn plugin_commands_are_listed_on_the_shortcuts_page() {
 fn a_command_outside_the_plugins_own_ids_is_refused() {
     let mut rt = with(
         r#"
-return {
-    activate = function(ctx)
-        ctx:AddCommand({ id = "sidebar.toggle", title = "Hijack", run = function() end })
-    end,
-}
+module.exports = {
+    activate(ctx) {
+        ctx.AddCommand({ id: "sidebar.toggle", title: "Hijack", run() {} });
+    },
+};
 "#,
     );
     let p = rt.state.plugins.get("hello").unwrap();
@@ -225,7 +270,7 @@ return {
 
 #[test]
 fn a_plugin_that_fails_to_start_retries_once_then_errors() {
-    let mut rt = with("error('boom')");
+    let mut rt = with("throw new Error('boom');");
     let p = rt.state.plugins.get("hello").unwrap();
     assert_eq!(p.life, Life::Starting { attempt: 1 });
     rt.frame(RETRY_SECS + 0.1);
@@ -238,14 +283,14 @@ fn a_plugin_that_fails_to_start_retries_once_then_errors() {
 fn tasks_keep_running_after_the_command_returns() {
     let mut rt = with(
         r#"
-return {
-    activate = function(ctx)
-        ctx:AddCommand({ id = "hello.later", title = "Later", run = function()
-            task.wait(1)
-            ctx:Toast("Later")
-        end })
-    end,
-}
+module.exports = {
+    activate(ctx) {
+        ctx.AddCommand({ id: "hello.later", title: "Later", async run() {
+            await task.wait(1);
+            ctx.Toast("Later");
+        } });
+    },
+};
 "#,
     );
     press(&mut rt, Key::Command('k'), primary());
@@ -261,11 +306,11 @@ return {
 fn a_runaway_command_is_stopped_and_the_app_goes_on() {
     let mut rt = with(
         r#"
-return {
-    activate = function(ctx)
-        ctx:AddCommand({ id = "hello.spin", title = "Spin", run = function() while true do end end })
-    end,
-}
+module.exports = {
+    activate(ctx) {
+        ctx.AddCommand({ id: "hello.spin", title: "Spin", run() { while (true) {} } });
+    },
+};
 "#,
     );
     press(&mut rt, Key::Command('k'), primary());
@@ -278,16 +323,16 @@ return {
 fn a_plugin_that_keeps_yielding_but_hogs_time_is_stopped() {
     // Each wake stays under the per-entry watchdog, but together they would slow every frame.
     let mut rt = with(
-        r#"return { activate = function(ctx)
-            ctx:AddCommand({ id = "hello.hog", title = "Hog", run = function() end })
-            task.spawn(function()
-                while true do
-                    local t = os.clock()
-                    while os.clock() - t < 0.06 do end
-                    task.wait()
-                end
-            end)
-        end }"#,
+        r#"module.exports = { activate(ctx) {
+            ctx.AddCommand({ id: "hello.hog", title: "Hog", run() {} });
+            task.spawn(async () => {
+                while (true) {
+                    const t = Date.now();
+                    while (Date.now() - t < 60) {}
+                    await task.wait();
+                }
+            });
+        } };"#,
     );
     for _ in 0..12 {
         rt.frame(0.05);
@@ -298,15 +343,15 @@ fn a_plugin_that_keeps_yielding_but_hogs_time_is_stopped() {
     assert!(rt.state.plugins.commands().is_empty(), "its commands are withdrawn");
 }
 
-const HOG: &str = r#"return { activate = function(ctx)
-    task.spawn(function()
-        while true do
-            local t = os.clock()
-            while os.clock() - t < 0.06 do end
-            task.wait()
-        end
-    end)
-end }"#;
+const HOG: &str = r#"module.exports = { activate(ctx) {
+    task.spawn(async () => {
+        while (true) {
+            const t = Date.now();
+            while (Date.now() - t < 60) {}
+            await task.wait();
+        }
+    });
+} };"#;
 
 #[test]
 fn a_reload_starts_with_a_fresh_budget() {
@@ -388,7 +433,7 @@ fn load_finds_built_in_and_installed_plugins_and_reports_broken_folders() {
     let mine = config.join("plugins/mine");
     std::fs::create_dir_all(&mine).unwrap();
     std::fs::write(mine.join("plugin.json"), r#"{"id":"mine","name":"Mine","version":"1"}"#).unwrap();
-    std::fs::write(mine.join("init.luau"), "return {}").unwrap();
+    std::fs::write(mine.join("init.js"), "module.exports = {};").unwrap();
     std::fs::create_dir_all(config.join("plugins/broken")).unwrap();
 
     let plugins = load(Some(&config), None);
@@ -400,15 +445,15 @@ fn load_finds_built_in_and_installed_plugins_and_reports_broken_folders() {
 }
 
 const COUNTER: &str = r#"
-return {
-    activate = function(ctx)
-        ctx:AddCommand({ id = "hello.count", title = "Count", run = function()
-            local n = (ctx:Get("count") or 0) + 1
-            ctx:Set("count", n)
-            ctx:Toast(`Count {n}`)
-        end })
-    end,
-}
+module.exports = {
+    activate(ctx) {
+        ctx.AddCommand({ id: "hello.count", title: "Count", run() {
+            const n = (ctx.Get("count") ?? 0) + 1;
+            ctx.Set("count", n);
+            ctx.Toast(`Count ${n}`);
+        } });
+    },
+};
 "#;
 
 #[test]

@@ -195,11 +195,11 @@ fn the_recorder_is_a_small_state_machine() {
 
 fn with_plugin_keybind(keybind: &str) -> rune::Runtime<App> {
     let init = format!(
-        r#"return {{ activate = function(ctx)
-            ctx:AddCommand({{ id = "hello.greet", title = "Say hello", keybind = {keybind:?}, run = function() end }})
-        end }}"#
+        r#"module.exports = {{ activate(ctx) {{
+            ctx.AddCommand({{ id: "hello.greet", title: "Say hello", keybind: {keybind:?}, run() {{}} }});
+        }} }};"#
     );
-    let files = [("plugin.json", r#"{"id":"hello","name":"Hello","version":"1.0.0"}"#), ("init.luau", init.as_str())];
+    let files = [("plugin.json", r#"{"id":"hello","name":"Hello","version":"1.0.0"}"#), ("init.js", init.as_str())];
     let plugin = orcflow_plugin::Plugin::from_files(orcflow_plugin::Tier::Bundled, files).unwrap();
     let mut rt = runtime_with(App::with_plugins(vec![plugin], None), true);
     press(&mut rt, Key::Command(','), primary());

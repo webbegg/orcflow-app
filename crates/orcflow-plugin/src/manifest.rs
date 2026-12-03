@@ -14,7 +14,8 @@ pub struct Manifest {
     pub name: String,
     pub version: String,
     pub description: String,
-    /// The module that runs first, relative to the folder: `init.luau` by default.
+    /// The module that runs first, relative to the folder: `init.js` by default, or `init.ts`
+    /// in a folder that has only that (see [`crate::read_dir`]).
     pub entry: String,
     /// The plugin API it was written for.
     pub api: u32,
@@ -29,7 +30,7 @@ pub enum ManifestError {
     Name,
     /// Missing or blank.
     Version,
-    /// Not a `.luau` path inside the folder.
+    /// Not a `.js` or `.ts` path inside the folder.
     Entry,
     /// Asks for a newer API than [`API`].
     Api(u64),
@@ -42,7 +43,7 @@ impl std::fmt::Display for ManifestError {
             ManifestError::Id => f.write_str("\"id\" must be lowercase words joined by dots"),
             ManifestError::Name => f.write_str("\"name\" is missing"),
             ManifestError::Version => f.write_str("\"version\" is missing"),
-            ManifestError::Entry => f.write_str("\"entry\" must be a .luau file inside the plugin"),
+            ManifestError::Entry => f.write_str("\"entry\" must be a .js or .ts file inside the plugin"),
             ManifestError::Api(n) => write!(f, "needs plugin API {n}; this build has {API}"),
         }
     }
@@ -57,7 +58,7 @@ pub fn parse_manifest(json: &str) -> Result<Manifest, ManifestError> {
     let name = text("name").ok_or(ManifestError::Name)?;
     let version = text("version").ok_or(ManifestError::Version)?;
     let entry = match obj.get("entry") {
-        None => "init.luau",
+        None => DEFAULT_ENTRY,
         Some(v) => v.as_str().filter(|e| valid_entry(e)).ok_or(ManifestError::Entry)?,
     };
     let api = match obj.get("api") {
@@ -89,8 +90,18 @@ fn valid_id(id: &str) -> bool {
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
+/// The entry of a manifest that names none.
+pub const DEFAULT_ENTRY: &str = "init.js";
+/// The entry of a manifest that names none, in a folder without [`DEFAULT_ENTRY`].
+pub const DEFAULT_ENTRY_TS: &str = "init.ts";
+
+/// Whether `path` is a script module: JavaScript or TypeScript, not a `.d.ts` declaration.
+pub fn is_script(path: &str) -> bool {
+    path.ends_with(".js") || (path.ends_with(".ts") && !path.ends_with(".d.ts"))
+}
+
 fn valid_entry(entry: &str) -> bool {
-    entry.ends_with(".luau")
+    is_script(entry)
         && !entry.contains('\\')
         && entry.split('/').all(|part| !part.is_empty() && part != "." && part != "..")
 }
