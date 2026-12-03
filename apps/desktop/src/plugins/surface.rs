@@ -112,6 +112,9 @@ pub fn view(s: &App, p: &Pal, id: &'static str, layer: &mut Vec<El>) -> Option<E
         (e.text.len(), e.anchor, e.focus, e.focused).hash(&mut state);
     }
     open.map(|o| &o.key).hash(&mut state);
+    // A reload's VM counts its version afresh: without its id, the page drawn by the old VM, its
+    // handlers that VM's functions, could be kept and every press go nowhere.
+    plugin.vm().hash(&mut state);
     let version = script.version() ^ (p.theme as u64).rotate_left(40) ^ p.generation.rotate_left(52) ^ state.finish();
     let drawing = Drawing { plugin: plugin.id().to_owned(), page: id, editors: plugin.editors().to_vec(), open: open.map(|o| o.key.clone()) };
     DRAWING.with_borrow_mut(|d| *d = Some(drawing));

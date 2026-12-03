@@ -138,6 +138,18 @@ fn rect(rt: &Runtime<App>, key: &str) -> [f32; 4] {
 }
 
 #[test]
+fn a_reloaded_page_s_switch_still_runs_the_plugin() {
+    let mut rt = on_page(PAGE);
+    rt.state.plugins.reload("hello");
+    rt.frame(0.0);
+    rt.frame(0.0);
+    assert_eq!(life(&rt), Life::Running);
+    click(&mut rt, "loud");
+    assert_eq!(saved(&rt, "loud"), Some(serde_json::json!(true)));
+    assert!(has_text(&rt, "Loud: on"));
+}
+
+#[test]
 fn a_page_draws_its_actions_at_the_end_of_its_header_and_they_run() {
     let mut rt = on_page(ACTIONS);
     let header = rect(&rt, "settings-page-hello.prefs-header");
