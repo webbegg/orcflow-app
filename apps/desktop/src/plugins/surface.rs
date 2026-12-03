@@ -3,7 +3,11 @@
 //! what their optional `renderActions(view)` draws at the end of the page's header (a link out,
 //! a refresh button), drawn and charged as the page is. With `page` (`general`, `appearance`,
 //! `notifications`) the page is a section at the end of that app page instead, with no rail tab,
-//! header or actions: it titles itself with `ui.settingsList({ title })`. Its root node takes the app's key, so a
+//! header or actions: it titles itself with `ui.settingsList({ title })`.
+//!
+//! A `ui.field` or `ui.select` is keyed by its `key` (a field without one: `plugin-field-<i>`,
+//! by its editor), with `actions/` before it when `renderActions` draws it, and `<plugin>/`
+//! when a section does. Its root node takes the app's key, so a
 //! test reaching a control by its `key` wraps it (`ui.row({}, [...])`).
 //!
 //! | Node | Props | What it is |
@@ -169,10 +173,12 @@ fn draw(s: &App, p: &Pal, id: &'static str, layer: &mut Vec<El>) -> Option<Drawn
     DRAWING.with_borrow_mut(|d| *d = Some(drawing));
     // Each in a memo of the app's own: a render that throws moves the script's salt, which
     // misses every memo of the script's, so actions throwing on every build would draw the body
-    // on every frame too. This one moves only with `version` (and the window's environment).
+    // on every frame too. This one moves only with `version` (and the window's environment), and
+    // has the id the script keys its root with, so the root keeps its key.
     let render_once = |part: &str, f: &rune_psychoscript::JsFn| {
-        rune::memo::memo_with_hash(format!("plugin-{part}:{id}"), version, || {
-            Meter::timed(&plugin.meter, || script.render_fn::<App>(&format!("settings-{part}:{id}"), version, p.dark, f, &[]))
+        let surface = format!("settings-{part}:{id}");
+        rune::memo::memo_with_hash(format!("{}{surface}", script.memo_prefix()), version, || {
+            Meter::timed(&plugin.meter, || script.render_fn::<App>(&surface, version, p.dark, f, &[]))
         })
     };
     let body = render_once("page", &render);
