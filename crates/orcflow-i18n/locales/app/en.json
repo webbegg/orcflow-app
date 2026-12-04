@@ -73,7 +73,7 @@
   "settings.plugins.tier.dev": "Development",
   "settings.plugins.tier.user": "Installed",
   "settings.search.clear": "Clear search",
-  "settings.search.empty": "No settings match “{query}”.",
+  "settings.search.empty": "No settings match “{{query}}”.",
   "settings.search.group.pages": "Pages",
   "settings.search.group.settings": "Settings",
   "settings.search.placeholder": "Search settings",

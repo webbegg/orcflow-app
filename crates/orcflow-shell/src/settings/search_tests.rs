@@ -80,6 +80,7 @@ fn no_match_says_so() {
     let mut rt = runtime();
     search_for(&mut rt, "qqxyzzy");
     assert!(shown(&rt, "settings-search-empty"));
+    assert!(has_text(&rt, "No settings match “qqxyzzy”."), "it names what was searched: {:?}", texts(&rt));
 }
 
 #[test]
