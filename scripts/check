@@ -5,6 +5,7 @@
 #   scripts/check <filter>   only the tests whose name contains <filter>
 #
 # Stages, in order, stopping at the first failure with its own exit code:
+#   10 fmt        (cargo fmt --all --check; `cargo fmt --all` fixes it)
 #   13 code shape (scripts/code-shape.py)
 #   14 rune pin   (scripts/check-rune-pin.py)
 #   11 clippy
@@ -34,6 +35,8 @@ no_tests() {
 
 if [ -z "$filter" ]; then
     python="${PYTHON:-python3}"
+    echo "==> fmt"
+    cargo fmt --all --check || fail fmt 10
     echo "==> code shape"
     "$python" scripts/code-shape.py || fail "code shape" 13
     echo "==> rune pin"

@@ -16,7 +16,7 @@ CHECK = Path(__file__).resolve().parent / "check"
 
 # A stand-in for cargo. It appends its arguments to $STUB_LOG and fails when
 # the call matches $STUB_FAIL:
-#   clippy | test | nextest-run | doc
+#   fmt | clippy | test | nextest-run | doc
 # `cargo nextest --version` succeeds only with STUB_NEXTEST=1.
 # `cargo test` prints `running $STUB_TESTS tests` (default 1);
 # `cargo nextest run` exits 4 (no tests run) when STUB_TESTS=0.
@@ -24,6 +24,9 @@ STUB_CARGO = r"""#!/bin/sh
 echo "$*" >> "$STUB_LOG"
 n="${STUB_TESTS:-1}"
 case "$1 $2" in
+  "fmt "*)
+    [ "${STUB_FAIL:-}" = fmt ] && exit 1
+    exit 0 ;;
   "clippy "*)
     [ "${STUB_FAIL:-}" = clippy ] && exit 101
     exit 0 ;;
@@ -114,25 +117,33 @@ class CheckScript(unittest.TestCase):
             "cargo-nextest not found; running cargo test (no per-test timeout)",
             r.stdout,
         )
+        fmt = self.first("fmt --all --check")
         shape = self.first("python code-shape.py")
         pin = self.first("python check-rune-pin.py")
         clippy = self.first("clippy --workspace --all-targets --all-features --locked -- -D warnings")
         tests = self.first("test --workspace --locked")
+        self.assertLess(fmt, shape)
         self.assertLess(shape, pin)
         self.assertLess(pin, clippy)
         self.assertLess(clippy, tests)
 
-    def test_code_shape_failure_exits_13_before_anything_else(self):
+    def test_fmt_failure_exits_10_before_anything_else(self):
+        r = self.run_check(STUB_FAIL="fmt")
+        self.assertEqual(r.returncode, 10, r.stdout)
+        self.assertIn("fmt failed", r.stdout)
+        self.assertEqual(self.calls(), ["fmt --all --check"])
+
+    def test_code_shape_failure_exits_13_after_fmt(self):
         r = self.run_check(STUB_FAIL="code-shape.py")
         self.assertEqual(r.returncode, 13, r.stdout)
         self.assertIn("code shape failed", r.stdout)
-        self.assertEqual(self.calls(), ["python code-shape.py"])
+        self.assertEqual(self.calls(), ["fmt --all --check", "python code-shape.py"])
 
     def test_rune_pin_failure_exits_14_before_clippy(self):
         r = self.run_check(STUB_FAIL="check-rune-pin.py")
         self.assertEqual(r.returncode, 14, r.stdout)
         self.assertIn("rune pin failed", r.stdout)
-        self.assertFalse([c for c in self.calls() if not c.startswith("python")])
+        self.assertEqual(self.calls(), ["fmt --all --check", "python code-shape.py", "python check-rune-pin.py"])
 
     def test_clippy_failure_exits_11_before_tests(self):
         r = self.run_check(STUB_FAIL="clippy")
@@ -148,7 +159,7 @@ class CheckScript(unittest.TestCase):
     def test_filter_skips_clippy_and_passes_the_filter(self):
         r = self.run_check("some_name")
         self.assertEqual(r.returncode, 0, r.stdout)
-        self.assertFalse([c for c in self.calls() if c.startswith(("clippy", "python"))])
+        self.assertFalse([c for c in self.calls() if c.startswith(("fmt", "clippy", "python"))])
         self.first("test --workspace --locked some_name")
 
     def test_filter_matching_nothing_exits_12(self):

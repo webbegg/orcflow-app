@@ -33,7 +33,7 @@ settings, toasts, tray and the plugin host.
 ## Verifying a change
 
 - Run `scripts/check` before every commit, not raw `cargo test`. It runs, in order: the
-  file-size check (13), the Rune pin check (14), clippy with `-D warnings` (11), the tests (12),
+  format check (10; `cargo fmt --all` fixes it, per `rustfmt.toml`), the file-size check (13), the Rune pin check (14), clippy with `-D warnings` (11), the tests (12),
   stopping at the first failure with that exit code.
 - `scripts/check <filter>` runs only the tests whose name contains `<filter>`, and fails when
   none ran. Name new tests so a filter can pick them out.
