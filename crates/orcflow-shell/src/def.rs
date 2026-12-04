@@ -38,6 +38,11 @@ pub struct AppDef {
     pub set_locale: Option<fn(&str) -> bool>,
     /// The menu-bar icon of the config's `tray`: a PNG (`include_bytes!`).
     pub tray_icon: Option<&'static [u8]>,
+    /// What the app's state makes its tray show: a title, a tooltip, check marks
+    /// ([`TrayState`](crate::tray::TrayState)). Called after each turn of the app, pointer moves
+    /// included, so keep it to reading state (no I/O, no locks held long); `None` shows the
+    /// config's tray as it is. Only with a `tray`, and checking only its menu's command items.
+    pub tray_state: Option<fn(&App) -> crate::tray::TrayState>,
 }
 
 /// A Settings page of the app. Draw its rows with [`settings::widgets`](crate::settings::widgets)
@@ -90,7 +95,8 @@ impl AppDef {
     /// Stops the app, with a message, when it can't be mounted: a config the shell can't read
     /// (`orcflow.json: …`), a tray menu item running a command neither the shell nor the app
     /// registers, a `tray` without [`tray_icon`](AppDef::tray_icon) or the other way round, an
-    /// icon that isn't a PNG the shell can decode, and
+    /// icon that isn't a PNG the shell can decode, a [`tray_state`](AppDef::tray_state) without a
+    /// `tray`, and
     /// two views or two Settings pages (the shell's among them) sharing an id, whose rows, keys
     /// and search results would clash without a word. [`App::new`] runs it; an app's own test
     /// should too, so a broken one doesn't ship.
@@ -108,6 +114,10 @@ impl AppDef {
             }
             (None, None) => {}
         }
+        assert!(
+            config.tray.is_some() || self.tray_state.is_none(),
+            "orcflow.json: AppDef.tray_state is set but there is no \"tray\" to show it"
+        );
         if let Some(tray) = &config.tray {
             // Plugin commands aren't known before plugins load, so a tray item can't name one.
             let kernel = crate::kernel::build(self);

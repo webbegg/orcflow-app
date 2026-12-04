@@ -60,6 +60,11 @@
 //! - **Version** (`version`), shown in About.
 //! - **Tray icon** (`tray_icon`): a PNG through `include_bytes!`, set exactly when the config
 //!   has a `tray`.
+//! - **Tray state** (`tray_state`, optional, only with a `tray`): what the app's state makes
+//!   its tray show ([`tray::TrayState`]): a title beside the icon, a tooltip, and command items
+//!   drawn as check items, checked or not. The shell reads it after each turn of the app and
+//!   tells the tray only what changed; a command item is greyed while its command is disabled.
+//!   `apps/menubar` checks "Paused" while it is.
 //! - **Features** (`features`): [`orcflow_kernel::Feature`]s registered after the shell's.
 //!   Keep the app's state in kernel slots they register
 //!   ([`orcflow_kernel::Slot`], read with `s.kernel.slots.get(&SLOT)`), and add commands; a
@@ -182,7 +187,9 @@ pub fn run(def: &'static AppDef) {
                 tx.quit();
             }
         })
-        .on_quit(|s, _| prefs::on_close(s));
+        .on_quit(|s, _| prefs::on_close(s))
+        // After each turn the state may have changed: the tray shows it.
+        .turn_scope(|_| {}, tray::sync);
     if !plan.open {
         app = app.windowless();
     }

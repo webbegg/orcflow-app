@@ -8,7 +8,7 @@ use orcflow_shell::config::Layout;
 use orcflow_shell::launch::{Launch, plan};
 use orcflow_shell::settings::{Page, is_open, state};
 use orcflow_shell::testing::*;
-use orcflow_shell::tray::{Action, action, apply};
+use orcflow_shell::tray::{Action, action, apply, display};
 use rune::{Key, Mods, Runtime};
 
 fn menubar() -> Runtime<App> {
@@ -55,8 +55,12 @@ fn its_tray_command_flips_the_switch() {
     click(&mut rt, "settings-nav-menubar");
     assert!(!paused(&rt));
     let Some(Action::Command(id)) = action(DEF.config.get(), "tray-1") else { panic!("a command item") };
+    assert_eq!(display(&rt.state).menu[1], rune::TrayItem::check("tray-1", "Paused", false));
     rt.update(move |s, tx| assert!(apply(s, tx, id), "it ran"));
     assert!(paused(&rt), "the tray command paused it");
+    let now = display(&rt.state);
+    assert_eq!(now.menu[1], rune::TrayItem::check("tray-1", "Paused", true), "its item says so");
+    assert_eq!(now.tooltip, "Menubar (paused)");
     click(&mut rt, "setting-menubar-paused-switch");
     assert!(!paused(&rt), "and the switch resumes it");
 }

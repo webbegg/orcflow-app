@@ -1,5 +1,6 @@
-//! The menu-bar icon of an app's `orcflow.json` `tray`: its menu ([`items`]) and what a click on
-//! it does ([`on_event`], [`action`], [`apply`]).
+//! The menu-bar icon of an app's `orcflow.json` `tray`: its menu ([`items`]), what a click on it
+//! does ([`on_event`], [`action`], [`apply`]), and what it shows as the app's state changes
+//! ([`TrayState`], [`display`], [`sync`]).
 
 use rune::{AppHandle, Tray, TrayEvent, TrayIcon, TrayItem, TraySpec, Tx};
 
@@ -9,6 +10,109 @@ use crate::{App, AppDef};
 
 /// A menu item's id: `tray-<index in the config's menu>`.
 const ID_PREFIX: &str = "tray-";
+
+/// What an app's state makes its tray show ([`AppDef::tray_state`]); what it leaves `None` or
+/// out stays as the config has it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TrayState {
+    /// The text beside the icon, instead of the config's `title` (`""` shows none).
+    pub title: Option<String>,
+    /// The hover text, instead of the config's `tooltip`.
+    pub tooltip: Option<String>,
+    /// Command items drawn as check items, by command id, and whether each is checked: a
+    /// toggle's item stays a check item, checked or not.
+    pub checks: Vec<(&'static str, bool)>,
+}
+
+/// Stops the app when its [`TrayState`] for `s` checks a command no tray menu item runs (a
+/// typo, a renamed command): [`App::new`] runs it on the fresh app.
+///
+/// # Panics
+///
+/// On such a check.
+pub fn check_state(s: &App) {
+    let (Some(tray), Some(state)) = (&s.def.config.get().tray, s.def.tray_state) else { return };
+    for (command, _) in state(s).checks {
+        let ran = tray.menu.iter().any(|item| matches!(item, MenuItem::Command { id, .. } if id == command));
+        assert!(ran, "orcflow.json: AppDef.tray_state checks {command:?}, which no tray menu item runs");
+    }
+}
+
+/// What the tray shows ([`display`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Shown {
+    pub title: String,
+    pub tooltip: String,
+    pub menu: Vec<TrayItem>,
+}
+
+/// What the tray shows now: the config's tray as the app's [`TrayState`] changes it, each
+/// command item greyed while its command is disabled. Nothing without a tray.
+pub fn display(s: &App) -> Shown {
+    let Some(tray) = &s.def.config.get().tray else { return Shown::default() };
+    let state = s.def.tray_state.map(|f| f(s)).unwrap_or_default();
+    let menu = tray.menu.iter().enumerate().map(|(i, item)| {
+        let id = format!("{ID_PREFIX}{i}");
+        match item {
+            MenuItem::Command { title, id: command } => {
+                let enabled = s.kernel.commands.get(command).is_some_and(|c| c.is_enabled(s));
+                let item = match state.checks.iter().find(|(c, _)| c == command) {
+                    Some(&(_, checked)) => TrayItem::check(id, title, checked),
+                    None => TrayItem::action(id, title),
+                };
+                item.enabled(enabled)
+            }
+            MenuItem::Open { title, .. } | MenuItem::Quit { title } => TrayItem::action(id, title),
+            MenuItem::Separator => TrayItem::Separator,
+        }
+    });
+    Shown {
+        title: state.title.unwrap_or_else(|| tray.title.clone()),
+        tooltip: state.tooltip.unwrap_or_else(|| tray.tooltip.clone()),
+        menu: menu.collect(),
+    }
+}
+
+/// What the native tray is told when what it shows goes from one [`Shown`] to another: only
+/// what differs.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Changes {
+    pub title: Option<String>,
+    pub tooltip: Option<String>,
+    pub menu: Option<Vec<TrayItem>>,
+}
+
+/// What changed from `was` to `now`.
+pub fn changes(was: &Shown, now: &Shown) -> Changes {
+    let differs = |a: &String, b: &String| (a != b).then(|| b.clone());
+    Changes {
+        title: differs(&was.title, &now.title),
+        tooltip: differs(&was.tooltip, &now.tooltip),
+        menu: (was.menu != now.menu).then(|| now.menu.clone()),
+    }
+}
+
+/// Brings the running tray up to the app's state ([`display`]), telling it only what changed.
+/// [`run`](crate::run) calls it after each turn of the app (an event, an `AppHandle::update`, a
+/// frame); without a running tray it does nothing.
+pub fn sync(s: &mut App) {
+    if !matches!(s.tray, Status::Running { .. }) {
+        return;
+    }
+    let now = display(s);
+    let Status::Running { tray, shown } = &mut s.tray else { return };
+    let Changes { title, tooltip, menu } = changes(shown, &now);
+    if let Some(title) = title {
+        tray.set_title(title);
+    }
+    if let Some(tooltip) = tooltip {
+        tray.set_tooltip(tooltip);
+    }
+    if let Some(menu) = menu {
+        tray.set_menu(menu);
+    }
+    *shown = now;
+}
 
 /// What a tray click asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,7 +170,8 @@ pub enum Status {
     /// None asked for, or not started yet.
     #[default]
     None,
-    Running(Tray),
+    /// It runs, showing `shown`.
+    Running { tray: Tray, shown: Shown },
     /// It couldn't start: the app runs as a window app ([`failed`]).
     Failed,
 }
@@ -75,8 +180,9 @@ pub enum Status {
 /// runs: macOS makes a menu-bar item only once the app is up), and keeps it there; when it
 /// can't, falls back as [`failed`] says.
 pub fn start_on(s: &mut App, def: &'static AppDef, app: AppHandle<App>, plan: Launch) {
-    match start(def, app.clone()) {
-        Ok(tray) => s.tray = Status::Running(tray),
+    let shown = display(s);
+    match start(def, app.clone(), &shown) {
+        Ok(tray) => s.tray = Status::Running { tray, shown },
         Err(e) => {
             let fallback = failed(s, plan, &e);
             if fallback.dock_icon {
@@ -102,19 +208,20 @@ pub fn quits_on_close(s: &App) -> bool {
     matches!(s.tray, Status::Failed)
 }
 
-/// Starts `def`'s menu-bar icon, its clicks going to the app through `app`; keep it for the
-/// app's life (dropping it removes the icon). Fails where the platform has no tray, or without a
-/// `tray` and an icon that decodes ([`AppDef::check`] refuses those).
-pub fn start(def: &'static AppDef, app: AppHandle<App>) -> Result<Tray, String> {
+/// Starts `def`'s menu-bar icon showing `shown`, its clicks going to the app through `app`; keep
+/// it for the app's life (dropping it removes the icon). Fails where the platform has no tray, or
+/// without a `tray` and an icon that decodes ([`AppDef::check`] refuses those).
+pub fn start(def: &'static AppDef, app: AppHandle<App>, shown: &Shown) -> Result<Tray, String> {
     let config = def.config.get();
-    let t = config.tray.as_ref().ok_or("there is no \"tray\"")?;
+    config.tray.as_ref().ok_or("there is no \"tray\"")?;
     let icon = icon(def).ok_or("its icon isn't a PNG the shell can read")?;
-    let spec = TraySpec::new(def.id(), def.name(), icon).tooltip(t.tooltip.as_str()).menu(items(config));
+    let spec = TraySpec::new(def.id(), def.name(), icon).tooltip(shown.tooltip.as_str()).menu(shown.menu.clone());
     let tray = Tray::new(spec, move |event| match (on_event(config, &event), event) {
         // A Wayland tray host hands over a token that lets the window take focus.
         (Some(Action::Open(_)), TrayEvent::Activate { token: Some(token) }) => app.activate(token),
         (Some(Action::Open(_)), _) => app.open(),
         (Some(Action::Command(id)), _) => app.update(move |s, tx| {
+            // `run`'s turn_scope syncs the tray after this turn.
             if !apply(s, tx, id) {
                 eprintln!("{}: the tray's command {id:?} didn't run: it is disabled", s.def.id());
             }
@@ -123,8 +230,8 @@ pub fn start(def: &'static AppDef, app: AppHandle<App>) -> Result<Tray, String> 
         (None, _) => {}
     })
     .map_err(|e| format!("{e:?}"))?;
-    if !t.title.is_empty() {
-        tray.set_title(t.title.as_str());
+    if !shown.title.is_empty() {
+        tray.set_title(shown.title.as_str());
     }
     Ok(tray)
 }

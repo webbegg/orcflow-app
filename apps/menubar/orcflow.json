@@ -18,7 +18,7 @@
     "tooltip": "Menubar",
     "menu": [
       { "title": "Settings…", "open": "settings" },
-      { "title": "Pause or Resume", "command": "menubar.pause" },
+      { "title": "Paused", "command": "menubar.pause" },
       { "separator": true },
       { "title": "Quit Menubar", "quit": true }
     ]

@@ -60,7 +60,8 @@ impl App {
     ///
     /// # Panics
     ///
-    /// When `def`'s views, Settings pages or features share an id.
+    /// When `def` can't be mounted ([`AppDef::check`]) or its tray state checks a command its
+    /// tray doesn't run ([`crate::tray::check_state`]).
     pub fn new(def: &'static AppDef) -> Self {
         def.check();
         let mut app = Self {
@@ -81,6 +82,7 @@ impl App {
         if crate::settings::fills_window(&app) {
             crate::settings::open(&mut app);
         }
+        crate::tray::check_state(&app);
         app
     }
 

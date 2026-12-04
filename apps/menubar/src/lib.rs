@@ -7,6 +7,8 @@
 //! its window leaves it running. The rest is Rust, as in any app:
 //!
 //! - its tray icon, `icons/tray.png` ([`AppDef::tray_icon`]), a template image macOS tints;
+//! - what its tray shows as its state changes, [`tray_state`]: "Paused" checked while it is,
+//!   and the tooltip saying so;
 //! - one feature, [`Menubar`]: its state in a kernel slot ([`STATE`]) and the command the tray
 //!   runs, `menubar.pause`;
 //! - one Settings page, [`settings_page`], with the switch that command flips;
@@ -16,6 +18,7 @@
 
 use orcflow_kernel::{CommandEntry, CommandTitle, Feature, KernelBuilder, Slot};
 use orcflow_shell::settings::{self, Page, widgets};
+use orcflow_shell::tray::TrayState;
 use orcflow_shell::{App, AppDef, Config, Scene, SearchRow, SettingsPage};
 use orcflow_ui::palette::Pal;
 use rune::El;
@@ -36,9 +39,17 @@ pub static DEF: AppDef = AppDef {
     }],
     set_locale: None,
     tray_icon: Some(include_bytes!("../icons/tray.png")),
+    tray_state: Some(tray_state),
 };
 
-const DESCRIPTION: &str = "Stop for now. \u{201c}Pause or Resume\u{201d} in the menu bar flips it too.";
+/// What the tray shows: "Paused" (the `menubar.pause` item) checked while it is, and a tooltip
+/// that says so.
+pub fn tray_state(s: &App) -> TrayState {
+    let paused = s.kernel.slots.get(&STATE).paused;
+    TrayState { tooltip: paused.then(|| "Menubar (paused)".into()), checks: vec![("menubar.pause", paused)], ..TrayState::default() }
+}
+
+const DESCRIPTION: &str = "Stop for now. \u{201c}Paused\u{201d} in the menu bar flips it too.";
 
 /// Named starting states for `--snap out.png --scene NAME`.
 pub const SCENES: &[Scene] = &[("page", |s| settings::show_page(s, Page::App("menubar")))];
@@ -67,7 +78,7 @@ impl Feature<App> for Menubar {
 
     fn register(&self, b: &mut KernelBuilder<App>) {
         b.register_slot(&STATE);
-        b.add_command(CommandEntry::new("menubar.pause", CommandTitle::Fn(|| "Pause or Resume"), 30, |s: &mut App, _| pause(s)));
+        b.add_command(CommandEntry::new("menubar.pause", CommandTitle::Fn(|| "Pause or resume"), 30, |s: &mut App, _| pause(s)));
     }
 }
 
