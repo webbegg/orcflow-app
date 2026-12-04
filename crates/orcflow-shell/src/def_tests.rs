@@ -106,6 +106,13 @@ fn a_tray_icon_needs_a_tray() {
 }
 
 #[test]
+#[should_panic(expected = "orcflow.json: AppDef.tray_state is set but there is no \"tray\"")]
+fn a_tray_state_needs_a_tray() {
+    static STATED: AppDef = AppDef { tray_state: Some(|_| crate::tray::TrayState::default()), ..BASE };
+    STATED.check();
+}
+
+#[test]
 #[should_panic(expected = "orcflow.json: format 2")]
 fn checking_a_def_whose_config_cant_be_mounted_stops_the_app() {
     static BROKEN: AppDef = AppDef {

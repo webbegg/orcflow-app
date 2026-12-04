@@ -17,6 +17,7 @@ pub static DEF: AppDef = AppDef {
     settings_pages: &[],
     set_locale: None,
     tray_icon: None,
+    tray_state: None,
 };
 
 /// The plugins built into Orcflow.

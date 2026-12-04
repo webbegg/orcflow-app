@@ -6,7 +6,7 @@ use rune::{TrayEvent, TrayIcon, TrayItem};
 
 use crate::testing::*;
 use crate::launch::{Fallback, plan};
-use crate::tray::{Action, action, apply, failed, icon, items, on_event, quits_on_close, start};
+use crate::tray::{Action, Changes, Shown, TrayState, action, apply, changes, display, failed, icon, items, on_event, quits_on_close, start};
 use crate::{App, AppDef, Config};
 
 /// The test app with a tray: open the window, toggle the sidebar, a line, quit.
@@ -22,6 +22,59 @@ static TRAYED: AppDef = AppDef {
     tray_icon: Some(include_bytes!("test-tray.png")),
     ..BASE
 };
+
+/// Quokka's tray as its state: the title says whether the sidebar is open, and "Toggle sidebar"
+/// carries a check while it is.
+fn live(s: &App) -> TrayState {
+    let open = *s.sidebar_open;
+    TrayState { title: Some(if open { "open" } else { "shut" }.into()), tooltip: None, checks: vec![("sidebar.toggle", open)] }
+}
+
+static LIVE: AppDef = AppDef { tray_state: Some(live), ..TRAYED };
+
+#[test]
+fn without_a_tray_state_the_tray_shows_its_config() {
+    let s = App::new(&TRAYED);
+    assert_eq!(display(&s), Shown { title: "Q".into(), tooltip: "Quokka".into(), menu: items(TRAYED.config.get()) });
+}
+
+#[test]
+fn the_apps_tray_state_sets_the_title_and_checks_its_command_items() {
+    let mut rt = runtime_for(App::new(&LIVE), true);
+    let now = display(&rt.state);
+    assert_eq!((now.title.as_str(), now.tooltip.as_str()), ("open", "Quokka"), "no tooltip of its own: the config's");
+    assert_eq!(now.menu[1], TrayItem::check("tray-1", "Toggle sidebar", true));
+    assert_eq!(now.menu[0], TrayItem::action("tray-0", "Open Quokka"), "the others as the config has them");
+    rt.update(|s, tx| assert!(apply(s, tx, "sidebar.toggle")));
+    let now = display(&rt.state);
+    assert_eq!(now.title, "shut");
+    assert_eq!(now.menu[1], TrayItem::check("tray-1", "Toggle sidebar", false), "still a check item, unchecked");
+}
+
+#[test]
+fn a_command_item_is_greyed_while_its_command_is_disabled() {
+    // A `"settings"` window has no sidebar to toggle.
+    static ALONE: AppDef = AppDef {
+        config: Config::new(
+            r#"{"format": 1, "id": "quokka", "name": "Quokka", "windows": [{"label": "main", "layout": "settings", "title": "Q", "width": 900, "height": 600}],
+                "tray": {"menu": [{"title": "Toggle sidebar", "command": "sidebar.toggle"}]}}"#,
+        ),
+        ..TRAYED
+    };
+    assert_eq!(display(&App::new(&ALONE)).menu, [TrayItem::action("tray-0", "Toggle sidebar").enabled(false)]);
+}
+
+#[test]
+fn only_what_changed_reaches_the_native_tray() {
+    let was = display(&App::new(&LIVE));
+    assert_eq!(changes(&was, &was), Changes::default(), "nothing changed, nothing sent");
+    let retitled = Shown { title: "shut".into(), ..was.clone() };
+    assert_eq!(changes(&was, &retitled), Changes { title: Some("shut".into()), ..Changes::default() });
+    let mut rechecked = was.clone();
+    rechecked.menu[1] = TrayItem::check("tray-1", "Toggle sidebar", false);
+    let tooltip = Shown { tooltip: "Hi".into(), ..rechecked.clone() };
+    assert_eq!(changes(&was, &tooltip), Changes { tooltip: Some("Hi".into()), menu: Some(rechecked.menu), ..Changes::default() });
+}
 
 /// The tray starts once the app runs (macOS has no menu bar for it before); when it fails
 /// then, the app falls back to a window app whose window closing quits it.
@@ -79,7 +132,7 @@ fn a_command_item_runs_on_the_apps_state() {
 #[test]
 fn a_tray_doesnt_start_without_one_or_with_an_icon_that_doesnt_decode() {
     static BAD_ICON: AppDef = AppDef { tray_icon: Some(b"\x89PNG not really"), ..TRAYED };
-    let err = |def: &'static AppDef| start(def, crate::app(def).handle()).err().expect("no tray");
+    let err = |def: &'static AppDef| start(def, crate::app(def).handle(), &Shown::default()).err().expect("no tray");
     assert!(err(&BASE).contains("no \"tray\""));
     assert!(err(&BAD_ICON).contains("isn't a PNG"));
 }
