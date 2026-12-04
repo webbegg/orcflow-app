@@ -24,6 +24,20 @@ pub struct TrayState {
     pub checks: Vec<(&'static str, bool)>,
 }
 
+/// Stops the app when its [`TrayState`] for `s` checks a command no tray menu item runs (a
+/// typo, a renamed command): [`App::new`] runs it on the fresh app.
+///
+/// # Panics
+///
+/// On such a check.
+pub fn check_state(s: &App) {
+    let (Some(tray), Some(state)) = (&s.def.config.get().tray, s.def.tray_state) else { return };
+    for (command, _) in state(s).checks {
+        let ran = tray.menu.iter().any(|item| matches!(item, MenuItem::Command { id, .. } if id == command));
+        assert!(ran, "orcflow.json: AppDef.tray_state checks {command:?}, which no tray menu item runs");
+    }
+}
+
 /// What the tray shows ([`display`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Shown {
@@ -207,10 +221,10 @@ pub fn start(def: &'static AppDef, app: AppHandle<App>, shown: &Shown) -> Result
         (Some(Action::Open(_)), TrayEvent::Activate { token: Some(token) }) => app.activate(token),
         (Some(Action::Open(_)), _) => app.open(),
         (Some(Action::Command(id)), _) => app.update(move |s, tx| {
+            // `run`'s turn_scope syncs the tray after this turn.
             if !apply(s, tx, id) {
                 eprintln!("{}: the tray's command {id:?} didn't run: it is disabled", s.def.id());
             }
-            sync(s);
         }),
         (Some(Action::Quit), _) => app.quit(),
         (None, _) => {}

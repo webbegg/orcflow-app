@@ -33,6 +33,13 @@ fn live(s: &App) -> TrayState {
 static LIVE: AppDef = AppDef { tray_state: Some(live), ..TRAYED };
 
 #[test]
+#[should_panic(expected = "orcflow.json: AppDef.tray_state checks \"sidebar.togle\", which no tray menu item runs")]
+fn a_tray_state_can_only_check_the_menus_command_items() {
+    static TYPO: AppDef = AppDef { tray_state: Some(|_| TrayState { checks: vec![("sidebar.togle", true)], ..TrayState::default() }), ..TRAYED };
+    let _ = App::new(&TYPO);
+}
+
+#[test]
 fn without_a_tray_state_the_tray_shows_its_config() {
     let s = App::new(&TRAYED);
     assert_eq!(display(&s), Shown { title: "Q".into(), tooltip: "Quokka".into(), menu: items(TRAYED.config.get()) });

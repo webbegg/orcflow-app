@@ -39,8 +39,9 @@ pub struct AppDef {
     /// The menu-bar icon of the config's `tray`: a PNG (`include_bytes!`).
     pub tray_icon: Option<&'static [u8]>,
     /// What the app's state makes its tray show: a title, a tooltip, check marks
-    /// ([`TrayState`](crate::tray::TrayState)). Read after each turn of the app; `None` shows the
-    /// config's tray as it is. Only with a `tray`.
+    /// ([`TrayState`](crate::tray::TrayState)). Called after each turn of the app, pointer moves
+    /// included, so keep it to reading state (no I/O, no locks held long); `None` shows the
+    /// config's tray as it is. Only with a `tray`, and checking only its menu's command items.
     pub tray_state: Option<fn(&App) -> crate::tray::TrayState>,
 }
 
