@@ -136,6 +136,8 @@ pub mod shell;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod tick;
+#[cfg(test)]
+mod tick_tests;
 pub mod views;
 #[cfg(test)]
 mod views_tests;
@@ -237,6 +239,7 @@ pub fn run(def: &'static AppDef) {
         })
         .on_quit(|s, _| prefs::on_close(s))
         .on_focus(windows::on_focus_main)
+        .on_visibility(tick::on_visibility)
         // After each turn the state may have changed: the tray shows it.
         .turn_scope(|_| {}, tray::sync);
     if !plan.open {

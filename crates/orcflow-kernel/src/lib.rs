@@ -174,7 +174,7 @@ impl<S> KernelBuilder<S> {
         self
     }
 
-    /// Registers an idle/rest eviction hook.
+    /// Registers an idle/rest eviction hook. The orcflow shell doesn't run rest hooks yet.
     pub fn add_rest(&mut self, name: &'static str, f: RestFn<S>) -> &mut Self {
         self.kernel.scheduler.add_rest(name, f);
         self
