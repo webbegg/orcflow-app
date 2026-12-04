@@ -101,12 +101,7 @@ impl Store {
             fs::create_dir_all(dir)?;
         }
         let text = serde_json::to_string_pretty(&Value::Object(next.clone())).map_err(io::Error::other)?;
-        // Write then rename, so a crash mid-write leaves the old file whole.
-        let mut tmp = path.as_os_str().to_owned();
-        tmp.push(".tmp");
-        let tmp = PathBuf::from(tmp);
-        fs::write(&tmp, text + "\n")?;
-        fs::rename(&tmp, path)?;
+        crate::durable::write(path, (text + "\n").as_bytes())?;
         self.on_disk = next;
         Ok(true)
     }
