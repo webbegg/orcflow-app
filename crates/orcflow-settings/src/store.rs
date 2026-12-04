@@ -74,8 +74,8 @@ pub struct Store {
     issue: Option<String>,
     /// The original bytes of a file with a load issue, until their backup is written.
     backup: Option<Vec<u8>>,
-    /// The bytes of a file that loaded cleanly, kept in case the app adjusts a value of it
-    /// ([`Store::adjusted`]) and they need a backup after all.
+    /// The bytes of a file that loaded cleanly, kept until the first save in case the app
+    /// adjusts a value of it ([`Store::adjusted`]) and they need a backup after all.
     clean: Option<Vec<u8>>,
     /// Why saves are refused: set when the original couldn't be read or backed up.
     refused: Option<String>,
@@ -130,6 +130,7 @@ impl Store {
     pub fn adjusted(&mut self, key: &str) {
         let note = format!("adjusted by the app: {key}");
         self.issue = Some(match self.issue.take() {
+            Some(why) if why.split("; ").any(|part| part == note) => why,
             Some(why) => format!("{why}; {note}"),
             None => note,
         });
@@ -185,6 +186,7 @@ impl Store {
         let text = serde_json::to_string_pretty(&Value::Object(next.clone())).map_err(io::Error::other)?;
         crate::durable::write(path, (text + "\n").as_bytes())?;
         self.on_disk = next;
+        self.clean = None;
         Ok(true)
     }
 }
