@@ -4,6 +4,9 @@
 //! A key-only overlay in the kernel's stack, so Escape closes whatever is on top first (the
 //! command palette, an open select) and the screen after. The rail's search ([`search`]) finds
 //! pages and rows; Escape clears it before it leaves.
+//!
+//! In a window whose layout is `"settings"` ([`fills_window`]) the screen is the window: open
+//! from the first frame, and nothing (Escape, `mod+,`, a view) closes it.
 
 mod apply;
 mod notifications;
@@ -18,6 +21,7 @@ use orcflow_kernel::{CommandEntry, Feature, KernelBuilder, OverlayEntry, Overlay
 use rune::{TextEdit, Tx};
 
 use crate::App;
+use crate::config::Layout;
 use crate::tick::stage;
 
 pub use apply::{Applied, dark, sync_theme};
@@ -90,14 +94,31 @@ pub fn is_open(s: &App) -> bool {
     state(s).open
 }
 
-/// Opens the screen on General, its font fields filled from the settings.
-pub fn open(s: &mut App) {
-    let (ui, code) = (s.settings.ui_font.clone(), s.settings.code_font.clone());
-    *state_mut(s) = Screen { open: true, ui_font: TextEdit::new(ui), code_font: TextEdit::new(code), ..Screen::default() };
-    s.kernel.step_overlay(OverlayEvent::Push(OverlayEntry::new(ID, OverlayKind::Inline)));
+/// Whether the window's layout is `"settings"`: the screen alone fills it and stays open.
+pub fn fills_window(s: &App) -> bool {
+    s.def.window().layout == Layout::Settings
 }
 
+/// Opens the screen on General, its font fields filled from the settings. Already open, it only
+/// fills the font fields again (as after the preferences load).
+pub fn open(s: &mut App) {
+    let (ui, code) = (s.settings.ui_font.clone(), s.settings.code_font.clone());
+    if is_open(s) {
+        let st = state_mut(s);
+        st.ui_font = TextEdit::new(ui);
+        st.code_font = TextEdit::new(code);
+        return;
+    }
+    *state_mut(s) = Screen { open: true, ui_font: TextEdit::new(ui), code_font: TextEdit::new(code), ..Screen::default() };
+    let entry = OverlayEntry::new(ID, OverlayKind::Inline).with_dismiss_on_escape(!fills_window(s));
+    s.kernel.step_overlay(OverlayEvent::Push(entry));
+}
+
+/// Closes the screen; in the `"settings"` layout it stays.
 pub fn close(s: &mut App) {
+    if fills_window(s) {
+        return;
+    }
     let st = state_mut(s);
     st.open = false;
     st.select = None;
@@ -106,7 +127,7 @@ pub fn close(s: &mut App) {
 }
 
 pub fn toggle(s: &mut App, tx: &mut Tx) {
-    if is_open(s) {
+    if is_open(s) && !fills_window(s) {
         close(s);
         tx.blur();
     } else {
@@ -148,6 +169,8 @@ impl Feature<App> for Settings {
 
 #[cfg(test)]
 mod app_pages_tests;
+#[cfg(test)]
+mod layout_tests;
 #[cfg(test)]
 mod search_tests;
 #[cfg(test)]
