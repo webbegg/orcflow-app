@@ -166,6 +166,10 @@ pub fn index(s: &App) -> Vec<Entry> {
         out.push(Entry { id: format!("page:{}", page.id()), title: label, description: String::new(), keywords, where_, page, row: None, top: true });
     }
     for &(page, row, title, description, keywords) in ROWS {
+        // General leaves it out where there is no sidebar.
+        if row == "sidebar-on-launch" && super::fills_window(s) {
+            continue;
+        }
         out.push(Entry {
             id: format!("{}:{row}", page.id()),
             title: orcflow_i18n::I18N.text(title).to_owned(),

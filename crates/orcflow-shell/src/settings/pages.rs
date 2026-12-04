@@ -19,22 +19,23 @@ pub fn general(s: &App, p: &Pal, layer: &mut Vec<El>) -> El {
     let mut languages = vec![(SYSTEM.to_owned(), t!("settings.language.system").to_owned())];
     languages.extend(orcflow_i18n::locales().iter().map(|l| (l.id().to_owned(), l.label().to_owned())));
     let language = s.settings.language.as_deref().unwrap_or(SYSTEM);
-    let rows = vec![
-        setting(
-            p,
-            "language",
-            t!("settings.language"),
-            t!("settings.language.desc"),
-            select(s, p, "settings-language", t!("settings.language"), languages, language, pick_language, layer),
-        ),
-        setting(
+    let mut rows = vec![setting(
+        p,
+        "language",
+        t!("settings.language"),
+        t!("settings.language.desc"),
+        select(s, p, "settings-language", t!("settings.language"), languages, language, pick_language, layer),
+    )];
+    // A `"settings"` window has no sidebar to show at launch.
+    if !super::fills_window(s) {
+        rows.push(setting(
             p,
             "sidebar-on-launch",
             t!("settings.sidebar_on_launch"),
             t!("settings.sidebar_on_launch.desc"),
             switch(p, "sidebar-on-launch", s.settings.sidebar_on_launch, |s| s.change_settings(|p| p.sidebar_on_launch = !p.sidebar_on_launch)),
-        ),
-    ];
+        ));
+    }
     page(p, "settings-general", t!("settings.general"), t!("settings.general.desc"), vec![section(p, "general-list", None, rows)])
 }
 

@@ -61,7 +61,7 @@ impl App {
     /// When `def`'s views, Settings pages or features share an id.
     pub fn new(def: &'static AppDef) -> Self {
         def.check();
-        Self {
+        let mut app = Self {
             def,
             kernel: crate::kernel::build(def),
             settings: Settings::default().into(),
@@ -73,7 +73,12 @@ impl App {
             sidebar_drag: Resize::Idle,
             clock: 0.0,
             plugins: crate::plugins::Plugins::new(def, Vec::new(), None),
+        };
+        // A `"settings"` window is its settings, from the first frame.
+        if crate::settings::fills_window(&app) {
+            crate::settings::open(&mut app);
         }
+        app
     }
 
     /// `def`'s app with its preferences loaded from `path` (and saving there).
@@ -83,12 +88,17 @@ impl App {
         if !settings.leader_key.parse::<rune::Chord>().is_ok_and(|c| crate::keymap::can_lead(&c)) {
             settings.leader_key = orcflow_settings::Settings::default().leader_key;
         }
-        Self {
+        let mut app = Self {
             sidebar_open: settings.sidebar_on_launch.into(),
             settings: settings.into(),
             store,
             ..Self::new(def)
+        };
+        // `new` filled the open screen's font fields from the defaults; these are the user's.
+        if crate::settings::fills_window(&app) {
+            crate::settings::open(&mut app);
         }
+        app
     }
 
     /// The first state: `def`'s app with preferences from the user's config dir, else in

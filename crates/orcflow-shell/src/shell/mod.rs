@@ -10,6 +10,16 @@
 //!     ├ titlebar row (pinned top)   or the floating toggle on the sidebar header line
 //!     └ sidebar-resize              8 pt drag edge, while open
 //! ```
+//!
+//! A window whose layout is `"settings"` has the settings screen in place of all that:
+//!
+//! ```text
+//! el "zoom"
+//!  └ col "window" fill bg_base
+//!     ├ settings-header             macOS: the traffic lights' line, drags the window
+//!     ├ settings                    the rail and the page, below the chrome
+//!     └ titlebar row (pinned top)   without the sidebar toggle
+//! ```
 
 pub mod chrome;
 pub mod keys;
@@ -23,6 +33,7 @@ use orcflow_ui::palette::{Elevate as _, Pal, pal};
 use rune::{Cx, El, col, el, row};
 
 use crate::App;
+use crate::config::Layout;
 use chrome::{caption_color, chrome, set_chrome};
 
 pub const PANEL_RADIUS: f32 = 10.0;
@@ -64,7 +75,10 @@ pub fn view(s: &App, cx: &mut Cx<App>) -> El {
     set_chrome(cx.chrome_insets(), zoom);
 
     let mut layer = Vec::new();
-    let shell = shell(s, p, cx, &mut layer);
+    let shell = match s.def.window().layout {
+        Layout::Shell => shell(s, p, cx, &mut layer),
+        Layout::Settings => settings_window(s, p, cx, &mut layer),
+    };
     let overlays = s.kernel.overlay_dispatcher.render_all(s, cx);
     el().key("zoom").w_full().h_full().child(shell).children(layer).children(overlays)
 }
@@ -107,7 +121,7 @@ fn shell(s: &App, p: &Pal, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
         .fill(p.bg_deep)
         .child(sidebar::sidebar(s, p))
         .child(main);
-    match titlebar::titlebar(s, p, cx) {
+    match titlebar::titlebar(s, p, cx, true, p.bg_deep) {
         Some(bar) => window = window.child(el().key("titlebar-band").role("banner").absolute(0.0, 0.0).w_full().child(bar)),
         None => window = window.child(sidebar::floating_toggle(p, open, w)),
     }
@@ -115,6 +129,21 @@ fn shell(s: &App, p: &Pal, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
         window = window.child(sidebar::resize_handle(w));
     }
     window
+}
+
+/// The `"settings"` layout: the settings screen fills the window, below its chrome.
+fn settings_window(s: &App, p: &Pal, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
+    let ch = chrome();
+    let bar = titlebar::titlebar(s, p, cx, false, p.bg_base);
+    // macOS keeps no row: the traffic lights get a line of their own, which moves the window.
+    let header = (bar.is_none() && ch.lights_end > 0.0).then(|| row().key("settings-header").w_full().h(sidebar::HEADER_H).window_drag());
+    let top = if header.is_some() { 0.0 } else { ch.top() };
+    let body = col().key("settings-body").w_full().grow(1.0).min_h(0.0).mt(top).child(crate::settings::screen(s, p, cx, layer));
+    let window = col().key("window").role("window").w_full().h_full().fill(p.bg_base).children(header).child(body);
+    match bar {
+        Some(bar) => window.child(el().key("titlebar-band").role("banner").absolute(0.0, 0.0).w_full().child(bar)),
+        None => window,
+    }
 }
 
 #[cfg(test)]
