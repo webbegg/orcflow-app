@@ -91,6 +91,82 @@ fn load_issue_shows_a_toast_at_launch() {
     assert!(!crate::testing::has_text(&rt, "Some settings couldn't be read"));
 }
 
+/// Every file under `dir` with its bytes.
+fn snapshot(dir: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
+    let mut out = std::collections::BTreeMap::new();
+    let mut todo = vec![dir.to_owned()];
+    while let Some(d) = todo.pop() {
+        for entry in fs::read_dir(&d).unwrap() {
+            let p = entry.unwrap().path();
+            if p.is_dir() {
+                todo.push(p);
+            } else {
+                out.insert(p.clone(), fs::read(&p).unwrap());
+            }
+        }
+    }
+    out
+}
+
+/// A data dir holding settings with `"zoom": 1.5` and an installed plugin `mine`, and a
+/// `--plugin-dir` folder holding a plugin `dev`.
+fn data_and_dev_dirs() -> (PathBuf, PathBuf) {
+    let root = temp_path().parent().unwrap().to_owned();
+    let data = root.join("data");
+    let mine = data.join("plugins/mine");
+    fs::create_dir_all(&mine).unwrap();
+    fs::write(data.join("settings.json"), r#"{ "zoom": 1.5, "systemTitlebar": true }"#).unwrap();
+    fs::write(mine.join("plugin.json"), r#"{"id":"mine","name":"Mine","version":"1"}"#).unwrap();
+    fs::write(mine.join("init.js"), "module.exports = {};").unwrap();
+    let dev = root.join("dev");
+    let plugin = dev.join("dev");
+    fs::create_dir_all(&plugin).unwrap();
+    fs::write(plugin.join("plugin.json"), r#"{"id":"dev","name":"Dev","version":"1"}"#).unwrap();
+    fs::write(plugin.join("init.js"), "module.exports = {};").unwrap();
+    (data, dev)
+}
+
+fn plugin_ids(app: &App) -> Vec<String> {
+    app.plugins.iter().map(|p| p.id().to_owned()).collect()
+}
+
+#[test]
+fn headless_launch_settings_are_the_defaults() {
+    let (data, _) = data_and_dev_dirs();
+    assert!(!crate::app::launch_settings(Some(&data), true).system_titlebar, "headless: defaults");
+    assert!(crate::app::launch_settings(Some(&data), false).system_titlebar, "the user's");
+    assert!(!crate::app::launch_settings(None, false).system_titlebar, "no data dir: defaults");
+}
+
+#[test]
+fn headless_launch_touches_no_user_data() {
+    let (data, dev) = data_and_dev_dirs();
+    let before = snapshot(data.parent().unwrap());
+
+    let app = App::launch_from(&crate::testing::TEST_DEF, Some(data.clone()), true, Some(dev.clone()));
+    assert_eq!(app.zoom(), 1.0, "default zoom");
+    let ids = plugin_ids(&app);
+    assert!(!ids.contains(&"mine".to_owned()), "no installed plugin: {ids:?}");
+    assert!(ids.contains(&"dev".to_owned()), "the --plugin-dir plugin: {ids:?}");
+
+    let mut rt = runtime(app);
+    rt.state.zoom_step(1);
+    for i in 1..=30 {
+        rt.frame(f64::from(i) * 0.05);
+    }
+    crate::prefs::on_close(&mut rt.state);
+    assert_eq!(snapshot(data.parent().unwrap()), before, "no file changed or added");
+}
+
+#[test]
+fn headless_launch_off_reads_the_users_data() {
+    let (data, dev) = data_and_dev_dirs();
+    let app = App::launch_from(&crate::testing::TEST_DEF, Some(data), false, Some(dev));
+    assert_eq!(app.zoom(), 1.5);
+    let ids = plugin_ids(&app);
+    assert!(ids.contains(&"mine".to_owned()) && ids.contains(&"dev".to_owned()), "{ids:?}");
+}
+
 #[test]
 fn a_change_that_sets_the_same_value_schedules_nothing() {
     let path = temp_path();

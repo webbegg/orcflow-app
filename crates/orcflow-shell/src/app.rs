@@ -1,6 +1,6 @@
 //! The window's state: what the shell shows, plus the kernel's registries.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use orcflow_kernel::Kernel;
 use orcflow_settings::{Settings, Store};
@@ -8,6 +8,18 @@ use rune::Tracked;
 
 use crate::AppDef;
 use crate::shell::sidebar::{Resize, SIDEBAR_W};
+
+/// The settings file's name in an app's data dir.
+const SETTINGS_FILE: &str = "settings.json";
+
+/// The settings that shape the window before it opens (its titlebar, the settings window):
+/// the user's from `data_dir`, or the defaults in a `headless` run or without a data dir.
+pub fn launch_settings(data_dir: Option<&Path>, headless: bool) -> Settings {
+    match data_dir {
+        Some(dir) if !headless => Store::open(&dir.join(SETTINGS_FILE)).1,
+        _ => Settings::default(),
+    }
+}
 
 /// Zoom levels the zoom keys step through (Chromium's, from 50% to 200%).
 pub const ZOOM_LEVELS: [f32; 11] = [0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0];
@@ -123,13 +135,24 @@ impl App {
         app
     }
 
-    /// The first state: `def`'s app with preferences from the user's config dir, else in
-    /// memory, and its plugins.
+    /// The first state: `def`'s app with preferences and plugins from its data dir
+    /// ([`orcflow_settings::app_dir`]), plus any `--plugin-dir` plugins. A headless tooling run
+    /// (`--snap`, `--tree`, `--script`) reads and writes no user data.
     pub fn launch(def: &'static AppDef) -> Self {
-        let path = orcflow_settings::default_path(def.id());
-        let mut app = path.as_deref().map_or_else(|| Self::new(def), |p| Self::open(def, p));
         let dev = crate::plugins::dev_dir_arg(std::env::args().skip(1));
-        app.plugins = crate::plugins::load(def, path.as_deref().and_then(Path::parent), dev);
+        Self::launch_from(def, orcflow_settings::app_dir(def.id()), rune::is_headless(), dev)
+    }
+
+    /// [`App::launch`] from data dir `data_dir`. When `headless` (or with no data dir) it starts
+    /// from default settings in memory with the bundled and `dev_dir` plugins only, saving
+    /// nothing: a folder named on the command line isn't user data.
+    pub fn launch_from(def: &'static AppDef, data_dir: Option<PathBuf>, headless: bool, dev_dir: Option<PathBuf>) -> Self {
+        let data_dir = data_dir.filter(|_| !headless);
+        let mut app = match &data_dir {
+            Some(dir) => Self::open(def, &dir.join(SETTINGS_FILE)),
+            None => Self::new(def),
+        };
+        app.plugins = crate::plugins::load(def, data_dir.as_deref(), dev_dir);
         app
     }
 

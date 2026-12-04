@@ -174,9 +174,10 @@ fn with_hooks(spec: AppSpec<App>) -> rune::App<App> {
 /// When `def` can't be mounted ([`AppDef::check`]).
 pub fn run(def: &'static AppDef) {
     def.check();
-    let plan = launch::plan(def.config.get(), rune::is_headless());
+    let headless = rune::is_headless();
+    let plan = launch::plan(def.config.get(), headless);
     // The frame is chosen when the window opens, so the preference is read before `init`.
-    let settings = orcflow_settings::default_path(def.id()).map(|p| orcflow_settings::Store::open(&p).1).unwrap_or_default();
+    let settings = app::launch_settings(orcflow_settings::app_dir(def.id()).as_deref(), headless);
     let app = app(def);
     // The app draws its own titlebar: no native bar over the theme (GNOME's grey one included).
     let mut app = match shell::chrome::launch_titlebar(&settings) {
