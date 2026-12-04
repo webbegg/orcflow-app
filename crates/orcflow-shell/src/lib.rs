@@ -34,8 +34,9 @@
 //! ```
 //!
 //! - `format`: always `1` for now.
-//! - `id` names its settings folder (`<config>/<id>/settings.json`), plugin folders, log lines
-//!   and threads: lowercase, no spaces. `name` is what the sidebar, About and the shell's
+//! - `id` names its data folder (`<config>/<id>/`: settings, plugins, plugin data; `<id>-dev` in
+//!   debug builds, so `cargo run` keeps apart from the installed app; under `$ORCFLOW_DATA_DIR`
+//!   when that is set), log lines and threads: lowercase, no spaces. `name` is what the sidebar, About and the shell's
 //!   messages call it.
 //! - `windows`: one, or two. `label` names it for a tray item's `open`; `layout` is `"shell"`
 //!   (sidebar, main panel, palette, settings over the panel) or `"settings"` (the settings

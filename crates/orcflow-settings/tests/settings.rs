@@ -23,10 +23,43 @@ fn read(path: &PathBuf) -> serde_json::Value {
 }
 
 #[test]
-fn an_apps_settings_live_in_a_folder_named_by_its_id() {
+fn data_dir_default_path_joins_app_dir_name() {
     let base = PathBuf::from("config");
-    assert_eq!(orcflow_settings::path_in(Some(base), "orcflow"), Some(PathBuf::from("config/orcflow/settings.json")));
+    let folder = orcflow_settings::app_dir_name("orcflow", cfg!(debug_assertions));
+    assert_eq!(
+        orcflow_settings::path_in(Some(base.clone()), "orcflow"),
+        Some(base.join(&folder).join("settings.json"))
+    );
     assert_eq!(orcflow_settings::path_in(None, "orcflow"), None, "no config folder: settings stay in memory");
+    assert_eq!(
+        orcflow_settings::default_path("orcflow"),
+        orcflow_settings::app_dir("orcflow").map(|d| d.join("settings.json")),
+        "the settings file is in the app's data dir"
+    );
+    assert_eq!(orcflow_settings::app_dir("orcflow"), orcflow_settings::config_dir().map(|c| c.join(folder)));
+}
+
+#[test]
+fn data_dir_folder_name_is_the_id_plus_dev_in_debug_builds() {
+    assert_eq!(orcflow_settings::app_dir_name("orcflow", false), "orcflow");
+    assert_eq!(orcflow_settings::app_dir_name("orcflow", true), "orcflow-dev");
+}
+
+#[test]
+fn data_dir_override_replaces_the_platform_folder() {
+    use std::ffi::OsString;
+    let env = |over: Option<&'static str>| {
+        move |k: &str| match k {
+            "ORCFLOW_DATA_DIR" => over.map(OsString::from),
+            "HOME" => Some(OsString::from("/home/me")),
+            "APPDATA" => Some(OsString::from("C:/Users/me/AppData/Roaming")),
+            _ => None,
+        }
+    };
+    assert_eq!(orcflow_settings::config_dir_with(env(Some("/tmp/data"))), Some(PathBuf::from("/tmp/data")));
+    let platform = orcflow_settings::config_dir_with(env(None));
+    assert!(platform.is_some());
+    assert_eq!(orcflow_settings::config_dir_with(env(Some(""))), platform, "an empty override is ignored");
 }
 
 #[test]

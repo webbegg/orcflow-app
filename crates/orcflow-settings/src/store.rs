@@ -1,3 +1,4 @@
+use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -9,16 +10,40 @@ use crate::Settings;
 /// How long after the first unsaved change the file is written.
 pub const DEBOUNCE_SECS: f64 = 0.25;
 
-/// Where app `id`'s settings live: `$XDG_CONFIG_HOME/<id>/settings.json` (or `~/.config`),
-/// `~/Library/Application Support/<id>` on macOS, `%APPDATA%\<id>` on Windows.
+/// The variable that, when set and not empty, replaces the platform's config folder.
+pub const DATA_DIR_ENV: &str = "ORCFLOW_DATA_DIR";
+
+/// Where app `id`'s settings live: `settings.json` in its data dir ([`app_dir`]).
 pub fn default_path(id: &str) -> Option<PathBuf> {
     path_in(config_dir(), id)
 }
 
-/// The folder apps keep their settings folders in, as the platform has it.
+/// App `id`'s data dir, holding its settings, plugins and plugin data:
+/// `<config_dir>/<app_dir_name>`. On macOS `~/Library/Application Support/<id>`, on Windows
+/// `%APPDATA%\<id>`, elsewhere `$XDG_CONFIG_HOME/<id>` (or `~/.config`); `$ORCFLOW_DATA_DIR/<id>`
+/// when that is set; `<id>-dev` instead of `<id>` in debug builds.
+pub fn app_dir(id: &str) -> Option<PathBuf> {
+    Some(config_dir()?.join(app_dir_name(id, cfg!(debug_assertions))))
+}
+
+/// The name of app `id`'s data folder: its id, plus `-dev` in a debug build, so `cargo run`
+/// never reads or writes the installed app's data.
+pub fn app_dir_name(id: &str, debug: bool) -> String {
+    if debug { format!("{id}-dev") } else { id.to_owned() }
+}
+
+/// The folder apps keep their data folders in: `$ORCFLOW_DATA_DIR` if set, else the
+/// platform's.
 pub fn config_dir() -> Option<PathBuf> {
-    let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
-    if cfg!(windows) {
+    config_dir_with(|k: &str| std::env::var_os(k))
+}
+
+/// [`config_dir`] with the environment read through `env`.
+pub fn config_dir_with(env: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    let env = |k: &str| env(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+    if let Some(dir) = env(DATA_DIR_ENV) {
+        Some(dir)
+    } else if cfg!(windows) {
         env("APPDATA")
     } else if cfg!(target_os = "macos") {
         env("HOME").map(|h| h.join("Library/Application Support"))
@@ -29,7 +54,7 @@ pub fn config_dir() -> Option<PathBuf> {
 
 /// App `id`'s settings file in config folder `base`; none without one.
 pub fn path_in(base: Option<PathBuf>, id: &str) -> Option<PathBuf> {
-    Some(base?.join(id).join("settings.json"))
+    Some(base?.join(app_dir_name(id, cfg!(debug_assertions))).join("settings.json"))
 }
 
 /// The settings file: loads tolerantly, writes on a fixed debounce after the first change,

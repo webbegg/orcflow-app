@@ -71,8 +71,9 @@ pub struct SearchRow {
 }
 
 impl AppDef {
-    /// The config's `id`: names the app's folders (its settings in
-    /// `<config>/<id>/settings.json`), its log lines and its threads.
+    /// The config's `id`: names the app's data folder (`<config>/<id>/`, `<id>-dev` in debug
+    /// builds, under `$ORCFLOW_DATA_DIR` when set: [`orcflow_settings::app_dir`]), its log lines
+    /// and its threads.
     ///
     /// # Panics
     ///

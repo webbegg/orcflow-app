@@ -17,7 +17,7 @@ fn orcflow_with(plugins: Vec<Plugin>) -> App {
     App { plugins: Plugins::new(&DEF, plugins, None), ..App::new(&DEF) }
 }
 
-/// Orcflow keeps its name, version and settings folder (`…/orcflow/settings.json`).
+/// Orcflow keeps its name, version and data folder (`…/orcflow/`, `…/orcflow-dev/` in debug builds).
 #[test]
 fn orcflow_is_orcflow() {
     assert_eq!((DEF.id(), DEF.name(), DEF.version), ("orcflow", "Orcflow", env!("CARGO_PKG_VERSION")));
