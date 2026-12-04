@@ -313,6 +313,48 @@ fn load_issue_a_backup_that_cant_be_written_refuses_saves() {
 }
 
 #[test]
+fn load_issue_a_backup_from_an_earlier_launch_is_reused() {
+    let path = temp_path();
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, "{ not json").unwrap();
+    let (mut first, s) = Store::open(&path);
+    first.touch(0.0);
+    first.flush(&s).unwrap();
+    let backup = backup_of(&path).unwrap();
+
+    // The same unreadable bytes again (say, restored by a sync tool) on the next launch.
+    fs::write(&path, "{ not json").unwrap();
+    let (mut second, mut s) = Store::open(&path);
+    assert!(second.load_issue().is_some());
+    s.zoom = 1.5;
+    second.touch(0.0);
+    assert!(second.flush(&s).unwrap(), "the existing backup counts");
+    assert_eq!(backup_of(&path), Some(backup.clone()), "one backup");
+    assert_eq!(fs::read_to_string(&backup).unwrap(), "{ not json");
+    assert_eq!(read(&path)["zoom"], json!(1.5));
+}
+
+#[cfg(unix)]
+#[test]
+fn load_issue_a_symlinked_backup_to_a_file_counts() {
+    let path = temp_path();
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, "{ not json").unwrap();
+    let (mut probe, _) = Store::open(&path);
+    probe.touch(0.0);
+    probe.flush(&Settings::default()).unwrap();
+    let backup = backup_of(&path).unwrap();
+    let kept = path.with_file_name("kept");
+    fs::rename(&backup, &kept).unwrap();
+    std::os::unix::fs::symlink(&kept, &backup).unwrap();
+    fs::write(&path, "{ not json").unwrap();
+
+    let (mut store, s) = Store::open(&path);
+    store.touch(0.0);
+    assert!(store.flush(&s).unwrap());
+}
+
+#[test]
 fn load_issue_a_file_that_cant_be_read_refuses_saves() {
     let path = temp_path();
     fs::create_dir_all(&path).unwrap(); // a folder where the file should be

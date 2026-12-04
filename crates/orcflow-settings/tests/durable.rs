@@ -62,6 +62,53 @@ fn durable_write_fails_without_a_folder_and_writes_nothing() {
     assert_eq!(names(&dir), Vec::<String>::new());
 }
 
+#[test]
+fn durable_write_skips_a_leftover_temp_name_and_leaves_it() {
+    let dir = temp_dir();
+    let path = dir.join("settings.json");
+    fs::write(&path, b"old").unwrap();
+    // Temp files a crashed process with this pid could have left.
+    for n in 0..300 {
+        fs::write(dir.join(format!(".settings.json.{}.{n}.tmp", std::process::id())), b"left").unwrap();
+    }
+    durable::write(&path, b"new").unwrap();
+    assert_eq!(fs::read(&path).unwrap(), b"new");
+    assert_eq!(names(&dir).len(), 301, "the leftovers are not its to remove");
+}
+
+#[test]
+fn durable_write_that_fails_leaves_no_temp_file() {
+    let dir = temp_dir();
+    let path = dir.join("settings.json");
+    fs::create_dir(&path).unwrap();
+    fs::write(path.join("inside"), b"x").unwrap(); // a folder that can't be renamed over
+    assert!(durable::write(&path, b"new").is_err());
+    assert_eq!(names(&dir), ["settings.json"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn durable_write_keeps_the_files_permissions() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = temp_dir();
+    let path = dir.join("settings.json");
+    fs::write(&path, b"old").unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+    durable::write(&path, b"new").unwrap();
+    assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+}
+
+#[cfg(unix)]
+#[test]
+fn durable_write_private_creates_an_owner_only_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = temp_dir();
+    let path = dir.join("backup");
+    durable::write_private(&path, b"secret").unwrap();
+    assert_eq!(fs::read(&path).unwrap(), b"secret");
+    assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+}
+
 #[cfg(unix)]
 #[test]
 fn durable_write_keeps_a_symlink_and_writes_its_target() {

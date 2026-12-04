@@ -197,32 +197,19 @@ fn changed_keys(file: &Map<String, Value>, settings: &Settings) -> Option<String
 }
 
 /// Writes `bytes`, the original of the settings file at `path`, beside it as
-/// `<name>.unreadable-<FNV-1a 64 of the bytes>`, readable by the owner only. A regular file
-/// already there under that name is the same backup, kept from an earlier launch.
+/// `<name>.unreadable-<FNV-1a 64 of the bytes>`, readable by the owner only, written whole or
+/// not at all ([`crate::durable::write_private`]). A regular file already there under that name
+/// (or a link to one) is the same backup, kept from an earlier launch; anything else there is a
+/// failure.
 fn write_backup(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut name = path.file_name().unwrap_or_default().to_owned();
     name.push(format!(".unreadable-{:016x}", fnv1a64(bytes)));
     let backup = path.with_file_name(name);
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    match options.open(&backup) {
-        Ok(mut file) => {
-            let result = io::Write::write_all(&mut file, bytes).and_then(|()| file.sync_all());
-            if result.is_err() {
-                let _ = fs::remove_file(&backup);
-            }
-            result
-        }
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
-            if fs::symlink_metadata(&backup)?.is_file() {
-                Ok(())
-            } else {
-                Err(io::Error::other(format!("{} is taken by something that isn't a file", backup.display())))
-            }
-        }
+    match fs::symlink_metadata(&backup) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => crate::durable::write_private(&backup, bytes),
         Err(e) => Err(e),
+        Ok(_) if fs::metadata(&backup).is_ok_and(|m| m.is_file()) => Ok(()),
+        Ok(_) => Err(io::Error::other(format!("{} is taken by something that isn't a file", backup.display()))),
     }
 }
 
