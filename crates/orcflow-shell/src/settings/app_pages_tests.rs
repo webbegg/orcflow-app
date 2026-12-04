@@ -83,6 +83,14 @@ fn an_apps_page_cannot_take_a_shell_pages_id() {
 }
 
 #[test]
+#[should_panic(expected = "settings page id \"burrow\" is taken")]
+fn two_of_an_apps_pages_cannot_share_an_id() {
+    const BURROW: SettingsPage = SettingsPage { id: "burrow", title: || "Burrow", rows: &[], render: burrow };
+    static TWINS: AppDef = AppDef { settings_pages: &[BURROW, BURROW], ..BASE };
+    let _ = App::new(&TWINS);
+}
+
+#[test]
 fn the_palette_lists_an_apps_row_and_opens_its_page() {
     let mut rt = runtime_for(App::new(&PAGED), true);
     press(&mut rt, Key::Command('k'), primary());
