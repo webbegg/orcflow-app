@@ -7,11 +7,11 @@ use std::fs;
 
 use orcflow_settings::Settings;
 use orcflow_ui::palette::Pal;
-use rune::{El, Key, Mods, Runtime, text};
+use rune::{Cx, El, Key, Mods, Runtime, text};
 
 use super::widgets::{page, section, setting};
 use super::{ID, Page, is_open, search, state};
-use crate::def::{SearchRow, SettingsPage};
+use crate::def::{SearchRow, SettingsPage, View};
 use crate::testing::*;
 use crate::{App, AppDef, Config};
 
@@ -20,8 +20,14 @@ fn burrow(_: &App, p: &Pal, _: &mut Vec<El>) -> El {
     page(p, "settings-burrow", "Burrow", "Where Quokka sleeps.", vec![section(p, "burrow-main", None, vec![depth])])
 }
 
-/// The test app whose one window is its settings, with a settings page of its own.
+fn den(_: &App, _: &Pal, _: &mut Cx<App>, _: &mut Vec<El>) -> El {
+    text("den").key("den")
+}
+
+/// The test app whose one window is its settings, with a settings page of its own (and a view,
+/// which can't take the window from it).
 static ALONE: AppDef = AppDef {
+    views: &[View { id: "den", title: || "Den", render: den }],
     config: Config::new(
         r#"{"format": 1, "id": "quokka-settings", "name": "Quokka", "windows": [{"label": "main", "layout": "settings", "title": "Quokka", "width": 1280, "height": 800}]}"#,
     ),
@@ -38,10 +44,11 @@ fn alone() -> Runtime<App> {
     runtime_for(App::new(&ALONE), true)
 }
 
-/// Settings is open, on the kernel's overlay stack, and its search still finds a row.
+/// Settings is open, once on the kernel's overlay stack, and drawn.
 fn still_open(rt: &mut Runtime<App>, after: &str) {
     assert!(is_open(&rt.state), "open after {after}");
-    assert!(rt.state.kernel.overlays.contains(ID), "on the overlay stack after {after}");
+    let entries = rt.state.kernel.overlays.entries().iter().filter(|e| e.id == ID).count();
+    assert_eq!(entries, 1, "on the overlay stack, once, after {after}");
     assert!(shown(rt, "settings") && shown(rt, "settings-general"), "drawn after {after}: {:?}", texts(rt));
 }
 
@@ -63,9 +70,38 @@ fn escape_and_mod_comma_leave_it_open() {
     still_open(&mut rt, "Escape");
     press(&mut rt, Key::Command(','), primary());
     still_open(&mut rt, "mod+,");
+    press(&mut rt, Key::Command('a'), Mods { ctrl: true, ..Mods::default() });
+    type_text(&mut rt, ",");
+    still_open(&mut rt, "leader ,");
     click(&mut rt, "settings-search-input");
     type_text(&mut rt, "zoom");
     assert!(search::shown(&rt.state).0.iter().any(|e| e.row.as_deref() == Some("setting-zoom")), "search still works");
+}
+
+#[test]
+fn escape_clears_a_search_and_then_leaves_it_open() {
+    let mut rt = alone();
+    click(&mut rt, "settings-search-input");
+    type_text(&mut rt, "zoom");
+    assert!(search::active(&rt.state));
+    press(&mut rt, Key::Escape, Mods::default());
+    assert!(!search::active(&rt.state), "the first Escape clears the search");
+    still_open(&mut rt, "Escape in the search field");
+    press(&mut rt, Key::Escape, Mods::default());
+    still_open(&mut rt, "a second Escape");
+}
+
+#[test]
+fn the_palettes_settings_command_and_a_view_leave_it_open() {
+    let mut rt = alone();
+    press(&mut rt, Key::Command('k'), primary());
+    type_text(&mut rt, "settings");
+    click(&mut rt, "palette-row-settings.open");
+    still_open(&mut rt, "the palette's settings.open");
+    crate::views::open(&mut rt.state, "den");
+    rt.frame(0.1);
+    still_open(&mut rt, "views::open");
+    assert!(!shown(&rt, "den"));
 }
 
 #[test]
@@ -87,6 +123,7 @@ fn the_sidebar_surfaces_are_left_out() {
     let toggle = rt.state.kernel.commands.get("sidebar.toggle").unwrap();
     assert!(!toggle.is_enabled(&rt.state), "sidebar.toggle is disabled");
     press(&mut rt, Key::Escape, Mods::default());
+    assert!(*rt.state.sidebar_open, "the sidebar state starts open");
     press(&mut rt, Key::Command('b'), primary());
     assert!(*rt.state.sidebar_open, "mod+b does nothing");
 }
