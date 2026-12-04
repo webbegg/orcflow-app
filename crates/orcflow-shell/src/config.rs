@@ -60,8 +60,8 @@ pub(crate) fn parse(text: &str) -> Result<AppConfig, String> {
 pub struct AppConfig {
     /// Always 1, for now.
     pub format: u32,
-    /// Names the app's folders (its settings in `<config>/<id>/settings.json`), its log lines and
-    /// its threads: lowercase, no spaces.
+    /// Names the app's data folder (`<config>/<id>/`, `<id>-dev` in debug builds), its log lines
+    /// and its threads: lowercase, no spaces.
     pub id: String,
     /// What the app is called wherever the shell names it (sidebar, About, messages).
     pub name: String,
