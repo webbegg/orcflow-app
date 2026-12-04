@@ -167,7 +167,7 @@ pub fn index(s: &App) -> Vec<Entry> {
     }
     for &(page, row, title, description, keywords) in ROWS {
         // General leaves it out where there is no sidebar.
-        if row == "sidebar-on-launch" && super::fills_window(s) {
+        if row == "sidebar-on-launch" && !crate::shell::has_sidebar(s) {
             continue;
         }
         out.push(Entry {

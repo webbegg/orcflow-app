@@ -77,8 +77,8 @@ impl Feature<App> for Shell {
             })
             .keybind("mod+b, leader b")
             .section("view")
-            // A `"settings"` window has no sidebar.
-            .when(|s: &App| !crate::settings::fills_window(s)),
+            // An app whose only window is its settings has no sidebar.
+            .when(crate::shell::has_sidebar),
         )
         .add_command(
             CommandEntry::from_key("zoom.in", key!("command.zoom.in"), 20, |s: &mut App, _: &mut Tx| s.zoom_step(1))

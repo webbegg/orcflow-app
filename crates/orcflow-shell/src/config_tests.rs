@@ -92,11 +92,43 @@ fn only_format_1_is_read() {
     assert!(p.contains("format 2"), "{p}");
 }
 
+/// The main window and, beside it, its settings in a window of their own.
+const TWO: &str = r#"[{"label": "prefs", "layout": "settings", "title": "Prefs", "width": 700, "height": 500, "create": false},
+    {"label": "main", "layout": "shell", "title": "Quokka", "width": 1280, "height": 800}]"#;
+
 #[test]
-fn exactly_one_window_is_supported() {
-    assert!(problem(&with("[]", "")).contains("only one window is supported for now"));
-    let two = MAIN.replace(']', &format!(", {}", &MAIN[1..]));
-    assert!(problem(&with(&two, "")).contains("only one window is supported for now"));
+fn a_shell_window_can_have_its_settings_in_a_window_beside_it() {
+    let c = parse(&with(TWO, "")).unwrap();
+    assert_eq!(c.window().label, "main", "the main window is the shell one, wherever it is listed");
+    let prefs = c.settings_window().expect("a settings window");
+    assert_eq!((prefs.label.as_str(), prefs.title.as_str(), prefs.create), ("prefs", "Prefs", false));
+    assert!(parse(&with(MAIN, "")).unwrap().settings_window().is_none(), "one window: settings go over its panel");
+    let alone = MAIN.replace(r#""shell""#, r#""settings""#);
+    assert!(parse(&with(&alone, "")).unwrap().settings_window().is_none(), "a lone settings window is the main one");
+}
+
+#[test]
+fn an_app_has_one_window_or_a_shell_and_a_settings_window() {
+    assert!(problem(&with("[]", "")).contains("0 windows"));
+    let shells = MAIN.replace(']', &format!(", {}", MAIN[1..].replace(r#""main""#, r#""other""#)));
+    let p = problem(&with(&shells, ""));
+    assert!(p.contains(r#"two "shell" windows"#), "{p}");
+    let three = TWO.replace(']', &format!(", {}", MAIN[1..].replace(r#""main""#, r#""third""#)));
+    assert!(problem(&with(&three, "")).contains("3 windows"));
+}
+
+#[test]
+fn two_windows_cant_share_a_label() {
+    let p = problem(&with(&TWO.replace(r#""prefs""#, r#""main""#), ""));
+    assert!(p.contains(r#"two windows labelled "main""#), "{p}");
+}
+
+#[test]
+fn a_settings_window_beside_the_main_one_waits_for_mod_comma_without_a_tray() {
+    assert!(parse(&with(TWO, "")).is_ok(), "settings.open opens it");
+    let hidden_main = TWO.replace(r#""height": 800"#, r#""height": 800, "create": false"#);
+    let p = problem(&with(&hidden_main, ""));
+    assert!(p.contains(r#"window "main" has "create": false"#), "{p}");
 }
 
 #[test]
@@ -143,7 +175,7 @@ fn a_config_is_parsed_once() {
 }
 
 #[test]
-#[should_panic(expected = "orcflow.json: 0 windows: only one window is supported for now")]
+#[should_panic(expected = "orcflow.json: 0 windows: an app has one, or a \"shell\" window and a \"settings\" one")]
 fn reading_a_config_the_shell_cant_mount_stops_the_app() {
     Config::new(r#"{"format": 1, "id": "q", "name": "Q", "windows": []}"#).get();
 }

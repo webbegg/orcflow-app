@@ -58,7 +58,18 @@ pub fn floating_layer(key: &'static str, at: orcflow_settings::Corner, zoom: f32
     }
 }
 
+/// The main window: its layout, and the palette and toasts while it is in front.
 pub fn view(s: &App, cx: &mut Cx<App>) -> El {
+    let layout = s.def.window().layout;
+    window(s, cx, layout)
+}
+
+/// The settings window beside the main one ([`crate::windows`]): the `"settings"` layout.
+pub fn settings_view(s: &App, cx: &mut Cx<App>) -> El {
+    window(s, cx, Layout::Settings)
+}
+
+fn window(s: &App, cx: &mut Cx<App>, layout: Layout) -> El {
     let zoom = s.zoom();
     cx.zoom(zoom);
     let reduce = s.settings.reduce_motion.resolve(cx.system_reduced_motion());
@@ -75,17 +86,23 @@ pub fn view(s: &App, cx: &mut Cx<App>) -> El {
     set_chrome(cx.chrome_insets(), zoom);
 
     let mut layer = Vec::new();
-    let shell = match s.def.window().layout {
+    let shell = match layout {
         Layout::Shell => shell(s, p, cx, &mut layer),
         Layout::Settings => settings_window(s, p, cx, &mut layer),
     };
-    let overlays = s.kernel.overlay_dispatcher.render_all(s, cx);
+    // Two windows share the palette and the toasts: the one in front shows them.
+    let overlays = if *s.front == layout { s.kernel.overlay_dispatcher.render_all(s, cx) } else { Vec::new() };
     el().key("zoom").w_full().h_full().child(shell).children(layer).children(overlays)
 }
 
-/// Settings while open, else the app's open view, else nothing.
+/// Whether the main window has a sidebar: its layout is `"shell"`.
+pub fn has_sidebar(s: &App) -> bool {
+    s.def.window().layout == Layout::Shell
+}
+
+/// Settings while open over the panel, else the app's open view, else nothing.
 fn panel_content(s: &App, p: &Pal, cx: &mut Cx<App>, layer: &mut Vec<El>) -> Option<El> {
-    if crate::settings::is_open(s) {
+    if crate::windows::over_panel(s) {
         return Some(crate::settings::screen(s, p, cx, layer));
     }
     crate::views::current(s).map(|v| (v.render)(s, p, cx, layer))

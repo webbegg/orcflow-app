@@ -65,16 +65,26 @@ pub struct AppConfig {
     pub id: String,
     /// What the app is called wherever the shell names it (sidebar, About, messages).
     pub name: String,
-    /// Exactly one, for now: [`AppConfig::window`].
+    /// One, or a `"shell"` window and a `"settings"` one beside it: [`AppConfig::window`],
+    /// [`AppConfig::settings_window`].
     pub windows: Vec<Window>,
     /// The menu-bar icon and its menu, if the app has one.
     pub tray: Option<Tray>,
 }
 
 impl AppConfig {
-    /// The app's window.
+    /// The app's main window: the `"shell"` one beside a settings window, else the only one.
     pub fn window(&self) -> &Window {
-        &self.windows[0]
+        self.windows.iter().find(|w| w.layout == Layout::Shell).unwrap_or(&self.windows[0])
+    }
+
+    /// The window the app's settings have of their own beside the main window; none with one
+    /// window (a `"shell"` window shows them over its panel, a `"settings"` one is them).
+    pub fn settings_window(&self) -> Option<&Window> {
+        if self.windows.len() < 2 {
+            return None;
+        }
+        self.windows.iter().find(|w| w.layout == Layout::Settings)
     }
 
     /// The problems no kernel is needed to see.
@@ -82,11 +92,23 @@ impl AppConfig {
         if self.format != 1 {
             return Err(format!("format {} isn't one this shell reads: use \"format\": 1", self.format));
         }
-        if self.windows.len() != 1 {
-            return Err(format!("{} windows: only one window is supported for now", self.windows.len()));
+        let n = self.windows.len();
+        if n == 0 || n > 2 {
+            return Err(format!("{n} windows: an app has one, or a \"shell\" window and a \"settings\" one"));
+        }
+        if let [a, b] = &self.windows[..] {
+            if a.layout == b.layout {
+                let layout = if a.layout == Layout::Shell { "shell" } else { "settings" };
+                return Err(format!("two \"{layout}\" windows: two windows are a \"shell\" and a \"settings\" one"));
+            }
+            if a.label == b.label {
+                return Err(format!("two windows labelled {:?}: give one another label", a.label));
+            }
         }
         for w in &self.windows {
-            if !w.create && self.tray.is_none() {
+            // `settings.open` opens a settings window beside the main one.
+            let opened_by_mod_comma = self.settings_window().is_some_and(|s| s.label == w.label);
+            if !w.create && self.tray.is_none() && !opened_by_mod_comma {
                 return Err(format!("window {:?} has \"create\": false and there is no \"tray\": nothing could ever open it", w.label));
             }
         }
@@ -105,7 +127,7 @@ impl AppConfig {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Window {
-    /// Names it, for a tray item's `open`.
+    /// Names it, for a tray item's `open` (and the headless tools' `--window`).
     pub label: String,
     pub layout: Layout,
     pub title: String,

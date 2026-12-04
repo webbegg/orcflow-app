@@ -45,6 +45,13 @@ pub struct App {
     pub plugins: crate::plugins::Plugins,
     /// The menu-bar icon, once [`run`](crate::run) started it ([`crate::tray`]).
     pub tray: crate::tray::Status,
+    /// The settings window, while open ([`crate::windows`]).
+    pub settings_window: Option<rune::WindowHandle>,
+    /// The layout of the window focused last, which shows the palette and the toasts: the main
+    /// window's until a settings window of its own takes the focus.
+    pub front: Tracked<crate::config::Layout>,
+    /// The settings window's clock offset ([`crate::windows::aligned`]).
+    pub settings_clock: f64,
 }
 
 /// The test app ([`TEST_DEF`](crate::testing::TEST_DEF)), in memory.
@@ -77,6 +84,9 @@ impl App {
             clock: 0.0,
             plugins: crate::plugins::Plugins::new(def, Vec::new(), None),
             tray: crate::tray::Status::None,
+            settings_window: None,
+            front: def.window().layout.into(),
+            settings_clock: f64::NEG_INFINITY,
         };
         // A `"settings"` window is its settings, from the first frame.
         if crate::settings::fills_window(&app) {

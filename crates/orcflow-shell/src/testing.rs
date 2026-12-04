@@ -48,6 +48,25 @@ pub fn runtime_for(app: App, dark: bool) -> Runtime<App> {
     rt
 }
 
+/// The settings window beside `app`'s main one ([`crate::windows`]) on the headless runtime,
+/// wired as [`crate::run`] opens it, one frame in. Its state is a fresh one: the main window's
+/// is another runtime's, so drive what both share through `rt.update`.
+///
+/// # Panics
+///
+/// When `app`'s config has no such window.
+pub fn settings_runtime_for(app: App, dark: bool) -> Runtime<App> {
+    let window = app.def.config.get().settings_window().expect("a settings window beside the main one");
+    let spec = rune::AppSpec {
+        poll: Some(crate::windows::poll_settings),
+        on_key: Some(crate::shell::keys::on_key),
+        ..rune::AppSpec::new(&window.title, window.size(), crate::unlaunched, crate::shell::settings_view)
+    };
+    let mut rt = crate::with_hooks(spec).init(move || app).headless_runtime(window.size(), Env::new(dark, 1.0));
+    rt.frame(0.0);
+    rt
+}
+
 /// [`runtime_for`], as the shell's tests call it.
 pub fn runtime_with(app: App, dark: bool) -> Runtime<App> {
     runtime_for(app, dark)
