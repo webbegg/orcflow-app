@@ -79,7 +79,7 @@ pub fn sidebar(s: &App, p: &Pal) -> El {
                 .grow(1.0)
                 .padding(8.0)
                 .gap(2.0)
-                .child(text(t!("app.name")).font(UI_MED).color(p.text).ml(8.0).h(28.0)),
+                .child(text(s.def.name).font(UI_MED).color(p.text).ml(8.0).h(28.0)),
         );
     let aside = col()
         .key("sidebar")

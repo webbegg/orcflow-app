@@ -7,6 +7,8 @@
 pub mod app;
 pub mod commands;
 pub mod def;
+#[cfg(test)]
+mod def_tests;
 pub mod kernel;
 pub mod keymap;
 pub mod plugins;
@@ -56,7 +58,7 @@ fn with_hooks(spec: AppSpec<App>) -> rune::App<App> {
 /// Runs the app `def` describes until it quits.
 pub fn run(def: &'static AppDef) {
     // The frame is chosen when the window opens, so the preference is read before `init`.
-    let settings = orcflow_settings::default_path().map(|p| orcflow_settings::Store::open(&p).1).unwrap_or_default();
+    let settings = orcflow_settings::default_path(def.id).map(|p| orcflow_settings::Store::open(&p).1).unwrap_or_default();
     let app = app(def);
     // The app draws its own titlebar: no native bar over the theme (GNOME's grey one included).
     let app = match shell::chrome::launch_titlebar(&settings) {

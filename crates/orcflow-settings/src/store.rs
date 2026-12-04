@@ -9,18 +9,27 @@ use crate::Settings;
 /// How long after the first unsaved change the file is written.
 pub const DEBOUNCE_SECS: f64 = 0.25;
 
-/// Where settings live: `$XDG_CONFIG_HOME/orcflow/settings.json` (or `~/.config`),
-/// `~/Library/Application Support/orcflow` on macOS, `%APPDATA%\orcflow` on Windows.
-pub fn default_path() -> Option<PathBuf> {
+/// Where app `id`'s settings live: `$XDG_CONFIG_HOME/<id>/settings.json` (or `~/.config`),
+/// `~/Library/Application Support/<id>` on macOS, `%APPDATA%\<id>` on Windows.
+pub fn default_path(id: &str) -> Option<PathBuf> {
+    path_in(config_dir(), id)
+}
+
+/// The folder apps keep their settings folders in, as the platform has it.
+pub fn config_dir() -> Option<PathBuf> {
     let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
-    let base = if cfg!(windows) {
+    if cfg!(windows) {
         env("APPDATA")
     } else if cfg!(target_os = "macos") {
         env("HOME").map(|h| h.join("Library/Application Support"))
     } else {
         env("XDG_CONFIG_HOME").or_else(|| env("HOME").map(|h| h.join(".config")))
-    };
-    Some(base?.join("orcflow").join("settings.json"))
+    }
+}
+
+/// App `id`'s settings file in config folder `base`; none without one.
+pub fn path_in(base: Option<PathBuf>, id: &str) -> Option<PathBuf> {
+    Some(base?.join(id).join("settings.json"))
 }
 
 /// The settings file: loads tolerantly, writes on a fixed debounce after the first change,

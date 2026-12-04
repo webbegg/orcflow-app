@@ -56,7 +56,7 @@ impl App {
     pub fn new(def: &'static AppDef) -> Self {
         Self {
             def,
-            kernel: crate::kernel::build(),
+            kernel: crate::kernel::build(def),
             settings: Settings::default().into(),
             store: Store::memory(),
             applied: Default::default(),
@@ -64,7 +64,7 @@ impl App {
             sidebar_w: SIDEBAR_W.into(),
             sidebar_drag: Resize::Idle,
             clock: 0.0,
-            plugins: Default::default(),
+            plugins: crate::plugins::Plugins::new(def, Vec::new(), None),
         }
     }
 
@@ -86,7 +86,7 @@ impl App {
     /// The first state: `def`'s app with preferences from the user's config dir, else in
     /// memory, and its plugins.
     pub fn launch(def: &'static AppDef) -> Self {
-        let path = orcflow_settings::default_path();
+        let path = orcflow_settings::default_path(def.id);
         let mut app = path.as_deref().map_or_else(|| Self::new(def), |p| Self::open(def, p));
         let dev = crate::plugins::dev_dir_arg(std::env::args().skip(1));
         app.plugins = crate::plugins::load(def, path.as_deref().and_then(Path::parent), dev);

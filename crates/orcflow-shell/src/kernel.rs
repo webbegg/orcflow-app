@@ -1,10 +1,11 @@
-//! Assembles the kernel: declared tick stages, then every feature in registration order.
+//! Assembles the kernel: declared tick stages, then the shell's features and the app's own, in
+//! registration order.
 
 use orcflow_i18n::key;
 use orcflow_kernel::{CommandEntry, Feature, KeyBand, Kernel, KernelBuilder, OverlayLayer, OverlayRegistration};
 use rune::Tx;
 
-use crate::App;
+use crate::{App, AppDef};
 use crate::shell::{palette, sequence, toast};
 use crate::tick::stage;
 
@@ -23,10 +24,19 @@ pub mod layer {
     pub const ALL: &[OverlayLayer] = &[DIALOGS, TOASTS];
 }
 
-pub fn build() -> Kernel<App> {
+/// The shell's features, then `def`'s.
+///
+/// # Panics
+///
+/// When two features share an id: the kernel would skip the second without a word.
+pub fn build(def: &AppDef) -> Kernel<App> {
     let mut b = Kernel::builder();
     b.add_stages(stage::ALL).add_overlay_key_bands(band::ALL).add_overlay_layers(layer::ALL);
-    for feature in features() {
+    let mut ids = Vec::new();
+    let app = def.features.iter().map(|f| *f as &dyn Feature<App>);
+    for feature in features().into_iter().chain(app) {
+        assert!(!ids.contains(&feature.id()), "feature id {:?} is taken: give {}'s feature another", feature.id(), def.name);
+        ids.push(feature.id());
         b.with_feature(feature);
     }
     b.build()

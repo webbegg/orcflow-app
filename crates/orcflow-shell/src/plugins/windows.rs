@@ -4,7 +4,7 @@
 //! The system's list ([`orcflow_window_list`]) has every window of every app (minimized ones and
 //! those on other desktops among them) and also the menu-bar strips and placeholders apps keep;
 //! [`keep`] leaves the ones a user would call windows. macOS empties other apps' titles until
-//! Orcflow may record the screen (`titles` says whether it may).
+//! the app may record the screen (`titles` says whether it may).
 //!
 //! [`Permission::Windows`]: orcflow_plugin::Permission::Windows
 
