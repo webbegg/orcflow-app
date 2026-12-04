@@ -23,7 +23,7 @@ pub mod views;
 mod views_tests;
 
 pub use app::App;
-pub use def::{AppDef, Scene, View};
+pub use def::{AppDef, Scene, SearchRow, SettingsPage, View};
 // The shell's tests size their runtimes as the test app's window.
 #[cfg(test)]
 use testing::WINDOW_SIZE;

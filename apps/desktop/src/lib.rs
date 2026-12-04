@@ -20,6 +20,7 @@ pub static DEF: AppDef = AppDef {
     bundled,
     features: &[],
     views: &[],
+    settings_pages: &[],
 };
 
 /// The plugins built into Orcflow.

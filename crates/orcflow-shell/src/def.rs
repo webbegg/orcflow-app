@@ -35,6 +35,32 @@ pub struct AppDef {
     /// The app's main views, listed in the sidebar in this order; the first is open at launch.
     /// None leaves the panel empty.
     pub views: &'static [View],
+    /// The app's own Settings pages, in the rail after the shell's and before About.
+    pub settings_pages: &'static [SettingsPage],
+}
+
+/// A Settings page of the app. Draw its rows with [`settings::widgets`](crate::settings::widgets)
+/// (`page`, `section`, `setting`, …): `setting(p, key, …)` keys a row `setting-<key>`, which is
+/// what a search result for one of `rows` reveals.
+pub struct SettingsPage {
+    /// Names the page (`settings-nav-<id>`); its rows' search and palette ids are
+    /// `setting:<id>:<key>`.
+    pub id: &'static str,
+    pub title: fn() -> &'static str,
+    /// The rows settings search and the palette find, by their title, description and keywords.
+    pub rows: &'static [SearchRow],
+    /// Draws it; open selects' lists go into the last argument.
+    pub render: fn(&App, &Pal, &mut Vec<El>) -> El,
+}
+
+/// A row of an app's settings page, as search finds it.
+pub struct SearchRow {
+    /// The row's key: drawn as `setting(p, key, …)`.
+    pub key: &'static str,
+    pub title: fn() -> &'static str,
+    pub description: fn() -> &'static str,
+    /// More words that find it, space-separated.
+    pub keywords: &'static str,
 }
 
 /// A main view of the app: what fills the panel while it is open (settings aside).

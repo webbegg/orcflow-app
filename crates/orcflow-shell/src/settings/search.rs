@@ -147,10 +147,10 @@ pub fn reveal_mark_around(p: &Pal, key: &str, inset: f32, above: f32) -> Option<
     )
 }
 
-/// Every entry: the pages, the app's rows, the shortcuts, the plugins, their pages and sections.
+/// Every entry: the pages, the shell's and the app's rows, the shortcuts, the plugins, their pages and sections.
 pub fn index(s: &App) -> Vec<Entry> {
     let mut out = Vec::new();
-    let mut pages: Vec<Page> = Page::ALL.to_vec();
+    let mut pages: Vec<Page> = super::pages(s);
     pages.extend(s.plugins.pages().into_iter().map(|(id, _)| Page::Plugin(id)));
     for page in pages {
         let label = super::view::page_label(s, page);
@@ -176,6 +176,21 @@ pub fn index(s: &App) -> Vec<Entry> {
             row: Some(format!("setting-{row}")),
             top: false,
         });
+    }
+    // The app's own pages' rows.
+    for page in s.def.settings_pages {
+        for row in page.rows {
+            out.push(Entry {
+                id: format!("{}:{}", page.id, row.key),
+                title: (row.title)().to_owned(),
+                description: (row.description)().to_owned(),
+                keywords: row.keywords,
+                where_: (page.title)().to_owned(),
+                page: Page::App(page.id),
+                row: Some(format!("setting-{}", row.key)),
+                top: false,
+            });
+        }
     }
     let shortcuts = super::view::page_label(s, Page::Shortcuts);
     // Every command the Shortcuts page lists, hidden ones too.
