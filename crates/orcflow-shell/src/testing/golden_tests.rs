@@ -134,6 +134,25 @@ fn golden_report_a_matching_golden_passes_and_another_scenes_fails() {
 }
 
 #[test]
+fn golden_report_a_golden_no_scene_draws_fails() {
+    let (dir, app) = fresh();
+    let Some(mut g) = run(&app, &dir) else { return };
+    g.check("kept", &mut quokka(true));
+    drop(g);
+    let drawn = actual_dir(&app).join("kept-actual.png");
+    fs::copy(&drawn, dir.join("kept.png")).unwrap();
+    fs::copy(&drawn, dir.join("renamed.png")).unwrap();
+
+    let mut g = run(&app, &dir).unwrap();
+    assert!(!drawn.exists(), "a new run clears the last one's drawings");
+    g.check("kept", &mut quokka(true));
+    g.unused();
+    let msg = panic_of(|| g.finish());
+    assert!(msg.contains("renamed.png: no scene draws it") && !msg.contains("kept"), "{msg}");
+    clean(&app);
+}
+
+#[test]
 fn golden_report_every_failure_of_a_run_is_reported_together() {
     let (dir, app) = fresh();
     let Some(mut g) = run(&app, &dir) else { return };

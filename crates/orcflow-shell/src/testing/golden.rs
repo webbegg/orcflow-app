@@ -56,14 +56,17 @@ pub fn compare(golden: Image<'_>, actual: Image<'_>) -> Result<(), String> {
     Ok(())
 }
 
-/// Each golden of `def`'s start (`start`) and every scene ([`super::scene_runtime`]), dark and
-/// light, as `<dir>/<scene>-<dark|light>.png`; a scene that opens settings in a window beside
-/// the main one also as `<scene>-settings-window-<dark|light>.png`. An app's `tests/goldens.rs` calls it once:
+/// Checks the goldens of `def`'s start (`start`) and every scene ([`super::scene_runtime`]),
+/// dark and light: `<dir>/<scene>-<dark|light>.png`. In an app with a settings window beside
+/// its main one ([`super::has_settings_window`]) each scene has a golden of that window too:
+/// `<scene>-settings-window-<dark|light>.png`. A PNG in `dir` that no scene draws fails (a
+/// renamed or removed scene's). An app's `tests/goldens.rs` calls it once:
 /// `goldens(&DEF, Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden")))`.
 ///
 /// # Panics
 ///
-/// Listing every missing or different golden; without a GPU only when `ORCFLOW_REQUIRE_GPU=1`.
+/// Listing every missing, different or unused golden; without a GPU only when
+/// `ORCFLOW_REQUIRE_GPU=1`.
 pub fn goldens(def: &'static AppDef, dir: &Path) {
     let Some(mut run) = Goldens::start(def.id(), dir) else { return };
     for scene in super::scenes_of(def) {
@@ -72,13 +75,13 @@ pub fn goldens(def: &'static AppDef, dir: &Path) {
             let theme = if dark { "dark" } else { "light" };
             let mut rt = super::scene_runtime(def, scene, dark);
             run.check(&format!("{name}-{theme}"), &mut rt);
-            if super::opens_settings_window(&rt) {
+            if let Some(window) = def.config.get().settings_window() {
                 let mut beside = super::settings_scene_runtime(def, scene, dark);
-                let size = def.config.get().settings_window().map_or(def.window().size(), |w| w.size());
-                run.check_at(&format!("{name}-settings-window-{theme}"), size, &mut beside);
+                run.check_at(&format!("{name}-settings-window-{theme}"), window.size(), &mut beside);
             }
         }
     }
+    run.unused();
     run.finish();
 }
 
@@ -90,6 +93,8 @@ pub struct Goldens {
     dir: PathBuf,
     actual_dir: PathBuf,
     update: bool,
+    /// The goldens checked so far, by name.
+    checked: Vec<String>,
     failures: Vec<String>,
 }
 
@@ -115,12 +120,16 @@ impl Goldens {
                 return None;
             }
         };
+        // What an earlier failing run drew would read as this run's.
+        let actual_dir = actual_dir(app);
+        let _ = std::fs::remove_dir_all(&actual_dir);
         Some(Self {
             gpu,
             renderer,
             dir: dir.to_owned(),
-            actual_dir: actual_dir(app),
+            actual_dir,
             update: flag("ORCFLOW_UPDATE_GOLDENS"),
+            checked: Vec::new(),
             failures: Vec::new(),
         })
     }
@@ -135,6 +144,7 @@ impl Goldens {
     /// [`Goldens::check`] for a window of `size` points.
     pub fn check_at(&mut self, name: &str, size: (f32, f32), rt: &mut Runtime<App>) {
         let (w, h) = (size.0.round() as u32, size.1.round() as u32);
+        self.checked.push(name.to_owned());
         let gpu = &*self.gpu;
         let target = Offscreen::new(&gpu.device, w, h);
         self.renderer.render_runtime_to_offscreen(&gpu.device, &gpu.queue, &target, rt);
@@ -160,6 +170,27 @@ impl Goldens {
                 Err(e) => format!("couldn't write {}: {e}", actual.display()),
             };
             self.failures.push(format!("{name}: {problem}; {wrote}"));
+        }
+    }
+
+    /// Fails each PNG in the golden dir that no check of this run drew; when updating, removes
+    /// it.
+    pub fn unused(&mut self) {
+        let Ok(entries) = std::fs::read_dir(&self.dir) else { return };
+        let mut stale: Vec<PathBuf> = entries
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.extension().is_some_and(|x| x == "png"))
+            .filter(|p| p.file_stem().is_none_or(|s| !self.checked.iter().any(|c| s == c.as_str())))
+            .collect();
+        stale.sort();
+        for path in stale {
+            if self.update {
+                if let Err(e) = std::fs::remove_file(&path) {
+                    self.failures.push(format!("couldn't remove unused {}: {e}", path.display()));
+                }
+            } else {
+                self.failures.push(format!("{}: no scene draws it (remove it, or update goldens)", path.display()));
+            }
         }
     }
 

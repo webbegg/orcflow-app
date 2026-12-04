@@ -42,9 +42,11 @@ settings, toasts, tray and the plugin host.
 - Source files stay under 1,500 counted lines (warning over 800): split them, don't grow them.
 - No `unsafe` (`unsafe_code = "deny"`; only `orcflow-window-list` allows it, at its OS calls).
 - No `unwrap`/`expect` outside tests (clippy warns, and `-D warnings` makes it fatal).
-- Golden images: each app's start and scenes, dark and light, in `apps/<app>/tests/golden/`.
-  A change to what a window draws updates its goldens in the same PR:
-  `ORCFLOW_UPDATE_GOLDENS=1 scripts/check goldens`, then look at every changed PNG. They are
+- Golden images: each app's start and scenes, dark and light (and its settings window beside
+  the main one, if it has one), in `apps/<app>/tests/golden/`. A change to what a window draws
+  updates its goldens in the same PR: `ORCFLOW_UPDATE_GOLDENS=1 scripts/check goldens`, then
+  look at every changed PNG; a golden no scene draws any more fails until removed (updating
+  removes it). They are
   made on a Mac; CI skips them (`ORCFLOW_SKIP_GOLDENS=1`), and without a GPU they are skipped
   unless `ORCFLOW_REQUIRE_GPU=1`. A failing run writes what it drew to
   `$TMPDIR/orcflow-goldens/<app>/<name>-actual.png`.

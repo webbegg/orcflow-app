@@ -82,8 +82,9 @@ pub fn runtime() -> Runtime<App> {
 
 /// One frame's time in [`scene_runtime`] and [`check_scenes`].
 const FRAME: f64 = 1.0 / 60.0;
-/// How many frames [`scene_runtime`] waits for the bundled plugins to start.
-const PLUGIN_FRAMES: usize = 120;
+/// How many frames [`scene_runtime`] waits for the bundled plugins to start: 5 s, past a
+/// failed first start's retry (`plugins::RETRY_SECS`).
+const PLUGIN_FRAMES: usize = 300;
 /// How many frames [`check_scenes`] gives a scene to stop asking for frames.
 const SETTLE_FRAMES: usize = 600;
 /// The accessibility roles of controls a reader needs a name for.
@@ -108,14 +109,14 @@ const CONTROL_ROLES: &[&str] = &[
 ///
 /// # Panics
 ///
-/// When a plugin is still starting after 120 frames (naming it), and on a scene `def` hasn't
-/// (listing those it has).
+/// When a bundled plugin is still starting after 300 frames or failed to start (naming it),
+/// and on a scene `def` hasn't (listing those it has).
 pub fn scene_runtime(def: &'static AppDef, scene: Option<&str>, dark: bool) -> Runtime<App> {
     scene_in(def, scene, dark, runtime_for)
 }
 
 /// [`scene_runtime`] for the settings window beside `def`'s main one ([`settings_runtime_for`]):
-/// what a scene that opens settings shows there.
+/// what the scene shows there.
 ///
 /// # Panics
 ///
@@ -141,6 +142,9 @@ fn scene_in(def: &'static AppDef, scene: Option<&str>, dark: bool, window: fn(Ap
     }
     let left = starting(&rt);
     assert!(left.is_empty(), "{}: plugins still starting after {PLUGIN_FRAMES} frames: {}", def.id(), left.join(", "));
+    let failed: Vec<_> =
+        rt.state.plugins.iter().filter(|p| p.life == orcflow_plugin::Life::Errored).map(|p| p.id().to_owned()).collect();
+    assert!(failed.is_empty(), "{}: plugins failed to start: {}", def.id(), failed.join(", "));
     if let Some(f) = apply {
         rt.update(move |s, _| f(s));
     }
@@ -149,7 +153,8 @@ fn scene_in(def: &'static AppDef, scene: Option<&str>, dark: bool, window: fn(Ap
     rt
 }
 
-/// The plugins not yet started: still stopped (their start is queued) or starting.
+/// The plugins not yet started: still stopped (their start is queued) or starting. A disabled
+/// one is done: it is off.
 fn starting(rt: &Runtime<App>) -> Vec<String> {
     use orcflow_plugin::Life;
     rt.state.plugins.iter().filter(|p| matches!(p.life, Life::Stopped | Life::Starting { .. })).map(|p| p.id().to_owned()).collect()
@@ -160,11 +165,12 @@ fn starting(rt: &Runtime<App>) -> Vec<String> {
 /// - every control (a button, switch, field, link, … or anything clickable) has a name a
 ///   reader can say;
 /// - with Reduce motion on (the app's and the system's), it stops asking for frames within
-///   600 frames, unless `may_keep_running` lists the scene with its reason (a caret blinking in
-///   a focused field).
+///   600 frames: no motion, input or timer wake left (`wake_after` loops included), unless
+///   `may_keep_running` lists the scene (`start` for the start) with its reason (a caret
+///   blinking in a focused field). An entry naming no scene, or without a reason, fails.
 ///
-/// A scene that opens settings in an app with a settings window beside its main one is checked
-/// in that window too, as `<scene> (settings window)`.
+/// In an app with a settings window beside its main one ([`has_settings_window`]), each scene
+/// is checked in that window too, as `<scene> (settings window)`.
 ///
 /// Every app's tests call it once with its `DEF`.
 ///
@@ -173,13 +179,19 @@ fn starting(rt: &Runtime<App>) -> Vec<String> {
 /// Listing every failure, one per line: `<scene>: <role> <key>` for an unnamed control.
 pub fn check_scenes(def: &'static AppDef, may_keep_running: &[(&str, &str)]) {
     let mut failures = Vec::new();
+    for (name, reason) in may_keep_running {
+        if !scenes_of(def).any(|s| s.unwrap_or("start") == *name) {
+            failures.push(format!("may_keep_running names {name:?}, which isn't a scene"));
+        } else if reason.trim().is_empty() {
+            failures.push(format!("may_keep_running gives {name:?} no reason"));
+        }
+    }
     for scene in scenes_of(def) {
         let name = scene.unwrap_or("start");
         let allowed = may_keep_running.iter().any(|(n, _)| *n == name);
         let Some(rt) = mount(name, || scene_runtime(def, scene, true), &mut failures) else { continue };
-        let beside = opens_settings_window(&rt);
         check_one(name, rt, allowed, &mut failures);
-        if beside {
+        if has_settings_window(def) {
             let label = format!("{name} (settings window)");
             if let Some(rt) = mount(&label, || settings_scene_runtime(def, scene, true), &mut failures) {
                 check_one(&label, rt, allowed, &mut failures);
@@ -194,9 +206,10 @@ pub fn scenes_of(def: &'static AppDef) -> impl Iterator<Item = Option<&'static s
     std::iter::once(None).chain(def.scenes.iter().map(|(n, _)| Some(*n)))
 }
 
-/// Whether the scene on `rt` opened settings, and they show in a window beside the main one.
-pub fn opens_settings_window(rt: &Runtime<App>) -> bool {
-    rt.state.def.config.get().settings_window().is_some() && crate::settings::is_open(&rt.state)
+/// Whether `def`'s settings show in a window beside its main one, open from launch (its settings
+/// screen is open in every scene: [`crate::settings::fills_window`]).
+pub fn has_settings_window(def: &AppDef) -> bool {
+    def.config.get().settings_window().is_some()
 }
 
 /// `make()`, or a failure for `label` when it panics.
@@ -219,7 +232,8 @@ fn check_one(label: &str, mut rt: Runtime<App>, may_keep_running: bool, failures
 
     rt.update(|s, _| s.settings.reduce_motion = orcflow_settings::ReduceMotion::On);
     rt.set_system_reduced_motion(true);
-    let settled = (0..SETTLE_FRAMES).any(|_| !rt.frame(FRAME) && !rt.has_pending_input() && !rt.live_pending());
+    let settled = (0..SETTLE_FRAMES)
+        .any(|_| !rt.frame(FRAME) && !rt.has_pending_input() && !rt.live_pending() && rt.wake_deadline().is_none());
     if !settled && !may_keep_running {
         failures.push(format!("{label}: still asking for frames after {SETTLE_FRAMES} with Reduce motion on"));
     }

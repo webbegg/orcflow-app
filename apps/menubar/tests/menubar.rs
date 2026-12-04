@@ -19,13 +19,13 @@ fn paused(rt: &Runtime<App>) -> bool {
     rt.state.kernel.slots.get(&STATE).paused
 }
 
-/// A config or def the shell can't mount fails here, before it ships.
 /// Its start and every scene mount, name their controls and come to rest ([`check_scenes`]).
 #[test]
 fn check_scenes_menubar() {
     check_scenes(&DEF, &[]);
 }
 
+/// A config or def the shell can't mount fails here, before it ships.
 #[test]
 fn its_def_checks_out() {
     DEF.check();
