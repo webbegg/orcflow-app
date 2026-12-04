@@ -130,7 +130,8 @@ fn shell(s: &App, p: &Pal, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
         .children(panel_content(s, p, cx, layer));
     let main = col().key("main-content").grow(1.0).min_w(0.0).h_full().child(panel);
 
-    let mut window = row().key("window").role("window").w_full().h_full().fill(p.bg_deep).child(sidebar::sidebar(s, p)).child(main);
+    let mut window =
+        row().key("window").role("window").w_full().h_full().fill(p.bg_deep).child(sidebar::sidebar(s, p)).child(main).child(drag_inset(&ch));
     match titlebar::titlebar(s, p, cx, true, p.bg_deep) {
         Some(bar) => window = window.child(el().key("titlebar-band").role("banner").absolute(0.0, 0.0).w_full().child(bar)),
         None => window = window.child(sidebar::floating_toggle(p, open, w)),
@@ -139,6 +140,14 @@ fn shell(s: &App, p: &Pal, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
         window = window.child(sidebar::resize_handle(w));
     }
     window
+}
+
+/// The empty inset above the sidebar and panel, up to the caption buttons: it moves the window,
+/// as a titlebar does. On macOS only `.window_drag()` regions do (`LAUNCH_CHROME`), and with the
+/// sidebar closed (its header line with it) this is the one left. Under a titlebar row the row
+/// covers it, and drags itself.
+fn drag_inset(ch: &chrome::WindowChrome) -> El {
+    el().key("drag-inset").pin(Some(0.0), Some(0.0), Some(ch.caption_w), None).h(ch.top()).window_drag().a11y_hidden()
 }
 
 /// The `"settings"` layout: the settings screen fills the window, below its chrome.

@@ -84,6 +84,35 @@ fn under_a_native_frame_there_is_no_row() {
     assert!(rect(&rt, "sidebar-header").is_some());
 }
 
+/// Whether a press at `(x, y)` that then moves asks Rune to move the window.
+fn drags_window(rt: &mut Runtime<App>, x: f32, y: f32) -> bool {
+    rt.pointer_move(x, y);
+    rt.pointer_down(x, y);
+    rt.pointer_move(x + 12.0, y);
+    let drags = rt.take_titlebar_action() == Some(rune::TitlebarAction::Drag);
+    rt.pointer_up(x + 12.0, y);
+    rt.frame(0.0);
+    drags
+}
+
+/// macOS keeps `.window_drag()` regions only (`LAUNCH_CHROME`): the inset above the panel is
+/// one, so a window whose sidebar (and its header line) is closed still moves.
+#[test]
+fn the_inset_above_the_panel_moves_the_window_with_the_sidebar_open_or_closed() {
+    let mut rt = runtime();
+    let x = crate::WINDOW_SIZE.0 / 2.0;
+    assert!(drags_window(&mut rt, x, 4.0), "open: the inset above the panel drags");
+    click(&mut rt, "sidebar-toggle");
+    settle(&mut rt);
+    assert!(!*rt.state.sidebar_open);
+    assert!(drags_window(&mut rt, x, 4.0), "closed: the inset above the panel drags");
+    assert!(drags_window(&mut rt, 4.0, 4.0), "closed: so does the window's top-left corner");
+    assert!(!drags_window(&mut rt, x, 200.0), "the panel itself doesn't");
+    click(&mut rt, "sidebar-toggle");
+    settle(&mut rt);
+    assert!(*rt.state.sidebar_open, "the toggle keeps its presses");
+}
+
 // --- sidebar toggle -----------------------------------------------------------------------
 
 #[test]
