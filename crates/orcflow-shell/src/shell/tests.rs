@@ -137,7 +137,7 @@ fn the_inset_above_the_panel_moves_the_window_with_the_sidebar_open_or_closed() 
     // its presses.
     let order: Vec<_> = rt.elements().into_iter().filter_map(|e| e.key).collect();
     let at = |k: &str| order.iter().position(|o| o == k).unwrap_or_else(|| panic!("{k}"));
-    assert!(at("drag-inset") < at("sidebar-content") && at("drag-inset") < at("panel"), "the inset is beneath: {order:?}");
+    assert_eq!(at("drag-inset"), at("window") + 1, "the window's first child, beneath all the rest: {order:?}");
 }
 
 // --- sidebar toggle -----------------------------------------------------------------------
