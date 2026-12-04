@@ -1,0 +1,73 @@
+#!/bin/sh
+# The one way to verify a change.
+#
+#   scripts/check            every stage below
+#   scripts/check <filter>   only the tests whose name contains <filter>
+#
+# Stages, in order, stopping at the first failure with its own exit code:
+#   13 code shape (scripts/code-shape.py)
+#   14 rune pin   (scripts/check-rune-pin.py)
+#   11 clippy
+#   12 tests (also: a filter that runs no test)
+#
+# The Python stages run under $PYTHON (default python3).
+#
+# Tests run under cargo-nextest when it is installed (per-test timeouts from
+# .config/nextest.toml; NEXTEST_PROFILE=ci picks the CI profile), else under
+# cargo test (a filter needs a cargo-nextest recent enough to have --no-tests).
+#
+# No `set -e`: each stage's status is checked by hand to exit with its code.
+set -u
+cd "$(dirname "$0")/.." || exit 1
+
+filter="${1:-}"
+
+fail() {
+    echo "scripts/check: $1 failed (exit $2)"
+    exit "$2"
+}
+
+no_tests() {
+    echo "scripts/check: no test matches '$filter'"
+    fail tests 12
+}
+
+if [ -z "$filter" ]; then
+    python="${PYTHON:-python3}"
+    echo "==> code shape"
+    "$python" scripts/code-shape.py || fail "code shape" 13
+    echo "==> rune pin"
+    "$python" scripts/check-rune-pin.py || fail "rune pin" 14
+    echo "==> clippy"
+    cargo clippy --workspace --all-targets --all-features --locked -- -D warnings || fail clippy 11
+fi
+
+echo "==> tests"
+if cargo nextest --version >/dev/null 2>&1; then
+    if [ -n "$filter" ]; then
+        cargo nextest run --workspace --locked --no-tests=fail "$filter"
+        status=$?
+        # nextest exits 4 when no test ran.
+        [ "$status" -eq 4 ] && no_tests
+        [ "$status" -eq 0 ] || fail tests 12
+    else
+        cargo nextest run --workspace --locked || fail tests 12
+        # nextest doesn't run doc tests.
+        cargo test --workspace --doc --locked || fail tests 12
+    fi
+else
+    echo "cargo-nextest not found; running cargo test (no per-test timeout)"
+    if [ -n "$filter" ]; then
+        out="$(mktemp)"
+        trap 'rm -f "$out" "$out.status"' EXIT
+        { cargo test --workspace --locked "$filter" 2>&1; echo $? > "$out.status"; } | tee "$out"
+        status="$(cat "$out.status")"
+        [ "$status" -eq 0 ] || fail tests 12
+        ran="$(sed -n 's/^running \([0-9][0-9]*\) tests\{0,1\}$/\1/p' "$out" | awk '{ n += $1 } END { print n + 0 }')"
+        [ "$ran" -gt 0 ] || no_tests
+    else
+        cargo test --workspace --locked || fail tests 12
+    fi
+fi
+
+echo "scripts/check: ok"

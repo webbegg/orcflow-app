@@ -1,0 +1,57 @@
+# AGENTS.md
+
+Orcflow is an app framework on the [Rune](https://github.com/anomalyco/rune) GPU UI
+framework, plus the apps built on it. An app is an `AppDef` (Rust) and an `orcflow.json`
+(what it mounts) handed to `orcflow_shell::run`; the shell brings the window, sidebar, palette,
+settings, toasts, tray and the plugin host.
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `crates/orcflow-shell` | The app shell and plugin host; `AppDef`, `run`, `testing` |
+| `crates/orcflow-kernel` | Registries: tracked slots, overlays, lifecycle scheduler, commands |
+| `crates/orcflow-settings` | The settings model, its JSON form, the debounced file store |
+| `crates/orcflow-plugin` | Plugin manifest, folders by tier, the `Life` machine (no VM) |
+| `crates/orcflow-ui` | Design system: palette, themes, tokens, widgets |
+| `crates/orcflow-i18n` | UI strings with compile-time checked keys |
+| `crates/orcflow-window-list` | The OS's list of windows (macOS) |
+| `apps/desktop` | Orcflow itself |
+| `apps/starter`, `apps/menubar` | Templates to copy for a new app |
+
+## The app contract
+
+- `orcflow.json` next to the app's `Cargo.toml`, built in with `include_str!`: format 1,
+  camelCase, unknown fields refused; `id` names the app's data folder. Documented in
+  `crates/orcflow-shell/src/lib.rs` ("Creating an app").
+- `AppDef` fields: `config`, `version`, `scenes` (for `--snap`), `bundled` plugins,
+  `features`, `views`, `settings_pages`, `set_locale`, `tray_icon`, `tray_state`.
+- Every app's tests call `AppDef::check`.
+
+## Verifying a change
+
+- Run `scripts/check` before every commit, not raw `cargo test`. It runs, in order: the
+  file-size check (13), the Rune pin check (14), clippy with `-D warnings` (11), the tests (12),
+  stopping at the first failure with that exit code.
+- `scripts/check <filter>` runs only the tests whose name contains `<filter>`, and fails when
+  none ran. Name new tests so a filter can pick them out.
+- With cargo-nextest installed (`cargo install cargo-nextest --locked`) tests get per-test
+  timeouts from `.config/nextest.toml`; without it `scripts/check` falls back to `cargo test`.
+- Source files stay under 1,500 counted lines (warning over 800): split them, don't grow them.
+- No `unsafe` (`unsafe_code = "deny"`; only `orcflow-window-list` allows it, at its OS calls).
+- No `unwrap`/`expect` outside tests (clippy warns, and `-D warnings` makes it fatal).
+
+## Rune
+
+- One rev everywhere: every `anomalyco/rune` entry in `Cargo.toml`, dependencies and
+  `[patch.crates-io]`, uses the same `rev`, and `Cargo.lock` agrees (`scripts/check` enforces it).
+- Bump it only in a dedicated PR, following `docs/rune-pin.md`.
+- When Rune is wrong, report it upstream with a minimal repro rather than working around it
+  here; a workaround that can't wait names the upstream issue in a comment.
+
+## Git
+
+- Branch from `main` (`type/desc`, e.g. `fix/settings-store`); changes land through PRs only.
+- One finished unit per commit; the commit message says why.
+
+More docs: `docs/README.md`.
