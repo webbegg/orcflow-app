@@ -62,6 +62,27 @@ fn search_finds_an_apps_row_by_its_keywords_and_shows_it() {
 }
 
 #[test]
+fn search_finds_an_apps_page_by_its_title_and_a_row_by_its_description() {
+    let mut rt = paged();
+    click(&mut rt, "settings-search-input");
+    type_text(&mut rt, "burrow");
+    let list = search::shown(&rt.state).0;
+    assert!(list.iter().any(|e| e.top && e.page == Page::App("burrow")), "the page");
+    press(&mut rt, Key::Escape, Default::default());
+    click(&mut rt, "settings-search-input");
+    type_text(&mut rt, "dig");
+    let list = search::shown(&rt.state).0;
+    assert!(list.iter().any(|e| e.row.as_deref() == Some("setting-depth")), "the row, by its description");
+}
+
+#[test]
+#[should_panic(expected = "settings page id \"general\" is taken")]
+fn an_apps_page_cannot_take_a_shell_pages_id() {
+    static CLASH: AppDef = AppDef { settings_pages: &[SettingsPage { id: "general", title: || "Mine", rows: &[], render: burrow }], ..BASE };
+    let _ = App::new(&CLASH);
+}
+
+#[test]
 fn the_palette_lists_an_apps_row_and_opens_its_page() {
     let mut rt = runtime_for(App::new(&PAGED), true);
     press(&mut rt, Key::Command('k'), primary());

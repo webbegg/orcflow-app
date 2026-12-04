@@ -55,7 +55,12 @@ impl Default for App {
 
 impl App {
     /// `def`'s app with default preferences, kept in memory.
+    ///
+    /// # Panics
+    ///
+    /// When `def`'s views, Settings pages or features share an id.
     pub fn new(def: &'static AppDef) -> Self {
+        def.check();
         Self {
             def,
             kernel: crate::kernel::build(def),

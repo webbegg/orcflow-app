@@ -41,7 +41,8 @@ pub struct AppDef {
 
 /// A Settings page of the app. Draw its rows with [`settings::widgets`](crate::settings::widgets)
 /// (`page`, `section`, `setting`, …): `setting(p, key, …)` keys a row `setting-<key>`, which is
-/// what a search result for one of `rows` reveals.
+/// what a search result for one of `rows` reveals. Sections plugins add go only on the shell's
+/// own pages, not on these.
 pub struct SettingsPage {
     /// Names the page (`settings-nav-<id>`); its rows' search and palette ids are
     /// `setting:<id>:<key>`.
@@ -61,6 +62,23 @@ pub struct SearchRow {
     pub description: fn() -> &'static str,
     /// More words that find it, space-separated.
     pub keywords: &'static str,
+}
+
+impl AppDef {
+    /// Stops the app when two views, or two Settings pages (the shell's among them), share an id:
+    /// their rows, keys and search results would clash without a word.
+    pub(crate) fn check(&self) {
+        let mut views = Vec::new();
+        for v in self.views {
+            assert!(!views.contains(&v.id), "view id {:?} is taken: give {}'s view another", v.id, self.name);
+            views.push(v.id);
+        }
+        let mut pages: Vec<&str> = crate::settings::Page::ALL.iter().map(|p| p.id()).collect();
+        for p in self.settings_pages {
+            assert!(!pages.contains(&p.id), "settings page id {:?} is taken: give {}'s page another", p.id, self.name);
+            pages.push(p.id);
+        }
+    }
 }
 
 /// A main view of the app: what fills the panel while it is open (settings aside).

@@ -58,6 +58,29 @@ fn the_sidebar_lists_the_views_and_a_row_opens_its_view() {
 }
 
 #[test]
+fn the_open_views_row_is_selected_and_none_is_while_settings_are_open() {
+    let mut rt = viewed();
+    let lit = orcflow_ui::palette::pal(true).layer3;
+    assert_eq!(fill_of(&rt, "sidebar-view-home"), lit);
+    assert_ne!(fill_of(&rt, "sidebar-view-notes"), lit);
+    click(&mut rt, "sidebar-view-notes");
+    assert_eq!(fill_of(&rt, "sidebar-view-notes"), lit);
+    assert_ne!(fill_of(&rt, "sidebar-view-home"), lit);
+    press(&mut rt, Key::Command(','), primary());
+    assert_ne!(fill_of(&rt, "sidebar-view-notes"), lit, "settings fill the panel, not the view");
+}
+
+#[test]
+#[should_panic(expected = "view id \"home\" is taken")]
+fn two_views_cannot_share_an_id() {
+    static TWINS: AppDef = AppDef {
+        views: &[View { id: "home", title: || "Home", render: home }, View { id: "home", title: || "Again", render: notes }],
+        ..BASE
+    };
+    let _ = App::new(&TWINS);
+}
+
+#[test]
 fn opening_a_view_by_id() {
     let mut rt = viewed();
     rt.update(|s, _| views::open(s, "notes"));
