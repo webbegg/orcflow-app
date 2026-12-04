@@ -96,6 +96,9 @@ impl AppConfig {
         if n == 0 || n > 2 {
             return Err(format!("{n} windows: an app has one, or a \"shell\" window and a \"settings\" one"));
         }
+        if self.windows.iter().any(|w| w.label.is_empty()) {
+            return Err("a window has an empty label: give it one".into());
+        }
         if let [a, b] = &self.windows[..] {
             if a.layout == b.layout {
                 let layout = if a.layout == Layout::Shell { "shell" } else { "settings" };
@@ -104,6 +107,10 @@ impl AppConfig {
             if a.label == b.label {
                 return Err(format!("two windows labelled {:?}: give one another label", a.label));
             }
+        }
+        // The shell keys its main window `main`, whatever its label.
+        if self.settings_window().is_some_and(|w| w.label == "main") {
+            return Err("the settings window can't be labelled \"main\": that is the main window's key".into());
         }
         for w in &self.windows {
             // `settings.open` opens a settings window beside the main one.

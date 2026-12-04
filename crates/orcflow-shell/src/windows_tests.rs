@@ -10,7 +10,8 @@ use crate::config::Layout;
 use crate::def::View;
 use crate::settings::{self, is_open};
 use crate::testing::*;
-use crate::windows::{aligned, on_focus_main, on_focus_settings, over_panel};
+use crate::tick::aligned;
+use crate::windows::{on_focus_main, on_focus_settings, over_panel};
 use crate::{App, AppDef, Config};
 
 fn den(_: &App, _: &Pal, _: &mut Cx<App>, _: &mut Vec<El>) -> El {
@@ -106,6 +107,57 @@ fn a_palette_setting_opens_the_settings_window_on_its_row() {
     assert_eq!(settings::state(&rt.state).page, settings::Page::Appearance, "on its page");
     assert!(settings::state(&rt.state).find.highlighted.is_some(), "its row lit");
     assert!(!shown(&rt, "settings"), "not over the panel");
+}
+
+/// The settings window's state, moved into a main window's runtime.
+fn into_main(rt: &mut Runtime<App>) -> Runtime<App> {
+    let state = std::mem::replace(&mut rt.state, App::new(&TWO));
+    runtime_for(state, true)
+}
+
+#[test]
+fn mod_f_searches_settings_only_in_their_window() {
+    let mut rt = main_window();
+    assert!(!rt.state.kernel.commands.get("settings.search").unwrap().is_enabled(&rt.state), "not in the main window");
+    press(&mut rt, Key::Command('f'), primary());
+    assert!(!settings::state(&rt.state).find.query.focused, "mod+f left to the main window's own");
+    let mut rt = settings_window();
+    rt.update(|s, tx| on_focus_settings(s, true, tx));
+    assert!(rt.state.kernel.commands.get("settings.search").unwrap().is_enabled(&rt.state), "in the settings window");
+}
+
+#[test]
+fn a_shortcut_recording_stops_when_the_settings_window_loses_the_focus_or_closes() {
+    for leave in [on_focus_settings as fn(&mut App, bool, &mut rune::Tx), |s, _, tx| crate::windows::on_close_settings(s, tx)] {
+        let mut rt = settings_window();
+        rt.update(|s, tx| on_focus_settings(s, true, tx));
+        click(&mut rt, "settings-nav-shortcuts");
+        click(&mut rt, "shortcut-sidebar.toggle-keys");
+        assert!(settings::state(&rt.state).capture.recording().is_some(), "recording");
+        rt.update(move |s, tx| leave(s, false, tx));
+        rt.update(|s, tx| on_focus_main(s, true, tx));
+        let mut main = into_main(&mut rt);
+        assert!(settings::state(&main.state).capture.recording().is_none(), "stopped");
+        press(&mut main, Key::Command('b'), primary());
+        assert!(!*main.state.sidebar_open, "mod+b in the main window toggles the sidebar");
+        assert!(main.state.settings.keybinds.is_empty(), "and records nothing");
+    }
+}
+
+#[test]
+fn the_settings_window_ticks_the_kernel_on_the_main_windows_clock_and_wakes_on_its_own() {
+    let mut rt = settings_window();
+    rt.update(|s, _| s.clock = 100.0);
+    rt.frame(1.0);
+    assert!(rt.state.clock >= 100.0, "its frame ticked on the main window's clock: {}", rt.state.clock);
+    // A toast's deadline on the app's clock wakes this window that long on by its own clock.
+    rt.update(|s, _| {
+        crate::shell::toast::show(s, crate::shell::toast::Notice::new("hi"));
+    });
+    rt.frame(1.5);
+    let wake = rt.wake_deadline().expect("it wakes for the toast");
+    assert!(wake > 1.5 && wake < 30.0, "on its own clock, not the app's ~100: {wake}");
+    assert_eq!(crate::tick::wait(1.0, f64::INFINITY), None, "a deadline that never comes never wakes");
 }
 
 #[test]

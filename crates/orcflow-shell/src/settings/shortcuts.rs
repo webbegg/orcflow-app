@@ -130,7 +130,7 @@ fn dispatch(s: &mut App, event: Event) {
 /// and before Escape closes settings.
 pub fn key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let st = state(s);
-    let Some(id) = st.capture.recording().filter(|_| st.open && st.page == Page::Shortcuts) else {
+    let Some(id) = st.capture.recording().filter(|_| super::here(s) && st.page == Page::Shortcuts) else {
         return false;
     };
     let prefix = st.capture.prefix().to_vec();

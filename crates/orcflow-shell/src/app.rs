@@ -40,7 +40,7 @@ pub struct App {
     pub sidebar_w: Tracked<f32>,
     /// The sidebar edge's drag gesture; not drawn, so not tracked.
     pub sidebar_drag: Resize,
-    /// Seconds since start, as the last poll saw them.
+    /// Seconds since start on the app's clock, as the last poll saw them ([`crate::tick`]).
     pub clock: f64,
     pub plugins: crate::plugins::Plugins,
     /// The menu-bar icon, once [`run`](crate::run) started it ([`crate::tray`]).
@@ -50,8 +50,8 @@ pub struct App {
     /// The layout of the window focused last, which shows the palette and the toasts: the main
     /// window's until a settings window of its own takes the focus.
     pub front: Tracked<crate::config::Layout>,
-    /// The settings window's clock offset ([`crate::windows::aligned`]).
-    pub settings_clock: f64,
+    /// Each window's offset onto the app's clock, [`clock`](App::clock).
+    pub clocks: crate::tick::Clocks,
 }
 
 /// The test app ([`TEST_DEF`](crate::testing::TEST_DEF)), in memory.
@@ -86,7 +86,7 @@ impl App {
             tray: crate::tray::Status::None,
             settings_window: None,
             front: def.window().layout.into(),
-            settings_clock: f64::NEG_INFINITY,
+            clocks: crate::tick::Clocks::default(),
         };
         // A `"settings"` window is its settings, from the first frame.
         if crate::settings::fills_window(&app) {

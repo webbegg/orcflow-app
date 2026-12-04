@@ -202,7 +202,7 @@ pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     let due = !held && t.items.iter().any(|i| i.until.is_some_and(|u| u <= now));
     if !fresh && !due {
         if let Some(next) = next_due(&t.items).filter(|_| !held) {
-            tx.wake_at(next);
+            crate::tick::wake_in(tx, now, next);
         }
         return false;
     }
@@ -222,7 +222,7 @@ pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
         tx.animated();
     }
     if let Some(next) = next_due(&t.items).filter(|_| !held) {
-        tx.wake_at(next);
+        crate::tick::wake_in(tx, now, next);
     }
     true
 }

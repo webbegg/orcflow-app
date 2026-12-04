@@ -128,6 +128,20 @@ pub fn close(s: &mut App) {
     s.kernel.step_overlay(OverlayEvent::Close(ID));
 }
 
+/// Whether the screen is open in the window in front, where keys go: always for one window,
+/// beside the main window only while the settings window is the one focused last.
+pub fn here(s: &App) -> bool {
+    is_open(s) && (s.def.config.get().settings_window().is_none() || *s.front == Layout::Settings)
+}
+
+/// The settings window lost the focus or closed: an open list and a shortcut recording end,
+/// so keys pressed in the main window aren't taken for them.
+pub fn leave_window(s: &mut App) {
+    let st = state_mut(s);
+    st.select = None;
+    st.capture = shortcuts::Capture::Idle;
+}
+
 /// Brings the screen up: its window when it has one beside the main window, else opened over
 /// the panel or kept as it is.
 pub fn show(s: &mut App, tx: &mut Tx) {
@@ -176,7 +190,7 @@ impl Feature<App> for Settings {
         b.schedule(stage::REACT, "settings.search", search::poll);
         b.add_command(CommandEntry::from_key("settings.open", key!("command.settings.open"), 0, toggle).keybind("mod+comma, leader comma"));
         b.add_command(
-            CommandEntry::from_key("settings.search", key!("command.settings.search"), 1, search::focus).keybind("mod+f").when(is_open),
+            CommandEntry::from_key("settings.search", key!("command.settings.search"), 1, search::focus).keybind("mod+f").when(here),
         );
     }
 }

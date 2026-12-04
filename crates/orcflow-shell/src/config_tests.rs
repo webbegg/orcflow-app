@@ -118,6 +118,16 @@ fn an_app_has_one_window_or_a_shell_and_a_settings_window() {
 }
 
 #[test]
+fn a_label_is_never_empty_and_main_is_the_main_windows() {
+    let p = problem(&with(&MAIN.replace(r#""label": "main""#, r#""label": """#), ""));
+    assert!(p.contains("empty label"), "{p}");
+    // The shell keys its main window `main` whatever its label: a settings window can't take it.
+    let swapped = TWO.replace(r#""label": "main""#, r#""label": "app""#).replace(r#""label": "prefs""#, r#""label": "main""#);
+    let p = problem(&with(&swapped, ""));
+    assert!(p.contains(r#"the settings window can't be labelled "main""#), "{p}");
+}
+
+#[test]
 fn two_windows_cant_share_a_label() {
     let p = problem(&with(&TWO.replace(r#""prefs""#, r#""main""#), ""));
     assert!(p.contains(r#"two windows labelled "main""#), "{p}");

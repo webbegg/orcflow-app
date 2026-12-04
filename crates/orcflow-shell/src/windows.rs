@@ -6,7 +6,13 @@
 //! screen stays open for the app's life, as in a `"settings"` layout; `settings.open` (`mod+,`),
 //! a tray item opening it by label, and a setting picked in the palette open this window
 //! ([`open_settings`]) instead of drawing settings over the panel. The palette and the toasts
-//! show in the window focused last ([`App::front`]).
+//! show in the window focused last ([`App::front`]), and follow the focus while open; settings'
+//! search keys and shortcut recording work only there, and an open list or a recording ends
+//! when the settings window loses the focus.
+//!
+//! The kernel ticks from either window's frames, on one clock ([`crate::tick::Clocks`]).
+//! Background work (plugins, file watches) wakes the main window; while it is closed or was
+//! never opened, it is taken in on the settings window's next frame.
 
 use rune::{SharedWindowSpec, Tx};
 
@@ -44,7 +50,10 @@ pub fn open_settings(s: &mut App, tx: &mut Tx) {
         return;
     }
     if let Some(spec) = spec(&s.settings, s.def) {
-        s.settings_window = Some(tx.open_shared_window(spec));
+        let window = tx.open_shared_window(spec);
+        // Activates it once it starts, also in an app without a Dock icon (opened from its tray).
+        window.open();
+        s.settings_window = Some(window);
     }
 }
 
@@ -55,34 +64,28 @@ pub fn on_focus_main(s: &mut App, focused: bool, _: &mut Tx) {
     }
 }
 
-/// The settings window's focus: focused, it shows the palette and toasts.
+/// The settings window's focus: focused, it shows the palette and toasts; unfocused, its open
+/// list or shortcut recording ends ([`crate::settings::leave_window`]).
 pub fn on_focus_settings(s: &mut App, focused: bool, _: &mut Tx) {
     if focused {
         *s.front = Layout::Settings;
+    } else {
+        crate::settings::leave_window(s);
     }
 }
 
 /// The settings window closed: the next `settings.open` opens a new one, and the main window
 /// shows the palette and toasts. The screen's state stays.
 pub fn on_close_settings(s: &mut App, _: &mut Tx) {
+    crate::settings::leave_window(s);
     s.settings_window = None;
     *s.front = s.def.window().layout;
 }
 
-/// The settings window's `poll`: the kernel's tick on the main window's clock ([`aligned`]),
-/// then the tray brought up to date (Rune runs `turn_scope` for the main window only).
+/// The settings window's `poll`: the kernel's tick on the app's clock, then the tray brought up
+/// to date (Rune runs `turn_scope` for the main window only).
 pub fn poll_settings(s: &mut App, now: f64, tx: &mut Tx) -> bool {
-    let (t, offset) = aligned(s.clock, s.settings_clock, now);
-    s.settings_clock = offset;
-    let changed = crate::tick::poll(s, t, tx);
+    let changed = crate::tick::tick(s, crate::tick::Window::Settings, now, tx);
     crate::tray::sync(s);
     changed
-}
-
-/// The settings window's frame time `now` on the main window's clock, and the offset to keep:
-/// each window counts from its own start, so the offset (`f64::NEG_INFINITY` before the first
-/// frame) only grows, to never fall behind `clock`, the last tick's time.
-pub fn aligned(clock: f64, offset: f64, now: f64) -> (f64, f64) {
-    let offset = offset.max(clock - now);
-    (now + offset, offset)
 }
