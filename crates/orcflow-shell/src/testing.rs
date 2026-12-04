@@ -19,12 +19,7 @@ pub const BASE: AppDef = AppDef {
     config: Config::new(
         r#"{"format": 1, "id": "quokka", "name": "Quokka", "windows": [{"label": "main", "layout": "shell", "title": "Quokka", "width": 1280, "height": 800, "minWidth": 1050, "minHeight": 640}]}"#,
     ),
-    id: "quokka",
-    name: "Quokka",
     version: "9.8.7",
-    title: "Quokka",
-    window_size: WINDOW_SIZE,
-    min_size: (1050.0, 640.0),
     scenes: &[],
     bundled: sample,
     features: &[],
@@ -41,13 +36,13 @@ fn sample() -> Vec<Plugin> {
 
 /// `app` on the headless runtime, wired as [`crate::app()`] wires its def's, one frame in.
 pub fn runtime_for(app: App, dark: bool) -> Runtime<App> {
-    let def = app.def;
+    let window = app.def.window();
     let spec = rune::AppSpec {
         poll: Some(crate::tick::poll),
         on_key: Some(crate::shell::keys::on_key),
-        ..rune::AppSpec::new(def.title, def.window_size, crate::unlaunched, crate::shell::view)
+        ..rune::AppSpec::new(&window.title, window.size(), crate::unlaunched, crate::shell::view)
     };
-    let mut rt = crate::with_hooks(spec).init(move || app).headless_runtime(def.window_size, Env::new(dark, 1.0));
+    let mut rt = crate::with_hooks(spec).init(move || app).headless_runtime(window.size(), Env::new(dark, 1.0));
     rt.frame(0.0);
     rt
 }

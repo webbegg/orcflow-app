@@ -471,7 +471,7 @@ impl Plugins {
     /// `def`'s app's `plugins`, each to start on the next poll, saving values under `store_dir`.
     pub fn new(def: &'static crate::AppDef, plugins: Vec<Plugin>, store_dir: Option<PathBuf>) -> Self {
         let list = plugins.into_iter().map(|plugin| Loaded::new(plugin, store_dir.as_deref())).collect();
-        Self { app_id: def.id, app_name: def.name, list, store_dir, requests: Rc::default(), ..Self::default() }
+        Self { app_id: def.id(), app_name: def.name(), list, store_dir, requests: Rc::default(), ..Self::default() }
     }
 
     /// Acts on plugin folder `dir` having changed, appeared, or gone (see [`hot`]). A plugin's

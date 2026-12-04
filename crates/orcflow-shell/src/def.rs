@@ -5,29 +5,21 @@ use orcflow_plugin::Plugin;
 use orcflow_ui::palette::Pal;
 use rune::{Cx, El};
 
+use crate::config::{MenuItem, Window};
 use crate::{App, Config};
 
 /// A named starting state for `--snap out.png --scene NAME`.
 pub type Scene = (&'static str, fn(&mut App));
 
-/// An app built on the shell: its window and what it brings. Apps declare one as a
-/// `pub static` and hand it to [`run`](crate::run).
+/// An app built on the shell: what it mounts (its `orcflow.json`) and what it brings. Apps
+/// declare one as a `pub static` and hand it to [`run`](crate::run).
 pub struct AppDef {
     /// What the app mounts: its `orcflow.json`, next to its `Cargo.toml`,
-    /// `Config::new(include_str!("../orcflow.json"))`.
+    /// `Config::new(include_str!("../orcflow.json"))`. Its id, name and window are read through
+    /// [`AppDef::id`], [`AppDef::name`] and [`AppDef::window`].
     pub config: Config,
-    /// Names the app's folders (its settings in `<config>/<id>/settings.json`), its log lines and
-    /// its threads: lowercase, no spaces.
-    pub id: &'static str,
-    /// What the app is called wherever the shell names it (sidebar, About, messages), and its
-    /// version, shown in About.
-    pub name: &'static str,
+    /// The app's version, shown in About.
     pub version: &'static str,
-    /// The window's title.
-    pub title: &'static str,
-    /// The window's size at launch, and the smallest it may shrink to, in points.
-    pub window_size: (f32, f32),
-    pub min_size: (f32, f32),
     /// Starting states for `--snap` (`--scene NAME`).
     pub scenes: &'static [Scene],
     /// The plugins built into the app, below the ones the user installs.
@@ -74,18 +66,63 @@ pub struct SearchRow {
 }
 
 impl AppDef {
-    /// Stops the app when two views, or two Settings pages (the shell's among them), share an id:
-    /// their rows, keys and search results would clash without a word.
-    pub(crate) fn check(&self) {
-        self.config.get();
+    /// The config's `id`: names the app's folders (its settings in
+    /// `<config>/<id>/settings.json`), its log lines and its threads.
+    ///
+    /// # Panics
+    ///
+    /// When the config isn't one the shell can mount (`orcflow.json: …`), as each accessor does.
+    pub fn id(&self) -> &'static str {
+        &self.config.get().id
+    }
+
+    /// The config's `name`: what the app is called wherever the shell names it (sidebar, About,
+    /// messages).
+    pub fn name(&self) -> &'static str {
+        &self.config.get().name
+    }
+
+    /// The config's window: its layout, title and sizes.
+    pub fn window(&self) -> &'static Window {
+        self.config.get().window()
+    }
+
+    /// Stops the app, with a message, when it can't be mounted: a config the shell can't read
+    /// (`orcflow.json: …`), a tray menu item running a command neither the shell nor the app
+    /// registers, a `tray` without [`tray_icon`](AppDef::tray_icon) or the other way round, and
+    /// two views or two Settings pages (the shell's among them) sharing an id, whose rows, keys
+    /// and search results would clash without a word. [`App::new`] runs it; an app's own test
+    /// should too, so a broken one doesn't ship.
+    ///
+    /// # Panics
+    ///
+    /// On each of those.
+    pub fn check(&self) {
+        let config = self.config.get();
+        match (&config.tray, self.tray_icon) {
+            (Some(_), None) => panic!("orcflow.json: there is a \"tray\" but no icon for it: set AppDef.tray_icon"),
+            (None, Some(_)) => panic!("orcflow.json: AppDef.tray_icon is set but there is no \"tray\" to show it"),
+            _ => {}
+        }
+        if let Some(tray) = &config.tray {
+            // Plugin commands aren't known before plugins load, so a tray item can't name one.
+            let kernel = crate::kernel::build(self);
+            for item in &tray.menu {
+                if let MenuItem::Command { title, id } = item
+                    && kernel.commands.get(id).is_none()
+                {
+                    panic!("orcflow.json: tray menu item {title:?} runs {id:?}, which is no command of the shell or the app");
+                }
+            }
+        }
         let mut views = Vec::new();
         for v in self.views {
-            assert!(!views.contains(&v.id), "view id {:?} is taken: give {}'s view another", v.id, self.name);
+            assert!(!views.contains(&v.id), "view id {:?} is taken: give {}'s view another", v.id, self.name());
             views.push(v.id);
         }
         let mut pages: Vec<&str> = crate::settings::Page::ALL.iter().map(|p| p.id()).collect();
         for p in self.settings_pages {
-            assert!(!pages.contains(&p.id), "settings page id {:?} is taken: give {}'s page another", p.id, self.name);
+            assert!(!pages.contains(&p.id), "settings page id {:?} is taken: give {}'s page another", p.id, self.name());
             pages.push(p.id);
         }
     }

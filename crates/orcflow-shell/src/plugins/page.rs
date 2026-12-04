@@ -44,7 +44,7 @@ pub fn view(s: &App, p: &Pal) -> El {
             .collect();
         body.push(section(p, "plugin-errors", Some(t!("settings.plugins.failed")), rows));
     }
-    page(p, "settings-plugins", t!("settings.plugins"), &t!("settings.plugins.desc", name = s.def.name), body)
+    page(p, "settings-plugins", t!("settings.plugins"), &t!("settings.plugins.desc", name = s.def.name()), body)
 }
 
 /// The most characters of an error the Plugins page shows.

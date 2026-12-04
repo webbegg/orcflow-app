@@ -94,7 +94,7 @@ impl App {
     /// The first state: `def`'s app with preferences from the user's config dir, else in
     /// memory, and its plugins.
     pub fn launch(def: &'static AppDef) -> Self {
-        let path = orcflow_settings::default_path(def.id);
+        let path = orcflow_settings::default_path(def.id());
         let mut app = path.as_deref().map_or_else(|| Self::new(def), |p| Self::open(def, p));
         let dev = crate::plugins::dev_dir_arg(std::env::args().skip(1));
         app.plugins = crate::plugins::load(def, path.as_deref().and_then(Path::parent), dev);

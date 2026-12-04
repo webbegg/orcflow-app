@@ -3,6 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use orcflow_shell::App;
+use orcflow_shell::config::Layout;
 use orcflow_shell::settings::{Page, search, state};
 use orcflow_shell::testing::*;
 use orcflow_starter::{DEF, STATE};
@@ -10,6 +11,22 @@ use rune::{Key, Mods, Runtime};
 
 fn starter() -> Runtime<App> {
     runtime_for(App::new(&DEF), true)
+}
+
+/// Its `orcflow.json`: who it is and one shell window, 1100×720, no smaller than 1050×640.
+#[test]
+fn its_config_mounts_one_shell_window() {
+    assert_eq!((DEF.id(), DEF.name()), ("orcflow-starter", "Starter"));
+    let w = DEF.window();
+    assert_eq!((w.label.as_str(), w.layout, w.title.as_str(), w.create), ("main", Layout::Shell, "Starter", true));
+    assert_eq!((w.size(), w.min_size()), ((1100.0, 720.0), (1050.0, 640.0)));
+    assert!(DEF.config.get().tray.is_none());
+}
+
+/// A config or def the shell can't mount fails here, before it ships.
+#[test]
+fn its_def_checks_out() {
+    DEF.check();
 }
 
 #[test]

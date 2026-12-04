@@ -141,7 +141,7 @@ fn about_shows_the_apps_name_and_version() {
     let mut rt = runtime();
     open_settings(&mut rt);
     click(&mut rt, "settings-nav-about");
-    for words in [TEST_DEF.name, TEST_DEF.version] {
+    for words in [TEST_DEF.name(), TEST_DEF.version] {
         assert!(has_text(&rt, words), "{words} in {:?}", texts(&rt));
     }
 }
@@ -150,7 +150,7 @@ fn about_shows_the_apps_name_and_version() {
 #[test]
 fn the_shell_says_the_apps_own_name() {
     let mut rt = runtime();
-    assert!(has_text(&rt, TEST_DEF.name), "the sidebar: {:?}", texts(&rt));
+    assert!(has_text(&rt, TEST_DEF.name()), "the sidebar: {:?}", texts(&rt));
     open_settings(&mut rt);
     let expect = [("general", None), ("appearance", Some("How Quokka looks")), ("appearance", Some("instead of Quokka's")), ("plugins", Some("to Quokka")), ("about", None)];
     for (page, words) in expect {

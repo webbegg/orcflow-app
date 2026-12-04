@@ -57,12 +57,7 @@ pub fn set_locale(id: &str) -> bool {
 /// Starter.
 pub static DEF: AppDef = AppDef {
     config: Config::new(include_str!("../orcflow.json")),
-    id: "orcflow-starter",
-    name: "Starter",
     version: env!("CARGO_PKG_VERSION"),
-    title: "Starter",
-    window_size: (1100.0, 720.0),
-    min_size: (1050.0, 640.0),
     scenes: SCENES,
     bundled: Vec::new,
     features: &[&Starter],

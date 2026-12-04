@@ -111,7 +111,7 @@ pub fn appearance(s: &App, p: &Pal, layer: &mut Vec<El>) -> El {
             p,
             "system-titlebar",
             t!("settings.system_titlebar"),
-            &t!("settings.system_titlebar.desc", name = s.def.name),
+            &t!("settings.system_titlebar.desc", name = s.def.name()),
             switch(p, "system-titlebar", s.settings.system_titlebar, |s| s.change_settings(|p| p.system_titlebar = !p.system_titlebar)),
         ),
     ];
@@ -135,7 +135,7 @@ pub fn appearance(s: &App, p: &Pal, layer: &mut Vec<El>) -> El {
         p,
         "settings-appearance",
         t!("settings.appearance"),
-        &t!("settings.appearance.desc", name = s.def.name),
+        &t!("settings.appearance.desc", name = s.def.name()),
         vec![section(p, "appearance-list", None, look), section(p, "fonts-list", Some(t!("settings.fonts")), fonts)],
     )
 }
@@ -163,7 +163,7 @@ pub fn about(s: &App, p: &Pal) -> El {
             .key("about-app")
             .py(16.0)
             .gap(4.0)
-            .child(text(s.def.name).font(UI_MED).color(p.text))
+            .child(text(s.def.name()).font(UI_MED).color(p.text))
             .child(text(version).key("about-version").font(UI).color(p.muted).selectable(true)),
         col()
             .key("about-license")

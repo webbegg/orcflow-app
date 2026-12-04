@@ -35,7 +35,7 @@ pub fn build(def: &AppDef) -> Kernel<App> {
     let mut ids = Vec::new();
     let app = def.features.iter().map(|f| *f as &dyn Feature<App>);
     for feature in features().into_iter().chain(app) {
-        assert!(!ids.contains(&feature.id()), "feature id {:?} is taken: give {}'s feature another", feature.id(), def.name);
+        assert!(!ids.contains(&feature.id()), "feature id {:?} is taken: give {}'s feature another", feature.id(), def.name());
         ids.push(feature.id());
         b.with_feature(feature);
     }
