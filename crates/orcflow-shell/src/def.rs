@@ -37,6 +37,10 @@ pub struct AppDef {
     pub views: &'static [View],
     /// The app's own Settings pages, in the rail after the shell's and before About.
     pub settings_pages: &'static [SettingsPage],
+    /// Hands the app's own string catalog the language the Language setting chose (an id from
+    /// the shell's catalog), each time it is applied; returns whether the app's language changed,
+    /// so cached text redraws. A catalog without that language falls back to its source one.
+    pub set_locale: Option<fn(&str) -> bool>,
 }
 
 /// A Settings page of the app. Draw its rows with [`settings::widgets`](crate::settings::widgets)
