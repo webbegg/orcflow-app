@@ -9,6 +9,7 @@
 
 use std::cell::Cell;
 
+use orcflow_ui::palette::Pal;
 use rune::{Chrome, ChromeInsets, Color, Titlebar};
 
 /// The titlebar the window declares: 44 pt on Windows and Linux, the sidebar header's 48 on macOS.
@@ -83,6 +84,12 @@ impl WindowChrome {
     pub fn sidebar_header(&self) -> bool {
         self.row_h == 0.0
     }
+}
+
+/// The caption buttons' symbols in `p` (`Cx::caption_color`): a system contrast theme draws
+/// them in its text colour, as Desktop's `window-text`; any other theme in [`caption_color`].
+pub fn caption_ink(p: &Pal) -> Color {
+    if p.forced { p.text } else { caption_color(p.bg_deep) }
 }
 
 /// Caption button symbols: white over a dark titlebar, black over a light one.

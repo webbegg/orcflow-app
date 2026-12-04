@@ -34,7 +34,7 @@ use rune::{Cx, El, col, el, row};
 
 use crate::App;
 use crate::config::Layout;
-use chrome::{caption_color, chrome, set_chrome};
+use chrome::{caption_ink, chrome, set_chrome};
 
 pub const PANEL_RADIUS: f32 = 10.0;
 const PANEL_INSET: f32 = 8.0;
@@ -81,7 +81,7 @@ fn window(s: &App, cx: &mut Cx<App>, layout: Layout) -> El {
     } else {
         cx.titlebar_height(chrome::titlebar_height(zoom));
     }
-    cx.caption_color(caption_color(p.bg_deep));
+    cx.caption_color(caption_ink(p));
     cx.foreground(p.text);
     set_chrome(cx.chrome_insets(), zoom);
 

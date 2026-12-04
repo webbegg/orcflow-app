@@ -96,6 +96,16 @@ fn the_window_opens_with_the_titlebar_of_the_saved_zoom() {
     }
 }
 
+/// The caption buttons' symbols: a system contrast theme's text colour (Desktop's
+/// `window-text`), else white or black, whichever reads over the titlebar.
+#[test]
+fn the_caption_buttons_take_a_contrast_themes_text_colour() {
+    let mut p = *orcflow_ui::palette::pal(true);
+    assert_eq!(chrome::caption_ink(&p), chrome::caption_color(p.bg_deep), "a plain theme");
+    (p.forced, p.text) = (true, p.accent);
+    assert_eq!(chrome::caption_ink(&p), p.accent, "the contrast theme");
+}
+
 /// Whether a press at `(x, y)` that then moves asks Rune to move the window.
 fn drags_window(rt: &mut Runtime<App>, x: f32, y: f32) -> bool {
     rt.pointer_move(x, y);
