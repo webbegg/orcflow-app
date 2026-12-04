@@ -169,12 +169,20 @@ pub fn run(def: &'static AppDef) {
         Some(bar) => app.titlebar(bar).chrome(shell::chrome::LAUNCH_CHROME),
         None => app,
     };
-    let tray = plan.tray.then(|| tray::start(def, app.handle())).and_then(|started| {
-        started.map_err(|e| eprintln!("{}: the menu-bar icon couldn't start ({e}); running as a window app", def.id())).ok()
-    });
-    // Never left unreachable: without its icon the app is a plain window app.
-    let plan = plan.tray_started(tray.is_some());
-    let mut app = app.on_close(|s, _| prefs::on_close(s)).on_quit(|s, _| prefs::on_close(s));
+    if plan.tray {
+        // Once the app runs: macOS makes a menu-bar item only then (before, it aborts).
+        let handle = app.handle();
+        app.handle().update(move |s, _| tray::start_on(s, def, handle, plan));
+    }
+    let mut app = app
+        .on_close(|s, tx| {
+            prefs::on_close(s);
+            // Never left unreachable: without its icon the app is a plain window app.
+            if tray::quits_on_close(s) {
+                tx.quit();
+            }
+        })
+        .on_quit(|s, _| prefs::on_close(s));
     if !plan.open {
         app = app.windowless();
     }
@@ -186,5 +194,4 @@ pub fn run(def: &'static AppDef) {
         app = app.accessory().standard_menus();
     }
     app.run();
-    drop(tray);
 }

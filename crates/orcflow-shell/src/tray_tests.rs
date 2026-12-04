@@ -5,7 +5,8 @@
 use rune::{TrayEvent, TrayIcon, TrayItem};
 
 use crate::testing::*;
-use crate::tray::{Action, action, apply, icon, items, on_event, start};
+use crate::launch::{Fallback, plan};
+use crate::tray::{Action, action, apply, failed, icon, items, on_event, quits_on_close, start};
 use crate::{App, AppDef, Config};
 
 /// The test app with a tray: open the window, toggle the sidebar, a line, quit.
@@ -21,6 +22,17 @@ static TRAYED: AppDef = AppDef {
     tray_icon: Some(include_bytes!("test-tray.png")),
     ..BASE
 };
+
+/// The tray starts once the app runs (macOS has no menu bar for it before); when it fails
+/// then, the app falls back to a window app whose window closing quits it.
+#[test]
+fn a_tray_that_failed_once_running_makes_closing_quit() {
+    let mut s = App::new(&TRAYED);
+    assert!(!quits_on_close(&s), "a tray app keeps running when its window closes");
+    let planned = plan(TRAYED.config.get(), false);
+    assert_eq!(failed(&mut s, planned, "no status bar"), Fallback { open: false, dock_icon: false });
+    assert!(quits_on_close(&s), "without its tray, closing quits");
+}
 
 #[test]
 fn the_menu_is_the_configs_in_order() {

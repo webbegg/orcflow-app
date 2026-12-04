@@ -31,9 +31,19 @@ impl Launch {
         Self { open: true, keep_running: false, accessory: false, tray: false }
     }
 
-    /// The launch once the tray was tried: as planned if it `started` (or none was asked for),
-    /// else [`without_tray`](Launch::without_tray).
-    pub fn tray_started(self, started: bool) -> Self {
-        if self.tray && !started { self.without_tray() } else { self }
+    /// What brings the app to [`without_tray`](Launch::without_tray) when its tray fails once
+    /// the app runs (the tray can only start then: macOS has no menu bar before). Closing its
+    /// window then quits it ([`tray::quits_on_close`](crate::tray::quits_on_close)).
+    pub fn fallback(self) -> Fallback {
+        Fallback { open: !self.open, dock_icon: self.accessory }
     }
+}
+
+/// What [`Launch::fallback`] does on a running app.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Fallback {
+    /// Open the window, which didn't open at launch.
+    pub open: bool,
+    /// Bring back the Dock icon (macOS) the app launched without.
+    pub dock_icon: bool,
 }

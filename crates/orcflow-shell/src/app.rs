@@ -43,6 +43,8 @@ pub struct App {
     /// Seconds since start, as the last poll saw them.
     pub clock: f64,
     pub plugins: crate::plugins::Plugins,
+    /// The menu-bar icon, once [`run`](crate::run) started it ([`crate::tray`]).
+    pub tray: crate::tray::Status,
 }
 
 /// The test app ([`TEST_DEF`](crate::testing::TEST_DEF)), in memory.
@@ -73,6 +75,7 @@ impl App {
             sidebar_drag: Resize::Idle,
             clock: 0.0,
             plugins: crate::plugins::Plugins::new(def, Vec::new(), None),
+            tray: crate::tray::Status::None,
         };
         // A `"settings"` window is its settings, from the first frame.
         if crate::settings::fills_window(&app) {

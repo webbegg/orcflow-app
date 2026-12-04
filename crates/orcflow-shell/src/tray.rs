@@ -4,6 +4,7 @@
 use rune::{AppHandle, Tray, TrayEvent, TrayIcon, TrayItem, TraySpec, Tx};
 
 use crate::config::{AppConfig, MenuItem};
+use crate::launch::{Fallback, Launch};
 use crate::{App, AppDef};
 
 /// A menu item's id: `tray-<index in the config's menu>`.
@@ -57,6 +58,48 @@ pub fn on_event(config: &'static AppConfig, event: &TrayEvent) -> Option<Action>
 /// no such enabled command.
 pub fn apply(s: &mut App, tx: &mut Tx, command: &str) -> bool {
     crate::commands::run(s, command, tx)
+}
+
+/// The app's menu-bar icon, kept in its state ([`App::tray`]) for the app's life.
+#[derive(Default)]
+pub enum Status {
+    /// None asked for, or not started yet.
+    #[default]
+    None,
+    Running(Tray),
+    /// It couldn't start: the app runs as a window app ([`failed`]).
+    Failed,
+}
+
+/// Starts `def`'s tray on the running app `s` ([`run`](crate::run) asks for it once the app
+/// runs: macOS makes a menu-bar item only once the app is up), and keeps it there; when it
+/// can't, falls back as [`failed`] says.
+pub fn start_on(s: &mut App, def: &'static AppDef, app: AppHandle<App>, plan: Launch) {
+    match start(def, app.clone()) {
+        Ok(tray) => s.tray = Status::Running(tray),
+        Err(e) => {
+            let fallback = failed(s, plan, &e);
+            if fallback.dock_icon {
+                app.set_dock_icon(true);
+            }
+            if fallback.open {
+                app.open();
+            }
+        }
+    }
+}
+
+/// The app `s` lost its tray (`why`): says so, marks it so closing its window quits
+/// ([`quits_on_close`]), and returns what else brings it back as a window app.
+pub fn failed(s: &mut App, plan: Launch, why: &str) -> Fallback {
+    eprintln!("{}: the menu-bar icon couldn't start ({why}); running as a window app", s.def.id());
+    s.tray = Status::Failed;
+    plan.fallback()
+}
+
+/// Whether closing the window quits the app though it launched to keep running: its tray failed.
+pub fn quits_on_close(s: &App) -> bool {
+    matches!(s.tray, Status::Failed)
 }
 
 /// Starts `def`'s menu-bar icon, its clicks going to the app through `app`; keep it for the
