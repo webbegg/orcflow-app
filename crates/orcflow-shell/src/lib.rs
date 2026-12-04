@@ -6,15 +6,17 @@
 //!
 //! Start from `apps/starter`, the smallest complete app, by copying it to `apps/<name>` (the
 //! workspace takes every folder in `apps/`, so the copy must build), then rename its package
-//! and binary in `Cargo.toml` and its [`AppDef`] in `src/lib.rs`: a new `id` above all, since
-//! two apps with one id share their settings and plugin folders. `main.rs` stays one line:
-//! `orcflow_shell::run(&my_app::DEF)`.
+//! and binary in `Cargo.toml`, its [`AppDef`] in `src/lib.rs`, and its `orcflow.json`: a new
+//! `id` above all, since two apps with one id share their settings and plugin folders.
+//! `main.rs` stays one line: `orcflow_shell::run(&my_app::DEF)`.
 //!
-//! What an app declares in its [`AppDef`]:
+//! What an app mounts is in its `orcflow.json`, next to its `Cargo.toml` and built in with
+//! `Config::new(include_str!("../orcflow.json"))` ([`config`]): `id` names its settings folder
+//! (`<config>/<id>/settings.json`), plugin folders, log lines and threads; `name` is what the
+//! sidebar, About and the shell's messages call it; `windows` holds its one window (layout,
+//! title, sizes). What it brings stays in its [`AppDef`]:
 //!
-//! - **Who it is**: `id` names its settings folder (`<config>/<id>/settings.json`), plugin
-//!   folders, log lines and threads; `name` and `version` are what the sidebar, About and the
-//!   shell's messages say; `title` and the sizes set up the window.
+//! - **Version** (`version`), shown in About.
 //! - **Features** (`features`): [`orcflow_kernel::Feature`]s registered after the shell's.
 //!   Keep the app's state in kernel slots they register
 //!   ([`orcflow_kernel::Slot`], read with `s.kernel.slots.get(&SLOT)`), and add commands; a
@@ -42,6 +44,9 @@
 
 pub mod app;
 pub mod commands;
+pub mod config;
+#[cfg(test)]
+mod config_tests;
 pub mod def;
 #[cfg(test)]
 mod def_tests;
@@ -61,6 +66,7 @@ pub mod views;
 mod views_tests;
 
 pub use app::App;
+pub use config::Config;
 pub use def::{AppDef, Scene, SearchRow, SettingsPage, View};
 // The shell's tests size their runtimes as the test app's window.
 #[cfg(test)]
@@ -70,13 +76,14 @@ use rune::AppSpec;
 /// The window `def` describes, with the shell's hooks. Its `init` panics: the first state
 /// comes from [`app()`], so start the app through it (or [`run`]), not from this spec alone.
 pub fn spec(def: &'static AppDef) -> AppSpec<App> {
+    let window = def.window();
     AppSpec {
-        min_size: Some(def.min_size),
+        min_size: Some(window.min_size()),
         scenes: def.scenes,
         setup: Some(tick::setup),
         poll: Some(tick::poll),
         on_key: Some(shell::keys::on_key),
-        ..AppSpec::new(def.title, def.window_size, unlaunched, shell::view)
+        ..AppSpec::new(&window.title, window.size(), unlaunched, shell::view)
     }
 }
 
@@ -99,7 +106,7 @@ fn with_hooks(spec: AppSpec<App>) -> rune::App<App> {
 /// Runs the app `def` describes until it quits.
 pub fn run(def: &'static AppDef) {
     // The frame is chosen when the window opens, so the preference is read before `init`.
-    let settings = orcflow_settings::default_path(def.id).map(|p| orcflow_settings::Store::open(&p).1).unwrap_or_default();
+    let settings = orcflow_settings::default_path(def.id()).map(|p| orcflow_settings::Store::open(&p).1).unwrap_or_default();
     let app = app(def);
     // The app draws its own titlebar: no native bar over the theme (GNOME's grey one included).
     let app = match shell::chrome::launch_titlebar(&settings) {

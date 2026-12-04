@@ -52,7 +52,7 @@ fn save(s: &mut App, now: f64, tx: &mut Tx) -> bool {
 
 fn flush(s: &mut App) {
     if let Err(e) = s.store.flush(&s.settings) {
-        eprintln!("{}: couldn't save settings: {e}", s.def.id);
+        eprintln!("{}: couldn't save settings: {e}", s.def.id());
     }
 }
 

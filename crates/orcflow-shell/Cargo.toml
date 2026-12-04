@@ -19,6 +19,7 @@ orcflow-window-list = { path = "../orcflow-window-list" }
 rune.workspace = true
 rune-kit.workspace = true
 rune-psychoscript.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 rune-theme-opencode.workspace = true
 

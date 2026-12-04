@@ -8,6 +8,7 @@ use orcflow_shell::plugins::Plugins;
 use orcflow_shell::plugins::windows::{Lister, Snapshot, Window};
 use orcflow_shell::settings::{Page, search, state};
 use orcflow_shell::testing::*;
+use orcflow_shell::config::Layout;
 use orcflow_shell::{App, spec};
 use rune::{Key, Runtime};
 
@@ -19,7 +20,22 @@ fn orcflow_with(plugins: Vec<Plugin>) -> App {
 /// Orcflow keeps its name, version and settings folder (`…/orcflow/settings.json`).
 #[test]
 fn orcflow_is_orcflow() {
-    assert_eq!((DEF.id, DEF.name, DEF.title, DEF.version), ("orcflow", "Orcflow", "Orcflow", env!("CARGO_PKG_VERSION")));
+    assert_eq!((DEF.id(), DEF.name(), DEF.version), ("orcflow", "Orcflow", env!("CARGO_PKG_VERSION")));
+}
+
+/// Its `orcflow.json`: one shell window, 1280×800, no smaller than 1050×640.
+#[test]
+fn its_config_mounts_one_shell_window() {
+    let w = DEF.window();
+    assert_eq!((w.label.as_str(), w.layout, w.title.as_str(), w.create), ("main", Layout::Shell, "Orcflow", true));
+    assert_eq!((w.size(), w.min_size()), ((1280.0, 800.0), (1050.0, 640.0)));
+    assert!(DEF.config.get().tray.is_none());
+}
+
+/// A config or def the shell can't mount fails here, before it ships.
+#[test]
+fn its_def_checks_out() {
+    DEF.check();
 }
 
 /// The window won't shrink narrower than settings' side list beside a comfortable page, and no

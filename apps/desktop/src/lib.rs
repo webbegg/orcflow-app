@@ -4,24 +4,19 @@
 #![forbid(unsafe_code)]
 
 use orcflow_plugin::{Plugin, Tier};
-use orcflow_shell::{AppDef, Scene, settings, shell};
+use orcflow_shell::{AppDef, Config, Scene, settings, shell};
 
 /// Orcflow.
 pub static DEF: AppDef = AppDef {
-    id: "orcflow",
-    name: "Orcflow",
+    config: Config::new(include_str!("../orcflow.json")),
     version: env!("CARGO_PKG_VERSION"),
-    title: "Orcflow",
-    window_size: (1280.0, 800.0),
-    // Wide enough for settings' side list beside a comfortable page; short enough for a 768 pt
-    // screen, since Rune doesn't fit the minimum to the screen.
-    min_size: (1050.0, 640.0),
     scenes: SCENES,
     bundled,
     features: &[],
     views: &[],
     settings_pages: &[],
     set_locale: None,
+    tray_icon: None,
 };
 
 /// The plugins built into Orcflow.
