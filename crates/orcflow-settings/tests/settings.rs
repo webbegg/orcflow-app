@@ -262,6 +262,51 @@ fn load_issue_a_value_that_doesnt_survive_reading_is_kept() {
 }
 
 #[test]
+fn load_issue_a_value_the_app_adjusts_is_kept_before_the_first_save() {
+    let path = temp_path();
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let original = br#"{ "leaderKey": "f2", "zoom": 1.5 }"#;
+    fs::write(&path, original).unwrap();
+    let (mut store, mut s) = Store::open(&path);
+    assert_eq!(store.load_issue(), None, "the file itself reads clean");
+
+    s.leader_key = Settings::default().leader_key;
+    store.adjusted("leaderKey");
+    assert!(store.load_issue().is_some_and(|why| why.contains("leaderKey")), "{:?}", store.load_issue());
+    assert_eq!(files_beside(&path), ["settings.json"], "adjusting writes nothing");
+
+    s.zoom = 1.2;
+    store.touch(0.0);
+    assert!(store.flush(&s).unwrap());
+    assert_eq!(fs::read(backup_of(&path).expect("a backup")).unwrap(), original, "the original bytes");
+    assert_eq!(read(&path)["leaderKey"], json!("ctrl+a"));
+}
+
+#[test]
+fn load_issue_an_adjustment_joins_an_earlier_issue() {
+    let path = temp_path();
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, br#"{ "zoom": "big", "leaderKey": "f2" }"#).unwrap();
+    let (mut store, _) = Store::open(&path);
+    store.adjusted("leaderKey");
+    let why = store.load_issue().unwrap();
+    assert!(why.contains("zoom") && why.contains("leaderKey"), "{why}");
+}
+
+#[test]
+fn load_issue_an_adjustment_without_a_file_is_noted_and_nothing_is_kept() {
+    let mut store = Store::memory();
+    store.adjusted("leaderKey");
+    assert!(store.load_issue().is_some());
+    let path = temp_path();
+    let (mut store, s) = Store::open(&path);
+    store.adjusted("leaderKey");
+    store.touch(0.0);
+    assert!(store.flush(&s).unwrap(), "a missing file is just written");
+    assert_eq!(files_beside(&path), ["settings.json"]);
+}
+
+#[test]
 fn load_issue_none_for_a_clean_or_missing_file() {
     for text in [r#"{ "zoom": 1 }"#, "{}", r#"{ "scheme": "light", "futureFlag": [1] }"#] {
         let path = temp_path();

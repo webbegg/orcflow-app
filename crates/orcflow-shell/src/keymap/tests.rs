@@ -299,9 +299,16 @@ fn a_stored_leader_that_cant_lead_is_dropped_on_open() {
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("settings.json");
     std::fs::write(&path, r#"{"leaderKey":"f2"}"#).unwrap();
-    assert_eq!(App::open(&TEST_DEF, &path).settings.leader_key, "ctrl+a");
+    let app = App::open(&TEST_DEF, &path);
+    assert_eq!(app.settings.leader_key, "ctrl+a");
+    let why = app.store.load_issue();
+    assert!(why.is_some_and(|w| w.contains("leaderKey")), "told, and kept before the first save: {why:?}");
+    let rt = runtime_with(app, true);
+    assert!(has_text(&rt, "Some settings couldn't be read"), "{:?}", texts(&rt));
     std::fs::write(&path, r#"{"leaderKey":"alt+x"}"#).unwrap();
-    assert_eq!(App::open(&TEST_DEF, &path).settings.leader_key, "alt+x");
+    let app = App::open(&TEST_DEF, &path);
+    assert_eq!(app.settings.leader_key, "alt+x");
+    assert_eq!(app.store.load_issue(), None);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
