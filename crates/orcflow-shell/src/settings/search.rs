@@ -101,10 +101,10 @@ pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
         return true;
     }
     if now < fade_at {
-        tx.wake_at(fade_at);
+        crate::tick::wake_in(tx, now, fade_at);
         return false;
     }
-    tx.wake_at(end_at);
+    crate::tick::wake_in(tx, now, end_at);
     if r.fading {
         return false;
     }
@@ -167,7 +167,7 @@ pub fn index(s: &App) -> Vec<Entry> {
     }
     for &(page, row, title, description, keywords) in ROWS {
         // General leaves it out where there is no sidebar.
-        if row == "sidebar-on-launch" && super::fills_window(s) {
+        if row == "sidebar-on-launch" && !crate::shell::has_sidebar(s) {
             continue;
         }
         out.push(Entry {
@@ -319,7 +319,7 @@ pub fn open(s: &mut App, e: &Entry, tx: &mut Tx) {
             let at = s.clock;
             state_mut(s).find.reveal = Some(Reveal { row: row.clone(), at, fading: false });
             tx.scroll_center(row.clone());
-            tx.wake_at(at + LIT_S);
+            tx.wake_after(std::time::Duration::from_secs_f64(LIT_S));
         }
         None => {
             leave(s);

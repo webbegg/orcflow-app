@@ -26,8 +26,8 @@ pub fn general(s: &App, p: &Pal, layer: &mut Vec<El>) -> El {
         t!("settings.language.desc"),
         select(s, p, "settings-language", t!("settings.language"), languages, language, pick_language, layer),
     )];
-    // A `"settings"` window has no sidebar to show at launch.
-    if !super::fills_window(s) {
+    // An app whose only window is its settings has no sidebar to show at launch.
+    if crate::shell::has_sidebar(s) {
         rows.push(setting(
             p,
             "sidebar-on-launch",

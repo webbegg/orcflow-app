@@ -8,7 +8,9 @@
 //! - one main view, [`home`], in the sidebar and open at launch;
 //! - one feature, [`Starter`]: its state in a kernel slot ([`STATE`]) and a command with a
 //!   shortcut that opens the view;
-//! - one Settings page, [`settings_page`], whose row settings search and the palette find;
+//! - its settings in a window of their own beside the main one (`orcflow.json`'s second window,
+//!   opened by `mod+,`), with one page of its own, [`settings_page`], whose row settings search
+//!   and the palette find;
 //! - a `--snap` scene, `home`, and headless tests in `tests/`.
 
 #![forbid(unsafe_code)]

@@ -217,7 +217,11 @@ pub fn start(def: &'static AppDef, app: AppHandle<App>, shown: &Shown) -> Result
     let icon = icon(def).ok_or("its icon isn't a PNG the shell can read")?;
     let spec = TraySpec::new(def.id(), def.name(), icon).tooltip(shown.tooltip.as_str()).menu(shown.menu.clone());
     let tray = Tray::new(spec, move |event| match (on_event(config, &event), event) {
-        // A Wayland tray host hands over a token that lets the window take focus.
+        // The settings window beside the main one opens from the app's state.
+        (Some(Action::Open(label)), _) if config.settings_window().is_some_and(|w| w.label == label) => {
+            app.update(crate::windows::open_settings);
+        }
+        // A Wayland tray host hands over a token that lets the main window take focus.
         (Some(Action::Open(_)), TrayEvent::Activate { token: Some(token) }) => app.activate(token),
         (Some(Action::Open(_)), _) => app.open(),
         (Some(Action::Command(id)), _) => app.update(move |s, tx| {
