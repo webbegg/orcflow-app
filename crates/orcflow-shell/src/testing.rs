@@ -5,7 +5,7 @@
 use orcflow_plugin::{Plugin, Tier};
 use rune::{Color, Env, Key, KeyEvent, Mods, Runtime};
 
-use crate::{App, AppDef};
+use crate::{App, AppDef, Config};
 
 /// [`TEST_DEF`]'s window size.
 pub const WINDOW_SIZE: (f32, f32) = (1280.0, 800.0);
@@ -16,6 +16,9 @@ pub static TEST_DEF: AppDef = BASE;
 /// [`TEST_DEF`] as a `const`, for a test app that changes a field: `AppDef { features: …, ..BASE }`.
 /// Orcflow's window sizes, one built-in plugin (`sample`), nothing else of its own.
 pub const BASE: AppDef = AppDef {
+    config: Config::new(
+        r#"{"format": 1, "id": "quokka", "name": "Quokka", "windows": [{"label": "main", "layout": "shell", "title": "Quokka", "width": 1280, "height": 800, "minWidth": 1050, "minHeight": 640}]}"#,
+    ),
     id: "quokka",
     name: "Quokka",
     version: "9.8.7",
@@ -28,6 +31,7 @@ pub const BASE: AppDef = AppDef {
     views: &[],
     settings_pages: &[],
     set_locale: None,
+    tray_icon: None,
 };
 
 fn sample() -> Vec<Plugin> {

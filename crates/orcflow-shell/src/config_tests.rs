@@ -1,0 +1,145 @@
+//! `orcflow.json`: what it says, its defaults, and the configs the shell can't mount.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use crate::config::{Config, Layout, MenuItem, parse};
+
+/// `windows` and `tray` as given, in an otherwise complete config.
+fn with(windows: &str, tray: &str) -> String {
+    let tray = if tray.is_empty() { String::new() } else { format!(r#", "tray": {tray}"#) };
+    format!(r#"{{"format": 1, "id": "quokka", "name": "Quokka", "windows": {windows}{tray}}}"#)
+}
+
+const MAIN: &str = r#"[{"label": "main", "layout": "shell", "title": "Quokka", "width": 1280, "height": 800}]"#;
+
+/// Why `text` can't be mounted.
+fn problem(text: &str) -> String {
+    let problem = parse(text).expect_err("a config the shell can't mount");
+    assert!(problem.starts_with("orcflow.json: "), "{problem}");
+    problem
+}
+
+/// A tray with one menu item, beside [`MAIN`].
+fn item(item: &str) -> String {
+    problem(&with(MAIN, &format!(r#"{{"menu": [{item}]}}"#)))
+}
+
+#[test]
+fn a_full_config_reads_as_written() {
+    let text = with(
+        r#"[{"label": "prefs", "layout": "settings", "title": "Prefs", "width": 600, "height": 400, "minWidth": 500, "minHeight": 300, "create": false}]"#,
+        r#"{"title": "Q", "tooltip": "Quokka", "iconIsTemplate": false, "menu": [
+            {"title": "Settings…", "open": "prefs"},
+            {"title": "Hop", "command": "hop.hop"},
+            {"separator": true},
+            {"title": "Quit", "quit": true}
+        ]}"#,
+    );
+    let c = parse(&text).unwrap();
+    assert_eq!((c.format, c.id.as_str(), c.name.as_str()), (1, "quokka", "Quokka"));
+    let w = c.window();
+    assert_eq!((w.label.as_str(), w.layout, w.title.as_str(), w.create), ("prefs", Layout::Settings, "Prefs", false));
+    assert_eq!((w.size(), w.min_size()), ((600.0, 400.0), (500.0, 300.0)));
+    let tray = c.tray.as_ref().unwrap();
+    assert_eq!((tray.title.as_str(), tray.tooltip.as_str(), tray.icon_is_template), ("Q", "Quokka", false));
+    assert_eq!(
+        tray.menu,
+        [
+            MenuItem::Open { title: "Settings…".into(), window: "prefs".into() },
+            MenuItem::Command { title: "Hop".into(), id: "hop.hop".into() },
+            MenuItem::Separator,
+            MenuItem::Quit { title: "Quit".into() },
+        ]
+    );
+}
+
+#[test]
+fn left_out_fields_take_their_defaults() {
+    let c = parse(&with(MAIN, r#"{"menu": []}"#)).unwrap();
+    let w = c.window();
+    assert!(w.create, "the window opens at launch");
+    assert_eq!(w.min_size(), w.size(), "no minimum: the window's own size");
+    let tray = c.tray.as_ref().unwrap();
+    assert_eq!((tray.title.as_str(), tray.tooltip.as_str(), tray.icon_is_template), ("", "", true));
+    assert!(parse(&with(MAIN, "")).unwrap().tray.is_none());
+}
+
+#[test]
+fn one_minimum_side_defaults_alone() {
+    let c = parse(&with(r#"[{"label": "main", "layout": "shell", "title": "Q", "width": 900, "height": 700, "minWidth": 800}]"#, "")).unwrap();
+    assert_eq!(c.window().min_size(), (800.0, 700.0));
+}
+
+#[test]
+fn text_that_isnt_json_is_refused() {
+    assert!(problem("{\"format\": 1,").contains("EOF"), "names the problem");
+}
+
+#[test]
+fn an_unknown_field_is_refused() {
+    assert!(problem(&with(MAIN, "").replace(r#""id""#, r#""colour": "red", "id""#)).contains("unknown field `colour`"));
+    let w = r#"[{"label": "main", "layout": "shell", "title": "Q", "width": 1, "height": 1, "resizable": true}]"#;
+    assert!(problem(&with(w, "")).contains("unknown field `resizable`"));
+}
+
+#[test]
+fn only_format_1_is_read() {
+    let p = problem(&with(MAIN, "").replace(r#""format": 1"#, r#""format": 2"#));
+    assert!(p.contains("format 2"), "{p}");
+}
+
+#[test]
+fn exactly_one_window_is_supported() {
+    assert!(problem(&with("[]", "")).contains("only one window is supported for now"));
+    let two = MAIN.replace(']', &format!(", {}", &MAIN[1..]));
+    assert!(problem(&with(&two, "")).contains("only one window is supported for now"));
+}
+
+#[test]
+fn an_unknown_layout_is_refused() {
+    let p = problem(&with(&MAIN.replace(r#""shell""#, r#""tabs""#), ""));
+    assert!(p.contains("unknown variant `tabs`"), "{p}");
+}
+
+#[test]
+fn a_window_nothing_could_open_is_refused() {
+    let hidden = MAIN.replace(r#""height": 800"#, r#""height": 800, "create": false"#);
+    let p = problem(&with(&hidden, ""));
+    assert!(p.contains(r#""create": false"#) && p.contains("nothing could ever open it"), "{p}");
+    assert!(parse(&with(&hidden, r#"{"menu": [{"title": "Open", "open": "main"}]}"#)).is_ok(), "the tray opens it");
+}
+
+#[test]
+fn a_tray_item_opens_only_a_window_the_config_has() {
+    let p = item(r#"{"title": "Settings…", "open": "prefs"}"#);
+    assert!(p.contains(r#""prefs""#) && p.contains("no window"), "{p}");
+}
+
+#[test]
+fn a_tray_item_is_exactly_one_shape() {
+    for shape in [
+        r#"{"title": "Both", "open": "main", "command": "hop.hop"}"#,
+        r#"{"title": "Neither"}"#,
+        r#"{"title": "Quit", "quit": false}"#,
+        r#"{"separator": false}"#,
+        r#"{"title": "Line", "separator": true}"#,
+        r#"{"open": "main"}"#,
+    ] {
+        let p = item(shape);
+        assert!(p.contains("a tray menu item is exactly one of"), "{shape}: {p}");
+    }
+}
+
+#[test]
+fn a_config_is_parsed_once() {
+    static TEXT: &str = r#"{"format": 1, "id": "once", "name": "Once", "windows": [{"label": "main", "layout": "shell", "title": "Once", "width": 10, "height": 10}]}"#;
+    let config = Config::new(TEXT);
+    assert!(std::ptr::eq(config.get(), config.get()));
+    assert_eq!(config.get().id, "once");
+}
+
+#[test]
+#[should_panic(expected = "orcflow.json: 0 windows: only one window is supported for now")]
+fn reading_a_config_the_shell_cant_mount_stops_the_app() {
+    Config::new(r#"{"format": 1, "id": "q", "name": "Q", "windows": []}"#).get();
+}

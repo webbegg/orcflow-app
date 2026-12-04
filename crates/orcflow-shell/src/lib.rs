@@ -42,6 +42,9 @@
 
 pub mod app;
 pub mod commands;
+pub mod config;
+#[cfg(test)]
+mod config_tests;
 pub mod def;
 #[cfg(test)]
 mod def_tests;
@@ -61,6 +64,7 @@ pub mod views;
 mod views_tests;
 
 pub use app::App;
+pub use config::Config;
 pub use def::{AppDef, Scene, SearchRow, SettingsPage, View};
 // The shell's tests size their runtimes as the test app's window.
 #[cfg(test)]

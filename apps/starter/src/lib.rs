@@ -15,7 +15,7 @@
 
 use orcflow_kernel::{CommandEntry, CommandTitle, Feature, KernelBuilder, Slot};
 use orcflow_shell::settings::{self, Page, widgets};
-use orcflow_shell::{App, AppDef, Scene, SearchRow, SettingsPage, View, views};
+use orcflow_shell::{App, AppDef, Config, Scene, SearchRow, SettingsPage, View, views};
 use orcflow_ui::palette::Pal;
 use orcflow_ui::style::{H2, UI};
 use rune::{Cx, El, col, text};
@@ -56,6 +56,7 @@ pub fn set_locale(id: &str) -> bool {
 
 /// Starter.
 pub static DEF: AppDef = AppDef {
+    config: Config::new(include_str!("../orcflow.json")),
     id: "orcflow-starter",
     name: "Starter",
     version: env!("CARGO_PKG_VERSION"),
@@ -73,6 +74,7 @@ pub static DEF: AppDef = AppDef {
         render: settings_page,
     }],
     set_locale: Some(set_locale),
+    tray_icon: None,
 };
 
 /// Named starting states for `--snap out.png --scene NAME`.

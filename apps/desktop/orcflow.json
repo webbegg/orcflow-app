@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "id": "orcflow",
+  "name": "Orcflow",
+  "windows": [
+    {
+      "label": "main",
+      "layout": "shell",
+      "title": "Orcflow",
+      "width": 1280,
+      "height": 800,
+      "minWidth": 1050,
+      "minHeight": 640
+    }
+  ]
+}

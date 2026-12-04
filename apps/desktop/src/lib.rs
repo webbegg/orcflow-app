@@ -4,10 +4,11 @@
 #![forbid(unsafe_code)]
 
 use orcflow_plugin::{Plugin, Tier};
-use orcflow_shell::{AppDef, Scene, settings, shell};
+use orcflow_shell::{AppDef, Config, Scene, settings, shell};
 
 /// Orcflow.
 pub static DEF: AppDef = AppDef {
+    config: Config::new(include_str!("../orcflow.json")),
     id: "orcflow",
     name: "Orcflow",
     version: env!("CARGO_PKG_VERSION"),
@@ -22,6 +23,7 @@ pub static DEF: AppDef = AppDef {
     views: &[],
     settings_pages: &[],
     set_locale: None,
+    tray_icon: None,
 };
 
 /// The plugins built into Orcflow.

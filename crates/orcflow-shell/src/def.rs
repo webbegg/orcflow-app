@@ -5,7 +5,7 @@ use orcflow_plugin::Plugin;
 use orcflow_ui::palette::Pal;
 use rune::{Cx, El};
 
-use crate::App;
+use crate::{App, Config};
 
 /// A named starting state for `--snap out.png --scene NAME`.
 pub type Scene = (&'static str, fn(&mut App));
@@ -13,6 +13,9 @@ pub type Scene = (&'static str, fn(&mut App));
 /// An app built on the shell: its window and what it brings. Apps declare one as a
 /// `pub static` and hand it to [`run`](crate::run).
 pub struct AppDef {
+    /// What the app mounts: its `orcflow.json`, next to its `Cargo.toml`,
+    /// `Config::new(include_str!("../orcflow.json"))`.
+    pub config: Config,
     /// Names the app's folders (its settings in `<config>/<id>/settings.json`), its log lines and
     /// its threads: lowercase, no spaces.
     pub id: &'static str,
@@ -41,6 +44,8 @@ pub struct AppDef {
     /// the shell's catalog), each time it is applied; returns whether the app's language changed,
     /// so cached text redraws. A catalog without that language falls back to its source one.
     pub set_locale: Option<fn(&str) -> bool>,
+    /// The menu-bar icon of the config's `tray`: a PNG (`include_bytes!`).
+    pub tray_icon: Option<&'static [u8]>,
 }
 
 /// A Settings page of the app. Draw its rows with [`settings::widgets`](crate::settings::widgets)
@@ -72,6 +77,7 @@ impl AppDef {
     /// Stops the app when two views, or two Settings pages (the shell's among them), share an id:
     /// their rows, keys and search results would clash without a word.
     pub(crate) fn check(&self) {
+        self.config.get();
         let mut views = Vec::new();
         for v in self.views {
             assert!(!views.contains(&v.id), "view id {:?} is taken: give {}'s view another", v.id, self.name);
