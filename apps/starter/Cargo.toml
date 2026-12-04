@@ -1,0 +1,26 @@
+[package]
+name = "orcflow-starter"
+description = "The smallest app on the Orcflow shell: a template to copy for a new app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "starter"
+path = "src/main.rs"
+
+[dependencies]
+orcflow-kernel = { path = "../../crates/orcflow-kernel" }
+orcflow-shell = { path = "../../crates/orcflow-shell" }
+orcflow-ui = { path = "../../crates/orcflow-ui" }
+rune.workspace = true
+rune-i18n.workspace = true
+
+[build-dependencies]
+rune-i18n = { workspace = true, features = ["codegen"] }
+
+[dev-dependencies]
+orcflow-shell = { path = "../../crates/orcflow-shell", features = ["testing"] }
+
+[lints]
+workspace = true

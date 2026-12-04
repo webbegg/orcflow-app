@@ -2425,6 +2425,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "orcflow-starter"
+version = "0.1.0"
+dependencies = [
+ "orcflow-kernel",
+ "orcflow-shell",
+ "orcflow-ui",
+ "rune",
+ "rune-i18n",
+]
+
+[[package]]
 name = "orcflow-ui"
 version = "0.1.0"
 dependencies = [

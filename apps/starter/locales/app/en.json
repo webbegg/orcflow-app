@@ -1,0 +1,11 @@
+{
+  "home.title": "Home",
+  "home.hello": "Hello from Starter.",
+  "home.hello.loud": "HELLO FROM STARTER!",
+  "home.hint": "This view, its command, its settings page and these words are the app's own. Copy apps/starter to begin a new app.",
+  "command.home": "Go home",
+  "settings.title": "Starter",
+  "settings.desc": "The settings Starter adds.",
+  "settings.loud": "Greet loudly",
+  "settings.loud.desc": "Shout the greeting on the home view."
+}
