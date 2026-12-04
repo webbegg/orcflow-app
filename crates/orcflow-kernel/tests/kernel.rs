@@ -184,4 +184,7 @@ fn a_title_can_come_from_a_function() {
     assert_eq!(entry.title_text(), "Hop about");
     assert_eq!(CommandTitle::Fn(|| "Hop about"), CommandTitle::Static("Hop about"), "titles compare by their text");
     assert_ne!(CommandTitle::Fn(|| "Hop"), CommandTitle::Static("Skip"));
+    let key = CommandTitle::Key(orcflow_i18n::key!("command.sidebar.toggle"));
+    assert_eq!(key, CommandTitle::Fn(|| "Toggle sidebar"), "a catalog key, by its text in the current language");
+    assert_ne!(key, CommandTitle::Static("Toggle"));
 }

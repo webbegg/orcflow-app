@@ -5,8 +5,9 @@
 //! # Creating an app
 //!
 //! Start from `apps/starter`, the smallest complete app, by copying it to `apps/<name>` (the
-//! workspace takes every folder in `apps/`), then rename its package and binary in
-//! `Cargo.toml` and its [`AppDef`] in `src/lib.rs`. `main.rs` stays one line:
+//! workspace takes every folder in `apps/`, so the copy must build), then rename its package
+//! and binary in `Cargo.toml` and its [`AppDef`] in `src/lib.rs`: a new `id` above all, since
+//! two apps with one id share their settings and plugin folders. `main.rs` stays one line:
 //! `orcflow_shell::run(&my_app::DEF)`.
 //!
 //! What an app declares in its [`AppDef`]:

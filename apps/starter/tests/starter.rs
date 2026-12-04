@@ -48,6 +48,19 @@ fn its_shortcut_leaves_settings_for_the_home_view() {
     assert!(shown(&rt, "starter-home"));
 }
 
+/// Its catalog has only English: a language it lacks keeps its English, and the hook says
+/// nothing changed, while a language it has is taken.
+#[test]
+fn its_strings_follow_the_language_setting_and_keep_english_for_one_they_lack() {
+    assert!(DEF.set_locale.is_some(), "the shell hands it the language");
+    let mut rt = starter();
+    rt.update(|s, _| s.change_settings(|p| p.language = Some("qq".into())));
+    rt.frame(0.0);
+    assert_eq!(orcflow_starter::I18N.info().id(), "en");
+    assert!(!orcflow_starter::set_locale("qq"), "already English");
+    assert!(has_text(&rt, "Hello from Starter."), "{:?}", texts(&rt));
+}
+
 #[test]
 fn search_finds_its_setting_and_the_switch_changes_the_view() {
     let mut rt = starter();
