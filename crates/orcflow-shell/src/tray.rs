@@ -67,13 +67,17 @@ pub fn start(def: &'static AppDef, app: AppHandle<App>) -> Result<Tray, String> 
     let t = config.tray.as_ref().ok_or("there is no \"tray\"")?;
     let icon = icon(def).ok_or("its icon isn't a PNG the shell can read")?;
     let spec = TraySpec::new(def.id(), def.name(), icon).tooltip(t.tooltip.as_str()).menu(items(config));
-    let tray = Tray::new(spec, move |event| match on_event(config, &event) {
-        Some(Action::Open(_)) => app.open(),
-        Some(Action::Command(id)) => app.update(move |s, tx| {
-            apply(s, tx, id);
+    let tray = Tray::new(spec, move |event| match (on_event(config, &event), event) {
+        // A Wayland tray host hands over a token that lets the window take focus.
+        (Some(Action::Open(_)), TrayEvent::Activate { token: Some(token) }) => app.activate(token),
+        (Some(Action::Open(_)), _) => app.open(),
+        (Some(Action::Command(id)), _) => app.update(move |s, tx| {
+            if !apply(s, tx, id) {
+                eprintln!("{}: the tray's command {id:?} didn't run: it is disabled", s.def.id());
+            }
         }),
-        Some(Action::Quit) => app.quit(),
-        None => {}
+        (Some(Action::Quit), _) => app.quit(),
+        (None, _) => {}
     })
     .map_err(|e| format!("{e:?}"))?;
     if !t.title.is_empty() {

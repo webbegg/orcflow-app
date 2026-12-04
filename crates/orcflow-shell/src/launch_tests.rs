@@ -38,6 +38,17 @@ fn a_tray_only_app_opens_nothing_and_has_no_dock_icon() {
 }
 
 #[test]
+fn a_tray_that_fails_to_start_leaves_a_plain_window_app() {
+    for create in [true, false] {
+        let planned = plan(&config(create, true), false);
+        assert_eq!(planned.tray_started(true), planned, "started: the plan stands (create: {create})");
+        assert_eq!(planned.tray_started(false), HEADLESS, "failed: a window app (create: {create})");
+    }
+    let window_only = plan(&config(true, false), false);
+    assert_eq!(window_only.tray_started(false), window_only, "no tray was asked for");
+}
+
+#[test]
 fn without_its_tray_an_app_is_a_plain_window_app() {
     for create in [true, false] {
         assert_eq!(plan(&config(create, true), false).without_tray(), HEADLESS, "create: {create}");

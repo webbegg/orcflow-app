@@ -30,4 +30,10 @@ impl Launch {
     pub fn without_tray(self) -> Self {
         Self { open: true, keep_running: false, accessory: false, tray: false }
     }
+
+    /// The launch once the tray was tried: as planned if it `started` (or none was asked for),
+    /// else [`without_tray`](Launch::without_tray).
+    pub fn tray_started(self, started: bool) -> Self {
+        if self.tray && !started { self.without_tray() } else { self }
+    }
 }

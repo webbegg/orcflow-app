@@ -5,7 +5,7 @@
 use rune::{TrayEvent, TrayIcon, TrayItem};
 
 use crate::testing::*;
-use crate::tray::{Action, action, apply, icon, items, on_event};
+use crate::tray::{Action, action, apply, icon, items, on_event, start};
 use crate::{App, AppDef, Config};
 
 /// The test app with a tray: open the window, toggle the sidebar, a line, quit.
@@ -62,6 +62,20 @@ fn a_command_item_runs_on_the_apps_state() {
     let Some(Action::Command(id)) = action(TRAYED.config.get(), "tray-1") else { panic!("a command item") };
     rt.update(move |s, tx| assert!(apply(s, tx, id), "it ran"));
     assert!(!*rt.state.sidebar_open, "the command toggled the sidebar");
+}
+
+#[test]
+fn a_tray_doesnt_start_without_one_or_with_an_icon_that_doesnt_decode() {
+    static BAD_ICON: AppDef = AppDef { tray_icon: Some(b"\x89PNG not really"), ..TRAYED };
+    let err = |def: &'static AppDef| start(def, crate::app(def).handle()).err().expect("no tray");
+    assert!(err(&BASE).contains("no \"tray\""));
+    assert!(err(&BAD_ICON).contains("isn't a PNG"));
+}
+
+#[test]
+fn a_command_that_doesnt_run_says_so() {
+    let mut rt = runtime_for(App::new(&TRAYED), true);
+    rt.update(|s, tx| assert!(!apply(s, tx, "no.such.command")));
 }
 
 #[test]

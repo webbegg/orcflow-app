@@ -173,7 +173,7 @@ pub fn run(def: &'static AppDef) {
         started.map_err(|e| eprintln!("{}: the menu-bar icon couldn't start ({e}); running as a window app", def.id())).ok()
     });
     // Never left unreachable: without its icon the app is a plain window app.
-    let plan = if plan.tray && tray.is_none() { plan.without_tray() } else { plan };
+    let plan = plan.tray_started(tray.is_some());
     let mut app = app.on_close(|s, _| prefs::on_close(s)).on_quit(|s, _| prefs::on_close(s));
     if !plan.open {
         app = app.windowless();
