@@ -1,6 +1,41 @@
 //! The app shell on Rune: window, sidebar, main panel, command palette, keys, toasts, the
 //! settings screen, and the plugin host. An app is an [`AppDef`] handed to [`run`]; Orcflow's
 //! own is `apps/desktop`.
+//!
+//! # Creating an app
+//!
+//! Start from `apps/starter`, the smallest complete app, by copying it to `apps/<name>` (the
+//! workspace takes every folder in `apps/`), then rename its package and binary in
+//! `Cargo.toml` and its [`AppDef`] in `src/lib.rs`. `main.rs` stays one line:
+//! `orcflow_shell::run(&my_app::DEF)`.
+//!
+//! What an app declares in its [`AppDef`]:
+//!
+//! - **Who it is**: `id` names its settings folder (`<config>/<id>/settings.json`), plugin
+//!   folders, log lines and threads; `name` and `version` are what the sidebar, About and the
+//!   shell's messages say; `title` and the sizes set up the window.
+//! - **Features** (`features`): [`orcflow_kernel::Feature`]s registered after the shell's.
+//!   Keep the app's state in kernel slots they register
+//!   ([`orcflow_kernel::Slot`], read with `s.kernel.slots.get(&SLOT)`), and add commands; a
+//!   command's `keybind` is its shortcut and its title may come from the app's own strings
+//!   ([`orcflow_kernel::CommandTitle::Fn`]).
+//! - **Views** (`views`, [`View`]): the main panel's content, listed in the sidebar, the first
+//!   open at launch; [`views::open`] switches, from a command or anywhere else.
+//! - **Settings pages** (`settings_pages`, [`SettingsPage`]): drawn with
+//!   [`settings::widgets`]; each declared [`SearchRow`] is found by settings search and the
+//!   palette and revealed on the page.
+//! - **Strings**: a `locales/` folder built by `build.rs` into a catalog with checked keys (as
+//!   `apps/starter` and `orcflow-i18n` do), and `set_locale` so it follows the Language
+//!   setting.
+//! - **Built-in plugins** (`bundled`) and **`--snap` scenes** (`scenes`).
+//!
+//! Two views, two Settings pages or two features with one id stop the app at launch.
+//!
+//! Test an app headless through `orcflow_shell::testing` (the `testing` feature, as a
+//! dev-dependency):
+//! `testing::runtime_for(App::new(&DEF), dark)` builds the window as [`run`] does, and
+//! `press`, `click`, `type_text`, `shown`, `has_text` drive and read it. `apps/starter/tests`
+//! shows each.
 
 #![forbid(unsafe_code)]
 
