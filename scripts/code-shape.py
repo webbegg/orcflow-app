@@ -24,16 +24,33 @@ FAIL_EXIT = 13
 
 SKIP_DIRS = {"target", ".git", "node_modules"}
 
-# String and char literals, so braces inside them don't count.
+# String and char literals, so braces inside them don't count. Raw strings
+# with braces inside a #[cfg(test)] item are rare enough to be left out.
 LITERAL = re.compile(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])\'')
 CFG_TEST = re.compile(r"^\s*#\[cfg\(test\)\]")
 
 
-def code_of(line):
-    """The line without literals and trailing `//` comments, for brace counting."""
+def code_of(line, in_comment):
+    """(the line's code without literals and comments, still in a block comment?)."""
     line = LITERAL.sub('""', line)
-    cut = line.find("//")
-    return line if cut < 0 else line[:cut]
+    out = []
+    i = 0
+    while i < len(line):
+        if in_comment:
+            end = line.find("*/", i)
+            if end < 0:
+                return "".join(out), True
+            in_comment = False
+            i = end + 2
+        elif line.startswith("//", i):
+            break
+        elif line.startswith("/*", i):
+            in_comment = True
+            i += 2
+        else:
+            out.append(line[i])
+            i += 1
+    return "".join(out), in_comment
 
 
 def counted_lines(text):
@@ -56,14 +73,18 @@ def counted_lines(text):
 def skip_item(lines, i, col):
     """Index of the first line after the item the attribute on line i applies to.
 
-    The item ends at a `;` met before any `{`, or at the `}` closing its first
+    The item ends at a `;` met before any `{` and outside brackets (so
+    `[u8; 4]` in a signature doesn't end it), or at the `}` closing its first
     `{`. Further attributes in between belong to the same item.
     """
     depth = 0
+    nesting = 0
     opened = False
+    in_comment = False
     rest = lines[i][col:]
     while True:
-        for ch in code_of(rest):
+        code, in_comment = code_of(rest, in_comment)
+        for ch in code:
             if ch == "{":
                 depth += 1
                 opened = True
@@ -71,7 +92,11 @@ def skip_item(lines, i, col):
                 depth -= 1
                 if opened and depth == 0:
                     return i + 1
-            elif ch == ";" and not opened:
+            elif ch in "([":
+                nesting += 1
+            elif ch in ")]":
+                nesting -= 1
+            elif ch == ";" and not opened and nesting <= 0:
                 return i + 1
         i += 1
         if i >= len(lines):

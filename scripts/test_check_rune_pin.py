@@ -87,6 +87,28 @@ class RunePin(unittest.TestCase):
         self.assertIn("Cargo.lock", r.stdout)
         self.assertIn("winit", r.stdout)
 
+    def test_a_rune_line_it_cant_read_fails(self):
+        self.write()
+        toml = self.root / "Cargo.toml"
+        toml.write_text(toml.read_text() + '\n[dependencies.rune-x]\ngit = "%s"\nrev = "%s"\n' % (URL, OTHER))
+        r = self.run_pin()
+        self.assertEqual(r.returncode, 14, r.stdout)
+        self.assertIn("can't read", r.stdout)
+
+    def test_a_lock_source_it_cant_read_fails(self):
+        self.write()
+        lock = self.root / "Cargo.lock"
+        lock.write_text(lock.read_text() + '\n[[package]]\nname = "odd"\nsource = "git+%s?branch=main"\n' % URL)
+        r = self.run_pin()
+        self.assertEqual(r.returncode, 14, r.stdout)
+        self.assertIn("odd", r.stdout)
+
+    def test_a_missing_lock_fails(self):
+        self.write()
+        (self.root / "Cargo.lock").unlink()
+        r = self.run_pin()
+        self.assertEqual(r.returncode, 14, r.stdout)
+
     def test_no_rune_dependency_fails(self):
         (self.root / "Cargo.toml").write_text('[workspace]\nmembers = []\n')
         (self.root / "Cargo.lock").write_text("")

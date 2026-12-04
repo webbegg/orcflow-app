@@ -14,7 +14,9 @@
 #
 # Tests run under cargo-nextest when it is installed (per-test timeouts from
 # .config/nextest.toml; NEXTEST_PROFILE=ci picks the CI profile), else under
-# cargo test.
+# cargo test (a filter needs a cargo-nextest recent enough to have --no-tests).
+#
+# No `set -e`: each stage's status is checked by hand to exit with its code.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 

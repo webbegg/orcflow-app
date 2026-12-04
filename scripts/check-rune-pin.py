@@ -27,19 +27,32 @@ LOCK_NAME = re.compile(r'^name = "([^"]+)"')
 LOCK_SOURCE = re.compile(r'^source = "git\+' + re.escape(URL) + r'(?:\.git)?[?#][^"]*#([0-9a-f]+)"')
 
 
-def toml_revs(text):
-    """(name, rev or None) for each Rune git entry."""
+def mentions_rune(line):
+    """The Rune URL, not a longer repository name such as `rune-x`."""
+    return re.search(re.escape(URL) + r'(?:\.git)?(?:["?#]|$)', line) is not None
+
+
+def toml_revs(text, errors):
+    """(name, rev or None) for each Rune git entry. Only one-line inline tables
+    are understood; any other line naming the Rune URL is an error, so the check
+    never passes over an entry it couldn't read."""
     found = []
-    for line in text.splitlines():
+    for n, line in enumerate(text.splitlines(), 1):
         entry = TOML_ENTRY.match(line)
         if entry:
             rev = TOML_REV.search(line)
             found.append((entry.group(1), rev.group(1) if rev else None))
+        elif mentions_rune(line) and not line.lstrip().startswith("#"):
+            errors.append(
+                "Cargo.toml:%d: can't read this Rune entry; write it on one line as "
+                '`name = { git = "%s", rev = "..." }`' % (n, URL)
+            )
     return found
 
 
-def lock_commits(text):
-    """(package name, commit) for each package locked from the Rune repository."""
+def lock_commits(text, errors):
+    """(package name, commit) for each package locked from the Rune repository;
+    a Rune source without a commit is an error."""
     found = []
     name = None
     for line in text.splitlines():
@@ -50,20 +63,25 @@ def lock_commits(text):
         m = LOCK_SOURCE.match(line)
         if m:
             found.append((name, m.group(1)))
+        elif line.startswith("source = ") and mentions_rune(line):
+            errors.append("Cargo.lock: %s has a Rune source without a commit: %s" % (name, line))
     return found
 
 
 def main(argv):
     root = Path(argv[1]) if len(argv) > 1 else Path(__file__).resolve().parent.parent
-    toml = toml_revs((root / "Cargo.toml").read_text(encoding="utf-8"))
+    errors = []
+    toml = toml_revs((root / "Cargo.toml").read_text(encoding="utf-8"), errors)
     lock_path = root / "Cargo.lock"
-    lock = lock_commits(lock_path.read_text(encoding="utf-8")) if lock_path.exists() else []
+    if lock_path.exists():
+        lock = lock_commits(lock_path.read_text(encoding="utf-8"), errors)
+    else:
+        lock = []
+        errors.append("Cargo.lock: missing")
 
     if not toml:
-        print("error: Cargo.toml: no dependency on %s" % URL)
-        return FAIL_EXIT
+        errors.append("Cargo.toml: no dependency on %s" % URL)
 
-    errors = []
     for name, rev in toml:
         if rev is None:
             errors.append("Cargo.toml: %s has no rev" % name)

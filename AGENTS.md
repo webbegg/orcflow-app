@@ -38,7 +38,8 @@ settings, toasts, tray and the plugin host.
 - With cargo-nextest installed (`cargo install cargo-nextest --locked`) tests get per-test
   timeouts from `.config/nextest.toml`; without it `scripts/check` falls back to `cargo test`.
 - Source files stay under 1,500 counted lines (warning over 800): split them, don't grow them.
-- No `unsafe` (`unsafe_code = "deny"`), no `unwrap`/`expect` outside tests.
+- No `unsafe` (`unsafe_code = "deny"`; only `orcflow-window-list` allows it, at its OS calls).
+- No `unwrap`/`expect` outside tests (clippy warns, and `-D warnings` makes it fatal).
 
 ## Rune
 

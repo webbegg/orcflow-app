@@ -97,6 +97,19 @@ class CodeShape(unittest.TestCase):
         self.assertEqual(r.returncode, 13, r.stdout)
         self.assertIn("1501 lines", r.stdout)
 
+    def test_cfg_test_fn_with_an_array_type_skips_its_body(self):
+        text = (
+            code(700)
+            + "#[cfg(test)]\nfn fixture() -> [u8; 4] {\n"
+            + "    /* { */\n"
+            + code(900)
+            + "}\n"
+        )
+        self.put("crates/a/src/lib.rs", text)
+        r = self.run_shape()
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertNotIn("warning", r.stdout)
+
     def test_target_folders_are_skipped(self):
         self.put("crates/a/target/debug/build/gen.rs", code(2000))
         r = self.run_shape()
