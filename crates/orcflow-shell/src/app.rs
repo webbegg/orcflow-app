@@ -126,7 +126,7 @@ impl App {
             crate::settings::open(&mut app);
         }
         if let Some(why) = app.store.load_issue() {
-            eprintln!("{}: settings: {why}", def.id());
+            crate::log::warn(format_args!("{}: settings: {why}", def.id()));
             let notice = crate::shell::toast::Notice::new(orcflow_i18n::t!("settings.load_issue"))
                 .body(orcflow_i18n::t!("settings.load_issue.desc"))
                 .kind(crate::shell::toast::Kind::Warning);

@@ -452,6 +452,7 @@ impl<S> LifecycleScheduler<S> {
     }
 
     /// Registers an idle/rest memory-eviction hook receiving a predicate of session IDs to keep.
+    /// The orcflow shell doesn't run rest hooks yet: nothing calls [`Self::run_rest`].
     pub fn add_rest(&mut self, name: &'static str, f: RestFn<S>) {
         self.schedule_mut().rest.push(RestEntry { name, run: f });
     }
@@ -516,7 +517,8 @@ impl<S> LifecycleScheduler<S> {
         }
     }
 
-    /// Runs all registered rest/eviction hooks in registration order.
+    /// Runs all registered rest/eviction hooks in registration order. The orcflow shell doesn't
+    /// run them yet: it has no idle trigger.
     pub fn run_rest(&self, state: &mut S, keep_session: &dyn Fn(&str) -> bool) {
         let Some(inner) = self.inner.as_deref() else { return };
         for hook in &inner.rest {

@@ -27,6 +27,13 @@ pub fn setup(s: &mut App, waker: Waker) {
     scheduler.run_setup(s, waker);
 }
 
+/// `App::on_visibility`: the main window went off screen (`shown` false: minimised, hidden or
+/// covered whole) or came back; runs the kernel's visibility hooks.
+pub fn on_visibility(s: &mut App, shown: bool, tx: &mut Tx) {
+    let scheduler = s.kernel.scheduler.clone();
+    scheduler.run_visibility(s, shown, tx);
+}
+
 /// A window the kernel ticks from: the main one, or the settings window beside it
 /// ([`crate::windows`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

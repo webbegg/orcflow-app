@@ -8,8 +8,14 @@
 //! menu-bar app with no window at launch, by copying it to `apps/<name>` (the workspace takes
 //! every folder in `apps/`, so the copy must build), then rename its package and binary in
 //! `Cargo.toml`, its [`AppDef`] in `src/lib.rs`, and its `orcflow.json`: a new `id` above all,
-//! since two apps with one id share their settings and plugin folders. `main.rs` stays one line:
-//! `orcflow_shell::run(&my_app::DEF)`.
+//! since two apps with one id share their settings and plugin folders. Its `main.rs` runs the
+//! def, and a release build opens no console window on Windows:
+//!
+//! ```ignore
+//! #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+//!
+//! fn main() { orcflow_shell::run(&my_app::DEF) }
+//! ```
 //!
 //! ## What it mounts: `orcflow.json`
 //!
@@ -109,6 +115,9 @@ pub mod def;
 #[cfg(test)]
 mod def_tests;
 pub mod launch;
+pub mod log;
+#[cfg(test)]
+mod log_tests;
 #[cfg(test)]
 mod launch_tests;
 pub mod tray;
@@ -127,6 +136,8 @@ pub mod shell;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod tick;
+#[cfg(test)]
+mod tick_tests;
 pub mod views;
 #[cfg(test)]
 mod views_tests;
@@ -182,8 +193,24 @@ pub fn run(def: &'static AppDef) {
     def.check();
     let headless = rune::is_headless();
     let plan = launch::plan(def.config.get(), headless);
+    // Keyed by the data folder's name, so a debug build (`-dev`) runs beside the installed app,
+    // as it has its own data. A second launch has handed over to the running app: done.
+    if plan.single_instance && !rune::single_instance(&orcflow_settings::app_dir_name(def.id(), cfg!(debug_assertions))) {
+        return;
+    }
+    if plan.prewarm_gpu {
+        rune::prewarm_gpu();
+    }
+    let data_dir = orcflow_settings::app_dir(def.id());
+    // A headless run writes nothing of the user's: its lines go to stderr only.
+    if !headless
+        && let Some(dir) = &data_dir
+        && let Err(e) = log::setup(dir)
+    {
+        log::warn(format_args!("{}: no log file in {}: {e}", def.id(), dir.display()));
+    }
     // The frame is chosen when the window opens, so the preference is read before `init`.
-    let settings = app::launch_settings(orcflow_settings::app_dir(def.id()).as_deref(), headless);
+    let settings = app::launch_settings(data_dir.as_deref(), headless);
     let app = app(def);
     // The app draws its own titlebar: no native bar over the theme (GNOME's grey one included).
     let mut app = match shell::chrome::launch_titlebar(&settings) {
@@ -212,6 +239,7 @@ pub fn run(def: &'static AppDef) {
         })
         .on_quit(|s, _| prefs::on_close(s))
         .on_focus(windows::on_focus_main)
+        .on_visibility(tick::on_visibility)
         // After each turn the state may have changed: the tray shows it.
         .turn_scope(|_| {}, tray::sync);
     if !plan.open {

@@ -198,7 +198,7 @@ pub fn start_on(s: &mut App, def: &'static AppDef, app: AppHandle<App>, plan: La
 /// The app `s` lost its tray (`why`): says so, marks it so closing its window quits
 /// ([`quits_on_close`]), and returns what else brings it back as a window app.
 pub fn failed(s: &mut App, plan: Launch, why: &str) -> Fallback {
-    eprintln!("{}: the menu-bar icon couldn't start ({why}); running as a window app", s.def.id());
+    crate::log::warn(format_args!("{}: the menu-bar icon couldn't start ({why}); running as a window app", s.def.id()));
     s.tray = Status::Failed;
     plan.fallback()
 }
@@ -227,7 +227,7 @@ pub fn start(def: &'static AppDef, app: AppHandle<App>, shown: &Shown) -> Result
         (Some(Action::Command(id)), _) => app.update(move |s, tx| {
             // `run`'s turn_scope syncs the tray after this turn.
             if !apply(s, tx, id) {
-                eprintln!("{}: the tray's command {id:?} didn't run: it is disabled", s.def.id());
+                crate::log::warn(format_args!("{}: the tray's command {id:?} didn't run: it is disabled", s.def.id()));
             }
         }),
         (Some(Action::Quit), _) => app.quit(),

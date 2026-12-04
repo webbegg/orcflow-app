@@ -14,7 +14,12 @@ fn config(create: bool, tray: bool) -> crate::config::AppConfig {
     parse(&format!(r#"{{"format": 1, "id": "q", "name": "Q", "windows": [{WINDOW}{create}}}]{tray}}}"#)).unwrap()
 }
 
-const HEADLESS: Launch = Launch { open: true, settings: false, keep_running: false, accessory: false, tray: false };
+const HEADLESS: Launch =
+    Launch { open: true, settings: false, keep_running: false, accessory: false, tray: false, single_instance: false, prewarm_gpu: false };
+
+/// What a windowed launch (not headless) whose window opens at launch adds to a plan.
+const RUNNING: Launch =
+    Launch { open: true, settings: false, keep_running: false, accessory: false, tray: false, single_instance: true, prewarm_gpu: true };
 
 /// A shell window and a settings window beside it, each opening at launch or not.
 fn two(main: bool, settings: bool, tray: bool) -> crate::config::AppConfig {
@@ -29,8 +34,8 @@ fn two(main: bool, settings: bool, tray: bool) -> crate::config::AppConfig {
 
 #[test]
 fn a_settings_window_opens_at_launch_only_when_it_says_so_and_in_a_headless_run() {
-    assert_eq!(plan(&two(true, false, false), false), Launch { open: true, settings: false, keep_running: false, accessory: false, tray: false });
-    assert_eq!(plan(&two(true, true, false), false), Launch { open: true, settings: true, keep_running: false, accessory: false, tray: false });
+    assert_eq!(plan(&two(true, false, false), false), Launch { open: true, settings: false, keep_running: false, accessory: false, tray: false, ..RUNNING });
+    assert_eq!(plan(&two(true, true, false), false), Launch { open: true, settings: true, keep_running: false, accessory: false, tray: false, ..RUNNING });
     let headless = Launch { settings: true, ..HEADLESS };
     assert_eq!(plan(&two(true, false, false), true), headless, "--window prefs can draw it");
 }
@@ -46,21 +51,21 @@ fn a_tray_app_keeps_its_dock_icon_while_either_window_opens_at_launch() {
 #[test]
 fn a_window_only_app_opens_it_and_quits_when_it_closes() {
     let c = config(true, false);
-    assert_eq!(plan(&c, false), Launch { open: true, settings: false, keep_running: false, accessory: false, tray: false });
+    assert_eq!(plan(&c, false), Launch { open: true, settings: false, keep_running: false, accessory: false, tray: false, ..RUNNING });
     assert_eq!(plan(&c, true), HEADLESS);
 }
 
 #[test]
 fn a_window_and_tray_app_opens_it_and_keeps_running_with_its_dock_icon() {
     let c = config(true, true);
-    assert_eq!(plan(&c, false), Launch { open: true, settings: false, keep_running: true, accessory: false, tray: true });
+    assert_eq!(plan(&c, false), Launch { open: true, settings: false, keep_running: true, accessory: false, tray: true, ..RUNNING });
     assert_eq!(plan(&c, true), HEADLESS, "a headless run draws the window and starts no tray");
 }
 
 #[test]
 fn a_tray_only_app_opens_nothing_and_has_no_dock_icon() {
     let c = config(false, true);
-    assert_eq!(plan(&c, false), Launch { open: false, settings: false, keep_running: true, accessory: true, tray: true });
+    assert_eq!(plan(&c, false), Launch { open: false, settings: false, keep_running: true, accessory: true, tray: true, single_instance: true, prewarm_gpu: false });
     assert_eq!(plan(&c, true), HEADLESS, "a headless run opens the window so --snap can draw it");
 }
 
@@ -75,6 +80,33 @@ fn a_tray_that_fails_once_running_brings_back_the_window_and_the_dock_icon() {
 #[test]
 fn without_its_tray_an_app_is_a_plain_window_app() {
     for create in [true, false] {
-        assert_eq!(plan(&config(create, true), false).without_tray(), HEADLESS, "create: {create}");
+        let fallen = plan(&config(create, true), false).without_tray();
+        assert_eq!(Launch { single_instance: false, prewarm_gpu: false, ..fallen }, HEADLESS, "create: {create}");
+        assert!(fallen.single_instance, "still one process");
+    }
+}
+
+/// The three shapes: a window only, a window and a tray, a tray only.
+fn shapes() -> [(&'static str, crate::config::AppConfig); 3] {
+    [("window", config(true, false)), ("window and tray", config(true, true)), ("tray", config(false, true))]
+}
+
+#[test]
+fn launch_single_instance_outside_a_headless_run_whatever_the_shape() {
+    for (shape, c) in shapes() {
+        assert!(plan(&c, false).single_instance, "{shape}");
+        assert!(!plan(&c, true).single_instance, "{shape}: a headless run beside the app still runs");
+    }
+}
+
+#[test]
+fn launch_prewarm_the_gpu_when_a_window_opens_at_launch() {
+    let [window, window_and_tray, tray] = shapes().map(|(_, c)| c);
+    assert!(plan(&window, false).prewarm_gpu);
+    assert!(plan(&window_and_tray, false).prewarm_gpu);
+    assert!(!plan(&tray, false).prewarm_gpu, "no window opens: the GPU waits until one does");
+    assert!(plan(&two(false, true, true), false).prewarm_gpu, "the settings window is a window too");
+    for (shape, c) in shapes() {
+        assert!(!plan(&c, true).prewarm_gpu, "{shape}: headless draws offscreen");
     }
 }

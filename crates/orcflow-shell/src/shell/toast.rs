@@ -268,7 +268,7 @@ pub fn render(s: &App, cx: &mut Cx<App>) -> Vec<El> {
 fn act(s: &mut App, id: u64, a: &Action, tx: &mut Tx) {
     let ran = if a.plugins_only { crate::plugins::run_command(s, &a.command, tx) } else { crate::commands::run(s, &a.command, tx) };
     if !ran {
-        eprintln!("toast action: no command {:?}", a.command);
+        crate::log::warn(format_args!("toast action: no command {:?}", a.command));
     }
     dismiss(s, id);
 }
