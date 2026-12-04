@@ -1,7 +1,8 @@
 """Tests for scripts/check: stage order, exit codes and the nextest fallback.
 
-Each test runs the real `scripts/check` with a stub `cargo` first on PATH.
-The stub records every call and fails the stage named in STUB_FAIL.
+Each test runs the real `scripts/check` with a stub `cargo` first on PATH and
+$PYTHON pointing at a stub interpreter. The stubs record every call and fail
+the stage named in STUB_FAIL.
 Runs on Python 3.9 with the standard library only.
 """
 
@@ -49,6 +50,18 @@ echo "stub cargo: unexpected call: $*" >&2
 exit 99
 """
 
+# A stand-in for python3: logs `python <script name>` and fails when the
+# script's name is $STUB_FAIL (code-shape.py | check-rune-pin.py).
+STUB_PYTHON = r"""#!/bin/sh
+name="$(basename "$1")"
+echo "python $name" >> "$STUB_LOG"
+case "$name" in
+  code-shape.py) [ "${STUB_FAIL:-}" = code-shape.py ] && exit 13 ;;
+  check-rune-pin.py) [ "${STUB_FAIL:-}" = check-rune-pin.py ] && exit 14 ;;
+esac
+exit 0
+"""
+
 
 class CheckScript(unittest.TestCase):
     def setUp(self):
@@ -59,11 +72,15 @@ class CheckScript(unittest.TestCase):
         cargo = bin_dir / "cargo"
         cargo.write_text(STUB_CARGO)
         cargo.chmod(0o755)
+        python = bin_dir / "stub-python"
+        python.write_text(STUB_PYTHON)
+        python.chmod(0o755)
         self.log = tmp / "calls.log"
         self.log.write_text("")
         self.env = dict(os.environ)
         self.env["PATH"] = str(bin_dir) + os.pathsep + self.env.get("PATH", "")
         self.env["STUB_LOG"] = str(self.log)
+        self.env["PYTHON"] = str(python)
         for key in ("STUB_FAIL", "STUB_NEXTEST", "STUB_TESTS"):
             self.env.pop(key, None)
 
@@ -97,9 +114,25 @@ class CheckScript(unittest.TestCase):
             "cargo-nextest not found; running cargo test (no per-test timeout)",
             r.stdout,
         )
+        shape = self.first("python code-shape.py")
+        pin = self.first("python check-rune-pin.py")
         clippy = self.first("clippy --workspace --all-targets --all-features --locked -- -D warnings")
         tests = self.first("test --workspace --locked")
+        self.assertLess(shape, pin)
+        self.assertLess(pin, clippy)
         self.assertLess(clippy, tests)
+
+    def test_code_shape_failure_exits_13_before_anything_else(self):
+        r = self.run_check(STUB_FAIL="code-shape.py")
+        self.assertEqual(r.returncode, 13, r.stdout)
+        self.assertIn("code shape failed", r.stdout)
+        self.assertEqual(self.calls(), ["python code-shape.py"])
+
+    def test_rune_pin_failure_exits_14_before_clippy(self):
+        r = self.run_check(STUB_FAIL="check-rune-pin.py")
+        self.assertEqual(r.returncode, 14, r.stdout)
+        self.assertIn("rune pin failed", r.stdout)
+        self.assertFalse([c for c in self.calls() if not c.startswith("python")])
 
     def test_clippy_failure_exits_11_before_tests(self):
         r = self.run_check(STUB_FAIL="clippy")
@@ -115,7 +148,7 @@ class CheckScript(unittest.TestCase):
     def test_filter_skips_clippy_and_passes_the_filter(self):
         r = self.run_check("some_name")
         self.assertEqual(r.returncode, 0, r.stdout)
-        self.assertFalse([c for c in self.calls() if c.startswith("clippy")])
+        self.assertFalse([c for c in self.calls() if c.startswith(("clippy", "python"))])
         self.first("test --workspace --locked some_name")
 
     def test_filter_matching_nothing_exits_12(self):

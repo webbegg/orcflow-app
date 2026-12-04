@@ -1,11 +1,16 @@
 #!/bin/sh
 # The one way to verify a change.
 #
-#   scripts/check            clippy, then every test
+#   scripts/check            every stage below
 #   scripts/check <filter>   only the tests whose name contains <filter>
 #
-# Stages stop at the first failure, each with its own exit code:
-#   11 clippy   12 tests (also: a filter that runs no test)
+# Stages, in order, stopping at the first failure with its own exit code:
+#   13 code shape (scripts/code-shape.py)
+#   14 rune pin   (scripts/check-rune-pin.py)
+#   11 clippy
+#   12 tests (also: a filter that runs no test)
+#
+# The Python stages run under $PYTHON (default python3).
 #
 # Tests run under cargo-nextest when it is installed (per-test timeouts from
 # .config/nextest.toml; NEXTEST_PROFILE=ci picks the CI profile), else under
@@ -26,6 +31,11 @@ no_tests() {
 }
 
 if [ -z "$filter" ]; then
+    python="${PYTHON:-python3}"
+    echo "==> code shape"
+    "$python" scripts/code-shape.py || fail "code shape" 13
+    echo "==> rune pin"
+    "$python" scripts/check-rune-pin.py || fail "rune pin" 14
     echo "==> clippy"
     cargo clippy --workspace --all-targets --all-features --locked -- -D warnings || fail clippy 11
 fi
