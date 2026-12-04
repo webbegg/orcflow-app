@@ -7,6 +7,10 @@ use rune::{Color, Env, Key, KeyEvent, Mods, Runtime};
 
 use crate::{App, AppDef, Config};
 
+pub mod golden;
+#[cfg(test)]
+mod golden_tests;
+
 /// [`TEST_DEF`]'s window size.
 pub const WINDOW_SIZE: (f32, f32) = (1280.0, 800.0);
 
