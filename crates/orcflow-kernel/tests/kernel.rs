@@ -52,10 +52,7 @@ fn pushing_an_open_overlay_moves_it_to_the_top_and_close_restores_focus() {
     stack.step(OverlayEvent::Push(OverlayEntry::new("a", OverlayKind::Popover).with_return_focus("button-a")));
     assert_eq!(stack.len(), 2);
     assert_eq!(stack.top().map(|e| e.id), Some("a"));
-    assert_eq!(
-        stack.step(OverlayEvent::Close("a")),
-        vec![OverlayEffect::Dismissed { id: "a", restore_focus: Some("button-a".into()) }]
-    );
+    assert_eq!(stack.step(OverlayEvent::Close("a")), vec![OverlayEffect::Dismissed { id: "a", restore_focus: Some("button-a".into()) }]);
 }
 
 #[test]

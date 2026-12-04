@@ -191,11 +191,19 @@ pub struct Tray {
 #[serde(try_from = "RawItem")]
 pub enum MenuItem {
     /// Opens and focuses the window labelled `window`.
-    Open { title: String, window: String },
+    Open {
+        title: String,
+        window: String,
+    },
     /// Runs the shell's or the app's command `id`.
-    Command { title: String, id: String },
+    Command {
+        title: String,
+        id: String,
+    },
     Separator,
-    Quit { title: String },
+    Quit {
+        title: String,
+    },
 }
 
 /// A menu item as written, before it is known to be one shape.
@@ -218,7 +226,8 @@ impl TryFrom<RawItem> for MenuItem {
             RawItem { title: Some(title), open: None, command: Some(id), separator: None, quit: None } => Ok(Self::Command { title, id }),
             RawItem { title: None, open: None, command: None, separator: Some(true), quit: None } => Ok(Self::Separator),
             RawItem { title: Some(title), open: None, command: None, separator: None, quit: Some(true) } => Ok(Self::Quit { title }),
-            _ => Err(r#"a tray menu item is exactly one of {"title", "open"}, {"title", "command"}, {"separator": true} or {"title", "quit": true}"#.into()),
+            _ => Err(r#"a tray menu item is exactly one of {"title", "open"}, {"title", "command"}, {"separator": true} or {"title", "quit": true}"#
+                .into()),
         }
     }
 }

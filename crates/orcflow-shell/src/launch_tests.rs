@@ -34,8 +34,14 @@ fn two(main: bool, settings: bool, tray: bool) -> crate::config::AppConfig {
 
 #[test]
 fn a_settings_window_opens_at_launch_only_when_it_says_so_and_in_a_headless_run() {
-    assert_eq!(plan(&two(true, false, false), false), Launch { open: true, settings: false, keep_running: false, accessory: false, tray: false, ..RUNNING });
-    assert_eq!(plan(&two(true, true, false), false), Launch { open: true, settings: true, keep_running: false, accessory: false, tray: false, ..RUNNING });
+    assert_eq!(
+        plan(&two(true, false, false), false),
+        Launch { open: true, settings: false, keep_running: false, accessory: false, tray: false, ..RUNNING }
+    );
+    assert_eq!(
+        plan(&two(true, true, false), false),
+        Launch { open: true, settings: true, keep_running: false, accessory: false, tray: false, ..RUNNING }
+    );
     let headless = Launch { settings: true, ..HEADLESS };
     assert_eq!(plan(&two(true, false, false), true), headless, "--window prefs can draw it");
 }
@@ -65,7 +71,10 @@ fn a_window_and_tray_app_opens_it_and_keeps_running_with_its_dock_icon() {
 #[test]
 fn a_tray_only_app_opens_nothing_and_has_no_dock_icon() {
     let c = config(false, true);
-    assert_eq!(plan(&c, false), Launch { open: false, settings: false, keep_running: true, accessory: true, tray: true, single_instance: true, prewarm_gpu: false });
+    assert_eq!(
+        plan(&c, false),
+        Launch { open: false, settings: false, keep_running: true, accessory: true, tray: true, single_instance: true, prewarm_gpu: false }
+    );
     assert_eq!(plan(&c, true), HEADLESS, "a headless run opens the window so --snap can draw it");
 }
 

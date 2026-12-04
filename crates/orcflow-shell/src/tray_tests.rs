@@ -4,8 +4,8 @@
 
 use rune::{TrayEvent, TrayIcon, TrayItem};
 
-use crate::testing::*;
 use crate::launch::{Fallback, plan};
+use crate::testing::*;
 use crate::tray::{Action, Changes, Shown, TrayState, action, apply, changes, display, failed, icon, items, on_event, quits_on_close, start};
 use crate::{App, AppDef, Config};
 

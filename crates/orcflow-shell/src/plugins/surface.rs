@@ -169,7 +169,14 @@ fn draw(s: &App, p: &Pal, id: &'static str, layer: &mut Vec<El>) -> Option<Drawn
     plugin.vm().hash(&mut state);
     let version = script.version() ^ (p.theme as u64).rotate_left(40) ^ p.generation.rotate_left(52) ^ state.finish();
     let version = version ^ u64::from(p.dark).rotate_left(36);
-    let drawing = Drawing { plugin: plugin.id().to_owned(), page: id, editors: plugin.editors().to_vec(), open: open.map(|o| o.key.clone()), section, actions: false };
+    let drawing = Drawing {
+        plugin: plugin.id().to_owned(),
+        page: id,
+        editors: plugin.editors().to_vec(),
+        open: open.map(|o| o.key.clone()),
+        section,
+        actions: false,
+    };
     DRAWING.with_borrow_mut(|d| *d = Some(drawing));
     // Each in a memo of the app's own: a render that throws moves the script's salt, which
     // misses every memo of the script's, so actions throwing on every build would draw the body
@@ -426,7 +433,13 @@ fn field(a: &mut NodeArgs) -> Result<El, String> {
         };
         let built = if a.flag("multiline") {
             let rows = a.number("rows").map_or(3, |r| r.clamp(1.0, 20.0) as usize);
-            let mut area = TextArea::new(edit).label(placeholder.clone()).placeholder(placeholder).rows(rows).width(width).invalid(a.flag("invalid")).disabled(off);
+            let mut area = TextArea::new(edit)
+                .label(placeholder.clone())
+                .placeholder(placeholder)
+                .rows(rows)
+                .width(width)
+                .invalid(a.flag("invalid"))
+                .disabled(off);
             if a.flag("secure") {
                 area = area.secure();
             }
@@ -452,7 +465,8 @@ fn field(a: &mut NodeArgs) -> Result<El, String> {
             }
             area.build(kit(&p))
         } else {
-            let mut input = TextInput::new(edit).label(placeholder.clone()).placeholder(placeholder).width(width).invalid(a.flag("invalid")).disabled(off);
+            let mut input =
+                TextInput::new(edit).label(placeholder.clone()).placeholder(placeholder).width(width).invalid(a.flag("invalid")).disabled(off);
             if a.flag("mono") {
                 input = input.text_style(CODE);
             }

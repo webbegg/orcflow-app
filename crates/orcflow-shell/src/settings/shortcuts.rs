@@ -37,7 +37,11 @@ pub enum Event {
     /// Backspace or Delete with no modifier.
     Backspace,
     /// A key: whether it is the leader, and the command the shortcut would clash with.
-    Stroke { chord: Chord, leader: bool, owner: Option<&'static str> },
+    Stroke {
+        chord: Chord,
+        leader: bool,
+        owner: Option<&'static str>,
+    },
 }
 
 #[derive(Debug, PartialEq, Eq)]

@@ -193,7 +193,13 @@ pub fn bound(s: &App) -> Vec<Bound> {
     for pass in 0..3 {
         for c in &all {
             let own = override_for(s, c.id);
-            let rank = if own.is_some() { 0 } else if c.plugin.is_none() { 1 } else { 2 };
+            let rank = if own.is_some() {
+                0
+            } else if c.plugin.is_none() {
+                1
+            } else {
+                2
+            };
             if rank != pass {
                 continue;
             }

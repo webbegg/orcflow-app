@@ -395,7 +395,8 @@ pub fn render(s: &App, cx: &mut Cx<App>) -> Vec<El> {
     let (results, content_h) = results(p, list, lit.clone(), &st.query.text);
     let scroll_h = content_h.min(max_h - HEAD_H).max(0.0);
     // Rows fade out over the last 24 under the list's foot and the stuck header.
-    let viewport = col().role("listbox").label(t!("palette.title")).w_full().h(scroll_h).scroll_fade(rune::ScrollFade::strength(24.0).linear().below_sticky());
+    let viewport =
+        col().role("listbox").label(t!("palette.title")).w_full().h(scroll_h).scroll_fade(rune::ScrollFade::strength(24.0).linear().below_sticky());
     let scroll = scroller(SCROLL).bar(Bar::MenuScroll).build::<App>(p, viewport, results);
     let card = col()
         .key("palette")

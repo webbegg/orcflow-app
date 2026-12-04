@@ -8,7 +8,9 @@ pub enum Life {
     #[default]
     Stopped,
     /// Booting; `attempt` counts retries after a failed start.
-    Starting { attempt: u8 },
+    Starting {
+        attempt: u8,
+    },
     Running,
     /// Failed to start with its retries spent, or overran its time budget. Reload tries again.
     Errored,
@@ -55,9 +57,7 @@ impl Life {
             // No retry: it would only overrun again.
             (Life::Running, Event::Overran) => (Life::Errored, vec![Shutdown]),
             (Life::Starting { .. }, Event::Booted) => (Life::Running, Vec::new()),
-            (Life::Starting { attempt }, Event::Failed) if attempt < RESTARTS => {
-                (Life::Starting { attempt: attempt + 1 }, vec![RetryLater])
-            }
+            (Life::Starting { attempt }, Event::Failed) if attempt < RESTARTS => (Life::Starting { attempt: attempt + 1 }, vec![RetryLater]),
             (Life::Starting { .. }, Event::Failed) => (Life::Errored, Vec::new()),
             (Life::Starting { attempt }, Event::Retry) if attempt > 0 => (Life::Starting { attempt }, vec![Boot]),
             _ => return Vec::new(),

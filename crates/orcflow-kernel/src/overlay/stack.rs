@@ -69,10 +69,7 @@ pub enum OverlayEvent {
 /// Side effects emitted by [`step`] for the host shell to execute.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OverlayEffect {
-    Dismissed {
-        id: &'static str,
-        restore_focus: Option<String>,
-    },
+    Dismissed { id: &'static str, restore_focus: Option<String> },
     None,
 }
 
@@ -184,10 +181,7 @@ pub fn step(stack: &mut OverlayStack, event: OverlayEvent) -> Vec<OverlayEffect>
             let mut kept = Vec::with_capacity(entries.len());
             for entry in entries.drain(..) {
                 if entry.kind == kind {
-                    effects.push(OverlayEffect::Dismissed {
-                        id: entry.id,
-                        restore_focus: entry.return_focus,
-                    });
+                    effects.push(OverlayEffect::Dismissed { id: entry.id, restore_focus: entry.return_focus });
                 } else {
                     kept.push(entry);
                 }

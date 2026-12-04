@@ -18,10 +18,8 @@ fn notes(_: &App, p: &Pal, _: &mut Cx<App>, _: &mut Vec<El>) -> El {
 }
 
 /// The test app with two views.
-static VIEWED: AppDef = AppDef {
-    views: &[View { id: "home", title: || "Home", render: home }, View { id: "notes", title: || "Notes", render: notes }],
-    ..BASE
-};
+static VIEWED: AppDef =
+    AppDef { views: &[View { id: "home", title: || "Home", render: home }, View { id: "notes", title: || "Notes", render: notes }], ..BASE };
 
 fn viewed() -> Runtime<App> {
     runtime_for(App::new(&VIEWED), true)
@@ -73,10 +71,8 @@ fn the_open_views_row_is_selected_and_none_is_while_settings_are_open() {
 #[test]
 #[should_panic(expected = "view id \"home\" is taken")]
 fn two_views_cannot_share_an_id() {
-    static TWINS: AppDef = AppDef {
-        views: &[View { id: "home", title: || "Home", render: home }, View { id: "home", title: || "Again", render: notes }],
-        ..BASE
-    };
+    static TWINS: AppDef =
+        AppDef { views: &[View { id: "home", title: || "Home", render: home }, View { id: "home", title: || "Again", render: notes }], ..BASE };
     let _ = App::new(&TWINS);
 }
 

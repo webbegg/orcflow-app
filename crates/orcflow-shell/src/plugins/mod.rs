@@ -218,10 +218,7 @@ fn stopped_by_engine_message(why: Option<&str>) -> String {
 }
 
 fn overran_message() -> String {
-    format!(
-        "used too much time (over {} ms in {BUDGET_WINDOW} s), so it was stopped",
-        BUDGET.as_millis()
-    )
+    format!("used too much time (over {} ms in {BUDGET_WINDOW} s), so it was stopped", BUDGET.as_millis())
 }
 
 /// What a script asked the app for.
@@ -501,7 +498,8 @@ impl Plugins {
         }
         match orcflow_plugin::read_dir(dir, tier) {
             Ok(plugin) if self.get(&plugin.manifest.id).is_some() => {
-                let why = format!("a plugin with id \"{}\" is already loaded; restart {} to load this one instead", plugin.manifest.id, self.app_name);
+                let why =
+                    format!("a plugin with id \"{}\" is already loaded; restart {} to load this one instead", plugin.manifest.id, self.app_name);
                 self.errors.push((key, why));
             }
             Ok(plugin) => self.list.push(Loaded::new(plugin, self.store_dir.as_deref())),

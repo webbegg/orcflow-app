@@ -192,11 +192,7 @@ impl Settings {
             theme: opt_str("theme"),
             ui_font: str_of("uiFont").unwrap_or_default().to_owned(),
             code_font: str_of("codeFont").unwrap_or_default().to_owned(),
-            zoom: v
-                .get("zoom")
-                .and_then(Value::as_f64)
-                .filter(|z| z.is_finite())
-                .map_or(d.zoom, |z| (z as f32).clamp(ZOOM_MIN, ZOOM_MAX)),
+            zoom: v.get("zoom").and_then(Value::as_f64).filter(|z| z.is_finite()).map_or(d.zoom, |z| (z as f32).clamp(ZOOM_MIN, ZOOM_MAX)),
             reduce_motion: ReduceMotion::parse(str_of("reduceMotion")),
             language: opt_str("language"),
             sidebar_on_launch: v.get("sidebarOnLaunch").and_then(Value::as_bool).unwrap_or(d.sidebar_on_launch),

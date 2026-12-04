@@ -188,11 +188,8 @@ fn changed_keys(file: &Map<String, Value>, settings: &Settings) -> Option<String
         (Some(x), Some(y)) => x == y,
         _ => a == b,
     };
-    let changed: Vec<&str> = ours
-        .iter()
-        .filter(|(key, value)| file.get(*key).is_some_and(|theirs| !same(theirs, value)))
-        .map(|(key, _)| key.as_str())
-        .collect();
+    let changed: Vec<&str> =
+        ours.iter().filter(|(key, value)| file.get(*key).is_some_and(|theirs| !same(theirs, value))).map(|(key, _)| key.as_str()).collect();
     (!changed.is_empty()).then(|| format!("reset or adjusted: {}", changed.join(", ")))
 }
 

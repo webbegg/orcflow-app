@@ -99,12 +99,7 @@ fn always_enabled<S>(_: &S) -> bool {
 
 impl<S> CommandEntry<S> {
     /// Creates an enabled command with a localized or static title and explicit palette `order`.
-    pub fn new(
-        id: &'static str,
-        title: impl Into<CommandTitle>,
-        order: u16,
-        run: fn(&mut S, &mut rune::Tx),
-    ) -> Self {
+    pub fn new(id: &'static str, title: impl Into<CommandTitle>, order: u16, run: fn(&mut S, &mut rune::Tx)) -> Self {
         Self {
             id,
             title: title.into(),
@@ -123,12 +118,7 @@ impl<S> CommandEntry<S> {
     }
 
     /// Const constructor backed by an `orcflow-i18n` key and explicit palette `order`.
-    pub const fn from_key(
-        id: &'static str,
-        title: orcflow_i18n::Key,
-        order: u16,
-        run: fn(&mut S, &mut rune::Tx),
-    ) -> Self {
+    pub const fn from_key(id: &'static str, title: orcflow_i18n::Key, order: u16, run: fn(&mut S, &mut rune::Tx)) -> Self {
         Self {
             id,
             title: CommandTitle::Key(title),
@@ -147,12 +137,7 @@ impl<S> CommandEntry<S> {
     }
 
     /// Const constructor backed by a static string and explicit palette `order`.
-    pub const fn from_static(
-        id: &'static str,
-        title: &'static str,
-        order: u16,
-        run: fn(&mut S, &mut rune::Tx),
-    ) -> Self {
+    pub const fn from_static(id: &'static str, title: &'static str, order: u16, run: fn(&mut S, &mut rune::Tx)) -> Self {
         Self {
             id,
             title: CommandTitle::Static(title),
@@ -243,9 +228,7 @@ impl<S> CommandEntry<S> {
 
     /// Parses the default [`Self::keybind`] spec into a non-empty [`rune::Keybind`], if set.
     pub fn parsed_keybind(&self) -> Option<rune::Keybind> {
-        self.keybind
-            .and_then(|spec| spec.parse::<rune::Keybind>().ok())
-            .filter(|kb| !kb.chords().is_empty())
+        self.keybind.and_then(|spec| spec.parse::<rune::Keybind>().ok()).filter(|kb| !kb.chords().is_empty())
     }
 
     /// First default [`rune::Chord`] parsed from [`Self::keybind`], if any.
@@ -276,12 +259,7 @@ impl<S> Default for CommandRegistry<S> {
 impl<S> CommandRegistry<S> {
     /// Creates an empty command registry.
     pub fn new() -> Self {
-        Self {
-            entries: Vec::new(),
-            keybinds: Vec::new(),
-            by_id: HashMap::new(),
-            by_slash: HashMap::new(),
-        }
+        Self { entries: Vec::new(), keybinds: Vec::new(), by_id: HashMap::new(), by_slash: HashMap::new() }
     }
 
     /// Registers a command in ascending [`CommandEntry::order`] (ties preserve registration
@@ -353,10 +331,7 @@ impl<S> CommandRegistry<S> {
     /// Iterates registered commands in ascending [`CommandEntry::order`] together with their
     /// cached default first chord.
     pub fn iter_with_chords(&self) -> impl Iterator<Item = (&CommandEntry<S>, Option<rune::Chord>)> {
-        self.entries
-            .iter()
-            .zip(self.keybinds.iter())
-            .map(|(entry, kb)| (entry, kb.as_ref().and_then(|k| k.chords().first().copied())))
+        self.entries.iter().zip(self.keybinds.iter()).map(|(entry, kb)| (entry, kb.as_ref().and_then(|k| k.chords().first().copied())))
     }
 
     /// Finds the first command associated with host keymap `bind_id`, returning it when enabled.
@@ -377,26 +352,14 @@ impl<S> CommandRegistry<S> {
     ///
     /// If the first matching command is disabled, returns `None` rather than firing a second
     /// command on the same chord.
-    pub fn find_default_key(
-        &self,
-        state: &S,
-        ev: &rune::KeyEvent,
-        tx: &rune::Tx,
-        has_override: impl Fn(&str) -> bool,
-    ) -> Option<CommandEntry<S>> {
+    pub fn find_default_key(&self, state: &S, ev: &rune::KeyEvent, tx: &rune::Tx, has_override: impl Fn(&str) -> bool) -> Option<CommandEntry<S>> {
         let plain = !(ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.logo);
         if plain && tx.focused().is_some() {
             return None;
         }
-        let (entry, _) = self
-            .entries
-            .iter()
-            .zip(self.keybinds.iter())
-            .find(|(entry, default_kb)| {
-                entry.bind_id.is_none()
-                    && !has_override(entry.id)
-                    && default_kb.as_ref().is_some_and(|kb| kb.matches_tx(ev, tx))
-            })?;
+        let (entry, _) = self.entries.iter().zip(self.keybinds.iter()).find(|(entry, default_kb)| {
+            entry.bind_id.is_none() && !has_override(entry.id) && default_kb.as_ref().is_some_and(|kb| kb.matches_tx(ev, tx))
+        })?;
         entry.is_enabled(state).then_some(*entry)
     }
 

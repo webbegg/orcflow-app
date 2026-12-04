@@ -179,19 +179,14 @@ impl Feature<App> for Settings {
     }
 
     fn register(&self, b: &mut KernelBuilder<App>) {
-        b.register_slot(&SCREEN)
-            .register_overlay(
-                OverlayRegistration::new(ID)
-                    .with_key_in(crate::kernel::band::DIALOGS, shortcuts::key)
-                    .with_dismiss(|s: &mut App, _: &mut Tx| close(s)),
-            );
+        b.register_slot(&SCREEN).register_overlay(
+            OverlayRegistration::new(ID).with_key_in(crate::kernel::band::DIALOGS, shortcuts::key).with_dismiss(|s: &mut App, _: &mut Tx| close(s)),
+        );
         b.schedule(stage::DERIVE, "settings.fonts", apply::fonts_from_fields);
         b.schedule(stage::REACT, "settings.apply", apply::apply);
         b.schedule(stage::REACT, "settings.search", search::poll);
         b.add_command(CommandEntry::from_key("settings.open", key!("command.settings.open"), 0, toggle).keybind("mod+comma, leader comma"));
-        b.add_command(
-            CommandEntry::from_key("settings.search", key!("command.settings.search"), 1, search::focus).keybind("mod+f").when(here),
-        );
+        b.add_command(CommandEntry::from_key("settings.search", key!("command.settings.search"), 1, search::focus).keybind("mod+f").when(here));
     }
 }
 

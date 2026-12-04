@@ -2,12 +2,12 @@
 //! registration order.
 
 use orcflow_i18n::key;
-use orcflow_kernel::{CommandEntry, Feature, KeyBand, Kernel, KernelBuilder, OverlayLayer, OverlayRegistration};
+use orcflow_kernel::{CommandEntry, Feature, Kernel, KernelBuilder, KeyBand, OverlayLayer, OverlayRegistration};
 use rune::Tx;
 
-use crate::{App, AppDef};
 use crate::shell::{palette, sequence, toast};
 use crate::tick::stage;
+use crate::{App, AppDef};
 
 /// Key-dispatch bands, first runs first.
 pub mod band {
@@ -67,18 +67,14 @@ impl Feature<App> for Shell {
             .register_overlay(OverlayRegistration::new(sequence::ID).with_render(layer::TOASTS, sequence::render));
         b.schedule(stage::REACT, "toasts", toast::poll);
         b.add_command(
-            CommandEntry::from_key("palette.open", key!("palette.title"), 0, palette::open)
-                .keybind("mod+shift+p, mod+k, leader p")
-                .hidden(),
+            CommandEntry::from_key("palette.open", key!("palette.title"), 0, palette::open).keybind("mod+shift+p, mod+k, leader p").hidden(),
         )
         .add_command(
-            CommandEntry::from_key("sidebar.toggle", key!("command.sidebar.toggle"), 10, |s: &mut App, _: &mut Tx| {
-                s.toggle_sidebar()
-            })
-            .keybind("mod+b, leader b")
-            .section("view")
-            // An app whose only window is its settings has no sidebar.
-            .when(crate::shell::has_sidebar),
+            CommandEntry::from_key("sidebar.toggle", key!("command.sidebar.toggle"), 10, |s: &mut App, _: &mut Tx| s.toggle_sidebar())
+                .keybind("mod+b, leader b")
+                .section("view")
+                // An app whose only window is its settings has no sidebar.
+                .when(crate::shell::has_sidebar),
         )
         .add_command(
             CommandEntry::from_key("zoom.in", key!("command.zoom.in"), 20, |s: &mut App, _: &mut Tx| s.zoom_step(1))

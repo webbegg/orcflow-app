@@ -25,14 +25,10 @@ pub use commands::{CommandEntry, CommandRegistry, CommandTitle};
 pub use feature::Feature;
 pub use host::{AppEnv, AppFeedback, AppOverlays};
 pub use overlay::{
-    EscapeActionFn, EscapeBand, EscapeLayer, EscapePredicateFn, KeyBand, OverlayDismissFn,
-    OverlayDispatcher, OverlayEffect, OverlayEntry, OverlayEvent, OverlayKeyFn, OverlayKind,
-    OverlayLayer, OverlayRegistration, OverlayRenderFn, OverlayStack, OverlayState,
+    EscapeActionFn, EscapeBand, EscapeLayer, EscapePredicateFn, KeyBand, OverlayDismissFn, OverlayDispatcher, OverlayEffect, OverlayEntry,
+    OverlayEvent, OverlayKeyFn, OverlayKind, OverlayLayer, OverlayRegistration, OverlayRenderFn, OverlayStack, OverlayState,
 };
-pub use scheduler::{
-    CloseFn, LifecycleScheduler, Phase, RestFn, Scheduled, SetupFn, Stage, System, SystemFn,
-    VisibilityFn,
-};
+pub use scheduler::{CloseFn, LifecycleScheduler, Phase, RestFn, Scheduled, SetupFn, Stage, System, SystemFn, VisibilityFn};
 pub use slots::{Slot, StateSlots};
 
 /// Shell kernel uniting every decoupling registry for host state `S`.

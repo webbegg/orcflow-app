@@ -63,13 +63,7 @@ pub struct System<S> {
 
 impl<S> Clone for System<S> {
     fn clone(&self) -> Self {
-        Self {
-            stage: self.stage,
-            name: self.name,
-            after: self.after.clone(),
-            run: self.run,
-            per_server: self.per_server,
-        }
+        Self { stage: self.stage, name: self.name, after: self.after.clone(), run: self.run, per_server: self.per_server }
     }
 }
 
@@ -329,10 +323,7 @@ impl<S> LifecycleScheduler<S> {
         let mut next_rank = 0usize;
         for phase in Phase::ALL {
             for &stage_name in &sched.stages[phase.index()] {
-                assert!(
-                    seen_stages.insert(stage_name),
-                    "scheduler: duplicate stage '{stage_name}'"
-                );
+                assert!(seen_stages.insert(stage_name), "scheduler: duplicate stage '{stage_name}'");
                 stage_rank.insert((phase, stage_name), next_rank);
                 next_rank += 1;
             }
@@ -343,16 +334,9 @@ impl<S> LifecycleScheduler<S> {
         let mut ranks: Vec<usize> = Vec::with_capacity(sched.pending.len());
         for (idx, sys) in sched.pending.iter().enumerate() {
             let Some(&rank) = stage_rank.get(&(sys.stage.phase, sys.stage.name)) else {
-                panic!(
-                    "scheduler: system '{}' targets undeclared stage '{}' in phase {:?}",
-                    sys.name, sys.stage.name, sys.stage.phase
-                );
+                panic!("scheduler: system '{}' targets undeclared stage '{}' in phase {:?}", sys.name, sys.stage.name, sys.stage.phase);
             };
-            assert!(
-                by_name.insert(sys.name, idx).is_none(),
-                "scheduler: duplicate system name '{}'",
-                sys.name
-            );
+            assert!(by_name.insert(sys.name, idx).is_none(), "scheduler: duplicate system name '{}'", sys.name);
             ranks.push(rank);
         }
 
@@ -363,27 +347,15 @@ impl<S> LifecycleScheduler<S> {
         for (idx, sys) in sched.pending.iter().enumerate() {
             let mut seen_deps: HashSet<&'static str> = HashSet::new();
             for &dep in &sys.after {
-                assert!(
-                    dep != sys.name,
-                    "scheduler: cycle detected: system '{}' cannot run after itself",
-                    sys.name
-                );
+                assert!(dep != sys.name, "scheduler: cycle detected: system '{}' cannot run after itself", sys.name);
                 let Some(&dep_idx) = by_name.get(dep) else {
-                    panic!(
-                        "scheduler: system '{}' depends on missing system '{dep}'",
-                        sys.name
-                    );
+                    panic!("scheduler: system '{}' depends on missing system '{dep}'", sys.name);
                 };
                 if ranks[dep_idx] > ranks[idx] {
                     let target = &sched.pending[dep_idx];
                     panic!(
                         "scheduler: system '{}' ({:?}/{}) cannot run after '{}' in later stage ({:?}/{})",
-                        sys.name,
-                        sys.stage.phase,
-                        sys.stage.name,
-                        dep,
-                        target.stage.phase,
-                        target.stage.name
+                        sys.name, sys.stage.phase, sys.stage.name, dep, target.stage.phase, target.stage.name
                     );
                 }
                 if ranks[dep_idx] == ranks[idx] && seen_deps.insert(dep) {
@@ -428,18 +400,10 @@ impl<S> LifecycleScheduler<S> {
                     }
                 }
                 if emitted < bucket.len() {
-                    let mut stuck: Vec<&'static str> = bucket
-                        .iter()
-                        .copied()
-                        .filter(|&idx| in_degree[idx] > 0)
-                        .map(|idx| sched.pending[idx].name)
-                        .collect();
+                    let mut stuck: Vec<&'static str> =
+                        bucket.iter().copied().filter(|&idx| in_degree[idx] > 0).map(|idx| sched.pending[idx].name).collect();
                     stuck.sort_unstable();
-                    panic!(
-                        "scheduler: dependency cycle in {:?}/{stage_name} involving: {}",
-                        phase,
-                        stuck.join(", ")
-                    );
+                    panic!("scheduler: dependency cycle in {:?}/{stage_name} involving: {}", phase, stuck.join(", "));
                 }
             }
         }
@@ -470,10 +434,7 @@ impl<S> LifecycleScheduler<S> {
     /// Runs every system registered in `phase`. Returns `true` if any system reported a change.
     pub fn run_phase(&self, phase: Phase, state: &mut S, now: f64, tx: &mut rune::Tx) -> bool {
         let Some(inner) = self.inner.as_deref() else { return false };
-        assert!(
-            inner.resolved,
-            "LifecycleScheduler: schedule has unresolved registrations; call resolve() or KernelBuilder::build() before running"
-        );
+        assert!(inner.resolved, "LifecycleScheduler: schedule has unresolved registrations; call resolve() or KernelBuilder::build() before running");
         let mut changed = false;
         for system in &inner.phases[phase.index()] {
             if (system.run)(state, now, tx) {
@@ -496,10 +457,7 @@ impl<S> LifecycleScheduler<S> {
     /// order across all phases. Returns `true` if any per-server callback reported a change.
     pub fn run_per_server(&self, state: &mut S, now: f64, tx: &mut rune::Tx) -> bool {
         let Some(inner) = self.inner.as_deref() else { return false };
-        assert!(
-            inner.resolved,
-            "LifecycleScheduler: schedule has unresolved registrations; call resolve() or KernelBuilder::build() before running"
-        );
+        assert!(inner.resolved, "LifecycleScheduler: schedule has unresolved registrations; call resolve() or KernelBuilder::build() before running");
         let mut changed = false;
         for system in &inner.per_server {
             if (system.run)(state, now, tx) {
@@ -555,10 +513,7 @@ impl<S> LifecycleScheduler<S> {
         if let Some(inner) = self.inner.as_deref() {
             assert!(inner.resolved, "LifecycleScheduler: call resolve() before inspecting systems");
         }
-        self.inner
-            .as_deref()
-            .into_iter()
-            .flat_map(move |s| s.phases[phase.index()].iter().map(|entry| (entry.stage, entry.name)))
+        self.inner.as_deref().into_iter().flat_map(move |s| s.phases[phase.index()].iter().map(|entry| (entry.stage, entry.name)))
     }
 
     /// Iterates the resolved names of systems marked with [`Scheduled::per_server`], in

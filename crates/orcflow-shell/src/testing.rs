@@ -142,8 +142,7 @@ fn scene_in(def: &'static AppDef, scene: Option<&str>, dark: bool, window: fn(Ap
     }
     let left = starting(&rt);
     assert!(left.is_empty(), "{}: plugins still starting after {PLUGIN_FRAMES} frames: {}", def.id(), left.join(", "));
-    let failed: Vec<_> =
-        rt.state.plugins.iter().filter(|p| p.life == orcflow_plugin::Life::Errored).map(|p| p.id().to_owned()).collect();
+    let failed: Vec<_> = rt.state.plugins.iter().filter(|p| p.life == orcflow_plugin::Life::Errored).map(|p| p.id().to_owned()).collect();
     assert!(failed.is_empty(), "{}: plugins failed to start: {}", def.id(), failed.join(", "));
     if let Some(f) = apply {
         rt.update(move |s, _| f(s));
@@ -232,8 +231,7 @@ fn check_one(label: &str, mut rt: Runtime<App>, may_keep_running: bool, failures
 
     rt.update(|s, _| s.settings.reduce_motion = orcflow_settings::ReduceMotion::On);
     rt.set_system_reduced_motion(true);
-    let settled = (0..SETTLE_FRAMES)
-        .any(|_| !rt.frame(FRAME) && !rt.has_pending_input() && !rt.live_pending() && rt.wake_deadline().is_none());
+    let settled = (0..SETTLE_FRAMES).any(|_| !rt.frame(FRAME) && !rt.has_pending_input() && !rt.live_pending() && rt.wake_deadline().is_none());
     if !settled && !may_keep_running {
         failures.push(format!("{label}: still asking for frames after {SETTLE_FRAMES} with Reduce motion on"));
     }

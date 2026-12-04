@@ -11,11 +11,7 @@ use crate::settings::{self, Page};
 use crate::testing::*;
 
 fn hello(init: &str) -> Plugin {
-    Plugin::from_files(
-        Tier::Bundled,
-        [("plugin.json", r#"{"id":"hello","name":"Hello","version":"1.0.0"}"#), ("init.js", init)],
-    )
-    .unwrap()
+    Plugin::from_files(Tier::Bundled, [("plugin.json", r#"{"id":"hello","name":"Hello","version":"1.0.0"}"#), ("init.js", init)]).unwrap()
 }
 
 const PAGE: &str = r#"
@@ -513,10 +509,8 @@ fn an_open_select_closes_when_its_page_is_left() {
 
 #[test]
 fn a_select_leaves_out_options_whose_label_is_taken() {
-    let mut rt = on_page(&INPUTS.replace(
-        r#"{ value: "blue", label: "Blue" }"#,
-        r#"{ value: "navy", label: "Red" }, { value: "blue", label: "Blue" }"#,
-    ));
+    let mut rt =
+        on_page(&INPUTS.replace(r#"{ value: "blue", label: "Blue" }"#, r#"{ value: "navy", label: "Red" }, { value: "blue", label: "Blue" }"#));
     click(&mut rt, "color-trigger");
     click(&mut rt, "option1");
     assert_eq!(saved(&rt, "color"), Some(serde_json::json!("blue")), "the second 'Red' isn't listed");
@@ -568,9 +562,7 @@ fn a_field_of_a_stopped_plugin_reaches_nothing() {
 
 #[test]
 fn editors_are_capped_and_a_field_needs_one() {
-    let many = failing(
-        r#"module.exports = { activate(ctx) { for (let i = 1; i <= 100; i++) { ctx.CreateEditor(); } } };"#,
-    );
+    let many = failing(r#"module.exports = { activate(ctx) { for (let i = 1; i <= 100; i++) { ctx.CreateEditor(); } } };"#);
     assert!(many.contains("too many editors"), "{many}");
     let rt = on_page(
         r#"const ui = require("@rune/ui");
@@ -660,13 +652,9 @@ fn page_ids_titles_and_counts_are_checked() {
     let long = "x".repeat(65);
     let e = failing(&add(&format!(r#"ctx.AddSettingsPage({{ id: "p", title: "{long}", {render} }});"#)));
     assert!(e.contains("too long"), "{e}");
-    let e = failing(&add(&format!(
-        r#"for (let i = 1; i <= 9; i++) {{ ctx.AddSettingsPage({{ id: "p" + i, title: "T", {render} }}); }}"#
-    )));
+    let e = failing(&add(&format!(r#"for (let i = 1; i <= 9; i++) {{ ctx.AddSettingsPage({{ id: "p" + i, title: "T", {render} }}); }}"#)));
     assert!(e.contains("too many settings pages"), "{e}");
-    let e = failing(&add(&format!(
-        r#"for (let i = 1; i <= 2; i++) {{ ctx.AddSettingsPage({{ id: "p", title: "T", {render} }}); }}"#
-    )));
+    let e = failing(&add(&format!(r#"for (let i = 1; i <= 2; i++) {{ ctx.AddSettingsPage({{ id: "p", title: "T", {render} }}); }}"#)));
     assert!(e.contains("already added"), "{e}");
 }
 

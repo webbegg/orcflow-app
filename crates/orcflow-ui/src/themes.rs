@@ -76,7 +76,11 @@ fn desktop() -> &'static [Arc<Info>] {
         let asset = |json| Tokens::Asset { json, read: OnceLock::new() };
         let default = list.iter().find(|(h, _)| h.id == DEFAULT).map_or_else(|| Tokens::Given(Default::default()), |(_, json)| asset(*json));
         std::iter::once(Arc::new(Info { id: DEFAULT.into(), name: "OpenCode".into(), plugin_owned: false, tokens: default }))
-            .chain(list.into_iter().filter(|(h, _)| h.id != DEFAULT).map(|(h, json)| Arc::new(Info { id: h.id, name: h.name, plugin_owned: false, tokens: asset(json) })))
+            .chain(
+                list.into_iter()
+                    .filter(|(h, _)| h.id != DEFAULT)
+                    .map(|(h, json)| Arc::new(Info { id: h.id, name: h.name, plugin_owned: false, tokens: asset(json) })),
+            )
             .collect()
     })
 }
@@ -112,10 +116,7 @@ fn overlay_tokens(tokens: [Map<String, Value>; 2]) -> [Map<String, Value>; 2] {
 pub fn register(id: &str, name: &str, tokens: [Map<String, Value>; 2]) {
     let tokens = overlay_tokens(tokens);
     let mut guard = LIST.write().unwrap_or_else(|e| e.into_inner());
-    let mut list: Vec<Arc<Info>> = guard
-        .as_ref()
-        .map(|s| s.to_vec())
-        .unwrap_or_else(|| desktop().to_vec());
+    let mut list: Vec<Arc<Info>> = guard.as_ref().map(|s| s.to_vec()).unwrap_or_else(|| desktop().to_vec());
     let at = list.iter().position(|t| t.id == id);
     if at.is_some_and(|i| list[i].name == name && *list[i].tokens() == tokens) {
         return;
@@ -136,21 +137,12 @@ pub type PluginThemeEntry = (String, String, [Map<String, Value>; 2]);
 /// removing any whose plugin was disabled, unloaded, or withdrew its contribution. Moves
 /// [`generation`] only when the resolved set changes.
 pub fn sync_plugin_themes(entries: Vec<PluginThemeEntry>) {
-    let resolved: Vec<PluginThemeEntry> = entries
-        .into_iter()
-        .map(|(id, name, tokens)| (id, name, overlay_tokens(tokens)))
-        .collect();
+    let resolved: Vec<PluginThemeEntry> = entries.into_iter().map(|(id, name, tokens)| (id, name, overlay_tokens(tokens))).collect();
     let mut guard = LIST.write().unwrap_or_else(|e| e.into_inner());
-    let current: Vec<Arc<Info>> = guard
-        .as_ref()
-        .map(|s| s.to_vec())
-        .unwrap_or_else(|| desktop().to_vec());
+    let current: Vec<Arc<Info>> = guard.as_ref().map(|s| s.to_vec()).unwrap_or_else(|| desktop().to_vec());
     let existing_plugins: Vec<&Arc<Info>> = current.iter().filter(|t| t.plugin_owned).collect();
     let unchanged = existing_plugins.len() == resolved.len()
-        && existing_plugins
-            .iter()
-            .zip(resolved.iter())
-            .all(|(old, (id, name, toks))| old.id == *id && old.name == *name && *old.tokens() == *toks);
+        && existing_plugins.iter().zip(resolved.iter()).all(|(old, (id, name, toks))| old.id == *id && old.name == *name && *old.tokens() == *toks);
     if unchanged {
         return;
     }
@@ -170,11 +162,7 @@ pub fn unregister_plugin(plugin_id: &str) {
     if !current.iter().any(|t| t.plugin_owned && t.id.starts_with(&prefix)) {
         return;
     }
-    let next: Vec<Arc<Info>> = current
-        .iter()
-        .filter(|t| !(t.plugin_owned && t.id.starts_with(&prefix)))
-        .cloned()
-        .collect();
+    let next: Vec<Arc<Info>> = current.iter().filter(|t| !(t.plugin_owned && t.id.starts_with(&prefix))).cloned().collect();
     *guard = Some(Arc::from(next.into_boxed_slice()));
     GENERATION.fetch_add(1, Ordering::Relaxed);
 }
@@ -234,7 +222,6 @@ pub fn json(i: usize, base: &str) -> Option<String> {
     }
     Some(v.to_string())
 }
-
 
 /// The id [`contrast`] registers.
 pub const CONTRAST: &str = "rune-system-contrast";

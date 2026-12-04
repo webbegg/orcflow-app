@@ -5,11 +5,7 @@
 use super::windows::{MAX_TEXT, MAX_WINDOWS, Raw, Window, snapshot};
 
 fn raw(app: &str, title: &str, w: f64, h: f64, on_screen: bool) -> Raw {
-    Raw {
-        window: Window { id: 1, app: app.into(), pid: 7, title: title.into(), x: 0.0, y: 0.0, w, h, on_screen },
-        layer: 0,
-        alpha: 1.0,
-    }
+    Raw { window: Window { id: 1, app: app.into(), pid: 7, title: title.into(), x: 0.0, y: 0.0, w, h, on_screen }, layer: 0, alpha: 1.0 }
 }
 
 fn titles(raws: Vec<Raw>) -> Vec<String> {

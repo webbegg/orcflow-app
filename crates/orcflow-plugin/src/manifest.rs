@@ -158,7 +158,5 @@ pub fn is_script(path: &str) -> bool {
 }
 
 fn valid_entry(entry: &str) -> bool {
-    is_script(entry)
-        && !entry.contains('\\')
-        && entry.split('/').all(|part| !part.is_empty() && part != "." && part != "..")
+    is_script(entry) && !entry.contains('\\') && entry.split('/').all(|part| !part.is_empty() && part != "." && part != "..")
 }

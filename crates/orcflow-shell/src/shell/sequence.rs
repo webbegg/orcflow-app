@@ -67,7 +67,8 @@ pub fn card(s: &App, p: &Pal) -> Option<El> {
     let mut keys = col().key("key-sequence-keys").gap(6.0);
     let mut names = col().key("key-sequence-names").gap(6.0).grow(1.0).shrink().min_w(0.0);
     for (n, (chord, title)) in next.into_iter().enumerate() {
-        keys = keys.child(row().key(format!("key-sequence-key-{n}")).h(16.0).center_y().child(keycaps(p, &chord.keycaps_on(rune::KeyPlatform::current()))));
+        keys = keys
+            .child(row().key(format!("key-sequence-key-{n}")).h(16.0).center_y().child(keycaps(p, &chord.keycaps_on(rune::KeyPlatform::current()))));
         let (name, ink) = title.map_or_else(|| ("…".to_owned(), p.muted), |t| (t, p.text));
         names = names.child(text(name).key(format!("key-sequence-name-{n}")).font(UI).color(ink).truncate());
     }

@@ -114,30 +114,30 @@ mod config_tests;
 pub mod def;
 #[cfg(test)]
 mod def_tests;
+pub mod kernel;
+pub mod keymap;
 pub mod launch;
+#[cfg(test)]
+mod launch_tests;
+#[cfg(test)]
+mod locale_tests;
 pub mod log;
 #[cfg(test)]
 mod log_tests;
-#[cfg(test)]
-mod launch_tests;
-pub mod tray;
-#[cfg(test)]
-mod tray_tests;
-pub mod kernel;
-pub mod keymap;
-#[cfg(test)]
-mod locale_tests;
 pub mod plugins;
 pub mod prefs;
-pub mod settings;
 #[cfg(test)]
 mod scene_checks_tests;
+pub mod settings;
 pub mod shell;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod tick;
 #[cfg(test)]
 mod tick_tests;
+pub mod tray;
+#[cfg(test)]
+mod tray_tests;
 pub mod views;
 #[cfg(test)]
 mod views_tests;
@@ -149,9 +149,9 @@ pub use app::App;
 pub use config::Config;
 pub use def::{AppDef, Scene, SearchRow, SettingsPage, View};
 // The shell's tests size their runtimes as the test app's window.
+use rune::AppSpec;
 #[cfg(test)]
 use testing::WINDOW_SIZE;
-use rune::AppSpec;
 
 /// The window `def` describes, with the shell's hooks. Its `init` panics: the first state
 /// comes from [`app()`], so start the app through it (or [`run`]), not from this spec alone.

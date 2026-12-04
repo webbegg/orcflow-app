@@ -48,8 +48,7 @@ impl Level {
 /// Control characters in `message` (line breaks and terminal escapes among them) become
 /// U+FFFD, so an entry is one line; tabs stay.
 pub fn line(since_epoch: Duration, level: Level, message: impl Display) -> String {
-    let message: String =
-        message.to_string().chars().map(|c| if c.is_control() && c != '\t' { '\u{fffd}' } else { c }).collect();
+    let message: String = message.to_string().chars().map(|c| if c.is_control() && c != '\t' { '\u{fffd}' } else { c }).collect();
     format!("{}.{:03} {} {message}", since_epoch.as_secs(), since_epoch.subsec_millis(), level.as_str())
 }
 
@@ -146,11 +145,7 @@ pub fn setup(data_dir: &Path) -> io::Result<PathBuf> {
 /// `panic in thread '<name>' at <file>:<line>: <message>`; a thread without a name is
 /// `<unnamed>`, a payload that isn't a string `Box<dyn Any>` (as Rust's own hook says).
 pub fn panic_message(thread: Option<&str>, at: Option<(&str, u32)>, payload: &(dyn Any + Send)) -> String {
-    let message = payload
-        .downcast_ref::<&str>()
-        .copied()
-        .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
-        .unwrap_or("Box<dyn Any>");
+    let message = payload.downcast_ref::<&str>().copied().or_else(|| payload.downcast_ref::<String>().map(String::as_str)).unwrap_or("Box<dyn Any>");
     let thread = thread.unwrap_or("<unnamed>");
     match at {
         Some((file, line)) => format!("panic in thread '{thread}' at {file}:{line}: {message}"),

@@ -8,11 +8,7 @@ use crate::App;
 use crate::testing::*;
 
 fn hello(init: &str) -> Plugin {
-    Plugin::from_files(
-        Tier::Bundled,
-        [("plugin.json", r#"{"id":"hello","name":"Hello","version":"1.0.0"}"#), ("init.js", init)],
-    )
-    .unwrap()
+    Plugin::from_files(Tier::Bundled, [("plugin.json", r#"{"id":"hello","name":"Hello","version":"1.0.0"}"#), ("init.js", init)]).unwrap()
 }
 
 fn with(init: &str) -> Runtime<App> {
@@ -98,9 +94,11 @@ fn run_from_palette(rt: &mut Runtime<App>, id: &str) {
 
 #[test]
 fn a_command_the_engine_stops_for_running_too_long_stops_the_plugin() {
-    let mut rt = with(r#"module.exports = { activate(ctx) {
+    let mut rt = with(
+        r#"module.exports = { activate(ctx) {
         ctx.AddCommand({ id: "hello.spin", title: "Spin", run() { while (true) {} } });
-    } };"#);
+    } };"#,
+    );
     run_from_palette(&mut rt, "hello.spin");
     rt.frame(0.016);
     let p = rt.state.plugins.get("hello").unwrap();
@@ -112,9 +110,11 @@ fn a_command_the_engine_stops_for_running_too_long_stops_the_plugin() {
 
 #[test]
 fn a_command_the_engine_stops_for_memory_says_so() {
-    let mut rt = with(r#"module.exports = { activate(ctx) {
+    let mut rt = with(
+        r#"module.exports = { activate(ctx) {
         ctx.AddCommand({ id: "hello.hog", title: "Hog", run() { const a = []; while (true) a.push("x".repeat(100000) + a.length); } });
-    } };"#);
+    } };"#,
+    );
     run_from_palette(&mut rt, "hello.hog");
     rt.frame(0.016);
     let p = rt.state.plugins.get("hello").unwrap();
@@ -125,10 +125,12 @@ fn a_command_the_engine_stops_for_memory_says_so() {
 
 #[test]
 fn an_error_the_plugin_logs_is_not_taken_for_why_the_engine_stopped_it() {
-    let mut rt = with(r#"module.exports = { activate(ctx) {
+    let mut rt = with(
+        r#"module.exports = { activate(ctx) {
         ctx.AddCommand({ id: "hello.say", title: "Say", run() { console.error("my own memory limit message"); } });
         ctx.AddCommand({ id: "hello.spin", title: "Spin", run() { while (true) {} } });
-    } };"#);
+    } };"#,
+    );
     run_from_palette(&mut rt, "hello.say");
     run_from_palette(&mut rt, "hello.spin");
     rt.frame(0.016);
@@ -247,13 +249,17 @@ fn commands_are_capped_in_number_and_length() {
     assert!(failed_with(&rt, "too many commands"));
     assert!(rt.state.plugins.commands().is_empty(), "a plugin that failed to start adds nothing");
 
-    let rt = with(r#"module.exports = { activate(ctx) {
+    let rt = with(
+        r#"module.exports = { activate(ctx) {
         ctx.AddCommand({ id: "hello." + "x".repeat(200), title: "C", run() {} });
-    } };"#);
+    } };"#,
+    );
     assert!(failed_with(&rt, "too long"));
-    let rt = with(r#"module.exports = { activate(ctx) {
+    let rt = with(
+        r#"module.exports = { activate(ctx) {
         ctx.AddCommand({ id: "hello.x", title: "t".repeat(1000), run() {} });
-    } };"#);
+    } };"#,
+    );
     assert!(failed_with(&rt, "too long"));
 }
 

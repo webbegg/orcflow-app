@@ -61,7 +61,10 @@ pub fn switch(p: &Pal, key: &str, on: bool, flip: fn(&mut App)) -> El {
             tx.instant();
             flip(s);
         })
-        .build(kit(p)).key(format!("setting-{key}-switch")).labelled_by("title").described_by("about")
+        .build(kit(p))
+        .key(format!("setting-{key}-switch"))
+        .labelled_by("title")
+        .described_by("about")
 }
 
 /// A row of mutually exclusive buttons (a radio group), keyed `{key}-{id}`.

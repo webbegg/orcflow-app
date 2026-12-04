@@ -152,7 +152,13 @@ fn the_shell_says_the_apps_own_name() {
     let mut rt = runtime();
     assert!(has_text(&rt, TEST_DEF.name()), "the sidebar: {:?}", texts(&rt));
     open_settings(&mut rt);
-    let expect = [("general", None), ("appearance", Some("How Quokka looks")), ("appearance", Some("instead of Quokka's")), ("plugins", Some("to Quokka")), ("about", None)];
+    let expect = [
+        ("general", None),
+        ("appearance", Some("How Quokka looks")),
+        ("appearance", Some("instead of Quokka's")),
+        ("plugins", Some("to Quokka")),
+        ("about", None),
+    ];
     for (page, words) in expect {
         click(&mut rt, &format!("settings-nav-{page}"));
         if let Some(words) = words {

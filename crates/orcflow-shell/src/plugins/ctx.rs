@@ -10,8 +10,8 @@ use rune_psychoscript::bridge::{DirectArgs, HostCtx, Val};
 use rune_psychoscript::{Data, Host, JsError, JsFn, JsResult};
 
 use super::{
-    Contribs, MAX_ACTION_LABEL, MAX_COMMANDS, MAX_EDITORS, MAX_FIELD, MAX_NAME, MAX_PAGE_DESC, MAX_PAGES, MAX_QUEUED, MAX_TITLE,
-    MAX_TOAST_BODY, MAX_TOAST_TITLE, PluginCommand, PluginPage, PluginStore, Request, Texts,
+    Contribs, MAX_ACTION_LABEL, MAX_COMMANDS, MAX_EDITORS, MAX_FIELD, MAX_NAME, MAX_PAGE_DESC, MAX_PAGES, MAX_QUEUED, MAX_TITLE, MAX_TOAST_BODY,
+    MAX_TOAST_TITLE, PluginCommand, PluginPage, PluginStore, Request, Texts,
 };
 
 /// What one plugin's bindings reach.
@@ -57,11 +57,7 @@ fn opt_string(ctx: &HostCtx<'_>, v: Val, what: &str) -> JsResult<Option<String>>
 }
 
 fn object(ctx: &HostCtx<'_>, v: Val, what: &str) -> JsResult<Val> {
-    if ctx.is_object(v) && !ctx.is_fn(v) {
-        Ok(v)
-    } else {
-        Err(JsError::type_error(format!("{what} must be an object, not {}", ctx.type_name(v))))
-    }
+    if ctx.is_object(v) && !ctx.is_fn(v) { Ok(v) } else { Err(JsError::type_error(format!("{what} must be an object, not {}", ctx.type_name(v)))) }
 }
 
 /// `Object.freeze`, as the VM started: taken before any plugin code runs, so a plugin can't

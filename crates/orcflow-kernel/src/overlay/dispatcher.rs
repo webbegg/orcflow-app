@@ -86,24 +86,13 @@ pub struct EscapeLayer<S> {
 
 impl<S> Clone for EscapeLayer<S> {
     fn clone(&self) -> Self {
-        Self {
-            id: self.id,
-            band: self.band,
-            after: self.after.clone(),
-            is_open: self.is_open,
-            on_escape: self.on_escape,
-        }
+        Self { id: self.id, band: self.band, after: self.after.clone(), is_open: self.is_open, on_escape: self.on_escape }
     }
 }
 
 impl<S> EscapeLayer<S> {
     /// Creates an Escape layer targeting `band`.
-    pub fn new(
-        id: &'static str,
-        band: EscapeBand,
-        is_open: EscapePredicateFn<S>,
-        on_escape: EscapeActionFn<S>,
-    ) -> Self {
+    pub fn new(id: &'static str, band: EscapeBand, is_open: EscapePredicateFn<S>, on_escape: EscapeActionFn<S>) -> Self {
         Self { id, band, after: Vec::new(), is_open, on_escape }
     }
 
@@ -152,16 +141,7 @@ impl<S> OverlayRegistration<S> {
     /// Creates an empty registration for `id`. Attach `.with_render(layer, ...)`,
     /// `.with_key(...)` / `.with_key_in(band, ...)`, and/or `.with_dismiss(...)`.
     pub fn new(id: &'static str) -> Self {
-        Self {
-            id,
-            layer: None,
-            above: Vec::new(),
-            key_band: None,
-            after_key: Vec::new(),
-            on_dismiss: None,
-            on_key: None,
-            render: None,
-        }
+        Self { id, layer: None, above: Vec::new(), key_band: None, after_key: Vec::new(), on_dismiss: None, on_key: None, render: None }
     }
 
     /// Creates a standard dialog registration in `layer` with render, optional key, and optional
@@ -173,16 +153,7 @@ impl<S> OverlayRegistration<S> {
         on_key: Option<OverlayKeyFn<S>>,
         on_dismiss: Option<OverlayDismissFn<S>>,
     ) -> Self {
-        Self {
-            id,
-            layer: Some(layer),
-            above: Vec::new(),
-            key_band: None,
-            after_key: Vec::new(),
-            on_dismiss,
-            on_key,
-            render: Some(render),
-        }
+        Self { id, layer: Some(layer), above: Vec::new(), key_band: None, after_key: Vec::new(), on_dismiss, on_key, render: Some(render) }
     }
 
     /// Attaches a render callback targeting visual `layer`.
@@ -483,20 +454,11 @@ impl<S> OverlayDispatcher<S> {
 
     /// Dispatches a key event across pre-sorted overlay key handlers in declared `band`.
     /// Panics if `band` was not declared or the dispatcher has not been resolved.
-    pub fn handle_key_band(
-        &self,
-        band: KeyBand,
-        state: &mut S,
-        ev: &rune::KeyEvent,
-        tx: &mut rune::Tx,
-    ) -> bool {
+    pub fn handle_key_band(&self, band: KeyBand, state: &mut S, ev: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
         let Some(table) = self.inner.as_deref() else {
             return false;
         };
-        assert!(
-            table.resolved,
-            "OverlayDispatcher: unresolved registrations; call resolve() or KernelBuilder::build() before dispatching"
-        );
+        assert!(table.resolved, "OverlayDispatcher: unresolved registrations; call resolve() or KernelBuilder::build() before dispatching");
         let range = table
             .keyed_ranges
             .iter()
@@ -517,10 +479,7 @@ impl<S> OverlayDispatcher<S> {
         let Some(table) = self.inner.as_deref() else {
             return Vec::new();
         };
-        assert!(
-            table.resolved,
-            "OverlayDispatcher: unresolved registrations; call resolve() or KernelBuilder::build() before rendering"
-        );
+        assert!(table.resolved, "OverlayDispatcher: unresolved registrations; call resolve() or KernelBuilder::build() before rendering");
         let range = table
             .rendered_ranges
             .iter()
@@ -539,10 +498,7 @@ impl<S> OverlayDispatcher<S> {
         let Some(table) = self.inner.as_deref() else {
             return Vec::new();
         };
-        assert!(
-            table.resolved,
-            "OverlayDispatcher: unresolved registrations; call resolve() or KernelBuilder::build() before rendering"
-        );
+        assert!(table.resolved, "OverlayDispatcher: unresolved registrations; call resolve() or KernelBuilder::build() before rendering");
         let mut out = Vec::new();
         for entry in &table.rendered {
             out.extend((entry.render)(state, cx));
@@ -555,10 +511,7 @@ impl<S> OverlayDispatcher<S> {
         let Some(table) = self.inner.as_deref() else {
             return false;
         };
-        assert!(
-            table.resolved,
-            "OverlayDispatcher: unresolved registrations; call resolve() or KernelBuilder::build() before dispatching"
-        );
+        assert!(table.resolved, "OverlayDispatcher: unresolved registrations; call resolve() or KernelBuilder::build() before dispatching");
         for layer in &table.escape_resolved {
             if (layer.is_open)(state) {
                 (layer.on_escape)(state, ev, tx);
@@ -589,9 +542,6 @@ impl<S> OverlayDispatcher<S> {
 impl<S> fmt::Debug for OverlayDispatcher<S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let escape_count = self.inner.as_deref().map_or(0, |t| t.pending_escape.len());
-        f.debug_struct("OverlayDispatcher")
-            .field("len", &self.len())
-            .field("escape_layers", &escape_count)
-            .finish()
+        f.debug_struct("OverlayDispatcher").field("len", &self.len()).field("escape_layers", &escape_count).finish()
     }
 }

@@ -41,9 +41,7 @@ pub enum ResizeEvent {
 pub fn resize_step(state: &mut Resize, event: ResizeEvent) -> Option<f32> {
     match (*state, event) {
         (Resize::Idle, ResizeEvent::Press(w)) => *state = Resize::Pressed(w),
-        (Resize::Pressed(from) | Resize::Dragging(from), ResizeEvent::Move(dx))
-            if dx != 0.0 || matches!(*state, Resize::Dragging(_)) =>
-        {
+        (Resize::Pressed(from) | Resize::Dragging(from), ResizeEvent::Move(dx)) if dx != 0.0 || matches!(*state, Resize::Dragging(_)) => {
             *state = Resize::Dragging(from);
             return Some((from + dx).clamp(SIDEBAR_MIN, SIDEBAR_MAX));
         }
@@ -66,22 +64,16 @@ pub fn sidebar(s: &App, p: &Pal) -> El {
         // Room for the traffic lights, then the toggle at the trailing end; the line drags the window.
         row().key("sidebar-header").w_full().h(HEADER_H).window_drag()
     });
-    let content = col()
-        .key("sidebar-content")
-        .w(w)
-        .h_full()
-        .pt(if header.is_some() { 0.0 } else { chrome().top() })
-        .children(header)
-        .child(
-            col()
-                .key("sidebar-body")
-                .w_full()
-                .grow(1.0)
-                .padding(8.0)
-                .gap(2.0)
-                .child(text(s.def.name()).font(UI_MED).color(p.text).ml(8.0).h(28.0))
-                .children(views(s, p)),
-        );
+    let content = col().key("sidebar-content").w(w).h_full().pt(if header.is_some() { 0.0 } else { chrome().top() }).children(header).child(
+        col()
+            .key("sidebar-body")
+            .w_full()
+            .grow(1.0)
+            .padding(8.0)
+            .gap(2.0)
+            .child(text(s.def.name()).font(UI_MED).color(p.text).ml(8.0).h(28.0))
+            .children(views(s, p)),
+    );
     let aside = col()
         .key("sidebar")
         .role("navigation")
@@ -128,12 +120,8 @@ fn views(s: &App, p: &Pal) -> Option<El> {
 
 /// The 8 pt draggable edge right of the sidebar, invisible at rest.
 pub fn resize_handle(w: f32) -> El {
-    el().key("sidebar-resize")
-        .absolute(w - GAP_ROOM / 2.0, chrome().row_h)
-        .w(GAP_ROOM)
-        .h_full()
-        .cursor(Cursor::ResizeColumn)
-        .on_drag(|s: &mut App, d: &mut Drag, tx: &mut Tx| {
+    el().key("sidebar-resize").absolute(w - GAP_ROOM / 2.0, chrome().row_h).w(GAP_ROOM).h_full().cursor(Cursor::ResizeColumn).on_drag(
+        |s: &mut App, d: &mut Drag, tx: &mut Tx| {
             tx.instant();
             let event = match d.phase {
                 Phase::Down => ResizeEvent::Press(*s.sidebar_w),
@@ -147,7 +135,8 @@ pub fn resize_handle(w: f32) -> El {
             if let Some(width) = resize_step(&mut s.sidebar_drag, event) {
                 *s.sidebar_w = width;
             }
-        })
+        },
+    )
 }
 
 /// The toggle: the open glyph or the closed one, cross-fading.
