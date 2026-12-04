@@ -95,7 +95,8 @@
 //! `type_text`, `shown`, `has_text` drive and read it. `apps/starter/tests` shows each.
 //! Every app also gets one test, `testing::check_scenes(&DEF, &[])`: its start and each scene
 //! mount, name every control, and come to rest with Reduce motion on (`scene_runtime` draws one
-//! as `--snap --scene` does).
+//! as `--snap --scene` does), and one golden-image test, `testing::golden::goldens(&DEF, dir)`:
+//! each scene, dark and light, compared with the PNGs in `dir`.
 
 #![forbid(unsafe_code)]
 

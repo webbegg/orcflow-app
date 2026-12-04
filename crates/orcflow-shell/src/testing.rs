@@ -111,6 +111,20 @@ const CONTROL_ROLES: &[&str] = &[
 /// When a plugin is still starting after 120 frames (naming it), and on a scene `def` hasn't
 /// (listing those it has).
 pub fn scene_runtime(def: &'static AppDef, scene: Option<&str>, dark: bool) -> Runtime<App> {
+    scene_in(def, scene, dark, runtime_for)
+}
+
+/// [`scene_runtime`] for the settings window beside `def`'s main one ([`settings_runtime_for`]):
+/// what a scene that opens settings shows there.
+///
+/// # Panics
+///
+/// As [`scene_runtime`] does, and when `def` has no such window.
+pub fn settings_scene_runtime(def: &'static AppDef, scene: Option<&str>, dark: bool) -> Runtime<App> {
+    scene_in(def, scene, dark, settings_runtime_for)
+}
+
+fn scene_in(def: &'static AppDef, scene: Option<&str>, dark: bool, window: fn(App, bool) -> Runtime<App>) -> Runtime<App> {
     let apply = scene.map(|name| {
         def.scenes.iter().find(|(n, _)| *n == name).map(|(_, f)| *f).unwrap_or_else(|| {
             let names: Vec<_> = def.scenes.iter().map(|(n, _)| *n).collect();
@@ -118,7 +132,7 @@ pub fn scene_runtime(def: &'static AppDef, scene: Option<&str>, dark: bool) -> R
         })
     });
     let app = App { plugins: crate::plugins::load(def, None, None), ..App::new(def) };
-    let mut rt = runtime_for(app, dark);
+    let mut rt = window(app, dark);
     for _ in 0..PLUGIN_FRAMES {
         if starting(&rt).is_empty() {
             break;
@@ -149,6 +163,9 @@ fn starting(rt: &Runtime<App>) -> Vec<String> {
 ///   600 frames, unless `may_keep_running` lists the scene with its reason (a caret blinking in
 ///   a focused field).
 ///
+/// A scene that opens settings in an app with a settings window beside its main one is checked
+/// in that window too, as `<scene> (settings window)`.
+///
 /// Every app's tests call it once with its `DEF`.
 ///
 /// # Panics
@@ -156,30 +173,56 @@ fn starting(rt: &Runtime<App>) -> Vec<String> {
 /// Listing every failure, one per line: `<scene>: <role> <key>` for an unnamed control.
 pub fn check_scenes(def: &'static AppDef, may_keep_running: &[(&str, &str)]) {
     let mut failures = Vec::new();
-    let scenes = std::iter::once(None).chain(def.scenes.iter().map(|(n, _)| Some(*n)));
-    for scene in scenes {
-        let label = scene.unwrap_or("start");
-        let mounted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| scene_runtime(def, scene, true)));
-        let mut rt = match mounted {
-            Ok(rt) => rt,
-            Err(e) => {
-                let msg = e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| (*s).to_owned()));
-                failures.push(format!("{label}: panicked: {}", msg.unwrap_or_default()));
-                continue;
+    for scene in scenes_of(def) {
+        let name = scene.unwrap_or("start");
+        let allowed = may_keep_running.iter().any(|(n, _)| *n == name);
+        let Some(rt) = mount(name, || scene_runtime(def, scene, true), &mut failures) else { continue };
+        let beside = opens_settings_window(&rt);
+        check_one(name, rt, allowed, &mut failures);
+        if beside {
+            let label = format!("{name} (settings window)");
+            if let Some(rt) = mount(&label, || settings_scene_runtime(def, scene, true), &mut failures) {
+                check_one(&label, rt, allowed, &mut failures);
             }
-        };
-        let mut unnamed = Vec::new();
-        unnamed_controls(&rt.accessibility_json(), &mut unnamed);
-        failures.extend(unnamed.into_iter().map(|(role, key)| format!("{label}: {role} {key}")));
-
-        rt.update(|s, _| s.settings.reduce_motion = orcflow_settings::ReduceMotion::On);
-        rt.set_system_reduced_motion(true);
-        let settled = (0..SETTLE_FRAMES).any(|_| !rt.frame(FRAME) && !rt.has_pending_input() && !rt.live_pending());
-        if !settled && !may_keep_running.iter().any(|(n, _)| *n == label) {
-            failures.push(format!("{label}: still asking for frames after {SETTLE_FRAMES} with Reduce motion on"));
         }
     }
     assert!(failures.is_empty(), "{} scene checks failed:\n{}", def.id(), failures.join("\n"));
+}
+
+/// `def`'s start (`None`) and each of its scenes.
+pub fn scenes_of(def: &'static AppDef) -> impl Iterator<Item = Option<&'static str>> {
+    std::iter::once(None).chain(def.scenes.iter().map(|(n, _)| Some(*n)))
+}
+
+/// Whether the scene on `rt` opened settings, and they show in a window beside the main one.
+pub fn opens_settings_window(rt: &Runtime<App>) -> bool {
+    rt.state.def.config.get().settings_window().is_some() && crate::settings::is_open(&rt.state)
+}
+
+/// `make()`, or a failure for `label` when it panics.
+fn mount(label: &str, make: impl FnOnce() -> Runtime<App>, failures: &mut Vec<String>) -> Option<Runtime<App>> {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(make)) {
+        Ok(rt) => Some(rt),
+        Err(e) => {
+            let msg = e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| (*s).to_owned()));
+            failures.push(format!("{label}: panicked: {}", msg.unwrap_or_default()));
+            None
+        }
+    }
+}
+
+/// [`check_scenes`]' naming and resting checks on one window.
+fn check_one(label: &str, mut rt: Runtime<App>, may_keep_running: bool, failures: &mut Vec<String>) {
+    let mut unnamed = Vec::new();
+    unnamed_controls(&rt.accessibility_json(), &mut unnamed);
+    failures.extend(unnamed.into_iter().map(|(role, key)| format!("{label}: {role} {key}")));
+
+    rt.update(|s, _| s.settings.reduce_motion = orcflow_settings::ReduceMotion::On);
+    rt.set_system_reduced_motion(true);
+    let settled = (0..SETTLE_FRAMES).any(|_| !rt.frame(FRAME) && !rt.has_pending_input() && !rt.live_pending());
+    if !settled && !may_keep_running {
+        failures.push(format!("{label}: still asking for frames after {SETTLE_FRAMES} with Reduce motion on"));
+    }
 }
 
 /// `(role, key)` of each control under `node` with no name.

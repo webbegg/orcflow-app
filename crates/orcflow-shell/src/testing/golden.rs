@@ -57,7 +57,8 @@ pub fn compare(golden: Image<'_>, actual: Image<'_>) -> Result<(), String> {
 }
 
 /// Each golden of `def`'s start (`start`) and every scene ([`super::scene_runtime`]), dark and
-/// light, as `<dir>/<scene>-<dark|light>.png`. An app's `tests/goldens.rs` calls it once:
+/// light, as `<dir>/<scene>-<dark|light>.png`; a scene that opens settings in a window beside
+/// the main one also as `<scene>-settings-window-<dark|light>.png`. An app's `tests/goldens.rs` calls it once:
 /// `goldens(&DEF, Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden")))`.
 ///
 /// # Panics
@@ -65,11 +66,17 @@ pub fn compare(golden: Image<'_>, actual: Image<'_>) -> Result<(), String> {
 /// Listing every missing or different golden; without a GPU only when `ORCFLOW_REQUIRE_GPU=1`.
 pub fn goldens(def: &'static AppDef, dir: &Path) {
     let Some(mut run) = Goldens::start(def.id(), dir) else { return };
-    let scenes = std::iter::once(None).chain(def.scenes.iter().map(|(n, _)| Some(*n)));
-    for scene in scenes {
+    for scene in super::scenes_of(def) {
+        let name = scene.unwrap_or("start");
         for dark in [true, false] {
+            let theme = if dark { "dark" } else { "light" };
             let mut rt = super::scene_runtime(def, scene, dark);
-            run.check(&format!("{}-{}", scene.unwrap_or("start"), if dark { "dark" } else { "light" }), &mut rt);
+            run.check(&format!("{name}-{theme}"), &mut rt);
+            if super::opens_settings_window(&rt) {
+                let mut beside = super::settings_scene_runtime(def, scene, dark);
+                let size = def.config.get().settings_window().map_or(def.window().size(), |w| w.size());
+                run.check_at(&format!("{name}-settings-window-{theme}"), size, &mut beside);
+            }
         }
     }
     run.finish();
@@ -118,10 +125,16 @@ impl Goldens {
         })
     }
 
-    /// Draws `rt` (one frame in) and compares it with `<dir>/<name>.png`, or writes that golden
-    /// when updating. A failure is kept for [`Goldens::finish`].
+    /// Draws `rt`, a main window (one frame in), and compares it with `<dir>/<name>.png`, or
+    /// writes that golden when updating. A failure is kept for [`Goldens::finish`].
     pub fn check(&mut self, name: &str, rt: &mut Runtime<App>) {
-        let (w, h) = (rt.state.def.window().size().0.round() as u32, rt.state.def.window().size().1.round() as u32);
+        let size = rt.state.def.window().size();
+        self.check_at(name, size, rt);
+    }
+
+    /// [`Goldens::check`] for a window of `size` points.
+    pub fn check_at(&mut self, name: &str, size: (f32, f32), rt: &mut Runtime<App>) {
+        let (w, h) = (size.0.round() as u32, size.1.round() as u32);
         let gpu = &*self.gpu;
         let target = Offscreen::new(&gpu.device, w, h);
         self.renderer.render_runtime_to_offscreen(&gpu.device, &gpu.queue, &target, rt);
