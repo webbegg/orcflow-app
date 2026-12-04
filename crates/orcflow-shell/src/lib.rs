@@ -107,6 +107,7 @@
 #![forbid(unsafe_code)]
 
 pub mod app;
+mod appearance;
 pub mod commands;
 pub mod config;
 #[cfg(test)]
@@ -211,6 +212,9 @@ pub fn run(def: &'static AppDef) {
     }
     // The frame is chosen when the window opens, so the preference is read before `init`.
     let settings = app::launch_settings(data_dir.as_deref(), headless);
+    // Linux: the first frame draws in the light or dark the last run saw, without waiting for
+    // the desktop portal's answer.
+    appearance::keep(data_dir, headless);
     // The native chrome opens in the saved light or dark, not the OS's for a frame first.
     let app = app(def).color_scheme(crate::settings::color_scheme(settings.scheme));
     // The app draws its own titlebar: no native bar over the theme (GNOME's grey one included).
