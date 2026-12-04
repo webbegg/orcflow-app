@@ -89,7 +89,8 @@ impl AppDef {
 
     /// Stops the app, with a message, when it can't be mounted: a config the shell can't read
     /// (`orcflow.json: …`), a tray menu item running a command neither the shell nor the app
-    /// registers, a `tray` without [`tray_icon`](AppDef::tray_icon) or the other way round, and
+    /// registers, a `tray` without [`tray_icon`](AppDef::tray_icon) or the other way round, an
+    /// icon that isn't a PNG the shell can decode, and
     /// two views or two Settings pages (the shell's among them) sharing an id, whose rows, keys
     /// and search results would clash without a word. [`App::new`] runs it; an app's own test
     /// should too, so a broken one doesn't ship.
@@ -102,7 +103,10 @@ impl AppDef {
         match (&config.tray, self.tray_icon) {
             (Some(_), None) => panic!("orcflow.json: there is a \"tray\" but no icon for it: set AppDef.tray_icon"),
             (None, Some(_)) => panic!("orcflow.json: AppDef.tray_icon is set but there is no \"tray\" to show it"),
-            _ => {}
+            (Some(_), Some(png)) => {
+                assert!(rune::image::png_rgba_bytes(png).is_some(), "orcflow.json: AppDef.tray_icon isn't a PNG the shell can read");
+            }
+            (None, None) => {}
         }
         if let Some(tray) = &config.tray {
             // Plugin commands aren't known before plugins load, so a tray item can't name one.

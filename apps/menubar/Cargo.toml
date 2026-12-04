@@ -1,0 +1,22 @@
+[package]
+name = "orcflow-menubar"
+description = "A menu-bar app on the Orcflow shell, no window at launch: a template to copy for one"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "menubar"
+path = "src/main.rs"
+
+[dependencies]
+orcflow-kernel = { path = "../../crates/orcflow-kernel" }
+orcflow-shell = { path = "../../crates/orcflow-shell" }
+orcflow-ui = { path = "../../crates/orcflow-ui" }
+rune.workspace = true
+
+[dev-dependencies]
+orcflow-shell = { path = "../../crates/orcflow-shell", features = ["testing"] }
+
+[lints]
+workspace = true

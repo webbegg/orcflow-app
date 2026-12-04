@@ -2393,6 +2393,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "orcflow-menubar"
+version = "0.1.0"
+dependencies = [
+ "orcflow-kernel",
+ "orcflow-shell",
+ "orcflow-ui",
+ "rune",
+]
+
+[[package]]
 name = "orcflow-plugin"
 version = "0.1.0"
 dependencies = [

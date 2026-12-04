@@ -4,19 +4,62 @@
 //!
 //! # Creating an app
 //!
-//! Start from `apps/starter`, the smallest complete app, by copying it to `apps/<name>` (the
-//! workspace takes every folder in `apps/`, so the copy must build), then rename its package
-//! and binary in `Cargo.toml`, its [`AppDef`] in `src/lib.rs`, and its `orcflow.json`: a new
-//! `id` above all, since two apps with one id share their settings and plugin folders.
-//! `main.rs` stays one line: `orcflow_shell::run(&my_app::DEF)`.
+//! Start from `apps/starter`, the smallest complete app with a window, or `apps/menubar`, a
+//! menu-bar app with no window at launch, by copying it to `apps/<name>` (the workspace takes
+//! every folder in `apps/`, so the copy must build), then rename its package and binary in
+//! `Cargo.toml`, its [`AppDef`] in `src/lib.rs`, and its `orcflow.json`: a new `id` above all,
+//! since two apps with one id share their settings and plugin folders. `main.rs` stays one line:
+//! `orcflow_shell::run(&my_app::DEF)`.
 //!
-//! What an app mounts is in its `orcflow.json`, next to its `Cargo.toml` and built in with
-//! `Config::new(include_str!("../orcflow.json"))` ([`config`]): `id` names its settings folder
-//! (`<config>/<id>/settings.json`), plugin folders, log lines and threads; `name` is what the
-//! sidebar, About and the shell's messages call it; `windows` holds its one window (layout,
-//! title, sizes). What it brings stays in its [`AppDef`]:
+//! ## What it mounts: `orcflow.json`
+//!
+//! Next to its `Cargo.toml`, built into the binary with
+//! `config: Config::new(include_str!("../orcflow.json"))` ([`config`]), so editing it needs a
+//! rebuild. Format 1, field names in camelCase, unknown fields refused:
+//!
+//! ```json
+//! {
+//!   "format": 1,
+//!   "id": "my-app",
+//!   "name": "My App",
+//!   "windows": [{ "label": "main", "layout": "shell", "title": "My App",
+//!                 "width": 1100, "height": 720, "minWidth": 1050, "minHeight": 640 }],
+//!   "tray": { "title": "", "tooltip": "My App", "iconIsTemplate": true, "menu": [
+//!     { "title": "Open…", "open": "main" },
+//!     { "title": "Do it", "command": "my-app.do" },
+//!     { "separator": true },
+//!     { "title": "Quit", "quit": true }
+//!   ] }
+//! }
+//! ```
+//!
+//! - `format`: always `1` for now.
+//! - `id` names its settings folder (`<config>/<id>/settings.json`), plugin folders, log lines
+//!   and threads: lowercase, no spaces. `name` is what the sidebar, About and the shell's
+//!   messages call it.
+//! - `windows`: exactly one, for now. `label` names it for a tray item's `open`; `layout` is
+//!   `"shell"` (sidebar, main panel, palette, settings over the panel) or `"settings"` (the
+//!   settings screen alone fills the window and stays open); `title`, `width` and `height` in
+//!   points; `minWidth`/`minHeight` default to the window's own size. `"create": false` keeps it
+//!   closed at launch, which needs a `tray` to open it.
+//! - `tray` (optional): a menu-bar icon, its image [`AppDef::tray_icon`]. `title` is text beside
+//!   the icon, `tooltip` its hover text, `iconIsTemplate` (true unless `false`) lets macOS tint
+//!   it. Each `menu` item is exactly one of: `open` a window by label, run a `command` of the
+//!   shell or the app (not a plugin's: those aren't known before plugins load), a `separator`,
+//!   or `quit`. Clicking the icon opens the window; on macOS a right-click or Control-click
+//!   shows the menu. With a tray, closing the window leaves the app running until its "Quit";
+//!   with `"create": false` too, it has no Dock icon. If the tray can't start, the app runs as a
+//!   plain window app.
+//!
+//! Text in it is literal, not catalog keys. A config the shell can't mount stops the app with
+//! an `orcflow.json: …` message; call [`AppDef::check`] in the app's tests so that happens
+//! before it ships.
+//!
+//! ## What it brings: [`AppDef`]
 //!
 //! - **Version** (`version`), shown in About.
+//! - **Tray icon** (`tray_icon`): a PNG through `include_bytes!`, set exactly when the config
+//!   has a `tray`.
 //! - **Features** (`features`): [`orcflow_kernel::Feature`]s registered after the shell's.
 //!   Keep the app's state in kernel slots they register
 //!   ([`orcflow_kernel::Slot`], read with `s.kernel.slots.get(&SLOT)`), and add commands; a
@@ -50,6 +93,12 @@ mod config_tests;
 pub mod def;
 #[cfg(test)]
 mod def_tests;
+pub mod launch;
+#[cfg(test)]
+mod launch_tests;
+pub mod tray;
+#[cfg(test)]
+mod tray_tests;
 pub mod kernel;
 pub mod keymap;
 #[cfg(test)]
@@ -103,8 +152,15 @@ fn with_hooks(spec: AppSpec<App>) -> rune::App<App> {
     rune::App::new(spec).on_key_capture(shell::keys::on_key_capture)
 }
 
-/// Runs the app `def` describes until it quits.
+/// Runs the app `def` describes until it quits: its window and menu-bar icon as its
+/// `orcflow.json` says ([`launch::plan`], [`tray::start`]).
+///
+/// # Panics
+///
+/// When `def` can't be mounted ([`AppDef::check`]).
 pub fn run(def: &'static AppDef) {
+    def.check();
+    let plan = launch::plan(def.config.get(), rune::is_headless());
     // The frame is chosen when the window opens, so the preference is read before `init`.
     let settings = orcflow_settings::default_path(def.id()).map(|p| orcflow_settings::Store::open(&p).1).unwrap_or_default();
     let app = app(def);
@@ -113,5 +169,29 @@ pub fn run(def: &'static AppDef) {
         Some(bar) => app.titlebar(bar).chrome(shell::chrome::LAUNCH_CHROME),
         None => app,
     };
-    app.on_close(|s, _| prefs::on_close(s)).on_quit(|s, _| prefs::on_close(s)).run();
+    if plan.tray {
+        // Once the app runs: macOS makes a menu-bar item only then (before, it aborts).
+        let handle = app.handle();
+        app.handle().update(move |s, _| tray::start_on(s, def, handle, plan));
+    }
+    let mut app = app
+        .on_close(|s, tx| {
+            prefs::on_close(s);
+            // Never left unreachable: without its icon the app is a plain window app.
+            if tray::quits_on_close(s) {
+                tx.quit();
+            }
+        })
+        .on_quit(|s, _| prefs::on_close(s));
+    if !plan.open {
+        app = app.windowless();
+    }
+    if plan.keep_running {
+        app = app.keep_running();
+    }
+    if plan.accessory {
+        // An accessory app gets no menu bar of its own: this one gives its window ⌘W and ⌘M.
+        app = app.accessory().standard_menus();
+    }
+    app.run();
 }

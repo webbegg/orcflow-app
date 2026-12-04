@@ -1,0 +1,80 @@
+//! Menubar: a menu-bar app on the Orcflow shell, and the one to copy for an app that lives in
+//! the menu bar instead of a window.
+//!
+//! Its `orcflow.json` does the mounting: one window, `"layout": "settings"` and
+//! `"create": false`, so nothing opens at launch, and a `tray` whose menu opens that window
+//! ("Settings…"), runs the app's own command, and quits. On macOS it has no Dock icon; closing
+//! its window leaves it running. The rest is Rust, as in any app:
+//!
+//! - its tray icon, `icons/tray.png` ([`AppDef::tray_icon`]), a template image macOS tints;
+//! - one feature, [`Menubar`]: its state in a kernel slot ([`STATE`]) and the command the tray
+//!   runs, `menubar.pause`;
+//! - one Settings page, [`settings_page`], with the switch that command flips;
+//! - headless tests in `tests/`.
+
+#![forbid(unsafe_code)]
+
+use orcflow_kernel::{CommandEntry, CommandTitle, Feature, KernelBuilder, Slot};
+use orcflow_shell::settings::{self, Page, widgets};
+use orcflow_shell::{App, AppDef, Config, Scene, SearchRow, SettingsPage};
+use orcflow_ui::palette::Pal;
+use rune::El;
+
+/// Menubar.
+pub static DEF: AppDef = AppDef {
+    config: Config::new(include_str!("../orcflow.json")),
+    version: env!("CARGO_PKG_VERSION"),
+    scenes: SCENES,
+    bundled: Vec::new,
+    features: &[&Menubar],
+    views: &[],
+    settings_pages: &[SettingsPage {
+        id: "menubar",
+        title: || "Menubar",
+        rows: &[SearchRow { key: "menubar-paused", title: || "Paused", description: || DESCRIPTION, keywords: "pause resume stop" }],
+        render: settings_page,
+    }],
+    set_locale: None,
+    tray_icon: Some(include_bytes!("../icons/tray.png")),
+};
+
+const DESCRIPTION: &str = "Stop for now. \u{201c}Pause or Resume\u{201d} in the menu bar flips it too.";
+
+/// Named starting states for `--snap out.png --scene NAME`.
+pub const SCENES: &[Scene] = &[("page", |s| settings::show_page(s, Page::App("menubar")))];
+
+/// Menubar's own state, kept in a kernel slot its feature registers.
+#[derive(Default)]
+pub struct State {
+    pub paused: bool,
+}
+
+pub static STATE: Slot<State> = Slot::new();
+
+/// Flips [`State::paused`].
+pub fn pause(s: &mut App) {
+    let st = s.kernel.slots.get_mut(&STATE);
+    st.paused = !st.paused;
+}
+
+/// Menubar's feature: its state and the command its tray menu runs.
+pub struct Menubar;
+
+impl Feature<App> for Menubar {
+    fn id(&self) -> &'static str {
+        "menubar"
+    }
+
+    fn register(&self, b: &mut KernelBuilder<App>) {
+        b.register_slot(&STATE);
+        b.add_command(CommandEntry::new("menubar.pause", CommandTitle::Fn(|| "Pause or Resume"), 30, |s: &mut App, _| pause(s)));
+    }
+}
+
+/// Settings › Menubar: one switch, drawn with the shell's row builders so search can reveal it.
+pub fn settings_page(s: &App, p: &Pal, _: &mut Vec<El>) -> El {
+    let paused = s.kernel.slots.get(&STATE).paused;
+    let flip = widgets::switch(p, "menubar-paused", paused, pause);
+    let row = widgets::setting(p, "menubar-paused", "Paused", DESCRIPTION, flip);
+    widgets::page(p, "settings-menubar", "Menubar", "What runs from the menu bar.", vec![widgets::section(p, "menubar-main", None, vec![row])])
+}
