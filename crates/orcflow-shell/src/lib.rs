@@ -93,6 +93,10 @@
 //! `testing::runtime_for(App::new(&DEF), dark)` builds the window as [`run`] does
 //! (`testing::settings_runtime_for` the settings window beside it), and `press`, `click`,
 //! `type_text`, `shown`, `has_text` drive and read it. `apps/starter/tests` shows each.
+//! Every app also gets one test, `testing::check_scenes(&DEF, &[])`: its start and each scene
+//! mount, name every control, and come to rest with Reduce motion on (`scene_runtime` draws one
+//! as `--snap --scene` does), and one golden-image test, `testing::golden::goldens(&DEF, dir)`:
+//! each scene, dark and light, compared with the PNGs in `dir`.
 
 #![forbid(unsafe_code)]
 
@@ -117,6 +121,8 @@ mod locale_tests;
 pub mod plugins;
 pub mod prefs;
 pub mod settings;
+#[cfg(test)]
+mod scene_checks_tests;
 pub mod shell;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;

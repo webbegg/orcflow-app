@@ -1,0 +1,146 @@
+//! `testing::check_scenes` on test defs: a clean app passes, a scene with an unnamed control
+//! fails naming it.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use orcflow_kernel::{Feature, KernelBuilder};
+use orcflow_plugin::{Plugin, Tier};
+use orcflow_ui::palette::Pal;
+use rune::{Cx, El, Tx, row, text};
+
+use crate::def::View;
+use crate::settings::{self, Page};
+use crate::testing::*;
+use crate::tick::stage;
+use crate::{App, AppDef, Config, Scene, SettingsPage, views};
+
+fn home(_: &App, p: &Pal, _: &mut Cx<App>, _: &mut Vec<El>) -> El {
+    text("Home view").key("home-view").color(p.text)
+}
+
+/// A button with nothing that names it.
+fn bare(_: &App, _: &Pal, _: &mut Cx<App>, _: &mut Vec<El>) -> El {
+    row().key("bare-button").role("button").focusable(true).w(40.0).h(20.0).on_press_tx(|_: &mut App, _: &mut Tx| {})
+}
+
+const HOME: Scene = ("home", |s| views::open(s, "home"));
+const VIEWS: &[View] = &[View { id: "home", title: || "Home", render: home }, View { id: "bare", title: || "Bare", render: bare }];
+
+static SCENED: AppDef = AppDef { views: VIEWS, scenes: &[HOME], ..BASE };
+
+static UNNAMED: AppDef = AppDef { views: VIEWS, scenes: &[HOME, ("bare", |s| views::open(s, "bare"))], ..BASE };
+
+/// The panic message of `f`.
+fn panic_of(f: impl FnOnce()) -> String {
+    let err = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).expect_err("it fails");
+    err.downcast_ref::<String>().cloned().or_else(|| err.downcast_ref::<&str>().map(|s| (*s).to_owned())).unwrap_or_default()
+}
+
+/// Wakes the app on every frame: a `wake_after` loop.
+struct Waker;
+
+impl Feature<App> for Waker {
+    fn id(&self) -> &'static str {
+        "waker"
+    }
+
+    fn register(&self, b: &mut KernelBuilder<App>) {
+        b.schedule(stage::REACT, "waker.wake", |_: &mut App, _: f64, tx: &mut Tx| {
+            tx.wake_after(std::time::Duration::ZERO);
+            false
+        });
+    }
+}
+
+static WAKING: AppDef = AppDef { features: &[&Waker], scenes: &[HOME], ..BASE };
+
+#[test]
+fn check_scenes_fails_a_scene_that_never_rests() {
+    let msg = panic_of(|| check_scenes(&WAKING, &[]));
+    assert!(msg.contains("start: still asking for frames") && msg.contains("home: still asking for frames"), "{msg}");
+}
+
+#[test]
+fn check_scenes_may_keep_running_lets_a_listed_scene_go_on() {
+    let msg = panic_of(|| check_scenes(&WAKING, &[("home", "wakes on purpose")]));
+    assert!(msg.contains("start: still asking") && !msg.contains("home:"), "{msg}");
+    check_scenes(&WAKING, &[("start", "wakes on purpose"), ("home", "wakes on purpose")]);
+}
+
+#[test]
+fn check_scenes_may_keep_running_needs_a_scene_and_a_reason() {
+    let msg = panic_of(|| check_scenes(&SCENED, &[("gone", "was a scene"), ("home", " ")]));
+    assert!(msg.contains("\"gone\", which isn't a scene"), "{msg}");
+    assert!(msg.contains("gives \"home\" no reason"), "{msg}");
+}
+
+static PANICKY: AppDef = AppDef { scenes: &[HOME, ("boom", |_| panic!("boom"))], ..SCENED };
+
+#[test]
+fn check_scenes_reports_a_scene_that_panics_and_checks_the_rest() {
+    let msg = panic_of(|| check_scenes(&PANICKY, &[]));
+    assert!(msg.contains("boom: panicked: boom"), "{msg}");
+    assert!(!msg.contains("home:") && !msg.contains("start:"), "{msg}");
+}
+
+fn bare_page(_: &App, _: &Pal, _: &mut Vec<El>) -> El {
+    row().key("bare-switch").role("switch").focusable(true).w(40.0).h(20.0)
+}
+
+/// A settings window beside the main one, with a page holding an unnamed switch.
+static BESIDE: AppDef = AppDef {
+    config: Config::new(
+        r#"{"format": 1, "id": "beside", "name": "Beside", "windows": [
+            {"label": "main", "layout": "shell", "title": "Beside", "width": 1100, "height": 720, "minWidth": 1050, "minHeight": 640},
+            {"label": "settings", "layout": "settings", "title": "Beside Settings", "width": 860, "height": 600, "minWidth": 720, "minHeight": 480}]}"#,
+    ),
+    settings_pages: &[SettingsPage { id: "bare", title: || "Bare", rows: &[], render: bare_page }],
+    scenes: &[("bare-page", |s| settings::show_page(s, Page::App("bare")))],
+    ..BASE
+};
+
+#[test]
+fn check_scenes_checks_the_settings_window_beside_the_main_one() {
+    let msg = panic_of(|| check_scenes(&BESIDE, &[]));
+    assert!(msg.contains("bare-page (settings window): switch bare-switch"), "{msg}");
+    assert!(!msg.contains("start"), "the start shows General: {msg}");
+}
+
+fn broken() -> Vec<Plugin> {
+    let files = [("plugin.json", r#"{"id":"broken","name":"Broken","version":"1.0.0"}"#), ("init.js", "throw new Error('no');")];
+    Plugin::from_files(Tier::Bundled, files).into_iter().collect()
+}
+
+static BROKEN: AppDef = AppDef { bundled: broken, ..BASE };
+
+#[test]
+fn check_scenes_scene_runtime_panics_on_a_plugin_that_fails_to_start() {
+    let msg = panic_of(|| drop(scene_runtime(&BROKEN, None, true)));
+    assert!(msg.contains("plugins failed to start: broken"), "{msg}");
+}
+
+#[test]
+fn check_scenes_passes_an_app_whose_controls_are_named() {
+    check_scenes(&SCENED, &[]);
+}
+
+#[test]
+fn check_scenes_fails_naming_a_scene_with_an_unnamed_button() {
+    let err = std::panic::catch_unwind(|| check_scenes(&UNNAMED, &[])).expect_err("an unnamed button fails");
+    let msg = err.downcast_ref::<String>().cloned().unwrap_or_default();
+    assert!(msg.contains("bare: button bare-button"), "{msg}");
+    assert!(!msg.contains("home:"), "only the failing scene: {msg}");
+}
+
+#[test]
+fn check_scenes_scene_runtime_applies_the_scene_after_the_plugins_run() {
+    let rt = scene_runtime(&UNNAMED, Some("bare"), true);
+    assert!(shown(&rt, "bare-button"));
+    assert!(rt.state.plugins.iter().all(|p| p.life == orcflow_plugin::Life::Running), "the bundled sample runs");
+}
+
+#[test]
+#[should_panic(expected = "no scene \"nope\"; scenes: home, bare")]
+fn check_scenes_scene_runtime_panics_on_an_unknown_scene() {
+    let _ = scene_runtime(&UNNAMED, Some("nope"), true);
+}

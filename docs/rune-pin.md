@@ -16,11 +16,15 @@ A bump is its own PR, with nothing else in it.
    note in the PR body what changes for Orcflow.
 5. Run `scripts/check` and fix what breaks. When Rune is wrong rather than Orcflow, report it
    upstream with a minimal repro.
-6. Update the golden images if rendering changed on purpose (once goldens exist): look at
-   every changed image before committing them.
+6. Run the goldens on a Mac (`ORCFLOW_REQUIRE_GPU=1 scripts/check goldens_`). If rendering
+   changed on purpose, rewrite them (`ORCFLOW_UPDATE_GOLDENS=1 scripts/check goldens_`) and look
+   at every changed image before committing them; a failing run leaves what it drew under
+   `$TMPDIR/orcflow-goldens/<app>/`.
 
 ## Re-check on each bump
 
 Things Orcflow uses that Rune doesn't promise to keep:
 
-- (none yet)
+- `rune::image::png_rgba_bytes` (doc-hidden): decodes the golden PNGs in
+  `orcflow_shell::testing::golden` and the tray icon (`crates/orcflow-shell/src/def.rs`,
+  `tray.rs`).
