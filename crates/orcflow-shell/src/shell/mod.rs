@@ -4,6 +4,7 @@
 //! ```text
 //! el "zoom"                         the app's zoom applies here
 //!  └ row "window" fill bg_deep
+//!     ├ drag-inset (pinned top)     the inset above the panel, beneath the rest; moves the window
 //!     ├ sidebar                     slides closed, content clipped
 //!     ├ col "main-content" grow
 //!     │   └ col "panel" role=main   radius 10, bg_base, raised, inset 8: settings, else the open view
@@ -16,9 +17,9 @@
 //! ```text
 //! el "zoom"
 //!  └ col "window" fill bg_base
-//!     ├ settings-header             macOS: the traffic lights' line, drags the window
+//!     ├ settings-header             macOS: the traffic lights' line, the window's title centred; drags the window
 //!     ├ settings                    the rail and the page, below the chrome
-//!     └ titlebar row (pinned top)   without the sidebar toggle
+//!     └ titlebar row (pinned top)   the window's title in place of the sidebar toggle
 //! ```
 
 pub mod chrome;
@@ -30,11 +31,12 @@ pub mod titlebar;
 pub mod toast;
 
 use orcflow_ui::palette::{Elevate as _, Pal, pal};
-use rune::{Cx, El, col, el, row};
+use orcflow_ui::style::UI_MED;
+use rune::{Cx, El, col, el, row, text};
 
 use crate::App;
 use crate::config::Layout;
-use chrome::{caption_color, chrome, set_chrome};
+use chrome::{caption_ink, chrome, set_chrome};
 
 pub const PANEL_RADIUS: f32 = 10.0;
 const PANEL_INSET: f32 = 8.0;
@@ -81,7 +83,7 @@ fn window(s: &App, cx: &mut Cx<App>, layout: Layout) -> El {
     } else {
         cx.titlebar_height(chrome::titlebar_height(zoom));
     }
-    cx.caption_color(caption_color(p.bg_deep));
+    cx.caption_color(caption_ink(p));
     cx.foreground(p.text);
     set_chrome(cx.chrome_insets(), zoom);
 
@@ -130,8 +132,9 @@ fn shell(s: &App, p: &Pal, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
         .children(panel_content(s, p, cx, layer));
     let main = col().key("main-content").grow(1.0).min_w(0.0).h_full().child(panel);
 
-    let mut window = row().key("window").role("window").w_full().h_full().fill(p.bg_deep).child(sidebar::sidebar(s, p)).child(main);
-    match titlebar::titlebar(s, p, cx, true, p.bg_deep) {
+    let mut window =
+        row().key("window").role("window").w_full().h_full().fill(p.bg_deep).child(drag_inset(&ch)).child(sidebar::sidebar(s, p)).child(main);
+    match titlebar::titlebar(p, cx, Some(sidebar::toggle_button(p, open)), p.bg_deep) {
         Some(bar) => window = window.child(el().key("titlebar-band").role("banner").absolute(0.0, 0.0).w_full().child(bar)),
         None => window = window.child(sidebar::floating_toggle(p, open, w)),
     }
@@ -141,12 +144,32 @@ fn shell(s: &App, p: &Pal, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
     window
 }
 
+/// The settings window's title, as its titlebar shows it: its `title` in the app's config.
+fn window_title(s: &App, p: &Pal) -> Option<El> {
+    let title = s.def.config.get().settings_window()?.title.clone();
+    Some(text(title).key("settings-window-title").font(UI_MED).color(p.muted).truncate())
+}
+
+/// The empty inset above the sidebar and panel, up to the caption buttons: it moves the window,
+/// as a titlebar does. On macOS only `.window_drag()` regions do (`LAUNCH_CHROME`), and with the
+/// sidebar closed (its header line with it) this is the one left. It lies beneath everything
+/// else in the window, so nothing the sidebar or panel puts there loses a press to it. Under a
+/// titlebar row the row covers it and drags itself; the panel's 1 pt outline below still moves
+/// the window.
+fn drag_inset(ch: &chrome::WindowChrome) -> El {
+    el().key("drag-inset").pin(Some(0.0), Some(0.0), Some(ch.caption_w), None).h(ch.top()).window_drag().a11y_hidden()
+}
+
 /// The `"settings"` layout: the settings screen fills the window, below its chrome.
 fn settings_window(s: &App, p: &Pal, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
     let ch = chrome();
-    let bar = titlebar::titlebar(s, p, cx, false, p.bg_base);
-    // macOS keeps no row: the traffic lights get a line of their own, which moves the window.
-    let header = (bar.is_none() && ch.lights_end > 0.0).then(|| row().key("settings-header").w_full().h(sidebar::HEADER_H).window_drag());
+    let bar = titlebar::titlebar(p, cx, window_title(s, p), p.bg_base);
+    // macOS keeps no row: the traffic lights get a line of their own, which moves the window,
+    // with the window's title centred, kept as clear of the lights on the other side.
+    let header = (bar.is_none() && ch.lights_end > 0.0).then(|| {
+        let line = row().key("settings-header").w_full().h(sidebar::HEADER_H).px(ch.lights_end + 8.0).center().window_drag();
+        line.children(window_title(s, p))
+    });
     let top = if header.is_some() { 0.0 } else { ch.top() };
     let body = col().key("settings-body").w_full().grow(1.0).min_h(0.0).mt(top).child(crate::settings::screen(s, p, cx, layer));
     let window = col().key("window").role("window").w_full().h_full().fill(p.bg_base).children(header).child(body);

@@ -170,6 +170,42 @@ fn the_settings_windows_clock_follows_the_main_ones() {
     assert_eq!((t, offset), (20.0, 18.0), "never behind a tick the main window made since");
 }
 
+fn element(rt: &Runtime<App>, key: &str) -> Option<rune::ElementInfo> {
+    rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key))
+}
+
+/// macOS (here, the traffic lights' leading inset): the lights' line names the window, centred.
+#[test]
+fn the_settings_windows_titlebar_shows_its_title_beside_the_traffic_lights() {
+    let mut rt = settings_window();
+    let mut lights = rune::ChromeInsets::default();
+    lights.leading = 70.0;
+    rt.set_chrome_insets(lights);
+    rt.frame(0.0);
+    let title = element(&rt, "settings-window-title").expect("the window's title");
+    assert_eq!(title.text.as_deref(), Some("Quokka Settings"));
+    let header = element(&rt, "settings-header").expect("the lights' line").rect;
+    let mid = |r: [f32; 4]| (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
+    let ((tx, ty), (hx, hy)) = (mid(title.rect), mid(header));
+    assert!((tx - hx).abs() < 1.0 && (ty - hy).abs() < 1.0, "centred in it: {:?} in {header:?}", title.rect);
+}
+
+/// Rune's own frame on Linux: the caption row names the window, at its start.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_settings_windows_titlebar_shows_its_title_in_the_caption_row() {
+    let mut rt = settings_window();
+    let mut frame = rune::ChromeInsets::default();
+    (frame.trailing, frame.height) = (41.0, crate::shell::chrome::TITLEBAR_H);
+    rt.set_chrome_insets(frame);
+    rt.frame(0.0);
+    let title = element(&rt, "settings-window-title").expect("the window's title");
+    assert_eq!(title.text.as_deref(), Some("Quokka Settings"));
+    let bar = element(&rt, "titlebar").expect("the caption row").rect;
+    assert!(title.rect[1] >= bar[1] && title.rect[1] + title.rect[3] <= bar[1] + bar[3], "in the row: {:?}", title.rect);
+    assert!(title.rect[0] < bar[0] + bar[2] / 2.0, "at its start");
+}
+
 #[test]
 fn a_single_window_app_has_none_of_this() {
     let mut rt = runtime();

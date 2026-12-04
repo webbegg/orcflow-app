@@ -84,6 +84,62 @@ fn under_a_native_frame_there_is_no_row() {
     assert!(rect(&rt, "sidebar-header").is_some());
 }
 
+/// The window opens with the titlebar of the saved zoom, as the view then declares it: the
+/// traffic lights (macOS) or the caption row (Windows, Rune's frame on Linux) don't move after
+/// the first frame, which is drawn once.
+#[test]
+fn the_window_opens_with_the_titlebar_of_the_saved_zoom() {
+    for zoom in [1.0, 1.5, 0.8] {
+        let settings = orcflow_settings::Settings { zoom, ..orcflow_settings::Settings::default() };
+        let want = if cfg!(target_os = "macos") { chrome::mac_titlebar(zoom) } else { rune::Titlebar::new(chrome::titlebar_height(zoom)) };
+        assert_eq!(chrome::launch_titlebar(&settings), Some(want), "at {zoom}");
+    }
+}
+
+/// The caption buttons' symbols: a system contrast theme's text colour (Desktop's
+/// `window-text`), else white or black, whichever reads over the titlebar.
+#[test]
+fn the_caption_buttons_take_a_contrast_themes_text_colour() {
+    let mut p = *orcflow_ui::palette::pal(true);
+    assert_eq!(chrome::caption_ink(&p), chrome::caption_color(p.bg_deep), "a plain theme");
+    (p.forced, p.text) = (true, p.accent);
+    assert_eq!(chrome::caption_ink(&p), p.accent, "the contrast theme");
+}
+
+/// Whether a press at `(x, y)` that then moves asks Rune to move the window.
+fn drags_window(rt: &mut Runtime<App>, x: f32, y: f32) -> bool {
+    rt.pointer_move(x, y);
+    rt.pointer_down(x, y);
+    rt.pointer_move(x + 12.0, y);
+    let drags = rt.take_titlebar_action() == Some(rune::TitlebarAction::Drag);
+    rt.pointer_up(x + 12.0, y);
+    rt.frame(0.0);
+    drags
+}
+
+/// macOS keeps `.window_drag()` regions only (`LAUNCH_CHROME`): the inset above the panel is
+/// one, so a window whose sidebar (and its header line) is closed still moves.
+#[test]
+fn the_inset_above_the_panel_moves_the_window_with_the_sidebar_open_or_closed() {
+    let mut rt = runtime();
+    let x = crate::WINDOW_SIZE.0 / 2.0;
+    assert!(drags_window(&mut rt, x, 4.0), "open: the inset above the panel drags");
+    click(&mut rt, "sidebar-toggle");
+    settle(&mut rt);
+    assert!(!*rt.state.sidebar_open);
+    assert!(drags_window(&mut rt, x, 4.0), "closed: the inset above the panel drags");
+    assert!(drags_window(&mut rt, 4.0, 4.0), "closed: so does the window's top-left corner");
+    assert!(!drags_window(&mut rt, x, 200.0), "the panel itself doesn't");
+    click(&mut rt, "sidebar-toggle");
+    settle(&mut rt);
+    assert!(*rt.state.sidebar_open, "the toggle keeps its presses");
+    // Under everything else in the window: whatever the sidebar or panel puts in the inset keeps
+    // its presses.
+    let order: Vec<_> = rt.elements().into_iter().filter_map(|e| e.key).collect();
+    let at = |k: &str| order.iter().position(|o| o == k).unwrap_or_else(|| panic!("{k}"));
+    assert_eq!(at("drag-inset"), at("window") + 1, "the window's first child, beneath all the rest: {order:?}");
+}
+
 // --- sidebar toggle -----------------------------------------------------------------------
 
 #[test]

@@ -25,7 +25,7 @@ use crate::App;
 use crate::config::Layout;
 use crate::tick::stage;
 
-pub use apply::{Applied, dark, sync_theme};
+pub use apply::{Applied, color_scheme, dark, sync_theme};
 pub use view::screen;
 
 pub const ID: &str = "settings";

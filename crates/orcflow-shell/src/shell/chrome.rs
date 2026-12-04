@@ -9,6 +9,7 @@
 
 use std::cell::Cell;
 
+use orcflow_ui::palette::Pal;
 use rune::{Chrome, ChromeInsets, Color, Titlebar};
 
 /// The titlebar the window declares: 44 pt on Windows and Linux, the sidebar header's 48 on macOS.
@@ -45,13 +46,16 @@ pub fn mac_titlebar(zoom: f32) -> Titlebar {
 
 /// The titlebar the window opens with (`rune::App::titlebar`). Rune decides the frame when it
 /// makes the window, so this is what takes GNOME's grey bar away; the view's `set_titlebar` and
-/// `titlebar_height` then follow the zoom. `None` when the user keeps the OS's title bar
-/// (Appearance › Use system title bar): a window without one keeps its native frame.
+/// `titlebar_height` then follow the zoom. It is already the saved zoom's, as the view's first
+/// frame declares it: the traffic lights and the caption row don't move after that frame, which
+/// is drawn once. `None` when the user keeps the OS's title bar (Appearance › Use system title
+/// bar): a window without one keeps its native frame.
 pub fn launch_titlebar(settings: &orcflow_settings::Settings) -> Option<Titlebar> {
     if settings.system_titlebar {
         return None;
     }
-    Some(if cfg!(target_os = "macos") { mac_titlebar(1.0) } else { Titlebar::new(TITLEBAR_H) })
+    let zoom = settings.zoom;
+    Some(if cfg!(target_os = "macos") { mac_titlebar(zoom) } else { Titlebar::new(titlebar_height(zoom)) })
 }
 
 /// macOS: only `.window_drag()` regions move the window, so the sidebar header's controls keep
@@ -80,6 +84,12 @@ impl WindowChrome {
     pub fn sidebar_header(&self) -> bool {
         self.row_h == 0.0
     }
+}
+
+/// The caption buttons' symbols in `p` (`Cx::caption_color`): a system contrast theme draws
+/// them in its text colour, as Desktop's `window-text`; any other theme in [`caption_color`].
+pub fn caption_ink(p: &Pal) -> Color {
+    if p.forced { p.text } else { caption_color(p.bg_deep) }
 }
 
 /// Caption button symbols: white over a dark titlebar, black over a light one.
