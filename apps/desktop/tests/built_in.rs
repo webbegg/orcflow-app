@@ -18,6 +18,12 @@ fn orcflow_with(plugins: Vec<Plugin>) -> App {
 }
 
 /// Orcflow keeps its name, version and data folder (`…/orcflow/`, `…/orcflow-dev/` in debug builds).
+/// Its start and every scene mount, name their controls and come to rest ([`check_scenes`]).
+#[test]
+fn check_scenes_desktop() {
+    check_scenes(&DEF, &[]);
+}
+
 #[test]
 fn orcflow_is_orcflow() {
     assert_eq!((DEF.id(), DEF.name(), DEF.version), ("orcflow", "Orcflow", env!("CARGO_PKG_VERSION")));

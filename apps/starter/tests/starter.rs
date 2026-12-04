@@ -33,6 +33,12 @@ fn its_config_mounts_a_shell_window_and_a_settings_window() {
 }
 
 /// A config or def the shell can't mount fails here, before it ships.
+/// Its start and every scene mount, name their controls and come to rest ([`check_scenes`]).
+#[test]
+fn check_scenes_starter() {
+    check_scenes(&DEF, &[]);
+}
+
 #[test]
 fn its_def_checks_out() {
     DEF.check();

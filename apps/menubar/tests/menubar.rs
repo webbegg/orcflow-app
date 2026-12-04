@@ -20,6 +20,12 @@ fn paused(rt: &Runtime<App>) -> bool {
 }
 
 /// A config or def the shell can't mount fails here, before it ships.
+/// Its start and every scene mount, name their controls and come to rest ([`check_scenes`]).
+#[test]
+fn check_scenes_menubar() {
+    check_scenes(&DEF, &[]);
+}
+
 #[test]
 fn its_def_checks_out() {
     DEF.check();

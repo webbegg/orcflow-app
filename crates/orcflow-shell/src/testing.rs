@@ -76,6 +76,121 @@ pub fn runtime() -> Runtime<App> {
     runtime_with(App::default(), true)
 }
 
+/// One frame's time in [`scene_runtime`] and [`check_scenes`].
+const FRAME: f64 = 1.0 / 60.0;
+/// How many frames [`scene_runtime`] waits for the bundled plugins to start.
+const PLUGIN_FRAMES: usize = 120;
+/// How many frames [`check_scenes`] gives a scene to stop asking for frames.
+const SETTLE_FRAMES: usize = 600;
+/// The accessibility roles of controls a reader needs a name for.
+const CONTROL_ROLES: &[&str] = &[
+    "button",
+    "default-button",
+    "check-box",
+    "switch",
+    "radio-button",
+    "combo-box",
+    "text-input",
+    "search-input",
+    "multiline-text-input",
+    "slider",
+    "link",
+    "menu-item",
+];
+
+/// `def`'s app as `--snap --scene NAME` draws it: in memory, default settings, its bundled
+/// plugins started (frames of 1/60 s until none is starting), then `scene` (none: the start)
+/// applied, settled, and one frame in.
+///
+/// # Panics
+///
+/// When a plugin is still starting after 120 frames (naming it), and on a scene `def` hasn't
+/// (listing those it has).
+pub fn scene_runtime(def: &'static AppDef, scene: Option<&str>, dark: bool) -> Runtime<App> {
+    let apply = scene.map(|name| {
+        def.scenes.iter().find(|(n, _)| *n == name).map(|(_, f)| *f).unwrap_or_else(|| {
+            let names: Vec<_> = def.scenes.iter().map(|(n, _)| *n).collect();
+            panic!("no scene {name:?}; scenes: {}", names.join(", "))
+        })
+    });
+    let app = App { plugins: crate::plugins::load(def, None, None), ..App::new(def) };
+    let mut rt = runtime_for(app, dark);
+    for _ in 0..PLUGIN_FRAMES {
+        if starting(&rt).is_empty() {
+            break;
+        }
+        rt.frame(FRAME);
+    }
+    let left = starting(&rt);
+    assert!(left.is_empty(), "{}: plugins still starting after {PLUGIN_FRAMES} frames: {}", def.id(), left.join(", "));
+    if let Some(f) = apply {
+        rt.update(move |s, _| f(s));
+    }
+    rt.settle_all();
+    rt.frame(FRAME);
+    rt
+}
+
+/// The plugins not yet started: still stopped (their start is queued) or starting.
+fn starting(rt: &Runtime<App>) -> Vec<String> {
+    use orcflow_plugin::Life;
+    rt.state.plugins.iter().filter(|p| matches!(p.life, Life::Stopped | Life::Starting { .. })).map(|p| p.id().to_owned()).collect()
+}
+
+/// Checks `def`'s start and each of its scenes, in dark ([`scene_runtime`]):
+/// - it mounts without a panic;
+/// - every control (a button, switch, field, link, … or anything clickable) has a name a
+///   reader can say;
+/// - with Reduce motion on (the app's and the system's), it stops asking for frames within
+///   600 frames, unless `may_keep_running` lists the scene with its reason (a caret blinking in
+///   a focused field).
+///
+/// Every app's tests call it once with its `DEF`.
+///
+/// # Panics
+///
+/// Listing every failure, one per line: `<scene>: <role> <key>` for an unnamed control.
+pub fn check_scenes(def: &'static AppDef, may_keep_running: &[(&str, &str)]) {
+    let mut failures = Vec::new();
+    let scenes = std::iter::once(None).chain(def.scenes.iter().map(|(n, _)| Some(*n)));
+    for scene in scenes {
+        let label = scene.unwrap_or("start");
+        let mounted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| scene_runtime(def, scene, true)));
+        let mut rt = match mounted {
+            Ok(rt) => rt,
+            Err(e) => {
+                let msg = e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| (*s).to_owned()));
+                failures.push(format!("{label}: panicked: {}", msg.unwrap_or_default()));
+                continue;
+            }
+        };
+        let mut unnamed = Vec::new();
+        unnamed_controls(&rt.accessibility_json(), &mut unnamed);
+        failures.extend(unnamed.into_iter().map(|(role, key)| format!("{label}: {role} {key}")));
+
+        rt.update(|s, _| s.settings.reduce_motion = orcflow_settings::ReduceMotion::On);
+        rt.set_system_reduced_motion(true);
+        let settled = (0..SETTLE_FRAMES).any(|_| !rt.frame(FRAME) && !rt.has_pending_input() && !rt.live_pending());
+        if !settled && !may_keep_running.iter().any(|(n, _)| *n == label) {
+            failures.push(format!("{label}: still asking for frames after {SETTLE_FRAMES} with Reduce motion on"));
+        }
+    }
+    assert!(failures.is_empty(), "{} scene checks failed:\n{}", def.id(), failures.join("\n"));
+}
+
+/// `(role, key)` of each control under `node` with no name.
+fn unnamed_controls(node: &serde_json::Value, out: &mut Vec<(String, String)>) {
+    let role = node["role"].as_str().unwrap_or_default();
+    let clickable = node["actions"].as_array().is_some_and(|a| a.iter().any(|x| x == "click"));
+    let named = node["name"].as_str().is_some_and(|n| !n.trim().is_empty());
+    if (CONTROL_ROLES.contains(&role) || clickable) && !named {
+        out.push((role.to_owned(), node["key"].as_str().unwrap_or("(no key)").to_owned()));
+    }
+    for child in node["children"].as_array().into_iter().flatten() {
+        unnamed_controls(child, out);
+    }
+}
+
 /// The platform's primary modifier: Cmd on macOS, Ctrl elsewhere.
 pub fn primary() -> Mods {
     Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), logo: cfg!(target_os = "macos"), ..Mods::default() }
