@@ -103,6 +103,12 @@ class RunePin(unittest.TestCase):
         self.assertEqual(r.returncode, 14, r.stdout)
         self.assertIn("odd", r.stdout)
 
+    def test_an_empty_rev_fails(self):
+        self.write(patch="")
+        r = self.run_pin()
+        self.assertEqual(r.returncode, 14, r.stdout)
+        self.assertIn("winit", r.stdout)
+
     def test_a_missing_lock_fails(self):
         self.write()
         (self.root / "Cargo.lock").unlink()

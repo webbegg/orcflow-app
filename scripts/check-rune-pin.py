@@ -83,7 +83,7 @@ def main(argv):
         errors.append("Cargo.toml: no dependency on %s" % URL)
 
     for name, rev in toml:
-        if rev is None:
+        if not rev:
             errors.append("Cargo.toml: %s has no rev" % name)
 
     revs = [rev for _, rev in toml if rev]
