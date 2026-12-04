@@ -11,6 +11,8 @@ pub mod def;
 mod def_tests;
 pub mod kernel;
 pub mod keymap;
+#[cfg(test)]
+mod locale_tests;
 pub mod plugins;
 pub mod prefs;
 pub mod settings;

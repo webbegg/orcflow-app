@@ -46,7 +46,10 @@ pub fn apply(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
     if s.applied.language.as_ref() != Some(&s.settings.language) {
         let lang = s.settings.language.clone();
         let id = lang.as_deref().unwrap_or_else(|| orcflow_i18n::detect());
-        if orcflow_i18n::set_locale(id) {
+        let shell = orcflow_i18n::set_locale(id);
+        // The app's own catalog follows, whether or not the shell's has that language.
+        let app = s.def.set_locale.is_some_and(|set| set(id));
+        if shell || app {
             // Every memoized region may hold text in the old language.
             tx.invalidate_memos_by_prefix("");
         }

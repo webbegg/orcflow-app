@@ -27,6 +27,7 @@ pub const BASE: AppDef = AppDef {
     features: &[],
     views: &[],
     settings_pages: &[],
+    set_locale: None,
 };
 
 fn sample() -> Vec<Plugin> {

@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use orcflow_kernel::{
-    CommandEntry, CommandRegistry, Feature, Kernel, KernelBuilder, OverlayEffect, OverlayEntry, OverlayEvent, OverlayKind,
+    CommandEntry, CommandRegistry, CommandTitle, Feature, Kernel, KernelBuilder, OverlayEffect, OverlayEntry, OverlayEvent, OverlayKind,
     OverlayStack, Phase, Slot, Stage, StateSlots,
 };
 
@@ -175,4 +175,13 @@ fn a_feature_registers_once() {
     let kernel = builder.build();
     assert_eq!(kernel.features(), ["zoom"]);
     assert_eq!(kernel.commands.len(), 1);
+}
+
+/// An app's own catalog names a command through a function, read each time it's shown.
+#[test]
+fn a_title_can_come_from_a_function() {
+    let entry = CommandEntry::<S>::new("hop", CommandTitle::Fn(|| "Hop about"), 0, noop);
+    assert_eq!(entry.title_text(), "Hop about");
+    assert_eq!(CommandTitle::Fn(|| "Hop about"), CommandTitle::Static("Hop about"), "titles compare by their text");
+    assert_ne!(CommandTitle::Fn(|| "Hop"), CommandTitle::Static("Skip"));
 }

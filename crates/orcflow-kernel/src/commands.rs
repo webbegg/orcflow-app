@@ -3,13 +3,17 @@
 use std::collections::HashMap;
 use std::fmt;
 
-/// Localized or static label for a command title or description.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Localized or static label for a command title or description. Two compare equal when they
+/// read the same now.
+#[derive(Clone, Copy, Debug)]
 pub enum CommandTitle {
     /// Compile-time validated key resolved through `orcflow-i18n`.
     Key(orcflow_i18n::Key),
     /// Static literal for apps or dynamic features without a catalog key.
     Static(&'static str),
+    /// Read each time it's shown: an app's own catalog (`|| t!("…")` of the app's strings), so
+    /// the kernel needn't know that catalog.
+    Fn(fn() -> &'static str),
 }
 
 impl CommandTitle {
@@ -18,9 +22,19 @@ impl CommandTitle {
         match self {
             Self::Key(key) => orcflow_i18n::I18N.text(key),
             Self::Static(text) => text,
+            Self::Fn(text) => text(),
         }
     }
 }
+
+// By the text, not the variant: a function pointer's address says nothing about its text.
+impl PartialEq for CommandTitle {
+    fn eq(&self, other: &Self) -> bool {
+        self.resolve() == other.resolve()
+    }
+}
+
+impl Eq for CommandTitle {}
 
 impl From<orcflow_i18n::Key> for CommandTitle {
     fn from(key: orcflow_i18n::Key) -> Self {
