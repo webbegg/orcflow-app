@@ -74,6 +74,9 @@ pub struct Store {
     issue: Option<String>,
     /// The original bytes of a file with a load issue, until their backup is written.
     backup: Option<Vec<u8>>,
+    /// The bytes of a file that loaded cleanly, kept until the first save in case the app
+    /// adjusts a value of it ([`Store::adjusted`]) and they need a backup after all.
+    clean: Option<Vec<u8>>,
     /// Why saves are refused: set when the original couldn't be read or backed up.
     refused: Option<String>,
 }
@@ -101,6 +104,8 @@ impl Store {
                 }
                 if store.issue.is_some() {
                     store.backup = Some(bytes);
+                } else {
+                    store.clean = Some(bytes);
                 }
                 (store, settings)
             }
@@ -117,6 +122,21 @@ impl Store {
     /// Why the file didn't load cleanly, if it didn't: the app tells the user once.
     pub fn load_issue(&self) -> Option<&str> {
         self.issue.as_deref()
+    }
+
+    /// Notes that the app replaced the value of `key` it loaded (one it reads but can't use),
+    /// right after [`Store::open`]: a load issue like any other, so the user is told and the
+    /// first save keeps the original file beside it. Names the key, never the value.
+    pub fn adjusted(&mut self, key: &str) {
+        let note = format!("adjusted by the app: {key}");
+        self.issue = Some(match self.issue.take() {
+            Some(why) if why.split("; ").any(|part| part == note) => why,
+            Some(why) => format!("{why}; {note}"),
+            None => note,
+        });
+        if let Some(bytes) = self.clean.take() {
+            self.backup = Some(bytes);
+        }
     }
 
     /// Notes a change at `now`. The deadline is set by the first change and not pushed back.
@@ -166,6 +186,7 @@ impl Store {
         let text = serde_json::to_string_pretty(&Value::Object(next.clone())).map_err(io::Error::other)?;
         crate::durable::write(path, (text + "\n").as_bytes())?;
         self.on_disk = next;
+        self.clean = None;
         Ok(true)
     }
 }

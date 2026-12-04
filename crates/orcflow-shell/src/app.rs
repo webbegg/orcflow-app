@@ -110,10 +110,12 @@ impl App {
 
     /// `def`'s app with its preferences loaded from `path` (and saving there).
     pub fn open(def: &'static AppDef, path: &Path) -> Self {
-        let (store, mut settings) = Store::open(path);
-        // One that can't lead is dropped, so the file gets the leader that is used.
+        let (mut store, mut settings) = Store::open(path);
+        // One that can't lead is dropped, so the file gets the leader that is used; the user is
+        // told and the original is kept, as for any value that doesn't load.
         if !settings.leader_key.parse::<rune::Chord>().is_ok_and(|c| crate::keymap::can_lead(&c)) {
             settings.leader_key = orcflow_settings::Settings::default().leader_key;
+            store.adjusted("leaderKey");
         }
         let mut app = Self { sidebar_open: settings.sidebar_on_launch.into(), settings: settings.into(), store, ..Self::new(def) };
         // `new` filled the open screen's font fields from the defaults; these are the user's.
