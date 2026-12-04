@@ -37,7 +37,15 @@ fn it_starts_in_the_menu_bar_with_no_window() {
     assert_eq!((DEF.id(), DEF.name()), ("orcflow-menubar", "Menubar"));
     let w = DEF.window();
     assert_eq!((w.label.as_str(), w.layout, w.create), ("settings", Layout::Settings, false));
-    assert_eq!(plan(DEF.config.get(), false), Launch { open: false, settings: false, keep_running: true, accessory: true, tray: true });
+    assert_eq!(plan(DEF.config.get(), false), Launch {
+        open: false,
+        settings: false,
+        keep_running: true,
+        accessory: true,
+        tray: true,
+        single_instance: true,
+        prewarm_gpu: false,
+    });
     let c = DEF.config.get();
     assert_eq!(action(c, "tray-0"), Some(Action::Open("settings")));
     assert_eq!(action(c, "tray-1"), Some(Action::Command("menubar.pause")));

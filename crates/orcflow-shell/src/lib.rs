@@ -8,8 +8,14 @@
 //! menu-bar app with no window at launch, by copying it to `apps/<name>` (the workspace takes
 //! every folder in `apps/`, so the copy must build), then rename its package and binary in
 //! `Cargo.toml`, its [`AppDef`] in `src/lib.rs`, and its `orcflow.json`: a new `id` above all,
-//! since two apps with one id share their settings and plugin folders. `main.rs` stays one line:
-//! `orcflow_shell::run(&my_app::DEF)`.
+//! since two apps with one id share their settings and plugin folders. Its `main.rs` runs the
+//! def, and a release build opens no console window on Windows:
+//!
+//! ```ignore
+//! #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+//!
+//! fn main() { orcflow_shell::run(&my_app::DEF) }
+//! ```
 //!
 //! ## What it mounts: `orcflow.json`
 //!
@@ -185,6 +191,14 @@ pub fn run(def: &'static AppDef) {
     def.check();
     let headless = rune::is_headless();
     let plan = launch::plan(def.config.get(), headless);
+    // Keyed by the data folder's name, so a debug build (`-dev`) runs beside the installed app,
+    // as it has its own data. A second launch has handed over to the running app: done.
+    if plan.single_instance && !rune::single_instance(&orcflow_settings::app_dir_name(def.id(), cfg!(debug_assertions))) {
+        return;
+    }
+    if plan.prewarm_gpu {
+        rune::prewarm_gpu();
+    }
     let data_dir = orcflow_settings::app_dir(def.id());
     // A headless run writes nothing of the user's: its lines go to stderr only.
     if !headless

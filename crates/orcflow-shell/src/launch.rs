@@ -15,16 +15,31 @@ pub struct Launch {
     pub accessory: bool,
     /// The menu-bar icon starts.
     pub tray: bool,
+    /// One process per app ([`rune::single_instance`]): a second launch hands over to the
+    /// running one, which brings its window forward, and exits.
+    pub single_instance: bool,
+    /// The GPU starts before the event loop does ([`rune::prewarm_gpu`]), as a window opens
+    /// at launch.
+    pub prewarm_gpu: bool,
 }
 
 /// What starts for `config`. In a `headless` run (`--snap`, `--tree`, …: `rune::is_headless`)
 /// the windows open, so they can be drawn (`--window <label>` picks the settings one), and
-/// nothing else starts.
+/// nothing else starts: it runs beside the app (no single instance) and draws offscreen (no
+/// GPU prewarm).
 pub fn plan(config: &AppConfig, headless: bool) -> Launch {
     let open = config.window().create;
     let settings = config.settings_window().is_some_and(|w| w.create || headless);
     let tray = config.tray.is_some();
-    let launch = Launch { open, settings, keep_running: tray, accessory: tray && !open && !settings, tray };
+    let launch = Launch {
+        open,
+        settings,
+        keep_running: tray,
+        accessory: tray && !open && !settings,
+        tray,
+        single_instance: !headless,
+        prewarm_gpu: !headless && (open || settings),
+    };
     if headless { launch.without_tray() } else { launch }
 }
 
@@ -32,7 +47,7 @@ impl Launch {
     /// The launch when the tray can't start: a plain window app, its window open and closing
     /// it quitting, so the app is never left unreachable.
     pub fn without_tray(self) -> Self {
-        Self { open: true, settings: self.settings, keep_running: false, accessory: false, tray: false }
+        Self { open: true, keep_running: false, accessory: false, tray: false, ..self }
     }
 
     /// What brings the app to [`without_tray`](Launch::without_tray) when its tray fails once
