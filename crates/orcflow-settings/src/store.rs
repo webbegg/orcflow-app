@@ -34,12 +34,23 @@ pub fn path_in(base: Option<PathBuf>, id: &str) -> Option<PathBuf> {
 
 /// The settings file: loads tolerantly, writes on a fixed debounce after the first change,
 /// writes only when the JSON differs from what is on disk, and keeps keys it doesn't know.
+///
+/// A file that didn't load cleanly ([`Store::load_issue`]) is never overwritten without a
+/// backup: the first save first writes its original bytes to
+/// `settings.json.unreadable-<hash>` beside it, and when that can't be done, every save is
+/// refused until the app restarts.
 #[derive(Debug, Default)]
 pub struct Store {
     path: Option<PathBuf>,
     /// The file's object as last read or written, unknown keys included.
     on_disk: Map<String, Value>,
     due: Option<f64>,
+    /// Why the file didn't load cleanly, if it didn't.
+    issue: Option<String>,
+    /// The original bytes of a file with a load issue, until their backup is written.
+    backup: Option<Vec<u8>>,
+    /// Why saves are refused: set when the original couldn't be read or backed up.
+    refused: Option<String>,
 }
 
 impl Store {
@@ -48,23 +59,39 @@ impl Store {
         Self::default()
     }
 
-    /// Opens `path` and loads its settings. A missing file loads defaults; an unreadable one
-    /// is copied aside to `*.corrupt` first so the next save can't destroy it.
+    /// Opens `path` and loads its settings; opening never writes. A missing file loads
+    /// defaults. A file that can't be read, isn't a UTF-8 JSON object, or has a known key whose
+    /// value doesn't survive reading as written loads what it can, and records a load issue.
     pub fn open(path: &Path) -> (Self, Settings) {
-        let on_disk = match fs::read_to_string(path) {
-            Ok(text) => match serde_json::from_str::<Value>(&text) {
-                Ok(Value::Object(m)) => m,
-                _ => {
-                    let mut backup = path.as_os_str().to_owned();
-                    backup.push(".corrupt");
-                    let _ = fs::write(PathBuf::from(backup), text);
-                    Map::new()
+        let mut store = Self { path: Some(path.to_owned()), ..Self::default() };
+        match fs::read(path) {
+            Ok(bytes) => {
+                match parse(&bytes) {
+                    Ok(map) => store.on_disk = map,
+                    Err(why) => store.issue = Some(why),
                 }
-            },
-            Err(_) => Map::new(),
-        };
-        let settings = Settings::from_json(&Value::Object(on_disk.clone()));
-        (Self { path: Some(path.to_owned()), on_disk, due: None }, settings)
+                let settings = Settings::from_json(&Value::Object(store.on_disk.clone()));
+                if store.issue.is_none() {
+                    store.issue = changed_keys(&store.on_disk, &settings);
+                }
+                if store.issue.is_some() {
+                    store.backup = Some(bytes);
+                }
+                (store, settings)
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => (store, Settings::default()),
+            Err(e) => {
+                let why = format!("couldn't read {}: {e}", path.display());
+                store.refused = Some(format!("{why}; not saving over it"));
+                store.issue = Some(why);
+                (store, Settings::default())
+            }
+        }
+    }
+
+    /// Why the file didn't load cleanly, if it didn't: the app tells the user once.
+    pub fn load_issue(&self) -> Option<&str> {
+        self.issue.as_deref()
     }
 
     /// Notes a change at `now`. The deadline is set by the first change and not pushed back.
@@ -94,15 +121,87 @@ impl Store {
         if let Value::Object(ours) = settings.to_json() {
             next.extend(ours);
         }
-        if next == self.on_disk && path.exists() {
+        if next == self.on_disk && path.exists() && self.backup.is_none() {
             return Ok(false);
+        }
+        if let Some(why) = &self.refused {
+            return Err(io::Error::other(why.clone()));
         }
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir)?;
+        }
+        if let Some(bytes) = &self.backup {
+            if let Err(e) = write_backup(path, bytes) {
+                let why = format!("couldn't keep a copy of the unreadable settings file ({e}); not saving over it");
+                self.refused = Some(why.clone());
+                return Err(io::Error::other(why));
+            }
+            self.backup = None;
         }
         let text = serde_json::to_string_pretty(&Value::Object(next.clone())).map_err(io::Error::other)?;
         crate::durable::write(path, (text + "\n").as_bytes())?;
         self.on_disk = next;
         Ok(true)
     }
+}
+
+/// The file's JSON object, or why it isn't one.
+fn parse(bytes: &[u8]) -> Result<Map<String, Value>, String> {
+    let text = std::str::from_utf8(bytes).map_err(|_| "the file isn't UTF-8 text".to_owned())?;
+    match serde_json::from_str::<Value>(text) {
+        Ok(Value::Object(map)) => Ok(map),
+        Ok(_) => Err("the file isn't a JSON object".to_owned()),
+        Err(e) => Err(format!("the file isn't valid JSON: {e}")),
+    }
+}
+
+/// The known keys of `file` whose value `settings` (read from it) doesn't write back the same:
+/// a wrong type, or a value clamped or normalized. Numbers compare by value, so `1` is `1.0`.
+fn changed_keys(file: &Map<String, Value>, settings: &Settings) -> Option<String> {
+    let Value::Object(ours) = settings.to_json() else { return None };
+    let same = |a: &Value, b: &Value| match (a.as_f64(), b.as_f64()) {
+        (Some(x), Some(y)) => x == y,
+        _ => a == b,
+    };
+    let changed: Vec<&str> = ours
+        .iter()
+        .filter(|(key, value)| file.get(*key).is_some_and(|theirs| !same(theirs, value)))
+        .map(|(key, _)| key.as_str())
+        .collect();
+    (!changed.is_empty()).then(|| format!("reset or adjusted: {}", changed.join(", ")))
+}
+
+/// Writes `bytes`, the original of the settings file at `path`, beside it as
+/// `<name>.unreadable-<FNV-1a 64 of the bytes>`, readable by the owner only. A regular file
+/// already there under that name is the same backup, kept from an earlier launch.
+fn write_backup(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut name = path.file_name().unwrap_or_default().to_owned();
+    name.push(format!(".unreadable-{:016x}", fnv1a64(bytes)));
+    let backup = path.with_file_name(name);
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    match options.open(&backup) {
+        Ok(mut file) => {
+            let result = io::Write::write_all(&mut file, bytes).and_then(|()| file.sync_all());
+            if result.is_err() {
+                let _ = fs::remove_file(&backup);
+            }
+            result
+        }
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+            if fs::symlink_metadata(&backup)?.is_file() {
+                Ok(())
+            } else {
+                Err(io::Error::other(format!("{} is taken by something that isn't a file", backup.display())))
+            }
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// FNV-1a, 64-bit: names backups, secures nothing.
+fn fnv1a64(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3))
 }

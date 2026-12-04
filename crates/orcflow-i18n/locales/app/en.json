@@ -27,6 +27,8 @@
   "settings.language": "Language",
   "settings.language.desc": "The language of menus, labels and messages.",
   "settings.language.system": "System",
+  "settings.load_issue": "Some settings couldn't be read",
+  "settings.load_issue.desc": "Some were reset or adjusted. The original file is kept beside it when settings are next saved.",
   "settings.toast_secs": "Duration",
   "settings.toast_secs.desc": "How long a notice stays before it goes on its own.",
   "settings.toast_secs.n": "{n} s",

@@ -168,15 +168,127 @@ fn keys_this_version_does_not_know_are_kept() {
     assert_eq!(on_disk["zoom"], json!(0.9));
 }
 
+/// The files in `path`'s folder, sorted.
+fn files_beside(path: &std::path::Path) -> Vec<String> {
+    let mut v: Vec<String> =
+        fs::read_dir(path.parent().unwrap()).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    v.sort();
+    v
+}
+
+/// The backup of an unreadable `settings.json` beside `path`, if there is one.
+fn backup_of(path: &std::path::Path) -> Option<PathBuf> {
+    let names = files_beside(path);
+    let backups: Vec<&String> = names.iter().filter(|n| n.starts_with("settings.json.unreadable-")).collect();
+    assert!(backups.len() <= 1, "one backup at most: {names:?}");
+    let name = backups.first()?;
+    let hash = name.trim_start_matches("settings.json.unreadable-");
+    assert!(hash.len() == 16 && hash.chars().all(|c| c.is_ascii_hexdigit()), "named by a 16-digit hash: {name}");
+    Some(path.with_file_name(name))
+}
+
+/// A store opened on a file holding `bytes`: its load issue is recorded, nothing is written at
+/// open, and the first save keeps the original bytes beside the new file.
+fn assert_unreadable_kept(bytes: &[u8]) {
+    let path = temp_path();
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, bytes).unwrap();
+    let (mut store, mut s) = Store::open(&path);
+    assert!(store.load_issue().is_some(), "an issue for {:?}", String::from_utf8_lossy(bytes));
+    assert_eq!(files_beside(&path), ["settings.json"], "opening writes nothing");
+
+    s.zoom = 1.5;
+    store.touch(0.0);
+    assert!(store.flush(&s).unwrap());
+    let backup = backup_of(&path).expect("a backup");
+    assert_eq!(fs::read(&backup).unwrap(), bytes, "the original bytes");
+    assert_eq!(read(&path)["zoom"], json!(1.5));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(fs::metadata(&backup).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+
+    s.zoom = 1.2;
+    store.touch(1.0);
+    assert!(store.flush(&s).unwrap(), "later saves go ahead");
+    assert_eq!(fs::read(&backup).unwrap(), bytes, "the backup isn't touched again");
+}
+
 #[test]
-fn a_corrupt_file_is_set_aside_and_defaults_load() {
+fn load_issue_invalid_json_is_kept_before_the_first_save() {
+    assert_unreadable_kept(b"{ not json");
+}
+
+#[test]
+fn load_issue_non_utf8_bytes_are_kept_before_the_first_save() {
+    assert_unreadable_kept(&[b'{', 0xff, 0xfe, b'}']);
+}
+
+#[test]
+fn load_issue_a_json_array_is_kept_before_the_first_save() {
+    assert_unreadable_kept(b"[1, 2]");
+}
+
+#[test]
+fn load_issue_a_value_that_doesnt_survive_reading_is_kept() {
+    assert_unreadable_kept(br#"{ "zoom": "big" }"#);
+    assert_unreadable_kept(br#"{ "zoom": 3 }"#);
+}
+
+#[test]
+fn load_issue_none_for_a_clean_or_missing_file() {
+    for text in [r#"{ "zoom": 1 }"#, "{}", r#"{ "scheme": "light", "futureFlag": [1] }"#] {
+        let path = temp_path();
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, text).unwrap();
+        assert_eq!(Store::open(&path).0.load_issue(), None, "{text}");
+    }
+    let written = temp_path();
+    let (mut store, mut s) = Store::open(&written);
+    assert_eq!(store.load_issue(), None, "a missing file");
+    s.zoom = 0.9;
+    s.plugins_disabled = ["b".to_owned(), "a".to_owned()].into();
+    store.touch(0.0);
+    store.flush(&s).unwrap();
+    assert_eq!(Store::open(&written).0.load_issue(), None, "what the store writes reads back clean");
+    assert_eq!(backup_of(&written), None);
+}
+
+#[test]
+fn load_issue_a_backup_that_cant_be_written_refuses_saves() {
     let path = temp_path();
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(&path, "{ not json").unwrap();
-    let (_, s) = Store::open(&path);
-    assert_eq!(s, Settings::default());
-    let backup = path.with_extension("json.corrupt");
-    assert_eq!(fs::read_to_string(backup).unwrap(), "{ not json");
+    let (mut store, mut s) = Store::open(&path);
+    // Take every name the backup could have: the hash names it, so make it first.
+    let (mut probe, _) = Store::open(&path);
+    probe.touch(0.0);
+    probe.flush(&Settings::default()).unwrap();
+    let backup = backup_of(&path).unwrap();
+    fs::write(&path, "{ not json").unwrap();
+    fs::remove_file(&backup).unwrap();
+    fs::create_dir(&backup).unwrap();
+
+    s.zoom = 1.5;
+    store.touch(0.0);
+    assert!(store.flush(&s).is_err(), "refused");
+    assert_eq!(fs::read_to_string(&path).unwrap(), "{ not json", "untouched");
+    store.touch(1.0);
+    assert!(store.flush(&s).is_err(), "refused until restart");
+    assert_eq!(fs::read_to_string(&path).unwrap(), "{ not json");
+}
+
+#[test]
+fn load_issue_a_file_that_cant_be_read_refuses_saves() {
+    let path = temp_path();
+    fs::create_dir_all(&path).unwrap(); // a folder where the file should be
+    let (mut store, mut s) = Store::open(&path);
+    assert!(store.load_issue().is_some());
+    s.zoom = 1.5;
+    store.touch(0.0);
+    assert!(store.flush(&s).is_err());
+    assert!(path.is_dir(), "untouched");
 }
 
 #[test]

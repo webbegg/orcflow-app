@@ -77,6 +77,21 @@ fn the_saved_file_shapes_the_next_launch() {
 }
 
 #[test]
+fn load_issue_shows_a_toast_at_launch() {
+    let path = temp_path();
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, r#"{ "zoom": "big" }"#).unwrap();
+    let rt = runtime(open(&path));
+    assert!(crate::testing::has_text(&rt, "Some settings couldn't be read"), "{:?}", crate::testing::texts(&rt));
+
+    let clean = temp_path();
+    fs::create_dir_all(clean.parent().unwrap()).unwrap();
+    fs::write(&clean, r#"{ "zoom": 1.5 }"#).unwrap();
+    let rt = runtime(open(&clean));
+    assert!(!crate::testing::has_text(&rt, "Some settings couldn't be read"));
+}
+
+#[test]
 fn a_change_that_sets_the_same_value_schedules_nothing() {
     let path = temp_path();
     let mut app = open(&path);

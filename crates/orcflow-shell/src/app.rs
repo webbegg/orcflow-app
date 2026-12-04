@@ -113,6 +113,13 @@ impl App {
         if crate::settings::fills_window(&app) {
             crate::settings::open(&mut app);
         }
+        if let Some(why) = app.store.load_issue() {
+            eprintln!("{}: settings: {why}", def.id());
+            let notice = crate::shell::toast::Notice::new(orcflow_i18n::t!("settings.load_issue"))
+                .body(orcflow_i18n::t!("settings.load_issue.desc"))
+                .kind(crate::shell::toast::Kind::Warning);
+            crate::shell::toast::show(&mut app, notice);
+        }
         app
     }
 
