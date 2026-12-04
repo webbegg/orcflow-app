@@ -38,7 +38,7 @@ impl App {
 fn save(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     let result = s.store.poll(&s.settings, now);
     if let Some(due) = s.store.due() {
-        tx.wake_at(due);
+        crate::tick::wake_in(tx, now, due);
     }
     match result {
         Ok(_) => false,

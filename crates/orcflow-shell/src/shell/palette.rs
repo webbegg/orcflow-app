@@ -254,9 +254,7 @@ fn run(s: &mut App, id: &str, tx: &mut Tx) {
             commands::run(s, c.id, tx);
         }
         Action::Setting(found) => {
-            if !crate::settings::is_open(s) {
-                crate::settings::open(s);
-            }
+            crate::settings::show(s, tx);
             search::open(s, &found, tx);
         }
     }

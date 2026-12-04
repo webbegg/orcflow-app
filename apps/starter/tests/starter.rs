@@ -1,4 +1,5 @@
-//! Starter on the shell, headless: its name, its view, its command and its settings page.
+//! Starter on the shell, headless: its name, its view, its command, and its settings window
+//! with its page.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -7,19 +8,27 @@ use orcflow_shell::config::Layout;
 use orcflow_shell::settings::{Page, search, state};
 use orcflow_shell::testing::*;
 use orcflow_starter::{DEF, STATE};
-use rune::{Key, Mods, Runtime};
+use rune::{Key, Runtime};
 
 fn starter() -> Runtime<App> {
     runtime_for(App::new(&DEF), true)
 }
 
-/// Its `orcflow.json`: who it is and one shell window, 1100×720, no smaller than 1050×640.
+/// Its settings window, on a state of its own.
+fn settings_window() -> Runtime<App> {
+    settings_runtime_for(App::new(&DEF), true)
+}
+
+/// Its `orcflow.json`: who it is, a shell window, 1100×720, no smaller than 1050×640, and its
+/// settings window beside it, opened by `mod+,`.
 #[test]
-fn its_config_mounts_one_shell_window() {
+fn its_config_mounts_a_shell_window_and_a_settings_window() {
     assert_eq!((DEF.id(), DEF.name()), ("orcflow-starter", "Starter"));
     let w = DEF.window();
     assert_eq!((w.label.as_str(), w.layout, w.title.as_str(), w.create), ("main", Layout::Shell, "Starter", true));
     assert_eq!((w.size(), w.min_size()), ((1100.0, 720.0), (1050.0, 640.0)));
+    let s = DEF.config.get().settings_window().expect("a settings window");
+    assert_eq!((s.label.as_str(), s.title.as_str(), s.create), ("settings", "Starter Settings", false));
     assert!(DEF.config.get().tray.is_none());
 }
 
@@ -31,9 +40,9 @@ fn its_def_checks_out() {
 
 #[test]
 fn it_is_called_starter_in_the_sidebar_and_about() {
-    let mut rt = starter();
+    let rt = starter();
     assert!(has_text(&rt, "Starter"), "{:?}", texts(&rt));
-    press(&mut rt, Key::Command(','), primary());
+    let mut rt = settings_window();
     click(&mut rt, "settings-nav-about");
     assert!(has_text(&rt, DEF.version));
     assert!(!has_text(&rt, "Orcflow"), "{:?}", texts(&rt));
@@ -56,13 +65,13 @@ fn its_command_is_in_the_palette_titled_from_its_own_strings() {
 }
 
 #[test]
-fn its_shortcut_leaves_settings_for_the_home_view() {
+fn mod_comma_opens_its_settings_window_and_leaves_the_home_view() {
     let mut rt = starter();
     press(&mut rt, Key::Command(','), primary());
-    assert!(shown(&rt, "settings") && !shown(&rt, "starter-home"));
+    assert_eq!(rt.state.settings_window.as_ref().map(rune::WindowHandle::key), Some("settings"));
+    assert!(!shown(&rt, "settings") && shown(&rt, "starter-home"), "{:?}", texts(&rt));
     press(&mut rt, Key::Text("1".into()), primary());
-    assert!(!shown(&rt, "settings"), "settings closed");
-    assert!(shown(&rt, "starter-home"));
+    assert!(shown(&rt, "starter-home"), "its shortcut still goes home");
 }
 
 /// Its catalog has only English: a language it lacks keeps its English, and the hook says
@@ -80,8 +89,7 @@ fn its_strings_follow_the_language_setting_and_keep_english_for_one_they_lack() 
 
 #[test]
 fn search_finds_its_setting_and_the_switch_changes_the_view() {
-    let mut rt = starter();
-    press(&mut rt, Key::Command(','), primary());
+    let mut rt = settings_window();
     click(&mut rt, "settings-search-input");
     type_text(&mut rt, "shout");
     let list = search::shown(&rt.state).0;
@@ -91,7 +99,8 @@ fn search_finds_its_setting_and_the_switch_changes_the_view() {
     assert!(shown(&rt, "setting-starter-loud"), "{:?}", texts(&rt));
     click(&mut rt, "setting-starter-loud-switch");
     assert!(rt.state.kernel.slots.get(&STATE).loud);
-    press(&mut rt, Key::Escape, Mods::default());
-    press(&mut rt, Key::Escape, Mods::default());
-    assert!(has_text(&rt, "HELLO FROM STARTER!"), "{:?}", texts(&rt));
+    // The main window draws the state the settings window changed.
+    let state = std::mem::replace(&mut rt.state, App::new(&DEF));
+    let main = runtime_for(state, true);
+    assert!(has_text(&main, "HELLO FROM STARTER!"), "{:?}", texts(&main));
 }

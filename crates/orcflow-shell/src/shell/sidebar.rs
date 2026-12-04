@@ -103,7 +103,7 @@ fn views(s: &App, p: &Pal) -> Option<El> {
     }
     let open = *s.view;
     let row_of = |v: &'static crate::View| {
-        let on = open == Some(v.id) && !crate::settings::is_open(s);
+        let on = open == Some(v.id) && !crate::windows::over_panel(s);
         let id = v.id;
         row()
             .key(format!("sidebar-view-{id}"))

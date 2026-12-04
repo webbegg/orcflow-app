@@ -726,7 +726,7 @@ impl Plugins {
                 events.push(Event::Retry);
             }
             if let Some(at) = p.retry_at {
-                tx.wake_at(at);
+                crate::tick::wake_in(tx, now, at);
             }
             while !events.is_empty() {
                 changed = true;
@@ -738,7 +738,7 @@ impl Plugins {
                             Effect::Boot => events.push(p.boot(&requests, lister)),
                             Effect::RetryLater => {
                                 p.retry_at = Some(now + RETRY_SECS);
-                                tx.wake_at(now + RETRY_SECS);
+                                crate::tick::wake_in(tx, now, now + RETRY_SECS);
                             }
                         }
                     }

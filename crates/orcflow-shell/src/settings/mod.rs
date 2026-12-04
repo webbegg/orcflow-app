@@ -5,8 +5,9 @@
 //! command palette, an open select) and the screen after. The rail's search ([`search`]) finds
 //! pages and rows; Escape clears it before it leaves.
 //!
-//! In a window whose layout is `"settings"` ([`fills_window`]) the screen is the window: open
-//! from the first frame, and nothing (Escape, `mod+,`, a view) closes it.
+//! In a window whose layout is `"settings"` ([`fills_window`]), the app's only one or one beside
+//! the main window ([`crate::windows`]), the screen is the window: open from the first frame,
+//! and nothing (Escape, `mod+,`, a view) closes it.
 
 mod apply;
 mod notifications;
@@ -94,9 +95,10 @@ pub fn is_open(s: &App) -> bool {
     state(s).open
 }
 
-/// Whether the window's layout is `"settings"`: the screen alone fills it and stays open.
+/// Whether the screen has a window of its own, which it alone fills and where it stays open: a
+/// `"settings"` window, the app's only one or one beside the main window.
 pub fn fills_window(s: &App) -> bool {
-    s.def.window().layout == Layout::Settings
+    s.def.config.get().windows.iter().any(|w| w.layout == Layout::Settings)
 }
 
 /// Opens the screen on General, its font fields filled from the settings. Already open, it only
@@ -126,8 +128,34 @@ pub fn close(s: &mut App) {
     s.kernel.step_overlay(OverlayEvent::Close(ID));
 }
 
+/// Whether the screen is open in the window in front, where keys go: always for one window,
+/// beside the main window only while the settings window is the one focused last.
+pub fn here(s: &App) -> bool {
+    is_open(s) && (s.def.config.get().settings_window().is_none() || *s.front == Layout::Settings)
+}
+
+/// The settings window lost the focus or closed: an open list and a shortcut recording end,
+/// so keys pressed in the main window aren't taken for them.
+pub fn leave_window(s: &mut App) {
+    let st = state_mut(s);
+    st.select = None;
+    st.capture = shortcuts::Capture::Idle;
+}
+
+/// Brings the screen up: its window when it has one beside the main window, else opened over
+/// the panel or kept as it is.
+pub fn show(s: &mut App, tx: &mut Tx) {
+    if s.def.config.get().settings_window().is_some() {
+        crate::windows::open_settings(s, tx);
+    } else if !is_open(s) {
+        open(s);
+    }
+}
+
 pub fn toggle(s: &mut App, tx: &mut Tx) {
-    if is_open(s) && !fills_window(s) {
+    if s.def.config.get().settings_window().is_some() {
+        crate::windows::open_settings(s, tx);
+    } else if is_open(s) && !fills_window(s) {
         close(s);
         tx.blur();
     } else {
@@ -162,7 +190,7 @@ impl Feature<App> for Settings {
         b.schedule(stage::REACT, "settings.search", search::poll);
         b.add_command(CommandEntry::from_key("settings.open", key!("command.settings.open"), 0, toggle).keybind("mod+comma, leader comma"));
         b.add_command(
-            CommandEntry::from_key("settings.search", key!("command.settings.search"), 1, search::focus).keybind("mod+f").when(is_open),
+            CommandEntry::from_key("settings.search", key!("command.settings.search"), 1, search::focus).keybind("mod+f").when(here),
         );
     }
 }

@@ -37,11 +37,16 @@
 //! - `id` names its settings folder (`<config>/<id>/settings.json`), plugin folders, log lines
 //!   and threads: lowercase, no spaces. `name` is what the sidebar, About and the shell's
 //!   messages call it.
-//! - `windows`: exactly one, for now. `label` names it for a tray item's `open`; `layout` is
-//!   `"shell"` (sidebar, main panel, palette, settings over the panel) or `"settings"` (the
-//!   settings screen alone fills the window and stays open); `title`, `width` and `height` in
-//!   points; `minWidth`/`minHeight` default to the window's own size. `"create": false` keeps it
-//!   closed at launch, which needs a `tray` to open it.
+//! - `windows`: one, or two. `label` names it for a tray item's `open`; `layout` is `"shell"`
+//!   (sidebar, main panel, palette, settings over the panel) or `"settings"` (the settings
+//!   screen alone fills the window and stays open); `title`, `width` and `height` in points;
+//!   `minWidth`/`minHeight` default to the window's own size. `"create": false` keeps it closed
+//!   at launch, which needs a `tray` to open it. Two windows are a `"shell"` one, the main
+//!   window, and a `"settings"` one beside it, with its own label: the settings get a window of
+//!   their own instead of covering the panel, and `mod+,` (`settings.open`), a setting picked in
+//!   the palette or a tray item opens it, so it may stay closed at launch without a tray. Both
+//!   draw the one app state; the palette and toasts show in the window focused last
+//!   ([`windows`]). `apps/starter` has one.
 //! - `tray` (optional): a menu-bar icon, its image [`AppDef::tray_icon`]. `title` is text beside
 //!   the icon, `tooltip` its hover text, `iconIsTemplate` (true unless `false`) lets macOS tint
 //!   it. Each `menu` item is exactly one of: `open` a window by label, run a `command` of the
@@ -84,9 +89,9 @@
 //!
 //! Test an app headless through `orcflow_shell::testing` (the `testing` feature, as a
 //! dev-dependency):
-//! `testing::runtime_for(App::new(&DEF), dark)` builds the window as [`run`] does, and
-//! `press`, `click`, `type_text`, `shown`, `has_text` drive and read it. `apps/starter/tests`
-//! shows each.
+//! `testing::runtime_for(App::new(&DEF), dark)` builds the window as [`run`] does
+//! (`testing::settings_runtime_for` the settings window beside it), and `press`, `click`,
+//! `type_text`, `shown`, `has_text` drive and read it. `apps/starter/tests` shows each.
 
 #![forbid(unsafe_code)]
 
@@ -118,6 +123,9 @@ pub mod tick;
 pub mod views;
 #[cfg(test)]
 mod views_tests;
+pub mod windows;
+#[cfg(test)]
+mod windows_tests;
 
 pub use app::App;
 pub use config::Config;
@@ -170,10 +178,17 @@ pub fn run(def: &'static AppDef) {
     let settings = orcflow_settings::default_path(def.id()).map(|p| orcflow_settings::Store::open(&p).1).unwrap_or_default();
     let app = app(def);
     // The app draws its own titlebar: no native bar over the theme (GNOME's grey one included).
-    let app = match shell::chrome::launch_titlebar(&settings) {
+    let mut app = match shell::chrome::launch_titlebar(&settings) {
         Some(bar) => app.titlebar(bar).chrome(shell::chrome::LAUNCH_CHROME),
         None => app,
     };
+    // The settings window beside the main one, when it opens at launch; else `mod+,` opens it.
+    if plan.settings
+        && let Some(spec) = windows::spec(&settings, def)
+    {
+        let window = app.shared_window(spec);
+        app.handle().update(move |s, _| s.settings_window = Some(window));
+    }
     if plan.tray {
         // Once the app runs: macOS makes a menu-bar item only then (before, it aborts).
         let handle = app.handle();
@@ -188,6 +203,7 @@ pub fn run(def: &'static AppDef) {
             }
         })
         .on_quit(|s, _| prefs::on_close(s))
+        .on_focus(windows::on_focus_main)
         // After each turn the state may have changed: the tray shows it.
         .turn_scope(|_| {}, tray::sync);
     if !plan.open {
