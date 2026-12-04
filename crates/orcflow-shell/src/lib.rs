@@ -109,6 +109,9 @@ pub mod def;
 #[cfg(test)]
 mod def_tests;
 pub mod launch;
+pub mod log;
+#[cfg(test)]
+mod log_tests;
 #[cfg(test)]
 mod launch_tests;
 pub mod tray;
@@ -182,8 +185,16 @@ pub fn run(def: &'static AppDef) {
     def.check();
     let headless = rune::is_headless();
     let plan = launch::plan(def.config.get(), headless);
+    let data_dir = orcflow_settings::app_dir(def.id());
+    // A headless run writes nothing of the user's: its lines go to stderr only.
+    if !headless
+        && let Some(dir) = &data_dir
+        && let Err(e) = log::setup(dir)
+    {
+        log::warn(format_args!("{}: no log file in {}: {e}", def.id(), dir.display()));
+    }
     // The frame is chosen when the window opens, so the preference is read before `init`.
-    let settings = app::launch_settings(orcflow_settings::app_dir(def.id()).as_deref(), headless);
+    let settings = app::launch_settings(data_dir.as_deref(), headless);
     let app = app(def);
     // The app draws its own titlebar: no native bar over the theme (GNOME's grey one included).
     let mut app = match shell::chrome::launch_titlebar(&settings) {

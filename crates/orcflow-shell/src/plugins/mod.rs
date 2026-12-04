@@ -174,27 +174,30 @@ impl LogThrottle {
     }
 }
 
-/// One line of a plugin's output as written to stderr.
+/// One line of a plugin's output as logged ([`crate::log`]).
 /// Control characters (terminal escapes among them) become U+FFFD; tabs stay.
 pub fn log_line(id: &str, text: &str) -> String {
     let clean: String = text.chars().map(|c| if c.is_control() && c != '\t' { '\u{fffd}' } else { c }).collect();
     format!("plugin {id}: {}", ctx::cut(clean, MAX_LOG_LINE))
 }
 
-/// Writes a plugin's output line to stderr, within its [`LogThrottle`]. A closed stderr is
-/// ignored rather than taking the app down.
+/// Logs a plugin's output lines ([`crate::log`]) at their level, within its [`LogThrottle`].
 /// The first line of its last error goes to `last_error`, for why the engine stopped it.
 fn log_writer(id: String, last_error: Rc<RefCell<Option<String>>>) -> impl Fn(rune_psychoscript::LogLevel, &str) + 'static {
-    use std::io::Write as _;
+    use rune_psychoscript::LogLevel;
     let (throttle, clock) = (RefCell::new(LogThrottle::default()), std::time::Instant::now());
     move |level, text| {
-        if level == rune_psychoscript::LogLevel::Error {
+        if level == LogLevel::Error {
             *last_error.borrow_mut() = Some(ctx::cut(text.lines().next().unwrap_or_default().to_owned(), MAX_LOG_LINE));
         }
+        let at = match level {
+            LogLevel::Info => crate::log::Level::Info,
+            LogLevel::Warn => crate::log::Level::Warn,
+            LogLevel::Error => crate::log::Level::Error,
+        };
         let text = format!("[{level:?}] {text}");
-        let mut stderr = std::io::stderr().lock();
         for line in throttle.borrow_mut().lines(clock.elapsed().as_secs_f64(), &id, &text) {
-            let _ = writeln!(stderr, "{line}");
+            crate::log::write(at, line);
         }
     }
 }
@@ -514,7 +517,7 @@ impl Plugins {
         if let Some(dir) = &self.store_dir
             && let Err(e) = p.store.borrow_mut().flush(dir, p.id())
         {
-            eprintln!("{}: couldn't save plugin {}'s data: {e}", self.app_id, p.id());
+            crate::log::error(format_args!("{}: couldn't save plugin {}'s data: {e}", self.app_id, p.id()));
         }
         if self.open_select.as_ref().is_some_and(|(id, _, _)| id == p.id()) {
             self.open_select = None;
@@ -682,7 +685,7 @@ impl Plugins {
         for p in &self.list {
             let id = p.plugin.manifest.id.clone();
             if let Err(e) = p.store.borrow_mut().flush(&dir, &id) {
-                eprintln!("{}: couldn't save plugin {id}'s data: {e}", self.app_id);
+                crate::log::error(format_args!("{}: couldn't save plugin {id}'s data: {e}", self.app_id));
             }
         }
     }
@@ -874,7 +877,7 @@ impl Loaded {
                 self.shut_down(Typed::Drop);
             }
         }
-        eprintln!("plugin {}: {message}", self.id());
+        crate::log::warn(format_args!("plugin {}: {message}", self.id()));
         self.error = Some(message);
     }
 
@@ -915,7 +918,7 @@ pub fn run_command(s: &mut App, id: &str, tx: &mut Tx) -> bool {
     });
     let Some(ran) = ran else { return false };
     if let Err(e) = ran {
-        eprintln!("plugin command {id}: {}", e.message);
+        crate::log::error(format_args!("plugin command {id}: {}", e.message));
     }
     drain(s);
     true

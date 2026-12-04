@@ -126,7 +126,7 @@ pub fn watch(app_id: &str, roots: Vec<PathBuf>, interval: Duration, tx: Sender, 
         }
     });
     if let Err(e) = spawned {
-        eprintln!("{app_id}: plugins won't reload on change: {e}");
+        crate::log::warn(format_args!("{app_id}: plugins won't reload on change: {e}"));
     }
     Watch { stop }
 }
