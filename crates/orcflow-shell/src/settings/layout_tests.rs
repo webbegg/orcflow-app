@@ -71,7 +71,9 @@ fn escape_and_mod_comma_leave_it_open() {
     press(&mut rt, Key::Command(','), primary());
     still_open(&mut rt, "mod+,");
     press(&mut rt, Key::Command('a'), Mods { ctrl: true, ..Mods::default() });
+    assert!(shown(&rt, "key-sequence"), "the leader is held");
     type_text(&mut rt, ",");
+    assert!(!shown(&rt, "key-sequence"), "leader , ran");
     still_open(&mut rt, "leader ,");
     click(&mut rt, "settings-search-input");
     type_text(&mut rt, "zoom");
@@ -96,7 +98,9 @@ fn the_palettes_settings_command_and_a_view_leave_it_open() {
     let mut rt = alone();
     press(&mut rt, Key::Command('k'), primary());
     type_text(&mut rt, "settings");
+    assert!(shown(&rt, "palette-row-settings.open"), "{:?}", texts(&rt));
     click(&mut rt, "palette-row-settings.open");
+    assert!(!shown(&rt, "palette"), "the palette ran it and closed");
     still_open(&mut rt, "the palette's settings.open");
     crate::views::open(&mut rt.state, "den");
     rt.frame(0.1);
