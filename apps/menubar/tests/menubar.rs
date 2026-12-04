@@ -1,0 +1,69 @@
+//! Menubar on the shell, headless: its config, its settings window and its tray command.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use orcflow_menubar::{DEF, STATE};
+use orcflow_shell::App;
+use orcflow_shell::config::Layout;
+use orcflow_shell::launch::{Launch, plan};
+use orcflow_shell::settings::{Page, is_open, state};
+use orcflow_shell::testing::*;
+use orcflow_shell::tray::{Action, action, apply};
+use rune::{Key, Mods, Runtime};
+
+fn menubar() -> Runtime<App> {
+    runtime_for(App::new(&DEF), true)
+}
+
+fn paused(rt: &Runtime<App>) -> bool {
+    rt.state.kernel.slots.get(&STATE).paused
+}
+
+/// A config or def the shell can't mount fails here, before it ships.
+#[test]
+fn its_def_checks_out() {
+    DEF.check();
+}
+
+/// Its `orcflow.json`: a settings window that doesn't open at launch, and a tray to open it.
+#[test]
+fn it_starts_in_the_menu_bar_with_no_window() {
+    assert_eq!((DEF.id(), DEF.name()), ("orcflow-menubar", "Menubar"));
+    let w = DEF.window();
+    assert_eq!((w.label.as_str(), w.layout, w.create), ("settings", Layout::Settings, false));
+    assert_eq!(plan(DEF.config.get(), false), Launch { open: false, keep_running: true, accessory: true, tray: true });
+    let c = DEF.config.get();
+    assert_eq!(action(c, "tray-0"), Some(Action::Open("settings")));
+    assert_eq!(action(c, "tray-1"), Some(Action::Command("menubar.pause")));
+    assert_eq!(action(c, "tray-2"), None, "a separator");
+    assert_eq!(action(c, "tray-3"), Some(Action::Quit));
+}
+
+#[test]
+fn its_window_is_its_settings_with_its_page_in_the_rail() {
+    let mut rt = menubar();
+    assert!(is_open(&rt.state) && shown(&rt, "settings-general"), "{:?}", texts(&rt));
+    assert!(!shown(&rt, "sidebar"));
+    click(&mut rt, "settings-nav-menubar");
+    assert_eq!(state(&rt.state).page, Page::App("menubar"));
+    assert!(shown(&rt, "setting-menubar-paused"), "{:?}", texts(&rt));
+}
+
+#[test]
+fn its_tray_command_flips_the_switch() {
+    let mut rt = menubar();
+    click(&mut rt, "settings-nav-menubar");
+    assert!(!paused(&rt));
+    let Some(Action::Command(id)) = action(DEF.config.get(), "tray-1") else { panic!("a command item") };
+    rt.update(move |s, tx| assert!(apply(s, tx, id), "it ran"));
+    assert!(paused(&rt), "the tray command paused it");
+    click(&mut rt, "setting-menubar-paused-switch");
+    assert!(!paused(&rt), "and the switch resumes it");
+}
+
+#[test]
+fn escape_leaves_its_window_on_its_settings() {
+    let mut rt = menubar();
+    press(&mut rt, Key::Escape, Mods::default());
+    assert!(is_open(&rt.state) && shown(&rt, "settings"));
+}
