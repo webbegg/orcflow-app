@@ -3,7 +3,8 @@
 //! launch: not headless runs or tests), in `<app data dir>/logs/process.log`.
 //!
 //! Lines carry no settings values or plugin data, only what went wrong; a plugin's `console`
-//! messages are its author's output and are kept, tagged with its id.
+//! messages are its author's output and are kept, tagged with its id. A panic is logged as it
+//! reads (what it prints to stderr anyway): its message is what makes the log worth having.
 
 use std::any::Any;
 use std::fmt::Display;
@@ -44,15 +45,20 @@ impl Level {
 }
 
 /// One line, `since_epoch` after the unix epoch: `<seconds>.<millis> <LEVEL> <message>`.
+/// Control characters in `message` (line breaks and terminal escapes among them) become
+/// U+FFFD, so an entry is one line; tabs stay.
 pub fn line(since_epoch: Duration, level: Level, message: impl Display) -> String {
+    let message: String =
+        message.to_string().chars().map(|c| if c.is_control() && c != '\t' { '\u{fffd}' } else { c }).collect();
     format!("{}.{:03} {} {message}", since_epoch.as_secs(), since_epoch.subsec_millis(), level.as_str())
 }
 
-/// Logs `message` at `level`: to stderr, and to the file once [`setup`] has run.
+/// Logs `message` at `level`: to the file once [`setup`] has run, and to stderr. A stderr
+/// that fails (a reader gone: `app 2>&1 | head`) is ignored rather than taking the app down.
 pub fn write(level: Level, message: impl Display) {
     let line = line(now(), level, message);
-    eprintln!("{line}");
     to_file(&line);
+    let _ = writeln!(io::stderr().lock(), "{line}");
 }
 
 /// Logs an error: something failed that the user may lose work or a feature over.
@@ -79,7 +85,12 @@ fn to_file(line: &str) {
 }
 
 /// Opens `<data_dir>/logs/process.log` for appending (the folder 0700 and the file 0600 on
-/// Unix), first renaming a log over [`MAX_BYTES`] to [`OLD_FILE`].
+/// Unix, tightened when they exist), first renaming a log over [`MAX_BYTES`] to [`OLD_FILE`].
+///
+/// # Errors
+///
+/// When the folder or file can't be made or opened, or either is a symlink (the log goes
+/// where the app's data is, nowhere else).
 pub fn open(data_dir: &Path) -> io::Result<File> {
     let dir = data_dir.join(DIR);
     let mut builder = std::fs::DirBuilder::new();
@@ -88,14 +99,24 @@ pub fn open(data_dir: &Path) -> io::Result<File> {
     std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
     builder.create(&dir)?;
     let path = dir.join(FILE);
-    if std::fs::metadata(&path).is_ok_and(|m| m.len() > MAX_BYTES) {
+    for p in [&dir, &path] {
+        if std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink()) {
+            return Err(io::Error::other(format!("{} is a symlink", p.display())));
+        }
+    }
+    #[cfg(unix)]
+    std::fs::set_permissions(&dir, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
+    if std::fs::symlink_metadata(&path).is_ok_and(|m| m.len() > MAX_BYTES) {
         std::fs::rename(&path, dir.join(OLD_FILE))?;
     }
     let mut options = OpenOptions::new();
     options.append(true).create(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    options.open(path)
+    let file = options.open(path)?;
+    #[cfg(unix)]
+    file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+    Ok(file)
 }
 
 /// Starts logging to `<data_dir>/logs/process.log` ([`open`]) and logs panics there: the

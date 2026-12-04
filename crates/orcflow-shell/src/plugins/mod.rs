@@ -195,8 +195,7 @@ fn log_writer(id: String, last_error: Rc<RefCell<Option<String>>>) -> impl Fn(ru
             LogLevel::Warn => crate::log::Level::Warn,
             LogLevel::Error => crate::log::Level::Error,
         };
-        let text = format!("[{level:?}] {text}");
-        for line in throttle.borrow_mut().lines(clock.elapsed().as_secs_f64(), &id, &text) {
+        for line in throttle.borrow_mut().lines(clock.elapsed().as_secs_f64(), &id, text) {
             crate::log::write(at, line);
         }
     }

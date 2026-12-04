@@ -17,6 +17,42 @@ fn logfile_a_line_is_time_level_message() {
     assert_eq!(line(at, Level::Error, "couldn't save"), "1764860000.042 ERROR couldn't save");
     assert_eq!(line(Duration::from_secs(7), Level::Warn, format_args!("{} {}", "a", 1)), "7.000 WARN a 1");
     assert_eq!(line(Duration::ZERO, Level::Info, ""), "0.000 INFO ");
+    assert_eq!(line(Duration::ZERO, Level::Info, "a\nb\x1b[31m\tc"), "0.000 INFO a\u{fffd}b\u{fffd}[31m\tc", "one line");
+}
+
+#[cfg(unix)]
+#[test]
+fn logfile_open_tightens_a_folder_and_file_left_open_to_others() {
+    use std::os::unix::fs::PermissionsExt;
+    let data = temp("tighten");
+    let dir = data.join(DIR);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join(FILE), "old\n").unwrap();
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::set_permissions(dir.join(FILE), fs::Permissions::from_mode(0o644)).unwrap();
+    drop(open(&data).unwrap());
+    assert_eq!(fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
+    assert_eq!(fs::metadata(dir.join(FILE)).unwrap().permissions().mode() & 0o777, 0o600);
+    assert_eq!(fs::read_to_string(dir.join(FILE)).unwrap(), "old\n", "kept");
+    fs::remove_dir_all(&data).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn logfile_open_refuses_a_symlinked_folder_or_file() {
+    let data = temp("links");
+    let elsewhere = temp("links-elsewhere");
+    fs::create_dir_all(&elsewhere).unwrap();
+    fs::create_dir_all(&data).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, data.join(DIR)).unwrap();
+    assert!(open(&data).is_err(), "logs/ elsewhere");
+    fs::remove_file(data.join(DIR)).unwrap();
+    fs::create_dir_all(data.join(DIR)).unwrap();
+    std::os::unix::fs::symlink(elsewhere.join("x"), data.join(DIR).join(FILE)).unwrap();
+    assert!(open(&data).is_err(), "process.log elsewhere");
+    assert!(!elsewhere.join("x").exists());
+    fs::remove_dir_all(&data).unwrap();
+    fs::remove_dir_all(&elsewhere).unwrap();
 }
 
 #[test]
