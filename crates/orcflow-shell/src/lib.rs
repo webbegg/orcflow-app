@@ -18,9 +18,12 @@ pub mod shell;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod tick;
+pub mod views;
+#[cfg(test)]
+mod views_tests;
 
 pub use app::App;
-pub use def::{AppDef, Scene};
+pub use def::{AppDef, Scene, View};
 // The shell's tests size their runtimes as the test app's window.
 #[cfg(test)]
 use testing::WINDOW_SIZE;

@@ -6,7 +6,7 @@
 //!  └ row "window" fill bg_deep
 //!     ├ sidebar                     slides closed, content clipped
 //!     ├ col "main-content" grow
-//!     │   └ col "panel" role=main   radius 10, bg_base, raised, inset 8
+//!     │   └ col "panel" role=main   radius 10, bg_base, raised, inset 8: settings, else the open view
 //!     ├ titlebar row (pinned top)   or the floating toggle on the sidebar header line
 //!     └ sidebar-resize              8 pt drag edge, while open
 //! ```
@@ -69,6 +69,14 @@ pub fn view(s: &App, cx: &mut Cx<App>) -> El {
     el().key("zoom").w_full().h_full().child(shell).children(layer).children(overlays)
 }
 
+/// Settings while open, else the app's open view, else nothing.
+fn panel_content(s: &App, p: &Pal, cx: &mut Cx<App>, layer: &mut Vec<El>) -> Option<El> {
+    if crate::settings::is_open(s) {
+        return Some(crate::settings::screen(s, p, cx, layer));
+    }
+    crate::views::current(s).map(|v| (v.render)(s, p, cx, layer))
+}
+
 fn shell(s: &App, p: &Pal, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
     let open = *s.sidebar_open;
     let w = *s.sidebar_w;
@@ -88,7 +96,7 @@ fn shell(s: &App, p: &Pal, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
         .elevate(p.raised)
         .clip_soft(0.0)
         .motion(sidebar::SPRING)
-        .children(crate::settings::is_open(s).then(|| crate::settings::screen(s, p, cx, layer)));
+        .children(panel_content(s, p, cx, layer));
     let main = col().key("main-content").grow(1.0).min_w(0.0).h_full().child(panel);
 
     let mut window = row()

@@ -34,6 +34,8 @@ pub struct App {
     pub store: Store,
     /// What of `settings` was last handed to Rune (scheme, fonts, language).
     pub applied: crate::settings::Applied,
+    /// The open main view's id ([`crate::views`]); `None` while the app has none.
+    pub view: Tracked<Option<&'static str>>,
     pub sidebar_open: Tracked<bool>,
     pub sidebar_w: Tracked<f32>,
     /// The sidebar edge's drag gesture; not drawn, so not tracked.
@@ -60,6 +62,7 @@ impl App {
             settings: Settings::default().into(),
             store: Store::memory(),
             applied: Default::default(),
+            view: def.views.first().map(|v| v.id).into(),
             sidebar_open: true.into(),
             sidebar_w: SIDEBAR_W.into(),
             sidebar_drag: Resize::Idle,

@@ -2,6 +2,8 @@
 
 use orcflow_kernel::Feature;
 use orcflow_plugin::Plugin;
+use orcflow_ui::palette::Pal;
+use rune::{Cx, El};
 
 use crate::App;
 
@@ -30,4 +32,18 @@ pub struct AppDef {
     /// The app's own features (commands, slots, overlays, tick hooks), registered after the
     /// shell's, in this order.
     pub features: &'static [&'static (dyn Feature<App> + Sync)],
+    /// The app's main views, listed in the sidebar in this order; the first is open at launch.
+    /// None leaves the panel empty.
+    pub views: &'static [View],
+}
+
+/// A main view of the app: what fills the panel while it is open (settings aside).
+pub struct View {
+    /// Names it for [`views::open`](crate::views::open) and keys its sidebar row
+    /// (`sidebar-view-<id>`).
+    pub id: &'static str,
+    /// Its name in the sidebar.
+    pub title: fn() -> &'static str,
+    /// Draws it; open selects' lists go into the last argument, as settings pages do.
+    pub render: fn(&App, &Pal, &mut Cx<App>, &mut Vec<El>) -> El,
 }

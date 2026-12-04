@@ -25,6 +25,7 @@ pub const BASE: AppDef = AppDef {
     scenes: &[],
     bundled: sample,
     features: &[],
+    views: &[],
 };
 
 fn sample() -> Vec<Plugin> {
