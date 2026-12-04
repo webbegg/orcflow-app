@@ -80,6 +80,10 @@ fn an_unknown_field_is_refused() {
     assert!(problem(&with(MAIN, "").replace(r#""id""#, r#""colour": "red", "id""#)).contains("unknown field `colour`"));
     let w = r#"[{"label": "main", "layout": "shell", "title": "Q", "width": 1, "height": 1, "resizable": true}]"#;
     assert!(problem(&with(w, "")).contains("unknown field `resizable`"));
+    let p = problem(&with(MAIN, r#"{"menu": [], "icon": "x.png"}"#));
+    assert!(p.contains("unknown field `icon`"), "{p}");
+    let p = item(r#"{"title": "Quit", "quit": true, "accelerator": "Q"}"#);
+    assert!(p.contains("unknown field `accelerator`"), "{p}");
 }
 
 #[test]

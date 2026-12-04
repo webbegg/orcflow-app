@@ -99,6 +99,18 @@ fn a_tray_icon_needs_a_tray() {
 }
 
 #[test]
+#[should_panic(expected = "orcflow.json: format 2")]
+fn checking_a_def_whose_config_cant_be_mounted_stops_the_app() {
+    static BROKEN: AppDef = AppDef {
+        config: Config::new(
+            r#"{"format": 2, "id": "q", "name": "Q", "windows": [{"label": "main", "layout": "shell", "title": "Q", "width": 8, "height": 6}]}"#,
+        ),
+        ..BASE
+    };
+    BROKEN.check();
+}
+
+#[test]
 fn the_shells_features_come_first_and_stay() {
     let rt = runtime_for(App::new(&HOPPING), true);
     for id in ["palette.open", "settings.open", "hop.hop"] {
