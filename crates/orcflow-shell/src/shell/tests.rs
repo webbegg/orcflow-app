@@ -84,6 +84,18 @@ fn under_a_native_frame_there_is_no_row() {
     assert!(rect(&rt, "sidebar-header").is_some());
 }
 
+/// The window opens with the titlebar of the saved zoom, as the view then declares it: the
+/// traffic lights (macOS) or the caption row (Windows, Rune's frame on Linux) don't move after
+/// the first frame, which is drawn once.
+#[test]
+fn the_window_opens_with_the_titlebar_of_the_saved_zoom() {
+    for zoom in [1.0, 1.5, 0.8] {
+        let settings = orcflow_settings::Settings { zoom, ..orcflow_settings::Settings::default() };
+        let want = if cfg!(target_os = "macos") { chrome::mac_titlebar(zoom) } else { rune::Titlebar::new(chrome::titlebar_height(zoom)) };
+        assert_eq!(chrome::launch_titlebar(&settings), Some(want), "at {zoom}");
+    }
+}
+
 /// Whether a press at `(x, y)` that then moves asks Rune to move the window.
 fn drags_window(rt: &mut Runtime<App>, x: f32, y: f32) -> bool {
     rt.pointer_move(x, y);

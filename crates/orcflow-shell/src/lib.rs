@@ -211,7 +211,8 @@ pub fn run(def: &'static AppDef) {
     }
     // The frame is chosen when the window opens, so the preference is read before `init`.
     let settings = app::launch_settings(data_dir.as_deref(), headless);
-    let app = app(def);
+    // The native chrome opens in the saved light or dark, not the OS's for a frame first.
+    let app = app(def).color_scheme(crate::settings::color_scheme(settings.scheme));
     // The app draws its own titlebar: no native bar over the theme (GNOME's grey one included).
     let mut app = match shell::chrome::launch_titlebar(&settings) {
         Some(bar) => app.titlebar(bar).chrome(shell::chrome::LAUNCH_CHROME),
