@@ -115,10 +115,7 @@ impl AppDef {
             }
             (None, None) => {}
         }
-        assert!(
-            config.tray.is_some() || self.tray_state.is_none(),
-            "orcflow.json: AppDef.tray_state is set but there is no \"tray\" to show it"
-        );
+        assert!(config.tray.is_some() || self.tray_state.is_none(), "orcflow.json: AppDef.tray_state is set but there is no \"tray\" to show it");
         if let Some(tray) = &config.tray {
             // Plugin commands aren't known before plugins load, so a tray item can't name one.
             let kernel = crate::kernel::build(self);

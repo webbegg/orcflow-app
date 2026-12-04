@@ -4,11 +4,11 @@
 
 use orcflow_desktop::{DEF, bundled};
 use orcflow_plugin::{Life, Plugin};
+use orcflow_shell::config::Layout;
 use orcflow_shell::plugins::Plugins;
 use orcflow_shell::plugins::windows::{Lister, Snapshot, Window};
 use orcflow_shell::settings::{Page, search, state};
 use orcflow_shell::testing::*;
-use orcflow_shell::config::Layout;
 use orcflow_shell::{App, spec};
 use rune::{Key, Runtime};
 

@@ -42,13 +42,8 @@ pub fn compare(golden: Image<'_>, actual: Image<'_>) -> Result<(), String> {
     if g.len() != a.len() || pixels != (gw as usize) * (gh as usize) {
         return Err("pixel data doesn't match the size".into());
     }
-    let changed = g
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .zip(a.as_chunks::<4>().0)
-        .filter(|(g, a)| (0..3).any(|c| g[c].abs_diff(a[c]) > CHANNEL_TOLERANCE))
-        .count();
+    let changed =
+        g.as_chunks::<4>().0.iter().zip(a.as_chunks::<4>().0).filter(|(g, a)| (0..3).any(|c| g[c].abs_diff(a[c]) > CHANNEL_TOLERANCE)).count();
     if changed * 1000 > pixels * CHANGED_PER_MILLE {
         let pct = changed as f64 * 100.0 / pixels as f64;
         return Err(format!("{changed} of {pixels} pixels changed ({pct:.2}%, at most 0.2%)"));

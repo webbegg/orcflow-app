@@ -74,12 +74,8 @@ mod mac {
         let all = CGWindowListCopyWindowInfo(options, kCGNullWindowID).ok_or("macOS gave no list of windows")?;
         let all = objects(&all);
         let truncated = all.len() > MAX_ENTRIES;
-        let entries = all
-            .iter()
-            .take(MAX_ENTRIES)
-            .filter_map(|entry| entry.downcast::<CFDictionary>().ok())
-            .map(|d| read(string_keyed(&d)))
-            .collect();
+        let entries =
+            all.iter().take(MAX_ENTRIES).filter_map(|entry| entry.downcast::<CFDictionary>().ok()).map(|d| read(string_keyed(&d))).collect();
         Ok(List { entries, titles, truncated })
     }
 

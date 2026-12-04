@@ -39,11 +39,7 @@ fn shown(rt: &Runtime<App>, key: &str) -> bool {
 }
 
 fn rows(rt: &Runtime<App>) -> Vec<String> {
-    let mut rows: Vec<_> = rt
-        .elements()
-        .into_iter()
-        .filter_map(|e| Some((e.rect[1], e.key?.strip_prefix("palette-row-")?.to_owned())))
-        .collect();
+    let mut rows: Vec<_> = rt.elements().into_iter().filter_map(|e| Some((e.rect[1], e.key?.strip_prefix("palette-row-")?.to_owned()))).collect();
     rows.sort_by(|a, b| a.0.total_cmp(&b.0));
     rows.into_iter().map(|(_, id)| id).collect()
 }
@@ -274,7 +270,8 @@ fn with_many_commands(plugins: usize, each: usize) -> Runtime<App> {
                 r#"module.exports = {{ activate(ctx) {{ for (let m = 0; m < {each}; m++) {{
                     ctx.AddCommand({{ id: "p{n}.c" + m, title: "Item " + m, run() {{}} }}); }} }} }};"#
             );
-            orcflow_plugin::Plugin::from_files(orcflow_plugin::Tier::Bundled, [("plugin.json", manifest.as_str()), ("init.js", init.as_str())]).unwrap()
+            orcflow_plugin::Plugin::from_files(orcflow_plugin::Tier::Bundled, [("plugin.json", manifest.as_str()), ("init.js", init.as_str())])
+                .unwrap()
         })
         .collect();
     let mut rt = Runtime::new(App::with_plugins(list, None), view, crate::WINDOW_SIZE, Env::new(true, 1.0));

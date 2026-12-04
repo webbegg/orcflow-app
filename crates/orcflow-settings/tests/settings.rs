@@ -9,11 +9,7 @@ use serde_json::json;
 
 fn temp_path() -> PathBuf {
     static N: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "orcflow-settings-test-{}-{}",
-        std::process::id(),
-        N.fetch_add(1, Ordering::Relaxed)
-    ));
+    let dir = std::env::temp_dir().join(format!("orcflow-settings-test-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
     let _ = fs::remove_dir_all(&dir);
     dir.join("settings.json")
 }
@@ -26,10 +22,7 @@ fn read(path: &PathBuf) -> serde_json::Value {
 fn data_dir_default_path_joins_app_dir_name() {
     let base = PathBuf::from("config");
     let folder = orcflow_settings::app_dir_name("orcflow", cfg!(debug_assertions));
-    assert_eq!(
-        orcflow_settings::path_in(Some(base.clone()), "orcflow"),
-        Some(base.join(&folder).join("settings.json"))
-    );
+    assert_eq!(orcflow_settings::path_in(Some(base.clone()), "orcflow"), Some(base.join(&folder).join("settings.json")));
     assert_eq!(orcflow_settings::path_in(None, "orcflow"), None, "no config folder: settings stay in memory");
     assert_eq!(
         orcflow_settings::default_path("orcflow"),
@@ -203,8 +196,7 @@ fn keys_this_version_does_not_know_are_kept() {
 
 /// The files in `path`'s folder, sorted.
 fn files_beside(path: &std::path::Path) -> Vec<String> {
-    let mut v: Vec<String> =
-        fs::read_dir(path.parent().unwrap()).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    let mut v: Vec<String> = fs::read_dir(path.parent().unwrap()).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
     v.sort();
     v
 }

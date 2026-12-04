@@ -115,12 +115,7 @@ impl App {
         if !settings.leader_key.parse::<rune::Chord>().is_ok_and(|c| crate::keymap::can_lead(&c)) {
             settings.leader_key = orcflow_settings::Settings::default().leader_key;
         }
-        let mut app = Self {
-            sidebar_open: settings.sidebar_on_launch.into(),
-            settings: settings.into(),
-            store,
-            ..Self::new(def)
-        };
+        let mut app = Self { sidebar_open: settings.sidebar_on_launch.into(), settings: settings.into(), store, ..Self::new(def) };
         // `new` filled the open screen's font fields from the defaults; these are the user's.
         if crate::settings::fills_window(&app) {
             crate::settings::open(&mut app);

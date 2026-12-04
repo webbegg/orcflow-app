@@ -59,12 +59,7 @@ impl<T: 'static> Slot<T> {
     #[cold]
     fn assign(&self) -> usize {
         let candidate = NEXT_SLOT.fetch_add(1, Ordering::Relaxed);
-        match self.index.compare_exchange(
-            UNASSIGNED,
-            candidate,
-            Ordering::Relaxed,
-            Ordering::Relaxed,
-        ) {
+        match self.index.compare_exchange(UNASSIGNED, candidate, Ordering::Relaxed, Ordering::Relaxed) {
             Ok(_) => candidate,
             Err(existing) => existing,
         }
@@ -80,10 +75,7 @@ impl<T: 'static> Default for Slot<T> {
 impl<T: 'static> fmt::Debug for Slot<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let idx = self.index.load(Ordering::Relaxed);
-        f.debug_struct("Slot")
-            .field("type", &type_name::<T>())
-            .field("index", &(idx != UNASSIGNED).then_some(idx))
-            .finish()
+        f.debug_struct("Slot").field("type", &type_name::<T>()).field("index", &(idx != UNASSIGNED).then_some(idx)).finish()
     }
 }
 
@@ -195,10 +187,7 @@ impl StateSlots {
     #[inline]
     pub fn try_get_mut<T: 'static>(&mut self, slot: &'static Slot<T>) -> Option<&mut T> {
         let idx = slot.index();
-        self.entries
-            .get_mut(idx)
-            .and_then(Option::as_deref_mut)
-            .map(|entry| &mut **downcast_tracked_mut::<T>(entry))
+        self.entries.get_mut(idx).and_then(Option::as_deref_mut).map(|entry| &mut **downcast_tracked_mut::<T>(entry))
     }
 
     /// Returns a mutable reference to `slot`, inserting `T::default()` if absent, and bumps its
@@ -283,11 +272,7 @@ impl StateSlots {
     /// [`Tracked`] versions.
     ///
     /// Panics if `a` and `b` refer to the same slot index or either slot is not registered.
-    pub fn get_two_mut<A: 'static, B: 'static>(
-        &mut self,
-        a: &'static Slot<A>,
-        b: &'static Slot<B>,
-    ) -> (&mut A, &mut B) {
+    pub fn get_two_mut<A: 'static, B: 'static>(&mut self, a: &'static Slot<A>, b: &'static Slot<B>) -> (&mut A, &mut B) {
         let ia = a.index();
         let ib = b.index();
         assert!(ia != ib, "StateSlots::get_two_mut called with identical slot index {ia}");

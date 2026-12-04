@@ -16,9 +16,7 @@ mod files;
 mod life;
 mod manifest;
 
-pub use files::{
-    Discovery, LoadError, MAX_FILE_BYTES, MAX_FILES, Plugin, discover, discover_with, fingerprint, kept, read_dir,
-};
+pub use files::{Discovery, LoadError, MAX_FILE_BYTES, MAX_FILES, Plugin, discover, discover_with, fingerprint, kept, read_dir};
 pub use life::{Effect, Event, Life, RESTARTS};
 pub use manifest::{API, DEFAULT_ENTRY, DEFAULT_ENTRY_TS, Manifest, ManifestError, Permission, is_script, parse_manifest};
 

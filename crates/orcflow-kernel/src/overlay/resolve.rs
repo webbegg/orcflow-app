@@ -21,17 +21,9 @@ pub(super) fn resolve_table<S>(table: &mut DispatchTable<S>) {
 
     let mut overlay_by_id: HashMap<&'static str, usize> = HashMap::with_capacity(table.pending_overlays.len());
     for (idx, reg) in table.pending_overlays.iter().enumerate() {
-        assert!(
-            overlay_by_id.insert(reg.id, idx).is_none(),
-            "overlay dispatcher: duplicate overlay id '{}'",
-            reg.id
-        );
+        assert!(overlay_by_id.insert(reg.id, idx).is_none(), "overlay dispatcher: duplicate overlay id '{}'", reg.id);
         if reg.render.is_none() {
-            assert!(
-                reg.above.is_empty(),
-                "overlay dispatcher: overlay '{}' declares `above` edges without a render callback",
-                reg.id
-            );
+            assert!(reg.above.is_empty(), "overlay dispatcher: overlay '{}' declares `above` edges without a render callback", reg.id);
         }
         if reg.on_key.is_none() {
             assert!(
@@ -62,21 +54,15 @@ fn index_unique(kind: &str, names: impl Iterator<Item = &'static str>) -> HashMa
     map
 }
 
-fn resolve_render<S>(
-    table: &mut DispatchTable<S>,
-    layer_rank: &HashMap<&'static str, usize>,
-    overlay_by_id: &HashMap<&'static str, usize>,
-) {
+fn resolve_render<S>(table: &mut DispatchTable<S>, layer_rank: &HashMap<&'static str, usize>, overlay_by_id: &HashMap<&'static str, usize>) {
     let n = table.pending_overlays.len();
     let mut ranks: Vec<Option<usize>> = vec![None; n];
     for (idx, reg) in table.pending_overlays.iter().enumerate() {
         if reg.render.is_some() {
-            let layer = reg.layer.unwrap_or_else(|| {
-                panic!("overlay dispatcher: renderable overlay '{}' has no declared OverlayLayer", reg.id)
-            });
-            let &rank = layer_rank.get(layer.name).unwrap_or_else(|| {
-                panic!("overlay dispatcher: overlay '{}' targets undeclared layer '{}'", reg.id, layer.name)
-            });
+            let layer = reg.layer.unwrap_or_else(|| panic!("overlay dispatcher: renderable overlay '{}' has no declared OverlayLayer", reg.id));
+            let &rank = layer_rank
+                .get(layer.name)
+                .unwrap_or_else(|| panic!("overlay dispatcher: overlay '{}' targets undeclared layer '{}'", reg.id, layer.name));
             ranks[idx] = Some(rank);
         }
     }
@@ -88,18 +74,14 @@ fn resolve_render<S>(
         let mut seen = HashSet::new();
         for &dep in &reg.above {
             assert!(dep != reg.id, "overlay dispatcher: render cycle: '{}' cannot draw above itself", reg.id);
-            let &dep_idx = overlay_by_id.get(dep).unwrap_or_else(|| {
-                panic!("overlay dispatcher: overlay '{}' draws above missing overlay '{dep}'", reg.id)
-            });
-            let dep_rank = ranks[dep_idx].unwrap_or_else(|| {
-                panic!("overlay dispatcher: overlay '{}' draws above non-rendered overlay '{dep}'", reg.id)
-            });
+            let &dep_idx =
+                overlay_by_id.get(dep).unwrap_or_else(|| panic!("overlay dispatcher: overlay '{}' draws above missing overlay '{dep}'", reg.id));
+            let dep_rank =
+                ranks[dep_idx].unwrap_or_else(|| panic!("overlay dispatcher: overlay '{}' draws above non-rendered overlay '{dep}'", reg.id));
             if dep_rank > rank {
                 panic!(
                     "overlay dispatcher: overlay '{}' ({}) cannot draw above '{dep}' in later layer ({})",
-                    reg.id,
-                    table.layers[rank].name,
-                    table.layers[dep_rank].name
+                    reg.id, table.layers[rank].name, table.layers[dep_rank].name
                 );
             }
             if dep_rank == rank && seen.insert(dep) {
@@ -142,18 +124,10 @@ fn resolve_render<S>(
             }
         }
         if emitted < bucket.len() {
-            let mut stuck: Vec<&'static str> = bucket
-                .iter()
-                .copied()
-                .filter(|&idx| in_degree[idx] > 0)
-                .map(|idx| table.pending_overlays[idx].id)
-                .collect();
+            let mut stuck: Vec<&'static str> =
+                bucket.iter().copied().filter(|&idx| in_degree[idx] > 0).map(|idx| table.pending_overlays[idx].id).collect();
             stuck.sort_unstable();
-            panic!(
-                "overlay dispatcher: render cycle in layer '{}' involving: {}",
-                layer.name,
-                stuck.join(", ")
-            );
+            panic!("overlay dispatcher: render cycle in layer '{}' involving: {}", layer.name, stuck.join(", "));
         }
         table.rendered_ranges.push((layer, start..table.rendered.len()));
     }
@@ -172,14 +146,11 @@ fn resolve_keys<S>(
         visual_ranks[idx] = reg.layer.and_then(|l| layer_rank.get(l.name).copied());
         if reg.on_key.is_some() {
             let band = reg.key_band.or_else(|| reg.layer.map(|l| l.default_key_band)).unwrap_or_else(|| {
-                panic!(
-                    "overlay dispatcher: keyed overlay '{}' has no OverlayLayer or explicit KeyBand; use `with_key_in`",
-                    reg.id
-                )
+                panic!("overlay dispatcher: keyed overlay '{}' has no OverlayLayer or explicit KeyBand; use `with_key_in`", reg.id)
             });
-            let &rank = key_band_rank.get(band.name).unwrap_or_else(|| {
-                panic!("overlay dispatcher: overlay '{}' targets undeclared key band '{}'", reg.id, band.name)
-            });
+            let &rank = key_band_rank
+                .get(band.name)
+                .unwrap_or_else(|| panic!("overlay dispatcher: overlay '{}' targets undeclared key band '{}'", reg.id, band.name));
             band_ranks[idx] = Some(rank);
         }
     }
@@ -191,18 +162,14 @@ fn resolve_keys<S>(
         let mut seen = HashSet::new();
         for &dep in &reg.after_key {
             assert!(dep != reg.id, "overlay dispatcher: key cycle: '{}' cannot run after itself", reg.id);
-            let &dep_idx = overlay_by_id.get(dep).unwrap_or_else(|| {
-                panic!("overlay dispatcher: overlay '{}' runs key after missing overlay '{dep}'", reg.id)
-            });
-            let dep_rank = band_ranks[dep_idx].unwrap_or_else(|| {
-                panic!("overlay dispatcher: overlay '{}' runs key after keyless overlay '{dep}'", reg.id)
-            });
+            let &dep_idx =
+                overlay_by_id.get(dep).unwrap_or_else(|| panic!("overlay dispatcher: overlay '{}' runs key after missing overlay '{dep}'", reg.id));
+            let dep_rank =
+                band_ranks[dep_idx].unwrap_or_else(|| panic!("overlay dispatcher: overlay '{}' runs key after keyless overlay '{dep}'", reg.id));
             if dep_rank > rank {
                 panic!(
                     "overlay dispatcher: overlay '{}' ({}) cannot run key after '{dep}' in later band ({})",
-                    reg.id,
-                    table.key_bands[rank].name,
-                    table.key_bands[dep_rank].name
+                    reg.id, table.key_bands[rank].name, table.key_bands[dep_rank].name
                 );
             }
             if dep_rank == rank && seen.insert(dep) {
@@ -247,18 +214,10 @@ fn resolve_keys<S>(
             }
         }
         if emitted < bucket.len() {
-            let mut stuck: Vec<&'static str> = bucket
-                .iter()
-                .copied()
-                .filter(|&idx| in_degree[idx] > 0)
-                .map(|idx| table.pending_overlays[idx].id)
-                .collect();
+            let mut stuck: Vec<&'static str> =
+                bucket.iter().copied().filter(|&idx| in_degree[idx] > 0).map(|idx| table.pending_overlays[idx].id).collect();
             stuck.sort_unstable();
-            panic!(
-                "overlay dispatcher: key cycle in band '{}' involving: {}",
-                band.name,
-                stuck.join(", ")
-            );
+            panic!("overlay dispatcher: key cycle in band '{}' involving: {}", band.name, stuck.join(", "));
         }
         table.keyed_ranges.push((band, start..table.keyed.len()));
     }
@@ -269,14 +228,10 @@ fn resolve_escape<S>(table: &mut DispatchTable<S>, band_rank: &HashMap<&'static 
     let mut by_id: HashMap<&'static str, usize> = HashMap::with_capacity(n);
     let mut ranks: Vec<usize> = Vec::with_capacity(n);
     for (idx, layer) in table.pending_escape.iter().enumerate() {
-        assert!(
-            by_id.insert(layer.id, idx).is_none(),
-            "overlay dispatcher: duplicate escape layer id '{}'",
-            layer.id
-        );
-        let &rank = band_rank.get(layer.band.name).unwrap_or_else(|| {
-            panic!("overlay dispatcher: escape layer '{}' targets undeclared band '{}'", layer.id, layer.band.name)
-        });
+        assert!(by_id.insert(layer.id, idx).is_none(), "overlay dispatcher: duplicate escape layer id '{}'", layer.id);
+        let &rank = band_rank
+            .get(layer.band.name)
+            .unwrap_or_else(|| panic!("overlay dispatcher: escape layer '{}' targets undeclared band '{}'", layer.id, layer.band.name));
         ranks.push(rank);
     }
 
@@ -286,15 +241,12 @@ fn resolve_escape<S>(table: &mut DispatchTable<S>, band_rank: &HashMap<&'static 
         let mut seen = HashSet::new();
         for &dep in &layer.after {
             assert!(dep != layer.id, "overlay dispatcher: escape cycle: '{}' cannot run after itself", layer.id);
-            let &dep_idx = by_id.get(dep).unwrap_or_else(|| {
-                panic!("overlay dispatcher: escape layer '{}' depends on missing layer '{dep}'", layer.id)
-            });
+            let &dep_idx =
+                by_id.get(dep).unwrap_or_else(|| panic!("overlay dispatcher: escape layer '{}' depends on missing layer '{dep}'", layer.id));
             if ranks[dep_idx] > ranks[idx] {
                 panic!(
                     "overlay dispatcher: escape layer '{}' ({}) cannot run after '{dep}' in later band ({})",
-                    layer.id,
-                    table.escape_bands[ranks[idx]].name,
-                    table.escape_bands[ranks[dep_idx]].name
+                    layer.id, table.escape_bands[ranks[idx]].name, table.escape_bands[ranks[dep_idx]].name
                 );
             }
             if ranks[dep_idx] == ranks[idx] && seen.insert(dep) {
@@ -322,12 +274,7 @@ fn resolve_escape<S>(table: &mut DispatchTable<S>, band_rank: &HashMap<&'static 
         while let Some(id) = ready.pop_first() {
             let idx = by_id[id];
             let layer = &table.pending_escape[idx];
-            table.escape_resolved.push(EscapeEntry {
-                id,
-                band: band.name,
-                is_open: layer.is_open,
-                on_escape: layer.on_escape,
-            });
+            table.escape_resolved.push(EscapeEntry { id, band: band.name, is_open: layer.is_open, on_escape: layer.on_escape });
             emitted += 1;
             for &next in &outgoing[idx] {
                 in_degree[next] -= 1;
@@ -337,18 +284,10 @@ fn resolve_escape<S>(table: &mut DispatchTable<S>, band_rank: &HashMap<&'static 
             }
         }
         if emitted < bucket.len() {
-            let mut stuck: Vec<&'static str> = bucket
-                .iter()
-                .copied()
-                .filter(|&idx| in_degree[idx] > 0)
-                .map(|idx| table.pending_escape[idx].id)
-                .collect();
+            let mut stuck: Vec<&'static str> =
+                bucket.iter().copied().filter(|&idx| in_degree[idx] > 0).map(|idx| table.pending_escape[idx].id).collect();
             stuck.sort_unstable();
-            panic!(
-                "overlay dispatcher: escape cycle in band '{}' involving: {}",
-                band.name,
-                stuck.join(", ")
-            );
+            panic!("overlay dispatcher: escape cycle in band '{}' involving: {}", band.name, stuck.join(", "));
         }
     }
 }

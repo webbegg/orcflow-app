@@ -130,14 +130,7 @@ fn shell(s: &App, p: &Pal, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
         .children(panel_content(s, p, cx, layer));
     let main = col().key("main-content").grow(1.0).min_w(0.0).h_full().child(panel);
 
-    let mut window = row()
-        .key("window")
-        .role("window")
-        .w_full()
-        .h_full()
-        .fill(p.bg_deep)
-        .child(sidebar::sidebar(s, p))
-        .child(main);
+    let mut window = row().key("window").role("window").w_full().h_full().fill(p.bg_deep).child(sidebar::sidebar(s, p)).child(main);
     match titlebar::titlebar(s, p, cx, true, p.bg_deep) {
         Some(bar) => window = window.child(el().key("titlebar-band").role("banner").absolute(0.0, 0.0).w_full().child(bar)),
         None => window = window.child(sidebar::floating_toggle(p, open, w)),

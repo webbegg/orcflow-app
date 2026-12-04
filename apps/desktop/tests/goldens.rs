@@ -4,8 +4,8 @@
 
 use std::path::Path;
 
-use orcflow_shell::testing::golden::goldens;
 use orcflow_desktop::DEF;
+use orcflow_shell::testing::golden::goldens;
 
 #[test]
 fn goldens_desktop() {

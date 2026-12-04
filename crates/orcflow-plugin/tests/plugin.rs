@@ -4,17 +4,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use orcflow_plugin::{
-    Effect, Event, Life, LoadError, ManifestError, Permission, Tier, discover, kept, parse_manifest, read_dir,
-};
+use orcflow_plugin::{Effect, Event, Life, LoadError, ManifestError, Permission, Tier, discover, kept, parse_manifest, read_dir};
 
 fn scratch() -> PathBuf {
     static N: AtomicU32 = AtomicU32::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "orcflow-plugin-test-{}-{}",
-        std::process::id(),
-        N.fetch_add(1, Ordering::Relaxed)
-    ));
+    let dir = std::env::temp_dir().join(format!("orcflow-plugin-test-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir
@@ -92,10 +86,7 @@ fn a_bad_manifest_says_why() {
         let json = format!(r#"{{"id":"a","name":"A","version":"1","entry":"{}"}}"#, entry.replace('\\', "\\\\"));
         assert_eq!(parse_manifest(&json).unwrap_err(), ManifestError::Entry, "{entry}");
     }
-    assert_eq!(
-        parse_manifest(r#"{"id":"a","name":"A","version":"1","api":99}"#).unwrap_err(),
-        ManifestError::Api(99)
-    );
+    assert_eq!(parse_manifest(r#"{"id":"a","name":"A","version":"1","api":99}"#).unwrap_err(), ManifestError::Api(99));
 }
 
 // --- files ---
@@ -105,17 +96,9 @@ fn only_script_and_manifest_files_are_kept() {
     for yes in ["init.js", "init.ts", "lib/util.js", "lib/view.ts", "plugin.json", "locales/en.json"] {
         assert!(kept(yes), "{yes}");
     }
-    for no in [
-        "README.md",
-        "build.sh",
-        "locales/x/en.json",
-        "lib/data.json",
-        ".git/config",
-        "node_modules/a.js",
-        "init.luau",
-        ".luaurc",
-        "types.d.ts",
-    ] {
+    for no in
+        ["README.md", "build.sh", "locales/x/en.json", "lib/data.json", ".git/config", "node_modules/a.js", "init.luau", ".luaurc", "types.d.ts"]
+    {
         assert!(!kept(no), "{no}");
     }
 }

@@ -80,7 +80,15 @@ pub fn results(s: &App, p: &Pal) -> El {
         let group = if e.top { t!("settings.search.group.pages") } else { t!("settings.search.group.settings") };
         if heading != Some(group) {
             heading = Some(group);
-            body = body.child(text(group).key(format!("settings-results-{}", if e.top { "pages" } else { "settings" })).font(UI_MED).color(p.muted).px(8.0).pt(if i == 0 { 0.0 } else { 12.0 }).pb(4.0));
+            body = body.child(
+                text(group)
+                    .key(format!("settings-results-{}", if e.top { "pages" } else { "settings" }))
+                    .font(UI_MED)
+                    .color(p.muted)
+                    .px(8.0)
+                    .pt(if i == 0 { 0.0 } else { 12.0 })
+                    .pb(4.0),
+            );
         }
         body = body.child(result(p, i, e, i == at));
     }

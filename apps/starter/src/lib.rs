@@ -67,7 +67,12 @@ pub static DEF: AppDef = AppDef {
     settings_pages: &[SettingsPage {
         id: "starter",
         title: || t!("settings.title"),
-        rows: &[SearchRow { key: "starter-loud", title: || t!("settings.loud"), description: || t!("settings.loud.desc"), keywords: "shout volume greeting" }],
+        rows: &[SearchRow {
+            key: "starter-loud",
+            title: || t!("settings.loud"),
+            description: || t!("settings.loud.desc"),
+            keywords: "shout volume greeting",
+        }],
         render: settings_page,
     }],
     set_locale: Some(set_locale),

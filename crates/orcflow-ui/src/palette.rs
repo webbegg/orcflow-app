@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
 use rune::{Color, El, Shadow, Theme};
-use rune_kit::{Kit, ScrollBarStyle};
 use rune_kit::syntax::SyntaxTheme;
+use rune_kit::{Kit, ScrollBarStyle};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Pal {
@@ -701,7 +701,8 @@ fn kit_from(p: &Pal) -> Kit {
         return k;
     }
     let c = &mut k.c;
-    (c.page, c.bg_base, c.bg_deep, c.layer_01, c.layer_02, c.layer_03, c.layer_04) = (p.bg_deep, p.bg_base, p.bg_deep, p.layer1, p.layer2, p.layer3, p.q.layer4);
+    (c.page, c.bg_base, c.bg_deep, c.layer_01, c.layer_02, c.layer_03, c.layer_04) =
+        (p.bg_deep, p.bg_base, p.bg_deep, p.layer1, p.layer2, p.layer3, p.q.layer4);
     (c.bg_contrast, c.bg_accent, c.bg_button_neutral, c.bg_icon_button_contrast) = (p.contrast, p.bg_accent, p.q.neutral, p.q.submit);
     (c.text_base, c.text_muted, c.text_faint, c.text_accent, c.text_contrast) = (p.text, p.muted, p.faint, p.accent, p.q.contrast_text);
     (c.icon_base, c.icon_muted, c.icon_faint, c.icon_contrast) = (p.icon, p.icon_muted, p.icon_faint, p.icon_contrast);
@@ -709,7 +710,12 @@ fn kit_from(p: &Pal) -> Kit {
     (c.hover, c.pressed, c.scrim) = (p.hover, p.pressed, p.scrim);
     let v = &p.v2;
     (c.bg_inverse, c.text_inverse, c.icon_inverse, c.icon_accent) = (v.bg_inverse, v.text_inverse, v.icon_inverse, v.icon_accent);
-    for (state, theirs, fg) in [(&mut c.success, v.success, p.diff_add), (&mut c.danger, v.danger, p.diff_del), (&mut c.warning, v.warning, p.warning), (&mut c.info, v.info, p.info)] {
+    for (state, theirs, fg) in [
+        (&mut c.success, v.success, p.diff_add),
+        (&mut c.danger, v.danger, p.diff_del),
+        (&mut c.warning, v.warning, p.warning),
+        (&mut c.info, v.info, p.info),
+    ] {
         *state = rune_kit::StateColors { fg, icon: fg, ..theirs };
     }
     // The system contrast theme (`forced-colors: active`): fields draw a text-colour edge and
@@ -717,4 +723,3 @@ fn kit_from(p: &Pal) -> Kit {
     k.forced = crate::themes::all().get(p.theme).is_some_and(|i| i.id == crate::themes::CONTRAST).then_some(p.bg_accent);
     k
 }
-

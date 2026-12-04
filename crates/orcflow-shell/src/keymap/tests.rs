@@ -11,10 +11,8 @@ fn a_pressed_key_becomes_a_portable_spec() {
     assert_eq!(chord_of(&ev).unwrap().to_string(), "mod+shift+k");
     let ev = KeyEvent { key: Key::Function(5), mods: Mods::default() };
     assert_eq!(chord_of(&ev).unwrap().to_string(), "f5");
-    let shift_only = KeyEvent {
-        key: Key::Modifier { modifier: rune::Modifier::ShiftLeft, pressed: true },
-        mods: Mods { shift: true, ..Mods::default() },
-    };
+    let shift_only =
+        KeyEvent { key: Key::Modifier { modifier: rune::Modifier::ShiftLeft, pressed: true }, mods: Mods { shift: true, ..Mods::default() } };
     assert!(chord_of(&shift_only).is_none(), "a modifier alone is no shortcut");
 }
 

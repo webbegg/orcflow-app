@@ -2,9 +2,9 @@
 //! the overlay dialog over its scrim, `Badge`, the loader's status row, provider marks and the
 //! MCP status dot.
 
+use crate::palette::{Elevate as _, Pal, kit};
 use rune::{Color, El, Icon, TextStyle, Transition, col, el, row, text};
 use rune_kit::{Badge, Button, ButtonVariant, Loader};
-use crate::palette::{Elevate as _, Pal, kit};
 
 pub use crate::dialog::DialogSize;
 

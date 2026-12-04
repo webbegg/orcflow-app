@@ -1,0 +1,5 @@
+# Commits `git blame` skips: formatting only.
+# Locally: git config blame.ignoreRevsFile .git-blame-ignore-revs (GitHub reads it on its own).
+
+# style: cargo fmt --all (rustfmt.toml: 150 columns, Max heuristics)
+4956c44fe7b01c0464e8c61a01afe107c6291173

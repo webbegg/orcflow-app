@@ -167,10 +167,20 @@ pub fn set_narrow(narrow: bool) {
 /// Tells this frame's session views the pointer can't hover (`Cx::hover_none`), so what a
 /// mouse would reveal on hover shows, as Desktop's `@media (hover: none)` rules do.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Pointer { Hover, NoHover, Touch }
+enum Pointer {
+    Hover,
+    NoHover,
+    Touch,
+}
 
 pub fn set_pointer(hover_none: bool, touch: bool) {
-    POINTER.set(if touch { Pointer::Touch } else if hover_none { Pointer::NoHover } else { Pointer::Hover });
+    POINTER.set(if touch {
+        Pointer::Touch
+    } else if hover_none {
+        Pointer::NoHover
+    } else {
+        Pointer::Hover
+    });
 }
 
 /// The pointer can't hover this frame.
@@ -178,14 +188,18 @@ pub fn hover_none() -> bool {
     POINTER.get() != Pointer::Hover
 }
 
-pub fn touch_controls() -> bool { POINTER.get() == Pointer::Touch }
+pub fn touch_controls() -> bool {
+    POINTER.get() == Pointer::Touch
+}
 
 thread_local! {
     /// A phone's safe area this frame, top/right/bottom/left in points (`Cx::safe_area`).
     static SAFE_AREA: std::cell::Cell<[f32; 4]> = const { std::cell::Cell::new([0.0; 4]) };
 }
 
-pub fn set_safe_area(insets: [f32; 4]) { SAFE_AREA.set(insets); }
+pub fn set_safe_area(insets: [f32; 4]) {
+    SAFE_AREA.set(insets);
+}
 
 thread_local! {
     /// The page draws on `CpuCanvas` permanently (no WebGPU, or hand-over/device failed): skip
@@ -193,13 +207,19 @@ thread_local! {
     static PERMANENT_CPU_CANVAS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-pub fn set_permanent_cpu_canvas(on: bool) { PERMANENT_CPU_CANVAS.set(on); }
+pub fn set_permanent_cpu_canvas(on: bool) {
+    PERMANENT_CPU_CANVAS.set(on);
+}
 
-pub fn permanent_cpu_canvas() -> bool { PERMANENT_CPU_CANVAS.get() }
+pub fn permanent_cpu_canvas() -> bool {
+    PERMANENT_CPU_CANVAS.get()
+}
 
 /// The window keeps its content clear of these and lets its surfaces (the shell's panel, a
 /// sheet, the touch bar) run under them to the screen's edge. Zero off a phone.
-pub fn safe_area() -> [f32; 4] { SAFE_AREA.get() }
+pub fn safe_area() -> [f32; 4] {
+    SAFE_AREA.get()
+}
 
 /// A text field (`rune::text_input`), as `base.css`'s touch rule has every field: on a phone it
 /// types at 16 (iOS zooms to a smaller one) while its placeholder keeps the design's size.
@@ -211,7 +231,9 @@ pub fn field(edit: &rune::TextEdit, style: TextStyle) -> El {
 }
 
 /// CSS hover-reveal: always visible when the primary pointer cannot hover.
-pub fn hover_reveal(e: El) -> El { if hover_none() { e } else { e.group_opacity(0.0, 1.0) } }
+pub fn hover_reveal(e: El) -> El {
+    if hover_none() { e } else { e.group_opacity(0.0, 1.0) }
+}
 
 /// The window is below Desktop's 768 px breakpoint this frame.
 pub fn narrow() -> bool {
@@ -301,18 +323,8 @@ pub fn nested(p: &Pal, gap: f32, content: El) -> El {
 /// Interactive nested rail strip (`nested-rail.ts`, `timeline-next.css:130-146`): 14 pt hit strip
 /// holding a 1 pt rail 2 pt in that rests at half `p.border`, brightens to full `p.border` on
 /// hover, and runs `collapse` on click without entering Tab order.
-pub fn nested_rail<S: 'static>(
-    p: &Pal,
-    top: f32,
-    bottom: f32,
-    collapse: impl Fn(&mut S, &mut rune::Tx) + 'static,
-) -> El {
-    let line = el()
-        .key("rail-line")
-        .pin(Some(2.0), Some(0.0), None, Some(0.0))
-        .w(1.0)
-        .fill(p.border)
-        .group_opacity(0.5, 1.0);
+pub fn nested_rail<S: 'static>(p: &Pal, top: f32, bottom: f32, collapse: impl Fn(&mut S, &mut rune::Tx) + 'static) -> El {
+    let line = el().key("rail-line").pin(Some(2.0), Some(0.0), None, Some(0.0)).w(1.0).fill(p.border).group_opacity(0.5, 1.0);
     el().key("rail")
         .pin(Some(0.0), Some(top), None, Some(bottom))
         .w(14.0)
@@ -325,12 +337,7 @@ pub fn nested_rail<S: 'static>(
 
 /// Like [`nested`], with an interactive rail strip that brightens on hover and collapses the
 /// open row on click (`nested-rail.ts`, `timeline-next.css:130-146`).
-pub fn nested_collapsible<S: 'static>(
-    p: &Pal,
-    gap: f32,
-    content: El,
-    collapse: impl Fn(&mut S, &mut rune::Tx) + 'static,
-) -> El {
+pub fn nested_collapsible<S: 'static>(p: &Pal, gap: f32, content: El, collapse: impl Fn(&mut S, &mut rune::Tx) + 'static) -> El {
     let ink = if gap < NESTED_GAP { 6.0 } else { 2.0 };
     let rail = nested_rail(p, gap + ink, ink, collapse);
     col().key("nested").w_full().pt(gap).pl(14.0).child(rail).child(content)
@@ -478,10 +485,22 @@ pub fn busy_ink(k: &rune_kit::Kit) -> Color {
 /// full strength through its sixteen stops, as CSS writes an eased curve as a stop list.
 pub fn eased_fade(bg: Color) -> [(f32, Color); 16] {
     [
-        (0.0, 1.0), (0.0793, 0.920456), (0.1414, 0.849947), (0.19, 0.786813), (0.2285, 0.729394), (0.2605, 0.676028),
-        (0.2895, 0.625055), (0.3191, 0.574815), (0.3527, 0.523647), (0.394, 0.46989), (0.4465, 0.411884), (0.5136, 0.347969),
-        (0.599, 0.276484), (0.7062, 0.195767), (0.8387, 0.10416), (1.0, 0.0),
+        (0.0, 1.0),
+        (0.0793, 0.920456),
+        (0.1414, 0.849947),
+        (0.19, 0.786813),
+        (0.2285, 0.729394),
+        (0.2605, 0.676028),
+        (0.2895, 0.625055),
+        (0.3191, 0.574815),
+        (0.3527, 0.523647),
+        (0.394, 0.46989),
+        (0.4465, 0.411884),
+        (0.5136, 0.347969),
+        (0.599, 0.276484),
+        (0.7062, 0.195767),
+        (0.8387, 0.10416),
+        (1.0, 0.0),
     ]
     .map(|(at, a)| (at, bg.alpha(bg.a * a)))
 }
-
