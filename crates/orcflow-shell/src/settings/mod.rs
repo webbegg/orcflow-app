@@ -11,7 +11,7 @@ mod pages;
 pub mod search;
 pub mod shortcuts;
 mod view;
-pub(crate) mod widgets;
+pub mod widgets;
 
 use orcflow_i18n::key;
 use orcflow_kernel::{CommandEntry, Feature, KernelBuilder, OverlayEntry, OverlayEvent, OverlayKind, OverlayRegistration, Slot};
@@ -36,6 +36,8 @@ pub enum Page {
     About,
     /// A page a plugin added: `<plugin>.<page>`.
     Plugin(&'static str),
+    /// A page the app added ([`AppDef::settings_pages`](crate::AppDef::settings_pages)), by id.
+    App(&'static str),
 }
 
 impl Page {
@@ -49,9 +51,16 @@ impl Page {
             Page::Shortcuts => "shortcuts",
             Page::Plugins => "plugins",
             Page::About => "about",
-            Page::Plugin(id) => id,
+            Page::Plugin(id) | Page::App(id) => id,
         }
     }
+}
+
+/// `s`'s pages in the rail's order: the shell's, the app's own before About.
+pub fn pages(s: &App) -> Vec<Page> {
+    let (about, shells) = Page::ALL.split_last().unwrap_or((&Page::About, &[]));
+    let apps = s.def.settings_pages.iter().map(|p| Page::App(p.id));
+    shells.iter().copied().chain(apps).chain([*about]).collect()
 }
 
 /// The screen's window-local state; nothing here is saved.
@@ -137,6 +146,8 @@ impl Feature<App> for Settings {
     }
 }
 
+#[cfg(test)]
+mod app_pages_tests;
 #[cfg(test)]
 mod search_tests;
 #[cfg(test)]

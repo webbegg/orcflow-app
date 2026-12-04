@@ -3,8 +3,8 @@
 use orcflow_i18n::t;
 use orcflow_ui::focus::FocusExt as _;
 use orcflow_ui::palette::Pal;
-use orcflow_ui::style::{INSTANT, UI_MED};
-use rune::{Cursor, Drag, El, Phase, Spring, Tx, col, el, icon, row, text};
+use orcflow_ui::style::{HOVER_FADE, INSTANT, UI, UI_MED};
+use rune::{Color, Cursor, Drag, El, Phase, Spring, Tx, col, el, icon, row, text};
 use rune_theme_opencode::icons as ic;
 
 use super::chrome::chrome;
@@ -79,7 +79,8 @@ pub fn sidebar(s: &App, p: &Pal) -> El {
                 .grow(1.0)
                 .padding(8.0)
                 .gap(2.0)
-                .child(text(s.def.name).font(UI_MED).color(p.text).ml(8.0).h(28.0)),
+                .child(text(s.def.name).font(UI_MED).color(p.text).ml(8.0).h(28.0))
+                .children(views(s, p)),
         );
     let aside = col()
         .key("sidebar")
@@ -91,6 +92,38 @@ pub fn sidebar(s: &App, p: &Pal) -> El {
         .motion(SPRING)
         .child(content);
     if open { aside } else { aside.inert().a11y_hidden() }
+}
+
+/// The app's main views, one row each (`sidebar-view-<id>`), the open one selected; a row opens
+/// its view. None without views.
+fn views(s: &App, p: &Pal) -> Option<El> {
+    let views = s.def.views;
+    if views.is_empty() {
+        return None;
+    }
+    let open = *s.view;
+    let row_of = |v: &'static crate::View| {
+        let on = open == Some(v.id) && !crate::settings::is_open(s);
+        let id = v.id;
+        row()
+            .key(format!("sidebar-view-{id}"))
+            .role("tab")
+            .focusable(true)
+            .focus_selected(on)
+            .h(28.0)
+            .px(8.0)
+            .radius(6.0)
+            .center_y()
+            .fill(if on { p.layer3 } else { Color::TRANSPARENT })
+            .hover(if on { p.layer3 } else { p.layer1 })
+            .hover_motion(HOVER_FADE, HOVER_FADE)
+            .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+                tx.instant();
+                crate::views::open(s, id);
+            })
+            .child(text((v.title)()).font(UI).color(if on { p.text } else { p.muted }).truncate())
+    };
+    Some(col().key("sidebar-views").role("tablist").focus_group().gap(2.0).children(views.iter().map(row_of)))
 }
 
 /// The 8 pt draggable edge right of the sidebar, invisible at rest.

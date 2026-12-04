@@ -33,8 +33,14 @@ pub(super) fn page_label(s: &App, page: Page) -> String {
         Page::Plugin(id) => {
             return s.plugins.pages().into_iter().find(|(p, _)| *p == id).map_or_else(|| id.to_owned(), |(_, title)| title);
         }
+        Page::App(id) => app_page(s, id).map_or(id, |p| (p.title)()),
     }
     .to_owned()
+}
+
+/// The app's settings page `id`.
+fn app_page(s: &App, id: &str) -> Option<&'static crate::SettingsPage> {
+    s.def.settings_pages.iter().find(|p| p.id == id)
 }
 
 /// The settings screen, filling the main panel. Open selects' lists go into `layer`.
@@ -50,6 +56,10 @@ pub fn screen(s: &App, p: &Pal, _cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
         // A page whose plugin just stopped shows Plugins until the next poll moves there.
         Page::Plugin(id) => crate::plugins::surface::view(s, p, id, layer).unwrap_or_else(|| crate::plugins::page::view(s, p)),
         Page::About => pages::about(s, p),
+        Page::App(id) => match app_page(s, id) {
+            Some(page) => (page.render)(s, p, layer),
+            None => pages::general(s, p, layer),
+        },
     };
     // The sections plugins add to the page, at its end (`AddSettingsPage({ page })`).
     let body = match current {
@@ -61,7 +71,8 @@ pub fn screen(s: &App, p: &Pal, _cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
     row().key("settings").role("region").label(t!("settings.title")).w_full().h_full().child(rail(s, p, current)).child(scroll)
 }
 
-/// The app's pages, then the ones plugins added under their own heading.
+/// The shell's pages with the app's own before About, then the ones plugins added under their
+/// own heading.
 fn rail(s: &App, p: &Pal, current: Page) -> El {
     let rail = col()
         .key("settings-rail")
@@ -76,7 +87,7 @@ fn rail(s: &App, p: &Pal, current: Page) -> El {
         return rail.child(super::search::results(s, p));
     }
     let tab = |page: Page| nav_item(p, page, page_label(s, page), page == current);
-    let tabs = col().key("settings-tabs").role("tablist").focus_group().gap(2.0).children(Page::ALL.map(tab));
+    let tabs = col().key("settings-tabs").role("tablist").focus_group().gap(2.0).children(super::pages(s).into_iter().map(tab));
     let added = s.plugins.pages();
     let from_plugins = (!added.is_empty()).then(|| {
         col()

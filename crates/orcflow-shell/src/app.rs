@@ -34,6 +34,8 @@ pub struct App {
     pub store: Store,
     /// What of `settings` was last handed to Rune (scheme, fonts, language).
     pub applied: crate::settings::Applied,
+    /// The open main view's id ([`crate::views`]); `None` while the app has none.
+    pub view: Tracked<Option<&'static str>>,
     pub sidebar_open: Tracked<bool>,
     pub sidebar_w: Tracked<f32>,
     /// The sidebar edge's drag gesture; not drawn, so not tracked.
@@ -53,13 +55,19 @@ impl Default for App {
 
 impl App {
     /// `def`'s app with default preferences, kept in memory.
+    ///
+    /// # Panics
+    ///
+    /// When `def`'s views, Settings pages or features share an id.
     pub fn new(def: &'static AppDef) -> Self {
+        def.check();
         Self {
             def,
             kernel: crate::kernel::build(def),
             settings: Settings::default().into(),
             store: Store::memory(),
             applied: Default::default(),
+            view: def.views.first().map(|v| v.id).into(),
             sidebar_open: true.into(),
             sidebar_w: SIDEBAR_W.into(),
             sidebar_drag: Resize::Idle,
