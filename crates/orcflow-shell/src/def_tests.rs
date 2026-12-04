@@ -54,8 +54,8 @@ fn the_test_apps_window_comes_from_its_config() {
     assert_eq!((TEST_DEF.window().size(), TEST_DEF.window().min_size()), (WINDOW_SIZE, (1050.0, 640.0)));
 }
 
-/// A stand-in for a tray icon; whether it decodes isn't checked here.
-const ICON: &[u8] = b"\x89PNG";
+/// A tray icon: a 16 px PNG.
+const ICON: &[u8] = include_bytes!("test-tray.png");
 
 /// The test app with a tray whose menu runs `command`.
 macro_rules! trayed {
@@ -89,6 +89,13 @@ fn a_tray_item_cannot_run_a_command_nobody_registers() {
 fn a_tray_needs_an_icon() {
     static BARE: AppDef = AppDef { config: trayed!("settings.open"), ..BASE };
     let _ = App::new(&BARE);
+}
+
+#[test]
+#[should_panic(expected = "orcflow.json: AppDef.tray_icon isn't a PNG the shell can read")]
+fn a_tray_icon_must_be_a_png() {
+    static BROKEN: AppDef = AppDef { config: trayed!("settings.open"), tray_icon: Some(b"\x89PNG not really"), ..BASE };
+    BROKEN.check();
 }
 
 #[test]

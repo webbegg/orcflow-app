@@ -1,0 +1,91 @@
+//! The menu-bar icon of an app's `orcflow.json` `tray`: its menu ([`items`]) and what a click on
+//! it does ([`on_event`], [`action`], [`apply`]).
+
+use rune::{AppHandle, Tray, TrayEvent, TrayIcon, TrayItem, TraySpec, Tx};
+
+use crate::config::{AppConfig, MenuItem};
+use crate::{App, AppDef};
+
+/// A menu item's id: `tray-<index in the config's menu>`.
+const ID_PREFIX: &str = "tray-";
+
+/// What a tray click asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// Open and focus the window with this label.
+    Open(&'static str),
+    /// Run this command of the shell or the app ([`apply`]).
+    Command(&'static str),
+    Quit,
+}
+
+/// The tray's menu, in the config's order; each item's id is `tray-<index>`.
+pub fn items(config: &AppConfig) -> Vec<TrayItem> {
+    let menu = config.tray.iter().flat_map(|t| &t.menu);
+    menu.enumerate()
+        .map(|(i, item)| match item {
+            MenuItem::Open { title, .. } | MenuItem::Command { title, .. } | MenuItem::Quit { title } => {
+                TrayItem::action(format!("{ID_PREFIX}{i}"), title)
+            }
+            MenuItem::Separator => TrayItem::Separator,
+        })
+        .collect()
+}
+
+/// What the menu item `id` ([`items`]) does; nothing for an id it didn't make.
+pub fn action(config: &'static AppConfig, id: &str) -> Option<Action> {
+    let i: usize = id.strip_prefix(ID_PREFIX)?.parse().ok()?;
+    match config.tray.as_ref()?.menu.get(i)? {
+        MenuItem::Open { window, .. } => Some(Action::Open(window)),
+        MenuItem::Command { id, .. } => Some(Action::Command(id)),
+        MenuItem::Quit { .. } => Some(Action::Quit),
+        MenuItem::Separator => None,
+    }
+}
+
+/// What a tray `event` does: clicking the icon opens the window (on macOS a right-click or
+/// Control-click shows the menu instead); picking an item does its [`action`].
+pub fn on_event(config: &'static AppConfig, event: &TrayEvent) -> Option<Action> {
+    match event {
+        TrayEvent::Activate { .. } => Some(Action::Open(&config.window().label)),
+        TrayEvent::Menu(id) => action(config, id),
+        _ => None,
+    }
+}
+
+/// Runs a tray item's `command` on the app's state, as the palette runs it; false when there is
+/// no such enabled command.
+pub fn apply(s: &mut App, tx: &mut Tx, command: &str) -> bool {
+    crate::commands::run(s, command, tx)
+}
+
+/// Starts `def`'s menu-bar icon, its clicks going to the app through `app`; keep it for the
+/// app's life (dropping it removes the icon). Fails where the platform has no tray, or without a
+/// `tray` and an icon that decodes ([`AppDef::check`] refuses those).
+pub fn start(def: &'static AppDef, app: AppHandle<App>) -> Result<Tray, String> {
+    let config = def.config.get();
+    let t = config.tray.as_ref().ok_or("there is no \"tray\"")?;
+    let icon = icon(def).ok_or("its icon isn't a PNG the shell can read")?;
+    let spec = TraySpec::new(def.id(), def.name(), icon).tooltip(t.tooltip.as_str()).menu(items(config));
+    let tray = Tray::new(spec, move |event| match on_event(config, &event) {
+        Some(Action::Open(_)) => app.open(),
+        Some(Action::Command(id)) => app.update(move |s, tx| {
+            apply(s, tx, id);
+        }),
+        Some(Action::Quit) => app.quit(),
+        None => {}
+    })
+    .map_err(|e| format!("{e:?}"))?;
+    if !t.title.is_empty() {
+        tray.set_title(t.title.as_str());
+    }
+    Ok(tray)
+}
+
+/// `def`'s tray icon, decoded, a template image unless the config's `iconIsTemplate` is false;
+/// none without a tray or a PNG that decodes.
+pub fn icon(def: &AppDef) -> Option<TrayIcon> {
+    let tray = def.config.get().tray.as_ref()?;
+    let (w, h, pixels) = rune::image::png_rgba_bytes(def.tray_icon?)?;
+    Some(TrayIcon::rgba(w, h, pixels).template(tray.icon_is_template))
+}

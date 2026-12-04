@@ -1,0 +1,33 @@
+//! What starts at launch, from an app's `orcflow.json`: [`plan`].
+
+use crate::config::AppConfig;
+
+/// What [`run`](crate::run) starts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Launch {
+    /// The window opens at launch.
+    pub open: bool,
+    /// Closing the window leaves the app running (it quits from its tray).
+    pub keep_running: bool,
+    /// No Dock icon (macOS).
+    pub accessory: bool,
+    /// The menu-bar icon starts.
+    pub tray: bool,
+}
+
+/// What starts for `config`. In a `headless` run (`--snap`, `--tree`, …: `rune::is_headless`)
+/// the window opens, so it can be drawn, and nothing else starts.
+pub fn plan(config: &AppConfig, headless: bool) -> Launch {
+    let open = config.window().create;
+    let tray = config.tray.is_some();
+    let launch = Launch { open, keep_running: tray, accessory: tray && !open, tray };
+    if headless { launch.without_tray() } else { launch }
+}
+
+impl Launch {
+    /// The launch when the tray can't start: a plain window app, its window open and closing
+    /// it quitting, so the app is never left unreachable.
+    pub fn without_tray(self) -> Self {
+        Self { open: true, keep_running: false, accessory: false, tray: false }
+    }
+}

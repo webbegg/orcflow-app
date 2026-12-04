@@ -50,6 +50,12 @@ mod config_tests;
 pub mod def;
 #[cfg(test)]
 mod def_tests;
+pub mod launch;
+#[cfg(test)]
+mod launch_tests;
+pub mod tray;
+#[cfg(test)]
+mod tray_tests;
 pub mod kernel;
 pub mod keymap;
 #[cfg(test)]
@@ -103,8 +109,15 @@ fn with_hooks(spec: AppSpec<App>) -> rune::App<App> {
     rune::App::new(spec).on_key_capture(shell::keys::on_key_capture)
 }
 
-/// Runs the app `def` describes until it quits.
+/// Runs the app `def` describes until it quits: its window and menu-bar icon as its
+/// `orcflow.json` says ([`launch::plan`], [`tray::start`]).
+///
+/// # Panics
+///
+/// When `def` can't be mounted ([`AppDef::check`]).
 pub fn run(def: &'static AppDef) {
+    def.check();
+    let plan = launch::plan(def.config.get(), rune::is_headless());
     // The frame is chosen when the window opens, so the preference is read before `init`.
     let settings = orcflow_settings::default_path(def.id()).map(|p| orcflow_settings::Store::open(&p).1).unwrap_or_default();
     let app = app(def);
@@ -113,5 +126,22 @@ pub fn run(def: &'static AppDef) {
         Some(bar) => app.titlebar(bar).chrome(shell::chrome::LAUNCH_CHROME),
         None => app,
     };
-    app.on_close(|s, _| prefs::on_close(s)).on_quit(|s, _| prefs::on_close(s)).run();
+    let tray = plan.tray.then(|| tray::start(def, app.handle())).and_then(|started| {
+        started.map_err(|e| eprintln!("{}: the menu-bar icon couldn't start ({e}); running as a window app", def.id())).ok()
+    });
+    // Never left unreachable: without its icon the app is a plain window app.
+    let plan = if plan.tray && tray.is_none() { plan.without_tray() } else { plan };
+    let mut app = app.on_close(|s, _| prefs::on_close(s)).on_quit(|s, _| prefs::on_close(s));
+    if !plan.open {
+        app = app.windowless();
+    }
+    if plan.keep_running {
+        app = app.keep_running();
+    }
+    if plan.accessory {
+        // An accessory app gets no menu bar of its own: this one gives its window ⌘W and ⌘M.
+        app = app.accessory().standard_menus();
+    }
+    app.run();
+    drop(tray);
 }
