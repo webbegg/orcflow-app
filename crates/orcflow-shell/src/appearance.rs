@@ -40,11 +40,12 @@ pub fn load(dir: &Path) -> Option<Appearance> {
 }
 
 /// Keeps `seen` in `dir` for the next launch. Rune calls it on a worker thread; a failed write
-/// only costs the next launch's first frame its head start, so it is dropped.
+/// only costs the next launch's first frame its head start, so it is logged and dropped.
 pub fn save(dir: &Path, seen: Appearance) {
     let body = json!({ "dark": seen.dark, "reducedMotion": seen.reduced_motion });
-    if std::fs::create_dir_all(dir).is_ok() {
-        let _ = orcflow_settings::durable::write(&dir.join(FILE), body.to_string().as_bytes());
+    let path = dir.join(FILE);
+    if let Err(e) = std::fs::create_dir_all(dir).and_then(|()| orcflow_settings::durable::write(&path, body.to_string().as_bytes())) {
+        crate::log::warn(format_args!("appearance not kept in {}: {e}", path.display()));
     }
 }
 

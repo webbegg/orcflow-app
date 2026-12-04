@@ -133,6 +133,11 @@ fn the_inset_above_the_panel_moves_the_window_with_the_sidebar_open_or_closed() 
     click(&mut rt, "sidebar-toggle");
     settle(&mut rt);
     assert!(*rt.state.sidebar_open, "the toggle keeps its presses");
+    // Under everything else in the window: whatever the sidebar or panel puts in the inset keeps
+    // its presses.
+    let order: Vec<_> = rt.elements().into_iter().filter_map(|e| e.key).collect();
+    let at = |k: &str| order.iter().position(|o| o == k).unwrap_or_else(|| panic!("{k}"));
+    assert!(at("drag-inset") < at("sidebar-content") && at("drag-inset") < at("panel"), "the inset is beneath: {order:?}");
 }
 
 // --- sidebar toggle -----------------------------------------------------------------------

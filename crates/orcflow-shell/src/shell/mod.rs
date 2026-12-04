@@ -4,10 +4,10 @@
 //! ```text
 //! el "zoom"                         the app's zoom applies here
 //!  └ row "window" fill bg_deep
+//!     ├ drag-inset (pinned top)     the inset above the panel, beneath the rest; moves the window
 //!     ├ sidebar                     slides closed, content clipped
 //!     ├ col "main-content" grow
 //!     │   └ col "panel" role=main   radius 10, bg_base, raised, inset 8: settings, else the open view
-//!     ├ drag-inset (pinned top)     the inset above the panel, moves the window
 //!     ├ titlebar row (pinned top)   or the floating toggle on the sidebar header line
 //!     └ sidebar-resize              8 pt drag edge, while open
 //! ```
@@ -133,7 +133,7 @@ fn shell(s: &App, p: &Pal, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
     let main = col().key("main-content").grow(1.0).min_w(0.0).h_full().child(panel);
 
     let mut window =
-        row().key("window").role("window").w_full().h_full().fill(p.bg_deep).child(sidebar::sidebar(s, p)).child(main).child(drag_inset(&ch));
+        row().key("window").role("window").w_full().h_full().fill(p.bg_deep).child(drag_inset(&ch)).child(sidebar::sidebar(s, p)).child(main);
     match titlebar::titlebar(p, cx, Some(sidebar::toggle_button(p, open)), p.bg_deep) {
         Some(bar) => window = window.child(el().key("titlebar-band").role("banner").absolute(0.0, 0.0).w_full().child(bar)),
         None => window = window.child(sidebar::floating_toggle(p, open, w)),
@@ -152,8 +152,10 @@ fn window_title(s: &App, p: &Pal) -> Option<El> {
 
 /// The empty inset above the sidebar and panel, up to the caption buttons: it moves the window,
 /// as a titlebar does. On macOS only `.window_drag()` regions do (`LAUNCH_CHROME`), and with the
-/// sidebar closed (its header line with it) this is the one left. Under a titlebar row the row
-/// covers it, and drags itself.
+/// sidebar closed (its header line with it) this is the one left. It lies beneath everything
+/// else in the window, so nothing the sidebar or panel puts there loses a press to it. Under a
+/// titlebar row the row covers it and drags itself; the panel's 1 pt outline below still moves
+/// the window.
 fn drag_inset(ch: &chrome::WindowChrome) -> El {
     el().key("drag-inset").pin(Some(0.0), Some(0.0), Some(ch.caption_w), None).h(ch.top()).window_drag().a11y_hidden()
 }
