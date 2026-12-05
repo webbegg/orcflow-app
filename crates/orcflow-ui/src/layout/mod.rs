@@ -6,7 +6,7 @@
 //! ours, each a builder keyed in `new` that ends in `.build(t: Theme) -> El`:
 //!
 //! ```ignore
-//! Page::new("library").header(PageHeader::new("Library").lead("Every capture")).section(..).build(t)
+//! Page::new("library").header(PageHeader::new("library", "Library").lead("Every capture")).section(..).build::<App>(t)
 //! ```
 //!
 //! What a pane's width is and whether it shows belongs to the app (a `PaneState`, or its own

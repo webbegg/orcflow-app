@@ -69,12 +69,14 @@ pub struct FoldCard {
     count: Option<usize>,
     accessory: Option<El>,
     rows: Vec<El>,
-    toggle: Acts,
+    /// The header's press, made at `build` from the card's `open` then, whatever order the
+    /// builder was called in.
+    toggle: Option<Box<dyn FnOnce(bool) -> Acts>>,
 }
 
 impl FoldCard {
     pub fn new(key: impl Into<String>, title: impl Into<String>) -> Self {
-        Self { key: key.into(), title: title.into(), open: false, count: None, accessory: None, rows: Vec::new(), toggle: Acts::new() }
+        Self { key: key.into(), title: title.into(), open: false, count: None, accessory: None, rows: Vec::new(), toggle: None }
     }
 
     /// Whether the rows show: the app's state, flipped in [`on_toggle`](Self::on_toggle).
@@ -112,8 +114,11 @@ impl FoldCard {
     /// The header pressed: `f` is handed the state it asks for (`true` to open), to store as
     /// the card's `.open(..)`.
     pub fn on_toggle<S: 'static>(mut self, f: impl Fn(&mut S, bool, &mut Tx) + 'static) -> Self {
-        let next = !self.open;
-        self.toggle.press_tx(move |s: &mut S, tx: &mut Tx| f(s, next, tx));
+        self.toggle = Some(Box::new(move |open: bool| {
+            let mut acts = Acts::new();
+            acts.press_tx(move |s: &mut S, tx: &mut Tx| f(s, !open, tx));
+            acts
+        }));
         self
     }
 
@@ -149,7 +154,11 @@ impl FoldCard {
                 .child(t.typeset(TextRole::Clock, n.to_string()).key(part(&key, "count")).color(t.faint()).a11y_hidden());
         }
         let toggle = toggle.child(el().grow(1.0)).child(DisclosureArrow::new(self.open).build(t).key(part(&key, "arrow")));
-        let toggle = self.toggle.apply(toggle, true);
+        let acts = match self.toggle {
+            Some(make) => make(self.open),
+            None => Acts::new(),
+        };
+        let toggle = acts.apply(toggle, true);
 
         let mut header = row().key(part(&key, "header")).w_full().h(m.row_h).px(TOGGLE_INSET).gap(HEAD_GAP).center_y().child(toggle);
         if let Some(accessory) = self.accessory {
@@ -235,6 +244,24 @@ mod tests {
                 assert!(a11y(&rt, &format!("f-{part}")).is_none(), "{part} is out of the tree");
             }
         }
+    }
+
+    #[test]
+    fn layout_fold_card_on_toggle_asks_for_the_other_state_whatever_the_builder_order() {
+        fn late(s: &Layered, _: &mut Vec<El>) -> El {
+            FoldCard::new("l", "Late")
+                .on_toggle(|s: &mut Layered, open, _: &mut Tx| {
+                    s.open = open;
+                    s.log.push(if open { "open" } else { "fold" });
+                })
+                .open(s.open)
+                .build(s.t)
+                .w(400.0)
+        }
+        let mut rt = mount_layered(both()[0], late);
+        settle(&mut rt);
+        click(&mut rt, "l-toggle");
+        assert_eq!((rt.state.log.clone(), rt.state.open), (vec!["fold"], false), "open, so a press folds it");
     }
 
     #[test]

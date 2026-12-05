@@ -157,6 +157,8 @@ struct Cfg {
     side: Side,
     min: f32,
     max: f32,
+    /// Whether the caller gave a range: without one there are no ends to jump or report.
+    bounded: bool,
     default: Option<f32>,
     tab_stop: bool,
 }
@@ -185,7 +187,7 @@ pub struct ResizeHandle {
     edge: f32,
     axis: HandleAxis,
     side: Side,
-    range: (f32, f32),
+    range: Option<(f32, f32)>,
     default: Option<f32>,
     inset: f32,
     width: Option<f32>,
@@ -202,7 +204,7 @@ impl ResizeHandle {
             edge,
             axis: HandleAxis::Column,
             side: Side::Trailing,
-            range: (0.0, f32::MAX),
+            range: None,
             default: None,
             inset: 0.0,
             width: None,
@@ -212,9 +214,10 @@ impl ResizeHandle {
         }
     }
 
-    /// The widths a drag stays within, inclusive; anything goes by default.
+    /// The widths a drag stays within, inclusive; anything from 0 goes by default, and then
+    /// Home and End do nothing and no range is told to assistive technology.
     pub fn range(mut self, min: f32, max: f32) -> Self {
-        self.range = (min, max);
+        self.range = Some((min, max));
         self
     }
 
@@ -275,12 +278,15 @@ impl ResizeHandle {
     }
 
     pub fn build(self, t: Theme) -> El {
+        let (min, max) = self.range.map_or((0.0, f32::MAX), |(min, max)| (min, max.max(min)));
         let cfg = Cfg {
             axis: self.axis,
             side: self.side,
-            min: self.range.0,
-            max: self.range.1.max(self.range.0),
-            default: self.default,
+            min,
+            max,
+            bounded: self.range.is_some(),
+            // A default the range can't hold resets to its nearest end.
+            default: self.default.map(|d| d.clamp(min, max)),
             tab_stop: self.tab_stop,
         };
         let half = HANDLE / 2.0;
@@ -295,7 +301,7 @@ impl ResizeHandle {
             HandleAxis::Column => handle.pin(Some(self.edge - half), Some(self.inset), None, Some(0.0)).w(HANDLE),
             HandleAxis::Row => handle.pin(Some(self.inset), Some(self.edge - half), Some(0.0), None).h(HANDLE),
         };
-        let handle = match self.width {
+        let handle = match self.width.filter(|_| cfg.bounded) {
             Some(w) => handle.range_value(f64::from(w), f64::from(cfg.min), f64::from(cfg.max)).range_step(f64::from(KEY_STEP)),
             None => handle,
         };
@@ -370,6 +376,9 @@ fn bind<S: 'static>(handle: El, cfg: Cfg, access: Access<S>) -> El {
         tx.instant();
         nudge(&step_access, s, steps as f32 * KEY_STEP);
     });
+    if !cfg.bounded {
+        return handle;
+    }
     handle.on_step_limit(move |s: &mut S, to_max: bool, tx: &mut Tx| {
         tx.instant();
         let (state, width) = access(s);
@@ -606,6 +615,30 @@ mod tests {
             rt.frame(0.0);
         }
         assert_eq!(rt.state.w, 300.0);
+    }
+
+    #[test]
+    fn layout_resize_handle_without_a_range_has_no_ends_to_jump_to() {
+        let mut rt = demo(both()[0], |s| ResizeHandle::new("edge", s.w).tab_stop(true).width(s.w));
+        let text = a11y(&rt, "edge").expect("in the tree").to_string();
+        assert!(!text.contains("e38") && !text.contains("340282"), "no endless maximum told: {text}");
+        focused(&mut rt);
+        press(&mut rt, Key::End, false);
+        press(&mut rt, Key::Home, false);
+        assert_eq!(rt.state.w, 240.0, "Home and End need a range");
+        press(&mut rt, Key::Right, false);
+        assert_eq!(rt.state.w, 240.0 + KEY_STEP, "the arrows still step");
+    }
+
+    #[test]
+    fn layout_resize_handle_a_default_outside_the_range_resets_to_its_nearest_end() {
+        let mut rt = demo(both()[0], |s| ResizeHandle::new("edge", s.w).range(136.0, 260.0).default_width(800.0));
+        for _ in 0..2 {
+            rt.pointer_down(240.0, 100.0);
+            rt.pointer_up(240.0, 100.0);
+            rt.frame(0.0);
+        }
+        assert_eq!(rt.state.w, 260.0);
     }
 
     #[test]
