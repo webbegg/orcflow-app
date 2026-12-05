@@ -65,11 +65,11 @@ fn a_command_item_is_greyed_while_its_command_is_disabled() {
     static ALONE: AppDef = AppDef {
         config: Config::new(
             r#"{"format": 1, "id": "quokka", "name": "Quokka", "windows": [{"label": "main", "layout": "settings", "title": "Q", "width": 900, "height": 600}],
-                "tray": {"menu": [{"title": "Toggle sidebar", "command": "sidebar.toggle"}]}}"#,
+                "tray": {"menu": [{"title": "Toggle sidebar", "command": "sidebar.toggle"}, {"title": "Quit", "quit": true}]}}"#,
         ),
         ..TRAYED
     };
-    assert_eq!(display(&App::new(&ALONE)).menu, [TrayItem::action("tray-0", "Toggle sidebar").enabled(false)]);
+    assert_eq!(display(&App::new(&ALONE)).menu[0], TrayItem::action("tray-0-off", "Toggle sidebar").enabled(false));
 }
 
 #[test]

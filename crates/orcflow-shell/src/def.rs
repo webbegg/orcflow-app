@@ -102,7 +102,8 @@ impl AppDef {
     /// (`orcflow.json: …`), a tray menu item running a command neither the shell nor the app
     /// registers, a `tray` without [`tray_icon`](AppDef::tray_icon) or the other way round, an
     /// icon that isn't a PNG the shell can decode, a [`tray_state`](AppDef::tray_state) without a
-    /// `tray`, a `titleKey` [`tray_text`](AppDef::tray_text) doesn't look up, and
+    /// `tray`, a `titleKey` [`tray_text`](AppDef::tray_text) doesn't look up, a tray menu without
+    /// a `quit` item or with an item whose title is empty, and
     /// two views or two Settings pages (the shell's among them) sharing an id, whose rows, keys
     /// and search results would clash without a word. [`App::new`] runs it; an app's own test
     /// should too, so a broken one doesn't ship.
@@ -124,7 +125,10 @@ impl AppDef {
         if let Some(tray) = &config.tray {
             // Plugin commands aren't known before plugins load, so a tray item can't name one.
             let kernel = crate::kernel::build(self);
-            for item in &tray.menu {
+            for (i, item) in tray.menu.iter().enumerate() {
+                if let MenuItem::Open { title, .. } | MenuItem::Command { title, .. } | MenuItem::Quit { title } = item {
+                    assert!(!title.as_written().trim().is_empty(), "orcflow.json: tray menu item {i} has an empty title");
+                }
                 if let MenuItem::Command { title, id } = item
                     && kernel.commands.get(id).is_none()
                 {
@@ -141,6 +145,11 @@ impl AppDef {
                     assert!(lookup(key).is_some(), "orcflow.json: tray menu item titleKey {key:?} is no key AppDef.tray_text knows");
                 }
             }
+            // A tray app with its window closed is reached only from its tray: it must quit there.
+            assert!(
+                tray.menu.iter().any(|item| matches!(item, MenuItem::Quit { .. })),
+                "orcflow.json: the tray menu has no \"quit\" item: add {{\"title\": \"Quit\", \"quit\": true}}"
+            );
         }
         let mut views = Vec::new();
         for v in self.views {

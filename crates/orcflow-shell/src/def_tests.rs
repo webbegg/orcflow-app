@@ -64,7 +64,7 @@ macro_rules! trayed {
             r#"{"format": 1, "id": "quokka", "name": "Quokka", "windows": [{"label": "main", "layout": "shell", "title": "Q", "width": 800, "height": 600}], "#,
             r#""tray": {"menu": [{"title": "Run", "command": ""#,
             $command,
-            r#""}]}}"#
+            r#""}, {"title": "Quit", "quit": true}]}}"#
         ))
     };
 }

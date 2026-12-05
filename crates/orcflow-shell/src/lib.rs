@@ -60,8 +60,10 @@
 //!   it, and elsewhere draws it white on a dark panel or taskbar, black on a light one
 //!   ([`tray_icon`]). Each `menu` item is exactly one of: `open` a window by label, run a
 //!   `command` of the shell or the app (not a plugin's: those aren't known before plugins
-//!   load), a `separator`, or `quit`. An item's text is its `title`, or a `titleKey` of the
-//!   app's own catalog that [`AppDef::tray_text`] gives in the current language. Clicking the
+//!   load), a `separator`, or `quit`; the menu needs a `quit` item, and every title words. An
+//!   item's text is its `title`, or a `titleKey` of the app's own catalog that
+//!   [`AppDef::tray_text`] gives in the current language. A command item is greyed while its
+//!   command is disabled, under an id of its own (`tray-<i>-off`, for GNOME). Clicking the
 //!   icon opens the window; on macOS a right-click or Control-click shows the menu. With a tray, closing the window leaves the app running until its "Quit";
 //!   with `"create": false` too, it has no Dock icon while none of its windows is open
 //!   ([`dock`]). Launching it again while it runs opens the window, as clicking the icon does
@@ -163,6 +165,8 @@ pub mod tick;
 #[cfg(test)]
 mod tick_tests;
 pub mod tray;
+#[cfg(test)]
+mod tray_config_tests;
 pub mod tray_icon;
 #[cfg(test)]
 mod tray_icon_tests;

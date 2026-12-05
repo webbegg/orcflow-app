@@ -96,7 +96,7 @@ fn tray_title_key_needs_the_apps_lookup() {
 fn tray_title_key_the_lookup_doesnt_know_is_refused() {
     static TYPO: AppDef = keyed(
         r#"{"format": 1, "id": "quokka", "name": "Quokka", "windows": [{"label": "main", "layout": "shell", "title": "Q", "width": 1280, "height": 800}],
-            "tray": {"menu": [{"titleKey": "tray.opne", "open": "main"}]}}"#,
+            "tray": {"menu": [{"titleKey": "tray.opne", "open": "main"}, {"title": "Quit", "quit": true}]}}"#,
     );
     TYPO.check();
 }
