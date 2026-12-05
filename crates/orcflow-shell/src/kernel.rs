@@ -46,7 +46,7 @@ fn features() -> [&'static dyn Feature<App>; 4] {
     [&Shell, &crate::prefs::Prefs, &crate::settings::Settings, &crate::plugins::PluginsFeature]
 }
 
-/// The shell: sidebar and zoom commands, the command palette, toasts, keys pressed in turn.
+/// The shell: sidebar, zoom and quit commands, the command palette, toasts, keys pressed in turn.
 struct Shell;
 
 impl Feature<App> for Shell {
@@ -90,6 +90,7 @@ impl Feature<App> for Shell {
             CommandEntry::from_key("zoom.reset", key!("command.zoom.reset"), 22, |s: &mut App, _: &mut Tx| s.zoom_step(0))
                 .keybind("mod+0, leader 0")
                 .section("view"),
-        );
+        )
+        .add_command(crate::quit::command());
     }
 }

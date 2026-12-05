@@ -1,5 +1,6 @@
 {
   "common.dismiss": "Dismiss",
+  "command.app.quit": "Quit {{name}}",
   "command.settings.open": "Open settings",
   "command.settings.search": "Search settings",
   "command.sidebar.toggle": "Toggle sidebar",

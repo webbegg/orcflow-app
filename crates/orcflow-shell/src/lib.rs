@@ -131,6 +131,9 @@ pub mod log;
 mod log_tests;
 pub mod plugins;
 pub mod prefs;
+pub mod quit;
+#[cfg(test)]
+mod quit_tests;
 #[cfg(test)]
 mod scene_checks_tests;
 pub mod settings;
