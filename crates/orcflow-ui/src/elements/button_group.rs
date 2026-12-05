@@ -201,8 +201,8 @@ mod tests {
         assert!(states(&rt, "Bold").contains("\"checked\""), "{}", states(&rt, "Bold"));
         assert!(states(&rt, "Italic").contains("unchecked"));
         assert!(!states(&rt, "Back").contains("checked"), "an action is not a toggle: {}", states(&rt, "Back"));
-        let only = info(&rt, "Only");
-        assert_eq!(only.radius, RADIUS.md, "a group of one rounds every corner");
+        // A group of one builds (its corners are `corners(0, 1, ..)`, tested below).
+        assert_eq!(info(&rt, "Only").role, "button");
         click(&mut rt, "Italic");
         assert_eq!(rt.state.log, ["italic"], "only the pressed segment's handler runs");
     }
