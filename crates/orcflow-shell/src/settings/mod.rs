@@ -170,13 +170,17 @@ pub fn rail_pages(s: &App) -> Vec<Page> {
 
 /// The settings overlay's keys: a shortcut recording takes every key ([`shortcuts::key`]);
 /// else `mod+1`…`mod+9` open the rail's n-th page while the screen has the keyboard
-/// ([`here`]), before an app command on the same keys. One past the last page goes on.
+/// ([`here`]), before an app command on the same keys. One past the last page goes on. Escape
+/// on a control a search result focused goes back to the results ([`search::back_to_results`]).
 fn key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if shortcuts::key(s, ev, tx) {
         return true;
     }
     if !here(s) {
         return false;
+    }
+    if search::back_to_results(s, ev, tx) {
+        return true;
     }
     let Some(n) = crate::keymap::chord_of(ev).and_then(|c| page_number(&c)) else { return false };
     let Some(page) = rail_pages(s).into_iter().nth(n - 1) else { return false };

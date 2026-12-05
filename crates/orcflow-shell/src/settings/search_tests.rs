@@ -110,12 +110,68 @@ fn arrows_move_the_highlight_and_a_click_opens_a_result() {
     press(&mut rt, Key::Down, Mods::default());
     press(&mut rt, Key::Enter, Mods::default());
     assert_eq!(state(&rt.state).find.reveal_row(), list[1].row.as_deref());
+    // The row's control has the keys now: a text field lets go of them on Escape, and the next
+    // Escape hands them back to the results.
+    assert_eq!(focused(&rt).as_deref(), Some("settings-code-font"));
+    press(&mut rt, Key::Escape, Mods::default());
+    assert_eq!(focused(&rt), None);
+    press(&mut rt, Key::Escape, Mods::default());
+    assert_eq!(focused(&rt).as_deref(), Some("settings-search-input"));
     press(&mut rt, Key::Up, Mods::default());
     press(&mut rt, Key::Up, Mods::default());
     press(&mut rt, Key::Enter, Mods::default());
     assert_eq!(state(&rt.state).find.reveal_row(), list[list.len() - 1].row.as_deref(), "Up wraps to the last");
     click(&mut rt, "settings-result-0");
     assert_eq!(state(&rt.state).find.reveal_row(), list[0].row.as_deref());
+}
+
+fn focused(rt: &rune::Runtime<App>) -> Option<String> {
+    rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key)
+}
+
+#[test]
+fn search_pick_focuses_the_rows_control() {
+    let mut rt = runtime();
+    search_for(&mut rt, "use system title bar");
+    press(&mut rt, Key::Enter, Mods::default());
+    assert_eq!(search::reveal_of(&rt.state, "setting-system-titlebar"), Some(true), "lit as before");
+    assert_eq!(focused(&rt).as_deref(), Some("setting-system-titlebar-switch"));
+    press(&mut rt, Key::Text(" ".into()), Mods::default());
+    assert!(rt.state.settings.system_titlebar, "Space flips it at once");
+}
+
+#[test]
+fn search_pick_focuses_the_shortcuts_keys() {
+    let mut rt = runtime();
+    search_for(&mut rt, "command palette");
+    click(&mut rt, "settings-result-0");
+    assert_eq!(focused(&rt).as_deref(), Some("shortcut-palette.open-keys"));
+}
+
+#[test]
+fn search_pick_focuses_nothing_new_for_a_page() {
+    let mut rt = runtime();
+    search_for(&mut rt, "appearance");
+    assert!(search::shown(&rt.state).0[0].row.is_none(), "the page comes first");
+    press(&mut rt, Key::Enter, Mods::default());
+    assert_eq!(state(&rt.state).page, Page::Appearance);
+    assert_eq!(focused(&rt).as_deref(), Some("settings-search-input"), "the field keeps the keys");
+}
+
+#[test]
+fn search_pick_focuses_and_escape_goes_back_to_the_results_then_clears_then_leaves() {
+    let mut rt = runtime();
+    search_for(&mut rt, "use system title bar");
+    press(&mut rt, Key::Enter, Mods::default());
+    press(&mut rt, Key::Escape, Mods::default());
+    assert_eq!(focused(&rt).as_deref(), Some("settings-search-input"));
+    assert_eq!(state(&rt.state).find.query.text, "use system title bar", "the search stays");
+    press(&mut rt, Key::Escape, Mods::default());
+    assert_eq!(state(&rt.state).find.query.text, "");
+    assert!(super::is_open(&rt.state));
+    press(&mut rt, Key::Escape, Mods::default());
+    press(&mut rt, Key::Escape, Mods::default());
+    assert!(!super::is_open(&rt.state));
 }
 
 #[test]
