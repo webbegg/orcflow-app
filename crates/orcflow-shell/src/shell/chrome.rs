@@ -85,10 +85,25 @@ thread_local! {
 }
 
 /// Tests: lay this thread's windows out as Windows and Linux do, with a titlebar row under
-/// Rune's frame, whatever the platform running them.
+/// Rune's frame, whatever the platform running them, until the guard drops. Only the row's
+/// layout follows: its height (`TITLEBAR_H`) and the native titlebar the view declares stay the
+/// platform's.
 #[cfg(test)]
-pub fn with_caption_row() {
+#[must_use = "the row is laid out only while the guard lives"]
+pub fn with_caption_row() -> CaptionRow {
     CAPTION_ROW_HERE.with(|c| c.set(Some(true)));
+    CaptionRow(())
+}
+
+/// While it lives, [`with_caption_row`] holds on its thread.
+#[cfg(test)]
+pub struct CaptionRow(());
+
+#[cfg(test)]
+impl Drop for CaptionRow {
+    fn drop(&mut self) {
+        CAPTION_ROW_HERE.with(|c| c.set(None));
+    }
 }
 
 pub fn chrome() -> WindowChrome {

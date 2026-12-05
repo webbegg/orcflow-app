@@ -222,7 +222,7 @@ fn a_long_settings_title_stays_clear_of_the_traffic_lights() {
 #[test]
 fn a_long_settings_title_stays_clear_of_the_caption_buttons() {
     let caption_w = 138.0;
-    let rt = caption_row_settings_window(&LONG, caption_w);
+    let (rt, _row) = caption_row_settings_window(&LONG, caption_w);
     let title = element(&rt, "settings-window-title").expect("the window's title").rect;
     let bar = element(&rt, "titlebar").expect("the caption row").rect;
     assert!(title[0] >= bar[0], "in the row: {title:?} in {bar:?}");
@@ -231,20 +231,20 @@ fn a_long_settings_title_stays_clear_of_the_caption_buttons() {
 
 /// A settings window laid out as Windows and Linux under Rune's frame lay it out, whatever the
 /// platform running the test: a caption row, its buttons `caption_w` wide at its end.
-fn caption_row_settings_window(def: &'static AppDef, caption_w: f32) -> Runtime<App> {
-    crate::shell::chrome::with_caption_row();
+fn caption_row_settings_window(def: &'static AppDef, caption_w: f32) -> (Runtime<App>, crate::shell::chrome::CaptionRow) {
+    let row = crate::shell::chrome::with_caption_row();
     let mut rt = settings_runtime_for(App::new(def), true);
     let mut frame = rune::ChromeInsets::default();
     (frame.trailing, frame.height) = (caption_w, crate::shell::chrome::TITLEBAR_H);
     rt.set_chrome_insets(frame);
     rt.frame(0.0);
-    rt
+    (rt, row)
 }
 
 /// Rune's own frame on Linux: the caption row names the window, at its start.
 #[test]
 fn the_settings_windows_titlebar_shows_its_title_in_the_caption_row() {
-    let rt = caption_row_settings_window(&TWO, 41.0);
+    let (rt, _row) = caption_row_settings_window(&TWO, 41.0);
     let title = element(&rt, "settings-window-title").expect("the window's title");
     assert_eq!(title.text.as_deref(), Some("Quokka Settings"));
     let bar = element(&rt, "titlebar").expect("the caption row").rect;
