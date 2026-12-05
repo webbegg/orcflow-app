@@ -66,11 +66,14 @@ fn instance_key_two_folders_two_keys() {
     assert_ne!(key("app", false, Some(&a)), key("app", false, None));
 }
 
-/// A folder that doesn't exist (yet) is hashed as given, never failing the launch.
+/// A folder that doesn't exist yet (the app makes it) has the key it will have once it does:
+/// the first launch and the next agree, through a symlink (macOS's temp dir) or a relative path.
 #[test]
-fn instance_key_a_missing_folder_is_hashed_as_given() {
-    let missing = std::env::temp_dir().join(format!("orcflow-instance-missing-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&missing);
-    let k = key("app", false, Some(&missing));
-    assert_eq!(k, format!("app-{:08x}", fnv1a32(missing.as_os_str().as_encoded_bytes())));
+fn instance_key_a_missing_folder_keeps_its_key_once_made() {
+    let parent = temp_dir("later");
+    let later = parent.join("data").join("deeper");
+    let before = [key("app", false, Some(&later)), key("app", false, Some(&relative(&later)))];
+    std::fs::create_dir_all(&later).unwrap();
+    let after = key("app", false, Some(&later));
+    assert_eq!(before, [after.clone(), after]);
 }

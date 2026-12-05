@@ -69,6 +69,19 @@ fn tray_config_refuses_an_empty_title_key() {
     NO_KEY.check();
 }
 
+/// A `titleKey` whose text is empty is a blank row too.
+#[test]
+#[should_panic(expected = "orcflow.json: tray menu item titleKey \"k\" gives an empty title")]
+fn tray_config_refuses_a_title_key_with_no_words() {
+    static SILENT: AppDef = AppDef {
+        config: menu!(r#"[{"titleKey": "k", "open": "main"}, {"title": "Quit", "quit": true}]"#),
+        tray_icon: Some(ICON),
+        tray_text: Some(|_| Some(" ".into())),
+        ..BASE
+    };
+    SILENT.check();
+}
+
 /// Quokka's settings alone: open, toggle the sidebar (greyed: a `"settings"` window has no
 /// sidebar), quit.
 static GREYED: AppDef = AppDef {

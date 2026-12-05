@@ -8,7 +8,7 @@ slow-timeout = { period = "15s", terminate-after = 2 }
 # Whole-app tests (every scene of an app in one test) get more room.
 # Overrides of the default profile also apply to the other profiles.
 [[profile.default.overrides]]
-filter = 'test(/(^|::)(check_scenes|goldens)_/)'
+filter = 'test(/(^|::)(check_scenes|goldens|snap_writes_nothing)_/)'
 slow-timeout = { period = "60s", terminate-after = 4 }
 
 # CI: slower shared runners, and every failure reported rather than the first.

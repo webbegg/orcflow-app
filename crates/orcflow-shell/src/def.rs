@@ -142,7 +142,10 @@ impl AppDef {
                     let Some(lookup) = self.tray_text else {
                         panic!("orcflow.json: tray menu item titleKey {key:?} needs AppDef.tray_text to look it up");
                     };
-                    assert!(lookup(key).is_some(), "orcflow.json: tray menu item titleKey {key:?} is no key AppDef.tray_text knows");
+                    let Some(text) = lookup(key) else {
+                        panic!("orcflow.json: tray menu item titleKey {key:?} is no key AppDef.tray_text knows");
+                    };
+                    assert!(!text.trim().is_empty(), "orcflow.json: tray menu item titleKey {key:?} gives an empty title");
                 }
             }
             // A tray app with its window closed is reached only from its tray: it must quit there.

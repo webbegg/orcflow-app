@@ -60,7 +60,7 @@
 //!   it, and elsewhere draws it white on a dark panel or taskbar, black on a light one
 //!   ([`tray_icon`]). Each `menu` item is exactly one of: `open` a window by label, run a
 //!   `command` of the shell or the app (not a plugin's: those aren't known before plugins
-//!   load), a `separator`, or `quit`; the menu needs a `quit` item, and every title words. An
+//!   load), a `separator`, or `quit`; the menu needs a `quit` item, and every item a title with words. An
 //!   item's text is its `title`, or a `titleKey` of the app's own catalog that
 //!   [`AppDef::tray_text`] gives in the current language. A command item is greyed while its
 //!   command is disabled, under an id of its own (`tray-<i>-off`, for GNOME). Clicking the
