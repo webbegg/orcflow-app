@@ -128,6 +128,9 @@ mod def_tests;
 pub mod dock;
 #[cfg(test)]
 mod dock_tests;
+pub mod instance;
+#[cfg(test)]
+mod instance_tests;
 pub mod kernel;
 pub mod keymap;
 pub mod launch;
@@ -228,9 +231,10 @@ pub fn run(def: &'static AppDef) {
     if launch::hidden_arg(std::env::args().skip(1)) {
         plan = plan.hidden();
     }
-    // Keyed by the data folder's name, so a debug build (`-dev`) runs beside the installed app,
-    // as it has its own data. A second launch has handed over to the running app: done.
-    if plan.single_instance && !rune::single_instance(&orcflow_settings::app_dir_name(def.id(), cfg!(debug_assertions))) {
+    // Keyed by the data folder ([`instance::key`]), so a debug build (`-dev`) or a run on its own
+    // `ORCFLOW_DATA_DIR` runs beside the installed app, as it has its own data. A second launch
+    // has handed over to the running app: done.
+    if plan.single_instance && !rune::single_instance(&instance::current(def.id())) {
         return;
     }
     if plan.prewarm_gpu {

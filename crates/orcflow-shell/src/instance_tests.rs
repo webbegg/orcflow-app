@@ -1,0 +1,76 @@
+//! The single-instance key: the data folder's name, and with `ORCFLOW_DATA_DIR` set, a hash of
+//! where that folder is, so two runs on two data folders never hand over to each other.
+
+use std::path::{Component, Path, PathBuf};
+
+use crate::instance::{fnv1a32, key};
+
+fn temp_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("orcflow-instance-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// `to` from the current directory: up to the root, then down.
+fn relative(to: &Path) -> PathBuf {
+    let here = std::env::current_dir().unwrap();
+    let ups = here.components().filter(|c| matches!(c, Component::Normal(_))).count();
+    let mut path: PathBuf = std::iter::repeat_n("..", ups).collect();
+    path.extend(to.components().filter(|c| matches!(c, Component::Normal(_))));
+    path
+}
+
+#[test]
+fn instance_key_hashes_with_fnv1a_32() {
+    assert_eq!(fnv1a32(b""), 0x811c_9dc5);
+    assert_eq!(fnv1a32(b"a"), 0xe40c_292c);
+    assert_eq!(fnv1a32(b"foobar"), 0xbf9c_f968);
+}
+
+/// Without `ORCFLOW_DATA_DIR` the key is the data folder's name, as before: the installed app's
+/// handover is unchanged.
+#[test]
+fn instance_key_without_a_data_root_is_the_folders_name() {
+    assert_eq!(key("orcflow-menubar", true, None), "orcflow-menubar-dev");
+    assert_eq!(key("orcflow-menubar", false, None), "orcflow-menubar");
+}
+
+/// With one, the name, "-" and 8 hex digits of where it is.
+#[test]
+fn instance_key_with_a_data_root_adds_where_it_is() {
+    let dir = temp_dir("shape");
+    let k = key("orcflow-menubar", true, Some(&dir));
+    let (name, hash) = k.rsplit_once('-').unwrap();
+    assert_eq!(name, "orcflow-menubar-dev");
+    assert_eq!(hash.len(), 8, "{k}");
+    assert!(hash.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()), "{k}");
+}
+
+/// One folder gives one key however it is named: relative, absolute, through a symlink (macOS's
+/// temp dir is under `/var`, a link to `/private/var`) or with `..` in it.
+#[test]
+fn instance_key_one_folder_one_key_relative_or_absolute() {
+    let dir = temp_dir("same");
+    let abs = key("app", false, Some(&dir));
+    assert_eq!(key("app", false, Some(&relative(&dir))), abs, "relative");
+    std::fs::create_dir_all(dir.join("sub")).unwrap();
+    assert_eq!(key("app", false, Some(&dir.join("sub").join(".."))), abs, "through a subfolder");
+}
+
+/// Two folders, two keys: a test run never hands over to the user's app, nor to another.
+#[test]
+fn instance_key_two_folders_two_keys() {
+    let (a, b) = (temp_dir("a"), temp_dir("b"));
+    assert_ne!(key("app", false, Some(&a)), key("app", false, Some(&b)));
+    assert_ne!(key("app", false, Some(&a)), key("app", false, None));
+}
+
+/// A folder that doesn't exist (yet) is hashed as given, never failing the launch.
+#[test]
+fn instance_key_a_missing_folder_is_hashed_as_given() {
+    let missing = std::env::temp_dir().join(format!("orcflow-instance-missing-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&missing);
+    let k = key("app", false, Some(&missing));
+    assert_eq!(k, format!("app-{:08x}", fnv1a32(missing.as_os_str().as_encoded_bytes())));
+}
