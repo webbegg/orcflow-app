@@ -17,10 +17,10 @@
   "tray": {
     "tooltip": "Menubar",
     "menu": [
-      { "title": "Settings…", "open": "settings" },
-      { "title": "Paused", "command": "menubar.pause" },
+      { "titleKey": "tray.settings", "open": "settings" },
+      { "titleKey": "tray.paused", "command": "menubar.pause" },
       { "separator": true },
-      { "title": "Quit Menubar", "quit": true }
+      { "titleKey": "tray.quit", "quit": true }
     ]
   }
 }

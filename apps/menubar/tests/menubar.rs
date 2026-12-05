@@ -77,6 +77,24 @@ fn its_tray_command_flips_the_switch() {
     assert!(!paused(&rt), "and the switch resumes it");
 }
 
+/// Its tray's words are its own catalog's (`locales/app/en.json`), so they follow the Language
+/// setting: each menu item names a `titleKey` its `tray_text` knows.
+#[test]
+fn its_tray_reads_its_own_catalog() {
+    use orcflow_shell::config::{MenuItem, Title};
+    let menu = &DEF.config.get().tray.as_ref().unwrap().menu;
+    for item in menu {
+        let key = match item {
+            MenuItem::Open { title, .. } | MenuItem::Command { title, .. } | MenuItem::Quit { title } => title,
+            MenuItem::Separator => continue,
+        };
+        assert!(matches!(key, Title::Key(_)), "{item:?}");
+    }
+    assert_eq!(orcflow_menubar::tray_text("tray.quit").as_deref(), Some("Quit Menubar"));
+    assert_eq!(orcflow_menubar::tray_text("tray.nope"), None);
+    assert_eq!(display(&App::new(&DEF)).menu[0], rune::TrayItem::action("tray-0", "Settings…"));
+}
+
 /// Paused, its icon shows two bars instead of a dot, and its menu says so on its first line.
 #[test]
 fn paused_it_says_so_atop_its_menu_and_in_its_icon() {

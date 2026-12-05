@@ -2409,6 +2409,7 @@ dependencies = [
  "orcflow-shell",
  "orcflow-ui",
  "rune",
+ "rune-i18n",
 ]
 
 [[package]]
