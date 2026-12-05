@@ -53,6 +53,24 @@ fn gallery_sidebar_scrolls_to_its_last_page() {
     assert!(after[1] + after[3] <= window, "scrolled into sight: {after:?} in {window}");
 }
 
+/// A view opened from outside the sidebar (the palette, a scene) has its row scrolled into sight.
+#[test]
+fn gallery_sidebar_reveals_a_view_opened_from_outside() {
+    let mut rt = runtime_for(App::new(&DEF), true);
+    let last = VIEWS.last().unwrap().id;
+    rt.update(|s, tx| {
+        tx.instant();
+        views::open(s, last);
+    });
+    for _ in 0..120 {
+        rt.frame(1.0 / 60.0);
+    }
+    let key = format!("sidebar-view-{last}");
+    let row = rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key.as_str())).unwrap().rect;
+    let window = DEF.window().size().1;
+    assert!(row[1] >= 0.0 && row[1] + row[3] <= window, "the opened view's row is in sight: {row:?} in {window}");
+}
+
 /// Every page draws the same elements each time it is drawn. A control keyed from a state made
 /// fresh each frame (a kit date or time field without its own `.key(..)`) is replaced on every
 /// rebuild, so it loses its hover, the cursor flickers, and the page never comes to rest.
