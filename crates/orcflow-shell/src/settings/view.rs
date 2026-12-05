@@ -14,7 +14,7 @@
 use orcflow_i18n::t;
 use orcflow_ui::palette::Pal;
 use orcflow_ui::scroller::scroller;
-use orcflow_ui::style::{HOVER_FADE, UI, UI_MED};
+use orcflow_ui::style::{HOVER_FADE, UI, UI_MED, UI_SMALL};
 use rune::{Color, Cx, El, Tx, col, row, text};
 
 use super::{Page, pages, show_page, state};
@@ -100,7 +100,26 @@ fn rail(s: &App, p: &Pal, current: Page) -> El {
             .children(added.into_iter().map(|(id, _)| tab(Page::Plugin(id))))
     });
     let quit = crate::quit::rail_row(s.def, cfg!(target_os = "linux")).then(|| quit_row(s, p));
-    rail.child(tabs).children(from_plugins).children(quit.map(|row| [col().grow(1.0), row]).into_iter().flatten()).pb(12.0)
+    rail.child(tabs).children(from_plugins).child(col().grow(1.0)).children(quit).child(version_row(s, p)).pb(12.0)
+}
+
+/// "{name} {version}", the rail's last row: it opens About.
+fn version_row(s: &App, p: &Pal) -> El {
+    row()
+        .key("settings-version")
+        .role("button")
+        .focusable(true)
+        .h(24.0)
+        .px(8.0)
+        .radius(6.0)
+        .center_y()
+        .hover(p.layer1)
+        .hover_motion(HOVER_FADE, HOVER_FADE)
+        .on_press_tx(|s: &mut App, tx: &mut Tx| {
+            tx.instant();
+            show_page(s, Page::About);
+        })
+        .child(text(t!("settings.version", name = s.def.name(), version = s.def.version)).font(UI_SMALL).color(p.muted).truncate())
 }
 
 /// "Quit {name}", at the rail's foot.
