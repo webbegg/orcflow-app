@@ -12,6 +12,11 @@ use crate::{App, AppDef};
 /// A menu item's id: `tray-<index in the config's menu>`.
 const ID_PREFIX: &str = "tray-";
 
+/// What a greyed command item's id ends with: `tray-<index>-off`. GNOME's AppIndicator keeps an
+/// id's greyed state, so an item greyed and then enabled under one id stays greyed there; with an
+/// id of its own each way it is redrawn ([`action`] maps both).
+const OFF_SUFFIX: &str = "-off";
+
 /// The status line's id ([`TrayState::status`]): no index, so it does nothing ([`action`]).
 pub const STATUS_ID: &str = "tray-status";
 
@@ -70,6 +75,7 @@ pub fn display(s: &App) -> Shown {
             MenuItem::Command { title, id: command } => {
                 let title = text(s.def, title);
                 let enabled = s.kernel.commands.get(command).is_some_and(|c| c.is_enabled(s));
+                let id = if enabled { id } else { format!("{id}{OFF_SUFFIX}") };
                 let item = match state.checks.iter().find(|(c, _)| c == command) {
                     Some(&(_, checked)) => TrayItem::check(id, title, checked),
                     None => TrayItem::action(id, title),
@@ -174,9 +180,11 @@ pub fn items(def: &AppDef) -> Vec<TrayItem> {
         .collect()
 }
 
-/// What the menu item `id` ([`items`]) does; nothing for an id it didn't make.
+/// What the menu item `id` ([`items`], or its greyed `-off` id) does; nothing for an id it
+/// didn't make.
 pub fn action(config: &'static AppConfig, id: &str) -> Option<Action> {
-    let i: usize = id.strip_prefix(ID_PREFIX)?.parse().ok()?;
+    let index = id.strip_prefix(ID_PREFIX)?;
+    let i: usize = index.strip_suffix(OFF_SUFFIX).unwrap_or(index).parse().ok()?;
     match config.tray.as_ref()?.menu.get(i)? {
         MenuItem::Open { window, .. } => Some(Action::Open(window)),
         MenuItem::Command { id, .. } => Some(Action::Command(id)),

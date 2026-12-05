@@ -60,8 +60,10 @@
 //!   it, and elsewhere draws it white on a dark panel or taskbar, black on a light one
 //!   ([`tray_icon`]). Each `menu` item is exactly one of: `open` a window by label, run a
 //!   `command` of the shell or the app (not a plugin's: those aren't known before plugins
-//!   load), a `separator`, or `quit`. An item's text is its `title`, or a `titleKey` of the
-//!   app's own catalog that [`AppDef::tray_text`] gives in the current language. Clicking the
+//!   load), a `separator`, or `quit`; the menu needs a `quit` item, and every item a title with words. An
+//!   item's text is its `title`, or a `titleKey` of the app's own catalog that
+//!   [`AppDef::tray_text`] gives in the current language. A command item is greyed while its
+//!   command is disabled, under an id of its own (`tray-<i>-off`, for GNOME). Clicking the
 //!   icon opens the window; on macOS a right-click or Control-click shows the menu. With a tray, closing the window leaves the app running until its "Quit";
 //!   with `"create": false` too, it has no Dock icon while none of its windows is open
 //!   ([`dock`]). Launching it again while it runs opens the window, as clicking the icon does
@@ -112,7 +114,8 @@
 //! Every app also gets one test, `testing::check_scenes(&DEF, &[])`: its start and each scene
 //! mount, name every control, and come to rest with Reduce motion on (`scene_runtime` draws one
 //! as `--snap --scene` does), and one golden-image test, `testing::golden::goldens(&DEF, dir)`:
-//! each scene, dark and light, compared with the PNGs in `dir`.
+//! each scene, dark and light, compared with the PNGs in `dir`; and one that its binary's
+//! `--snap` of each scene writes nothing of the user's, `testing::golden::snap_writes_nothing`.
 
 #![forbid(unsafe_code)]
 
@@ -128,6 +131,9 @@ mod def_tests;
 pub mod dock;
 #[cfg(test)]
 mod dock_tests;
+pub mod instance;
+#[cfg(test)]
+mod instance_tests;
 pub mod kernel;
 pub mod keymap;
 pub mod launch;
@@ -159,6 +165,8 @@ pub mod tick;
 #[cfg(test)]
 mod tick_tests;
 pub mod tray;
+#[cfg(test)]
+mod tray_config_tests;
 pub mod tray_icon;
 #[cfg(test)]
 mod tray_icon_tests;
@@ -228,9 +236,10 @@ pub fn run(def: &'static AppDef) {
     if launch::hidden_arg(std::env::args().skip(1)) {
         plan = plan.hidden();
     }
-    // Keyed by the data folder's name, so a debug build (`-dev`) runs beside the installed app,
-    // as it has its own data. A second launch has handed over to the running app: done.
-    if plan.single_instance && !rune::single_instance(&orcflow_settings::app_dir_name(def.id(), cfg!(debug_assertions))) {
+    // Keyed by the data folder ([`instance::key`]), so a debug build (`-dev`) or a run on its own
+    // `ORCFLOW_DATA_DIR` runs beside the installed app, as it has its own data. A second launch
+    // has handed over to the running app: done.
+    if plan.single_instance && !rune::single_instance(&instance::current(def.id())) {
         return;
     }
     if plan.prewarm_gpu {

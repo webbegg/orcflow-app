@@ -80,6 +80,101 @@ pub fn goldens(def: &'static AppDef, dir: &Path) {
     run.finish();
 }
 
+/// Runs app binary `bin` (`env!("CARGO_BIN_EXE_<name>")`) with `--snap` for `def`'s start and
+/// each scene, under an empty `ORCFLOW_DATA_DIR`, and checks that each run drew its PNG and wrote
+/// nothing in that folder: a scripted run (CI, a golden, an agent) never touches a user's
+/// settings, plugins, placements or logs. An app's `tests/snap.rs` calls it once.
+///
+/// # Panics
+///
+/// Naming the run that failed, took over [`SNAP_SECS`], didn't draw, or left files (listed);
+/// without a GPU only when `ORCFLOW_REQUIRE_GPU=1` (it skips otherwise, as [`goldens`] do).
+pub fn snap_writes_nothing(def: &'static AppDef, bin: &str) {
+    if flag("ORCFLOW_SKIP_GOLDENS") {
+        eprintln!("snap check skipped: ORCFLOW_SKIP_GOLDENS=1");
+        return;
+    }
+    match shared_gpu() {
+        Ok(gpu) => drop(gpu),
+        Err(e) if flag("ORCFLOW_REQUIRE_GPU") => panic!("the snap check needs a GPU (ORCFLOW_REQUIRE_GPU=1): {e}"),
+        Err(e) => {
+            eprintln!("snap check skipped: no GPU adapter ({e})");
+            return;
+        }
+    }
+    let base = std::env::temp_dir().join(format!("orcflow-snap-{}-{}", def.id(), std::process::id()));
+    let (data, out) = (base.join("data"), base.join("out"));
+    let _ = std::fs::remove_dir_all(&base);
+    // Gone however the check ends, a failure's panic included.
+    let _cleanup = Cleanup(base.clone());
+    std::fs::create_dir_all(&data).expect("a temp data folder");
+    std::fs::create_dir_all(&out).expect("a temp output folder");
+    for scene in super::scenes_of(def) {
+        let name = scene.unwrap_or("start");
+        let png = out.join(format!("{name}.png"));
+        // Its stderr goes to a file: a pipe nobody reads while it runs could fill and stall it.
+        let stderr = out.join(format!("{name}.stderr"));
+        let mut cmd = std::process::Command::new(bin);
+        cmd.arg("--snap").arg(&png).env(orcflow_settings::DATA_DIR_ENV, &data);
+        cmd.stdout(std::process::Stdio::null()).stderr(std::fs::File::create(&stderr).expect("a temp stderr file"));
+        if let Some(scene) = scene {
+            cmd.args(["--scene", scene]);
+        }
+        let status = run_for(&mut cmd, SNAP_SECS).unwrap_or_else(|why| panic!("{bin} --snap ({name}): {why}"));
+        let said = std::fs::read_to_string(&stderr).unwrap_or_default();
+        assert!(status.success(), "{bin} --snap ({name}) failed: {status}\n{said}");
+        assert!(std::fs::metadata(&png).is_ok_and(|m| m.len() > 0), "{bin} --snap ({name}) drew no {}", png.display());
+        let left = files_in(&data);
+        assert!(left.is_empty(), "{bin} --snap ({name}) wrote into its data folder: {left:?}");
+    }
+}
+
+/// How long one `--snap` run may take before [`snap_writes_nothing`] stops it and fails.
+pub const SNAP_SECS: u64 = 60;
+
+/// Removes its folder when dropped.
+struct Cleanup(PathBuf);
+
+impl Drop for Cleanup {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Runs `cmd` to its end, or kills it after `secs`: a run that hangs fails the test rather than
+/// holding it forever (plain `cargo test` has no timeout).
+fn run_for(cmd: &mut std::process::Command, secs: u64) -> Result<std::process::ExitStatus, String> {
+    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(secs);
+    loop {
+        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+            return Ok(status);
+        }
+        if std::time::Instant::now() >= until {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!("still running after {secs}s: stopped"));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+/// Every file and folder under `dir`, as paths from it.
+fn files_in(dir: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let mut todo = vec![dir.to_owned()];
+    while let Some(at) = todo.pop() {
+        for entry in std::fs::read_dir(&at).into_iter().flatten().flatten() {
+            let path = entry.path();
+            found.push(path.strip_prefix(dir).unwrap_or(&path).to_owned());
+            if path.is_dir() {
+                todo.push(path);
+            }
+        }
+    }
+    found
+}
+
 /// One test's golden checks, holding the shared GPU until [`Goldens::finish`].
 pub struct Goldens {
     gpu: MutexGuard<'static, Gpu>,
