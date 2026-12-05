@@ -72,6 +72,20 @@ fn notify_route_a_plugins_post_names_the_plugin() {
     assert_eq!(unknown, rune_notify::Notification::new("orcflow-menubar-r1-4", "gone: Hi"), "its id when no name is known");
 }
 
+/// The words a plugin's post is labelled with: its name, cut short, and never one that passes
+/// for the app's (then its id).
+#[test]
+fn notify_route_a_plugins_label_cannot_pass_for_the_app() {
+    assert_eq!(toast::plugin_label("Menubar", "sync", "Sync Helper"), "Sync Helper");
+    assert_eq!(toast::plugin_label("Menubar", "sync", "  menubar "), "sync", "the app's name: its id instead");
+    assert_eq!(toast::plugin_label("Menubar", "sync", "Menubar: Security"), "sync", "starting as the app's: its id");
+    assert_eq!(toast::plugin_label("Menubar", "sync", ""), "sync");
+    let long = toast::plugin_label("Menubar", "sync", &"x".repeat(500));
+    assert_eq!(long.chars().count(), toast::PLUGIN_LABEL_MAX, "cut");
+    assert!(long.ends_with('…'));
+    assert_eq!(toast::plugin_label("Menubar", "sync", "Sync\nHelper"), "Sync Helper", "one line");
+}
+
 /// End to end: a plugin's toast, shown with every window closed, is posted under its name.
 #[test]
 fn notify_route_a_plugins_toast_reaches_the_system_named() {

@@ -90,17 +90,22 @@ fn pausing_from_its_tray_says_so_in_a_notification() {
     toast::take_posted();
     rt.update(|s, tx| assert!(apply(s, tx, "menubar.pause")));
     rt.update(|s, tx| assert!(apply(s, tx, "menubar.pause")));
-    let posted: Vec<_> = toast::take_posted().iter().map(|n| format!("{n:?}")).collect();
-    assert_eq!(posted.len(), 2, "{posted:?}");
-    assert!(posted[0].contains("\"Menubar is paused\"") && posted[1].contains("\"Menubar is running again\""), "{posted:?}");
-    let said: Vec<_> = toast::history(&rt.state).iter().map(|p| p.title.clone()).collect();
+    let history = toast::history(&rt.state);
+    let said: Vec<_> = history.iter().map(|p| p.title.as_str()).collect();
     assert_eq!(said, ["Menubar is running again", "Menubar is paused"]);
+    let posted = |p: &toast::Past| toast::system_notification(DEF.id(), toast::run_token(), p.id, &toast::Notice::new(p.title.clone()), None);
+    assert_eq!(toast::take_posted(), [posted(&history[1]), posted(&history[0])], "both reached the system");
 
     rt.update(|s, _| s.main_open = true);
     click(&mut rt, "settings-nav-menubar");
     click(&mut rt, "setting-menubar-paused-switch");
     assert!(paused(&rt), "the switch paused it");
     assert_eq!(toast::history(&rt.state).len(), 2, "without a toast: the switch shows it");
+
+    // From the palette with the window open: a toast in the window, not the system's.
+    rt.update(|s, tx| assert!(orcflow_shell::commands::run(s, "menubar.pause", tx)));
+    assert_eq!(toast::history(&rt.state)[0].title, "Menubar is running again");
+    assert!(toast::take_posted().is_empty(), "a window is open");
 }
 
 /// Its tray's words are its own catalog's (`locales/app/en.json`), so they follow the Language

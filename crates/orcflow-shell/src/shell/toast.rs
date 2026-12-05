@@ -193,6 +193,22 @@ pub fn system_notification(app_id: &str, run: &str, id: u64, n: &Notice, plugin_
     rune_notify::Notification::new(format!("{app_id}-{run}-{id}"), title).body(n.body.clone())
 }
 
+/// How long a plugin's label on a system notification may be, in characters.
+pub const PLUGIN_LABEL_MAX: usize = 32;
+
+/// What a plugin's post is labelled with: its manifest `name` on one line, cut to
+/// [`PLUGIN_LABEL_MAX`], or its `id` when the name is empty or would pass for the app's own
+/// (`app_name`, or one starting with it).
+pub fn plugin_label(app_name: &str, id: &str, name: &str) -> String {
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    let passes = name.to_lowercase().starts_with(&app_name.trim().to_lowercase());
+    let label = if name.is_empty() || passes { id.to_owned() } else { name };
+    if label.chars().count() <= PLUGIN_LABEL_MAX {
+        return label;
+    }
+    label.chars().take(PLUGIN_LABEL_MAX - 1).chain(std::iter::once('…')).collect()
+}
+
 /// Who the app's notifications come from: its id and name (Linux shows the name as the sender).
 pub fn identity(def: &AppDef) -> rune_notify::Identity {
     rune_notify::Identity::new(def.id(), def.name())
@@ -359,7 +375,8 @@ pub fn show(s: &mut App, notice: Notice) -> u64 {
     let route = route(crate::dock::open_windows(s), !s.system_notices);
     let def = s.def;
     let app_id = def.id();
-    let plugin_name = notice.plugin.as_deref().and_then(|id| s.plugins.get(id)).map(|p| p.plugin.manifest.name.clone());
+    let plugin_name =
+        notice.plugin.as_deref().map(|id| plugin_label(def.name(), id, s.plugins.get(id).map_or("", |p| p.plugin.manifest.name.as_str())));
     let t = s.kernel.slots.get_mut(&TOASTS);
     let id = t.next_id;
     t.next_id += 1;
