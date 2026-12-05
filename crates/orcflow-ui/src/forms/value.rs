@@ -91,7 +91,8 @@ impl QuietSelect {
         self
     }
 
-    /// An option chosen, by its index in `options`.
+    /// An option chosen, by its index in `options`. The select tells options apart by their
+    /// label, so give each a label of its own: of two alike, the first's index is reported.
     pub fn on_pick<S: 'static>(mut self, f: impl Fn(&mut S, usize, &mut Tx) + 'static) -> Self {
         let options = self.options.clone();
         let f = Rc::new(f);

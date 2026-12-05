@@ -71,7 +71,7 @@ pub fn page_view(_: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El
         t,
         "inputs",
         "Inputs",
-        "Text, numbers and fields: a label above, help or an error below, in a line that is always there so nothing moves when an error appears.",
+        "Text, numbers and fields: a label above, help or an error below, in a line that is always there so nothing moves when a short error appears.",
         vec![
             section(t, "section-text", "Text", text),
             section(t, "section-long", "Long text", long),

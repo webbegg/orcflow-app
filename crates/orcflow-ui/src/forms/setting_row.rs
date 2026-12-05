@@ -381,6 +381,18 @@ mod tests {
     }
 
     #[test]
+    fn forms_toggle_row_is_reached_and_pressed_by_keyboard() {
+        use rune::{Key, KeyEvent, Mods};
+        let mut rt = mount(both()[0], toggles);
+        for key in [Key::Tab, Key::Text(" ".into())] {
+            rt.key(KeyEvent { key, mods: Mods::default() });
+            rt.frame(0.0);
+        }
+        assert!(info(&rt, "on").focused, "the row, not its hidden switch, is the Tab stop");
+        assert_eq!(rt.state.log, ["off"], "Space toggles it, with the new value");
+    }
+
+    #[test]
     fn forms_toggle_row_shows_no_fill_under_the_pointer() {
         let t = both()[0];
         let mut rt = mount(t, toggles);

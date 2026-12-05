@@ -108,7 +108,7 @@ impl RenameState {
             return Outcome::Idle;
         };
         let next = self.draft.text.trim();
-        let outcome = if next.is_empty() || next == from { Outcome::Restored } else { Outcome::Committed(next.to_owned()) };
+        let outcome = if next.is_empty() || next == from.trim() { Outcome::Restored } else { Outcome::Committed(next.to_owned()) };
         self.draft = TextEdit::default();
         outcome
     }
@@ -467,6 +467,28 @@ mod tests {
         key(&mut rt, Key::Escape);
         assert_eq!(rt.state.log, ["start", "cancel"]);
         assert_eq!((rt.state.name.as_str(), rt.state.rename.is_editing()), (TITLE, false));
+    }
+
+    #[test]
+    fn forms_rename_a_blur_after_enter_or_escape_does_nothing_more() {
+        for end in [Key::Enter, Key::Escape] {
+            let mut rt = editing_app(both()[0]);
+            rt.paste("Roadmap");
+            rt.frame(0.0);
+            key(&mut rt, end.clone());
+            let after = rt.state.log.clone();
+            rt.update(|_, tx| tx.blur());
+            rt.frame(0.0);
+            assert_eq!(rt.state.log, after, "{end:?}: the blur that follows ends nothing again");
+            assert_eq!(after.len(), 2, "{after:?}");
+        }
+    }
+
+    #[test]
+    fn forms_rename_an_unchanged_title_with_edge_spaces_restores() {
+        let mut s = RenameState::new();
+        s.start("Plan ");
+        assert_eq!(s.commit(), Outcome::Restored, "the draft is the title, trimmed or not");
     }
 
     #[test]

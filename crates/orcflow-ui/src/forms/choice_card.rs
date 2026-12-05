@@ -204,7 +204,17 @@ impl ChoiceCards {
 
     pub fn build(self, _t: Theme) -> El {
         // Room above and beside the cards for the badge that sticks out of the first row's corners.
-        row().key("choice-cards").role("radiogroup").label(self.name).flex_wrap().gap(SPACE.md).pt(BADGE_OUT).pr(BADGE_OUT).children(self.cards)
+        // One Tab stop: Tab lands on the chosen card, and the arrows move between the cards.
+        row()
+            .key("choice-cards")
+            .role("radiogroup")
+            .focus_group()
+            .label(self.name)
+            .flex_wrap()
+            .gap(SPACE.md)
+            .pt(BADGE_OUT)
+            .pr(BADGE_OUT)
+            .children(self.cards)
     }
 }
 
@@ -279,6 +289,26 @@ mod tests {
         let off = crate::elements::testing::inside(&rt, "sidebar", "picture");
         assert_eq!((on.opacity, off.opacity), (1.0, PICTURE_REST_OPACITY));
         assert!(on.rect[1] >= info(&rt, "tabs").rect[1] + PICTURE_INSET);
+    }
+
+    #[test]
+    fn forms_choice_cards_are_one_tab_stop_landing_on_the_chosen_card() {
+        use rune::{Key, KeyEvent, Mods};
+        let mut rt = mount(both()[0], view);
+        let focused = |rt: &rune::Runtime<Mounted>| rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key);
+        let press = |rt: &mut rune::Runtime<Mounted>, key: Key| {
+            rt.key(KeyEvent { key, mods: Mods::default() });
+            rt.frame(0.0);
+        };
+        let chosen = ["tabs", "sidebar"].into_iter().find(|k| states(&rt, k).contains("\"checked\""));
+        press(&mut rt, Key::Tab);
+        assert_eq!(focused(&rt).as_deref(), chosen, "Tab lands on the chosen card");
+        // The group is the window's only stop, so a second Tab wraps back to the chosen card,
+        // never to the other one.
+        press(&mut rt, Key::Tab);
+        assert_eq!(focused(&rt).as_deref(), chosen, "the other card is no Tab stop of its own");
+        press(&mut rt, Key::Right);
+        assert_eq!(focused(&rt).as_deref(), Some("sidebar"), "the arrows move between the cards");
     }
 
     #[test]

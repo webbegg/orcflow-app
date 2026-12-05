@@ -1,7 +1,9 @@
 //! FormField: a label above any control, and a line below it for its help or its error.
 //!
-//! The line below is always there, one line tall, so a field doesn't push the form down when an
-//! error appears or goes away. An error takes the help's place, in the danger ink with a mark.
+//! The line below is always there, at least one line tall, so a field doesn't push the form down
+//! when a short error appears or goes away. Keep help and errors to one line at the field's width:
+//! a longer one wraps rather than hide what is wrong, and then the form below moves. An error
+//! takes the help's place, in the danger ink with a mark.
 //!
 //! The field names the group around its control and tells assistive technology the help or the
 //! error. Give a kit control its red edge yourself: `TextInput::new(&edit).invalid(error.is_some())`.
