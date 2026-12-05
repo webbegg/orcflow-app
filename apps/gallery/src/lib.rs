@@ -9,6 +9,7 @@
 
 #![forbid(unsafe_code)]
 
+mod elements;
 mod foundations;
 mod page;
 
@@ -35,6 +36,10 @@ pub const VIEWS: &[View] = &[
     View { id: "space", title: || "Spacing & radius", render: foundations::space },
     View { id: "elevation", title: || "Elevation", render: foundations::elevation },
     View { id: "motion", title: || "Motion", render: foundations::motion },
+    View { id: "buttons", title: || "Buttons & links", render: elements::buttons::page_view },
+    View { id: "status", title: || "Tags & status", render: elements::status::page_view },
+    View { id: "keys", title: || "Keys", render: elements::keys::page_view },
+    View { id: "identity", title: || "Avatars & chips", render: elements::identity::page_view },
 ];
 
 /// A scene per page but the first, which the start draws.
@@ -43,4 +48,8 @@ pub const SCENES: &[Scene] = &[
     ("space", |s| views::open(s, "space")),
     ("elevation", |s| views::open(s, "elevation")),
     ("motion", |s| views::open(s, "motion")),
+    ("buttons", |s| views::open(s, "buttons")),
+    ("status", |s| views::open(s, "status")),
+    ("keys", |s| views::open(s, "keys")),
+    ("identity", |s| views::open(s, "identity")),
 ];
