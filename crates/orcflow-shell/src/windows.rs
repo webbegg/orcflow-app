@@ -36,12 +36,8 @@ pub fn spec(s_settings: &orcflow_settings::Settings, def: &'static crate::AppDef
         .on_key(crate::shell::keys::on_key)
         .on_key_capture(crate::shell::keys::on_key_capture)
         .on_focus(on_focus_settings)
-        .on_close(on_close_settings)
-        .color_scheme(crate::settings::color_scheme(s_settings.scheme));
-    Some(match crate::shell::chrome::launch_titlebar(s_settings) {
-        Some(bar) => spec.titlebar(bar).chrome(crate::shell::chrome::LAUNCH_CHROME),
-        None => spec,
-    })
+        .on_close(on_close_settings);
+    Some(crate::shell::chrome::opening(spec, s_settings))
 }
 
 /// Opens the settings window, or brings it to the front when it is open. Nothing without one.

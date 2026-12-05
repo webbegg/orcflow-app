@@ -21,7 +21,7 @@
 use std::cell::Cell;
 
 use orcflow_ui::palette::Pal;
-use rune::{Chrome, ChromeInsets, Color, Titlebar};
+use rune::{Chrome, ChromeInsets, Color, ColorScheme, Titlebar};
 
 /// The titlebar the window declares: 44 pt on Windows and Linux, the sidebar header's 48 on macOS.
 pub const TITLEBAR_H: f32 = if cfg!(any(target_os = "windows", target_os = "linux")) { 44.0 } else { 48.0 };
@@ -72,6 +72,50 @@ pub fn launch_titlebar(settings: &orcflow_settings::Settings) -> Option<Titlebar
 /// macOS: only `.window_drag()` regions move the window, so the sidebar header's controls keep
 /// their presses. Other platforms ignore it.
 pub const LAUNCH_CHROME: Chrome = Chrome { full_size_content: true, traffic_lights: None, drag_regions: true };
+
+/// A window about to open, as `rune::App` (the main window) and `rune::SharedWindowSpec` (the
+/// settings window) take what [`opening`] decides. Rune reads none of it back, so a test can
+/// stand in for them.
+pub(crate) trait Opening: Sized {
+    fn color_scheme(self, scheme: ColorScheme) -> Self;
+    fn titlebar(self, bar: Titlebar) -> Self;
+    fn chrome(self, chrome: Chrome) -> Self;
+}
+
+impl Opening for rune::App<crate::App> {
+    fn color_scheme(self, scheme: ColorScheme) -> Self {
+        rune::App::color_scheme(self, scheme)
+    }
+    fn titlebar(self, bar: Titlebar) -> Self {
+        rune::App::titlebar(self, bar)
+    }
+    fn chrome(self, chrome: Chrome) -> Self {
+        rune::App::chrome(self, chrome)
+    }
+}
+
+impl Opening for rune::SharedWindowSpec<crate::App> {
+    fn color_scheme(self, scheme: ColorScheme) -> Self {
+        rune::SharedWindowSpec::color_scheme(self, scheme)
+    }
+    fn titlebar(self, bar: Titlebar) -> Self {
+        rune::SharedWindowSpec::titlebar(self, bar)
+    }
+    fn chrome(self, chrome: Chrome) -> Self {
+        rune::SharedWindowSpec::chrome(self, chrome)
+    }
+}
+
+/// `window` as the saved `settings` open it, decided before Rune makes it: in their light or
+/// dark, not the OS's for a frame first, and with the app's own titlebar ([`launch_titlebar`])
+/// unless the user keeps the system's.
+pub(crate) fn opening<W: Opening>(window: W, settings: &orcflow_settings::Settings) -> W {
+    let window = window.color_scheme(crate::settings::color_scheme(settings.scheme));
+    match launch_titlebar(settings) {
+        Some(bar) => window.titlebar(bar).chrome(LAUNCH_CHROME),
+        None => window,
+    }
+}
 
 /// Notes the chrome for this frame's view, at the app's `zoom`.
 pub fn set_chrome(insets: ChromeInsets, zoom: f32) {
