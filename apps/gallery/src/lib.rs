@@ -1,0 +1,46 @@
+//! Gallery: the UI library's storybook. Each sidebar view is one page of `orcflow-ui`
+//! (foundations first, then a page per component category as they land), and each page is a
+//! `--snap` scene, so its golden images in light and dark show every change to what it draws.
+//!
+//! `cargo run -p orcflow-gallery` opens it; `--snap out.png --scene NAME` draws one page.
+//!
+//! A page shows the library's pieces as an app would use them: built from a
+//! [`Theme`](orcflow_ui::foundations::Theme), with no colour or size of its own.
+
+#![forbid(unsafe_code)]
+
+mod foundations;
+mod page;
+
+use orcflow_shell::{AppDef, Config, Scene, View, views};
+
+/// Gallery.
+pub static DEF: AppDef = AppDef {
+    config: Config::new(include_str!("../orcflow.json")),
+    version: env!("CARGO_PKG_VERSION"),
+    scenes: SCENES,
+    bundled: Vec::new,
+    features: &[],
+    views: VIEWS,
+    settings_pages: &[],
+    set_locale: None,
+    tray_icon: None,
+    tray_state: None,
+};
+
+/// One view per page, in the order the sidebar lists them; the first is open at launch.
+pub const VIEWS: &[View] = &[
+    View { id: "colors", title: || "Colours", render: foundations::colors },
+    View { id: "type", title: || "Typography", render: foundations::typography },
+    View { id: "space", title: || "Spacing & radius", render: foundations::space },
+    View { id: "elevation", title: || "Elevation", render: foundations::elevation },
+    View { id: "motion", title: || "Motion", render: foundations::motion },
+];
+
+/// A scene per page but the first, which the start draws.
+pub const SCENES: &[Scene] = &[
+    ("type", |s| views::open(s, "type")),
+    ("space", |s| views::open(s, "space")),
+    ("elevation", |s| views::open(s, "elevation")),
+    ("motion", |s| views::open(s, "motion")),
+];

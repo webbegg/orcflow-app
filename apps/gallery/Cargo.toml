@@ -1,0 +1,22 @@
+[package]
+name = "orcflow-gallery"
+description = "The UI library's gallery: every foundation and component of orcflow-ui, in light and dark"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "gallery"
+path = "src/main.rs"
+
+[dependencies]
+orcflow-shell = { path = "../../crates/orcflow-shell" }
+orcflow-ui = { path = "../../crates/orcflow-ui" }
+rune.workspace = true
+
+[dev-dependencies]
+orcflow-shell = { path = "../../crates/orcflow-shell", features = ["testing"] }
+
+[lints]
+workspace = true
