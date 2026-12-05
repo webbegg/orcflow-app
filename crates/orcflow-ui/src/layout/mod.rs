@@ -22,5 +22,14 @@ pub mod resize;
 pub mod scroll_area;
 pub mod split;
 
+pub use app_shell::AppShell;
+pub use dock::BottomDock;
+pub use fold_card::FoldCard;
+pub use master_detail::MasterDetail;
+pub use page::{Page, PageHeader, Section};
+pub use resize::{HandleAxis, Resize, ResizeEvent, ResizeHandle, Side};
+pub use scroll_area::ScrollArea;
+pub use split::split_pane;
+
 pub use rune_kit::shell::{PaneMotion, PaneState, SidebarPeek, SidebarToggle, SplitAxis, SplitPane, SplitView, Toolbar, WindowTitlebar};
 pub use rune_kit::{Accordion, AccordionItem, Card, Collapsible};
