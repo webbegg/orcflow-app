@@ -2,9 +2,12 @@
 
 use orcflow_i18n::t;
 use orcflow_ui::focus::FocusExt as _;
+use orcflow_ui::foundations::Theme;
+use orcflow_ui::layout::resize::ResizeHandle;
 use orcflow_ui::palette::Pal;
+use orcflow_ui::scroller::{Bar, scroller};
 use orcflow_ui::style::{HOVER_FADE, INSTANT, UI, UI_MED};
-use rune::{Color, Cursor, Drag, El, Phase, Spring, Tx, col, el, icon, row, text};
+use rune::{Color, El, Spring, Tx, col, el, icon, row, text};
 use rune_theme_opencode::icons as ic;
 
 use super::chrome::chrome;
@@ -15,44 +18,16 @@ pub const SIDEBAR_MIN: f32 = 136.0;
 pub const SIDEBAR_MAX: f32 = 640.0;
 /// The sidebar header's line, where the traffic lights and the toggle sit (no titlebar row).
 pub const HEADER_H: f32 = 48.0;
-/// Room past the sidebar's edge for the resize handle.
-const GAP_ROOM: f32 = 8.0;
 const INSET_END: f32 = 8.0;
 pub const SPRING: Spring = Spring::new(0.3, 0.0);
 
-/// The sidebar edge's drag: idle, pressed at a width, or dragging from that width.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub enum Resize {
-    #[default]
-    Idle,
-    Pressed(f32),
-    Dragging(f32),
-}
-
-pub enum ResizeEvent {
-    Press(f32),
-    Move(f32),
-    Release,
-    Cancel,
-}
+/// The sidebar edge's drag: the library's resize machine ([`orcflow_ui::layout::resize`]).
+pub use orcflow_ui::layout::resize::{Resize, ResizeEvent};
 
 /// One step of the resize gesture; returns the new width when it changes. Widths clamp to
 /// `SIDEBAR_MIN..=SIDEBAR_MAX`; a cancel restores the width the drag started from.
 pub fn resize_step(state: &mut Resize, event: ResizeEvent) -> Option<f32> {
-    match (*state, event) {
-        (Resize::Idle, ResizeEvent::Press(w)) => *state = Resize::Pressed(w),
-        (Resize::Pressed(from) | Resize::Dragging(from), ResizeEvent::Move(dx)) if dx != 0.0 || matches!(*state, Resize::Dragging(_)) => {
-            *state = Resize::Dragging(from);
-            return Some((from + dx).clamp(SIDEBAR_MIN, SIDEBAR_MAX));
-        }
-        (Resize::Dragging(from), ResizeEvent::Cancel) => {
-            *state = Resize::Idle;
-            return Some(from);
-        }
-        (_, ResizeEvent::Cancel | ResizeEvent::Release) => *state = Resize::Idle,
-        _ => {}
-    }
-    None
+    state.step(event, SIDEBAR_MIN..=SIDEBAR_MAX)
 }
 
 /// The sidebar: its width animates to 0 when closed, while the content keeps its width and
@@ -64,16 +39,16 @@ pub fn sidebar(s: &App, p: &Pal) -> El {
         // Room for the traffic lights, then the toggle at the trailing end; the line drags the window.
         row().key("sidebar-header").w_full().h(HEADER_H).window_drag()
     });
-    let content = col().key("sidebar-content").w(w).h_full().pt(if header.is_some() { 0.0 } else { chrome().top() }).children(header).child(
-        col()
-            .key("sidebar-body")
-            .w_full()
-            .grow(1.0)
-            .padding(8.0)
-            .gap(2.0)
-            .child(text(s.def.name()).font(UI_MED).color(p.text).ml(8.0).h(28.0))
-            .children(views(s, p)),
-    );
+    // The list scrolls when there are more views than the window is tall.
+    let body = col()
+        .key("sidebar-body")
+        .w_full()
+        .padding(8.0)
+        .gap(2.0)
+        .child(text(s.def.name()).font(UI_MED).color(p.text).ml(8.0).h(28.0))
+        .children(views(s, p));
+    let body = scroller("sidebar-scroll").bar(Bar::ScrollView).build::<App>(p, col().w_full().grow(1.0).min_h(0.0), body);
+    let content = col().key("sidebar-content").w(w).h_full().pt(if header.is_some() { 0.0 } else { chrome().top() }).children(header).child(body);
     let aside = col()
         .key("sidebar")
         .role("navigation")
@@ -118,25 +93,16 @@ fn views(s: &App, p: &Pal) -> Option<El> {
     Some(col().key("sidebar-views").role("tablist").focus_group().gap(2.0).children(views.iter().map(row_of)))
 }
 
-/// The 8 pt draggable edge right of the sidebar, invisible at rest.
-pub fn resize_handle(w: f32) -> El {
-    el().key("sidebar-resize").absolute(w - GAP_ROOM / 2.0, chrome().row_h).w(GAP_ROOM).h_full().cursor(Cursor::ResizeColumn).on_drag(
-        |s: &mut App, d: &mut Drag, tx: &mut Tx| {
-            tx.instant();
-            let event = match d.phase {
-                Phase::Down => ResizeEvent::Press(*s.sidebar_w),
-                Phase::Move => {
-                    let rtl = orcflow_i18n::direction() == orcflow_i18n::Direction::Rtl;
-                    ResizeEvent::Move(if rtl { -d.dx } else { d.dx })
-                }
-                Phase::Up if d.cancelled() => ResizeEvent::Cancel,
-                Phase::Up => ResizeEvent::Release,
-            };
-            if let Some(width) = resize_step(&mut s.sidebar_drag, event) {
-                *s.sidebar_w = width;
-            }
-        },
-    )
+/// The 8 pt draggable edge right of the sidebar, invisible at rest, below the titlebar row; a
+/// double-click puts the sidebar back to its default width.
+pub fn resize_handle(p: &Pal, w: f32) -> El {
+    ResizeHandle::new("sidebar-resize", w)
+        .range(SIDEBAR_MIN, SIDEBAR_MAX)
+        .default_width(SIDEBAR_W)
+        .inset_start(chrome().row_h)
+        .width(w)
+        .state(|s: &mut App| (&mut s.sidebar_drag, &mut *s.sidebar_w))
+        .build(Theme::new(p, 1.0))
 }
 
 /// The toggle: the open glyph or the closed one, cross-fading.

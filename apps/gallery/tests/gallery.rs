@@ -32,6 +32,27 @@ fn gallery_opens_on_colours_and_every_view_draws_its_page() {
     }
 }
 
+/// More pages than the window is tall: the sidebar's list scrolls, so the last page is reachable.
+#[test]
+fn gallery_sidebar_scrolls_to_its_last_page() {
+    let mut rt = runtime_for(App::new(&DEF), true);
+    let last = format!("sidebar-view-{}", VIEWS.last().unwrap().id);
+    let rect = |rt: &rune::Runtime<App>| rt.elements().into_iter().find(|e| e.key.as_deref() == Some(last.as_str())).unwrap().rect;
+    let window = DEF.window().size().1;
+    let before = rect(&rt);
+    assert!(before[1] + before[3] > window, "the list runs past the window: {before:?} in {window}");
+    let side = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("sidebar")).unwrap().rect;
+    for _ in 0..20 {
+        rt.wheel(side[0] + side[2] / 2.0, window / 2.0, -120.0);
+        rt.frame(1.0 / 60.0);
+    }
+    for _ in 0..120 {
+        rt.frame(1.0 / 60.0);
+    }
+    let after = rect(&rt);
+    assert!(after[1] + after[3] <= window, "scrolled into sight: {after:?} in {window}");
+}
+
 /// Every page draws the same elements each time it is drawn. A control keyed from a state made
 /// fresh each frame (a kit date or time field without its own `.key(..)`) is replaced on every
 /// rebuild, so it loses its hover, the cursor flickers, and the page never comes to rest.

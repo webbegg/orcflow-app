@@ -1,17 +1,19 @@
 //! The screen: the page rail on the leading side, the current page scrolling beside it.
 //!
 //! ```text
-//! row "settings"
-//!  ├ col "settings-rail"     240 pt: title, search field, then one tab per page, or the
+//! MasterDetail "settings" (orcflow_ui::layout), without its rule
+//!  ├ col "settings-rail"     240 pt (its list): title, search field, then one tab per page, or the
 //!  │                         search's results while it holds a query; on Linux, an app with a
 //!  │                         tray ends it with "settings-quit" ([`crate::quit::rail_row`])
-//!  └ scroller "settings-scroll"
+//!  └ scroller "settings-scroll" (its detail, a region named by the page)
 //!     └ col (max 640 pt, centred)
 //!        └ the page: "settings-general" | "settings-appearance" | "settings-notifications" |
 //!                     "settings-shortcuts" | "settings-plugins" | "settings-about"
 //! ```
 
 use orcflow_i18n::t;
+use orcflow_ui::foundations::Theme;
+use orcflow_ui::layout::master_detail::MasterDetail;
 use orcflow_ui::palette::Pal;
 use orcflow_ui::scroller::scroller;
 use orcflow_ui::style::{HOVER_FADE, UI, UI_MED, UI_SMALL};
@@ -45,7 +47,7 @@ fn app_page(s: &App, id: &str) -> Option<&'static crate::SettingsPage> {
 }
 
 /// The settings screen, filling the main panel. Open selects' lists go into `layer`.
-pub fn screen(s: &App, p: &Pal, _cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
+pub fn screen(s: &App, p: &Pal, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
     let current = state(s).page;
     super::search::drawing(s);
     let body = match current {
@@ -68,8 +70,18 @@ pub fn screen(s: &App, p: &Pal, _cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
         _ => body,
     };
     let content = row().w_full().justify_center().px(32.0).child(col().w_full().max_w(CONTENT_MAX).child(body));
-    let scroll = scroller("settings-scroll").build::<App>(p, col().grow(1.0).h_full().min_w(0.0), content);
-    row().key("settings").role("region").label(t!("settings.title")).w_full().h_full().child(rail(s, p, current)).child(scroll)
+    let scroll = scroller("settings-scroll").build::<App>(p, col().w_full().grow(1.0).min_h(0.0), content);
+    // The rail and the page share one surface, so no rule divides them.
+    MasterDetail::new("settings")
+        .list(rail(s, p, current))
+        .list_width(RAIL_W)
+        .list_scrolls(false)
+        .rule(false)
+        .detail(scroll)
+        .detail_label(page_label(s, current))
+        .build::<App>(Theme::of(p, cx))
+        .role("region")
+        .label(t!("settings.title"))
 }
 
 /// The shell's pages with the app's own before About, then the ones plugins added under their

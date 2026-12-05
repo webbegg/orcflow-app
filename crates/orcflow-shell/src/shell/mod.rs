@@ -139,7 +139,7 @@ fn shell(s: &App, p: &Pal, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
         None => window = window.child(sidebar::floating_toggle(p, open, w)),
     }
     if open {
-        window = window.child(sidebar::resize_handle(w));
+        window = window.child(sidebar::resize_handle(p, w));
     }
     window
 }

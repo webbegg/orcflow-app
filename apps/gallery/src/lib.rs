@@ -13,6 +13,7 @@ mod elements;
 mod feedback;
 mod forms;
 mod foundations;
+mod layout;
 mod overlay;
 mod page;
 
@@ -56,6 +57,9 @@ pub const VIEWS: &[View] = &[
     View { id: "dialogs", title: || "Dialogs & confirms", render: overlay::dialogs::page_view },
     View { id: "menus", title: || "Menus & popovers", render: overlay::menus::page_view },
     View { id: "command-palette", title: || "Command palette", render: overlay::palette::page_view },
+    View { id: "pages", title: || "Pages & sections", render: layout::pages::page_view },
+    View { id: "panes", title: || "Panes & docks", render: layout::panes::page_view },
+    View { id: "details", title: || "Lists & details", render: layout::details::page_view },
 ];
 
 /// A scene per page but the first, which the start draws.
@@ -80,4 +84,7 @@ pub const SCENES: &[Scene] = &[
     ("dialogs", |s| views::open(s, "dialogs")),
     ("menus", |s| views::open(s, "menus")),
     ("command-palette", |s| views::open(s, "command-palette")),
+    ("pages", |s| views::open(s, "pages")),
+    ("panes", |s| views::open(s, "panes")),
+    ("details", |s| views::open(s, "details")),
 ];

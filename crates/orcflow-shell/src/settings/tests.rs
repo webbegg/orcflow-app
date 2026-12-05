@@ -27,6 +27,20 @@ fn mod_comma_opens_settings_on_general_and_escape_returns_to_the_app() {
     assert!(rt.state.kernel.overlays.is_empty());
 }
 
+/// The screen is the library's MasterDetail: the 240 pt rail as its list, the page beside it as
+/// its detail, which reads as a region named by the page, with no rule between them.
+#[test]
+fn the_settings_screen_is_the_librarys_master_detail() {
+    let mut rt = runtime();
+    open_settings(&mut rt);
+    let find = |key: &str| rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).unwrap_or_else(|| panic!("{key}"));
+    let (list, rail, detail) = (find("settings-list"), find("settings-rail"), find("settings-detail"));
+    assert_eq!((list.rect[2], rail.rect), (240.0, list.rect));
+    assert_eq!(detail.rect[0], list.rect[0] + list.rect[2], "the page starts where the rail ends");
+    assert_eq!((detail.role, detail.label.as_deref()), ("region", Some("General")));
+    assert!(!shown(&rt, "settings-rule"));
+}
+
 #[test]
 fn mod_comma_also_closes_settings() {
     let mut rt = runtime();

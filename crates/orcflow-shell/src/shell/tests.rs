@@ -268,6 +268,24 @@ fn dragging_the_sidebar_edge_resizes_it() {
     assert_eq!(rt.state.sidebar_drag, Resize::Idle);
 }
 
+/// The edge is the library's ResizeHandle: a named separator, and a double-click puts the
+/// sidebar back to its default width.
+#[test]
+fn the_sidebar_edge_is_a_named_separator_a_double_click_resets() {
+    let mut rt = runtime();
+    let edge = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("sidebar-resize")).expect("resize handle");
+    assert_eq!((edge.role, edge.label.as_deref()), ("separator", Some("Resize")));
+    rt.update(|s, _| *s.sidebar_w = 300.0);
+    settle(&mut rt);
+    let (x, y) = rt.find("sidebar-resize").expect("resize handle");
+    for _ in 0..2 {
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+    }
+    settle(&mut rt);
+    assert_eq!(*rt.state.sidebar_w, SIDEBAR_W);
+}
+
 // --- zoom ---------------------------------------------------------------------------------
 
 #[test]
