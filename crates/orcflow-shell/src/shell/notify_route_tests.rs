@@ -24,7 +24,7 @@ fn notify_route_never_goes_to_the_system_headless() {
 /// toast nor a later run's replaces it, its title and its body.
 #[test]
 fn notify_route_posts_the_title_and_body_under_the_apps_id() {
-    let n = toast::system_notification("orcflow-menubar", "r1", 7, &Notice::new("Paused").body("Back in 5 minutes").kind(Kind::Info));
+    let n = toast::system_notification("orcflow-menubar", "r1", 7, &Notice::new("Paused").body("Back in 5 minutes").kind(Kind::Info), None);
     assert_eq!(n, rune_notify::Notification::new("orcflow-menubar-r1-7", "Paused").body("Back in 5 minutes"));
     assert!(!toast::run_token().is_empty() && toast::run_token() == toast::run_token(), "one token for the run");
 }
@@ -57,9 +57,80 @@ fn notify_route_show_posts_with_no_window_and_always_keeps_the_history() {
 #[test]
 fn notify_route_a_burst_queues_a_bounded_number_of_posts() {
     let (tx, rx) = toast::post_queue();
-    let taken = (0..100).filter(|i| toast::enqueue(&tx, rune_notify::Notification::new(i.to_string(), "x"))).count();
+    let taken = (0..100).filter(|i| toast::enqueue(&tx, rune_notify::Notification::new(i.to_string(), "x")) == toast::Queued::Taken).count();
     assert_eq!(taken, toast::POST_QUEUE);
     assert_eq!(rx.try_iter().count(), toast::POST_QUEUE);
+}
+
+/// A plugin's toast that reaches the system says whose it is: the system shows it as the app's,
+/// and a plugin's words could pass for the app's own.
+#[test]
+fn notify_route_a_plugins_post_names_the_plugin() {
+    let n = toast::system_notification("orcflow-menubar", "r1", 3, &Notice::new("Synced").body("3 files").plugin("sync"), Some("Sync Helper"));
+    assert_eq!(n, rune_notify::Notification::new("orcflow-menubar-r1-3", "Sync Helper: Synced").body("3 files"), "its name, not its id");
+    let unknown = toast::system_notification("orcflow-menubar", "r1", 4, &Notice::new("Hi").plugin("gone"), None);
+    assert_eq!(unknown, rune_notify::Notification::new("orcflow-menubar-r1-4", "gone: Hi"), "its id when no name is known");
+}
+
+/// End to end: a plugin's toast, shown with every window closed, is posted under its name.
+#[test]
+fn notify_route_a_plugins_toast_reaches_the_system_named() {
+    let hello = orcflow_plugin::Plugin::from_files(
+        orcflow_plugin::Tier::Bundled,
+        [
+            ("plugin.json", r#"{"id":"hello","name":"Hello There","version":"1.0.0"}"#),
+            ("init.js", r#"module.exports = { activate(ctx) { ctx.AddCommand({ id: "hello.greet", title: "Greet", run() { ctx.Toast("Hi", "from JS"); } }); } };"#),
+        ],
+    )
+    .unwrap();
+    let mut rt = crate::testing::runtime_with(App::with_plugins(vec![hello], None), true);
+    rt.update(|s, _| {
+        s.system_notices = true;
+        s.main_open = false;
+    });
+    toast::take_posted();
+    rt.update(|s, tx| {
+        crate::plugins::run_command(s, "hello.greet", tx);
+    });
+    let posted = toast::take_posted();
+    assert_eq!(posted.len(), 1, "{posted:?}");
+    assert_eq!(posted[0], rune_notify::Notification::new(format!("{}-{}-0", TEST_DEF.id(), toast::run_token()), "Hello There: Hi").body("from JS"));
+}
+
+/// A post the queue can't take is dropped, and the log says so once per cause: a full queue (a
+/// burst) or a notifications thread that is gone.
+#[test]
+fn notify_route_a_dropped_post_is_said_once_per_cause() {
+    let (tx, rx) = toast::post_queue();
+    let mut drops = toast::Drops::default();
+    for i in 0..toast::POST_QUEUE {
+        assert_eq!(toast::enqueue(&tx, rune_notify::Notification::new(i.to_string(), "x")), toast::Queued::Taken);
+    }
+    let full = toast::enqueue(&tx, rune_notify::Notification::new("over", "x"));
+    assert_eq!(full, toast::Queued::Full);
+    assert!(drops.note(full).is_some_and(|why| why.contains("full")), "said");
+    assert_eq!(drops.note(toast::Queued::Full), None, "once");
+    drop(rx);
+    let gone = toast::enqueue(&tx, rune_notify::Notification::new("late", "x"));
+    assert_eq!(gone, toast::Queued::Gone);
+    assert!(drops.note(gone).is_some_and(|why| why.contains("thread")), "a new cause, said");
+    assert_eq!(drops.note(toast::Queued::Gone), None);
+    assert_eq!(drops.note(toast::Queued::Taken), None, "nothing dropped, nothing said");
+}
+
+/// A post that panics (a platform API's surprise) is caught: the thread goes on with the next.
+#[test]
+fn notify_route_a_panicking_post_leaves_the_thread_running() {
+    assert_eq!(toast::post_caught(|| true), toast::Posted::Shown);
+    assert_eq!(toast::post_caught(|| false), toast::Posted::Refused);
+    assert_eq!(toast::post_caught(|| panic!("no bus")), toast::Posted::Panicked("no bus".into()));
+}
+
+/// Linux names a notification's sender from the identity the app registers: its own name, not
+/// the executable's.
+#[test]
+fn notify_route_the_app_posts_under_its_name() {
+    assert_eq!(toast::identity(&TEST_DEF), rune_notify::Identity::new(TEST_DEF.id(), TEST_DEF.name()));
 }
 
 /// A second layer under `App::system_notices`: built for a test (or the `testing` feature), a

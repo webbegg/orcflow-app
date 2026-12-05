@@ -193,7 +193,7 @@ impl Bindings {
             }
             let title = string(ctx, args.get(0), "the toast's title")?;
             let body = opt_string(ctx, args.get(1), "the toast's body")?;
-            let mut notice = Notice::new(cut(title, MAX_TOAST_TITLE)).body(cut(body.unwrap_or_default(), MAX_TOAST_BODY));
+            let mut notice = Notice::new(cut(title, MAX_TOAST_TITLE)).body(cut(body.unwrap_or_default(), MAX_TOAST_BODY)).plugin(plugin.as_str());
             let opts = args.get(2);
             if !opts.is_nullish() {
                 let opts = object(ctx, opts, "the toast's options")?;
