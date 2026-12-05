@@ -179,6 +179,10 @@ fn key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if !here(s) {
         return false;
     }
+    // An overlay over the screen (the palette) has the keys.
+    if s.kernel.overlays.top().is_some_and(|top| top.id != ID) {
+        return false;
+    }
     if search::back_to_results(s, ev, tx) {
         return true;
     }
@@ -191,7 +195,8 @@ fn key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
 /// 1 to 9 for `mod+1` to `mod+9`.
 fn page_number(chord: &Chord) -> Option<usize> {
-    (1..=9).find(|n| format!("mod+{n}").parse::<Chord>().is_ok_and(|c| chord.same_keys(&c, KeyPlatform::current())))
+    static KEYS: std::sync::LazyLock<Vec<Chord>> = std::sync::LazyLock::new(|| (1..=9).filter_map(|n| format!("mod+{n}").parse().ok()).collect());
+    KEYS.iter().position(|c| chord.same_keys(c, KeyPlatform::current())).map(|i| i + 1)
 }
 
 pub fn show_page(s: &mut App, page: Page) {

@@ -37,7 +37,7 @@ pub fn spec(
     let mut spec = SharedWindowSpec::new(w.label.as_str(), w.title.as_str(), w.size(), crate::shell::settings_view);
     // First: `options` resets what the chrome sets on the platform options.
     if let Some(saved) = saved {
-        spec = spec.options(saved.options());
+        spec = spec.options(saved.options_on(&rune::displays()));
     }
     let spec = spec
         .min_size(w.min_size())

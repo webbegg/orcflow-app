@@ -4,7 +4,8 @@
 //! The main window hears its placement through Rune's hook ([`on_placement`]) and opens with it
 //! (`App::window_placement`). The settings window beside it, a shared window without that hook,
 //! is sampled when the user closes it and when the app quits ([`sample_settings`]), and opens
-//! at its frame ([`Saved::options`]). A maximized, full-screen or minimized window keeps the
+//! at its frame, or at its size where the system puts it when that frame's display is gone
+//! ([`Saved::options_on`]). A maximized, full-screen or minimized window keeps the
 //! frame it had before, so it never comes back covering the screen or hidden.
 //!
 //! Kept per window label in the app's data folder beside `settings.json`, as `placement.json`:
@@ -92,8 +93,16 @@ impl Saved {
     /// For `SharedWindowSpec::options`: the settings window opens at its normal frame (not
     /// maximized or full screen, which a shared window can't be told).
     pub fn options(self) -> WindowOptions {
+        self.options_on(&[])
+    }
+
+    /// [`Saved::options`] on `displays` (the ones connected now; none when not known yet): a
+    /// frame whose title bar no longer shows on any of them (a display unplugged, the laptop
+    /// shut) keeps its size and opens where the system puts a new window.
+    pub fn options_on(self, displays: &[rune::Display]) -> WindowOptions {
         let (position, size) = self.restore.unwrap_or((self.position, self.content_size));
-        WindowOptions { position: Some(position), physical_size: Some(size), ..WindowOptions::default() }
+        let reachable = displays.is_empty() || displays.iter().any(|d| title_bar_on(position, size.0, d));
+        WindowOptions { position: reachable.then_some(position), physical_size: Some(size), ..WindowOptions::default() }
     }
 }
 
@@ -103,7 +112,10 @@ pub struct Placements {
     /// The app's data folder; none in a headless run or a test, which keep them in memory.
     dir: Option<PathBuf>,
     windows: BTreeMap<String, Saved>,
-    /// When the file is due, after a change.
+    /// A window moved since the last poll. A hook can't time it (the app's clock only moves when
+    /// a window draws), so the next poll does.
+    moved: bool,
+    /// When the file is due: [`DEBOUNCE_SECS`] after the last poll that saw a move.
     due: Option<f64>,
 }
 
@@ -112,7 +124,7 @@ impl Placements {
     /// file doesn't read (each window then opens where its config says).
     pub fn load(dir: Option<PathBuf>) -> Self {
         let windows = dir.as_ref().and_then(|dir| read(&dir.join(FILE))).unwrap_or_default();
-        Self { dir, windows, due: None }
+        Self { dir, windows, moved: false, due: None }
     }
 
     /// Where the window labelled `label` was.
@@ -120,37 +132,58 @@ impl Placements {
         self.windows.get(label).copied()
     }
 
-    /// The window labelled `label` is at `p` at time `now`: the file is due [`DEBOUNCE_SECS`]
-    /// later, unless that is where it was.
-    pub fn note(&mut self, label: &str, p: WindowPlacement, now: f64) {
+    /// The window labelled `label` is at `p`: unless that is where it was, the next [`poll`]
+    /// puts the file [`DEBOUNCE_SECS`] off. Returns whether it moved.
+    ///
+    /// [`poll`]: Self::poll
+    pub fn note(&mut self, label: &str, p: WindowPlacement) -> bool {
         let next = Saved::after(self.get(label), p);
         if !next.valid() || self.get(label) == Some(next) {
-            return;
+            return false;
         }
         self.windows.insert(label.to_owned(), next);
-        self.due = Some(now + DEBOUNCE_SECS);
+        self.moved = true;
+        true
     }
 
-    /// When the file is due; none with nothing to write.
+    /// When the file is due; none with nothing to write, or a move no poll has seen yet.
     pub fn due(&self) -> Option<f64> {
         self.due
     }
 
-    /// Writes the file once it is due at `now`.
+    /// At `now`: a move since the last poll puts the file [`DEBOUNCE_SECS`] off; else it is
+    /// written once due.
     pub fn poll(&mut self, now: f64) -> std::io::Result<()> {
+        if std::mem::take(&mut self.moved) {
+            self.due = Some(now + DEBOUNCE_SECS);
+            return Ok(());
+        }
         if self.due.is_some_and(|due| now >= due) { self.flush() } else { Ok(()) }
     }
 
     /// Writes the file now, when anything changed. Without a folder it writes nothing. A failed
     /// write only costs the next launch its place, so it isn't retried.
     pub fn flush(&mut self) -> std::io::Result<()> {
-        if self.due.take().is_none() {
+        let moved = std::mem::take(&mut self.moved);
+        if self.due.take().is_none() && !moved {
             return Ok(());
         }
         let Some(dir) = &self.dir else { return Ok(()) };
         let body = serde_json::to_vec_pretty(&self.windows).map_err(std::io::Error::other)?;
         std::fs::create_dir_all(dir).and_then(|()| orcflow_settings::durable::write(&dir.join(FILE), &body))
     }
+}
+
+/// Whether enough of a frame's title bar (its top 32 pixels) shows on `display` to drag it:
+/// 64 pixels of its width, or all of a narrower one, and half its height.
+fn title_bar_on((x, y): (i32, i32), width: u32, display: &rune::Display) -> bool {
+    const BAR: i64 = 32;
+    let (x, y, w) = (i64::from(x), i64::from(y), i64::from(width));
+    let (dx, dy) = (i64::from(display.position.0), i64::from(display.position.1));
+    let (dw, dh) = (i64::from(display.size.0), i64::from(display.size.1));
+    let across = (x + w).min(dx + dw) - x.max(dx);
+    let down = (y + BAR).min(dy + dh) - y.max(dy);
+    across >= w.min(64) && down >= BAR / 2
 }
 
 fn read(path: &std::path::Path) -> Option<BTreeMap<String, Saved>> {
@@ -160,13 +193,12 @@ fn read(path: &std::path::Path) -> Option<BTreeMap<String, Saved>> {
     Some(windows)
 }
 
-/// `App::on_placement`, the main window's: notes where it is, and wakes when the file is due.
-/// Returns false: nothing the view draws changed.
+/// `App::on_placement`, the main window's: notes where it is, and wakes a poll to time the
+/// write. Returns false: nothing the view draws changed (a drag draws nothing more).
 pub fn on_placement(s: &mut App, p: WindowPlacement, tx: &mut Tx) -> bool {
     let label = s.def.window().label.as_str();
-    s.placements.note(label, p, s.clock);
-    if let Some(due) = s.placements.due() {
-        crate::tick::wake_in(tx, s.clock, due);
+    if s.placements.note(label, p) {
+        tx.wake_after(std::time::Duration::from_secs_f64(DEBOUNCE_SECS));
     }
     false
 }
@@ -175,7 +207,7 @@ pub fn on_placement(s: &mut App, p: WindowPlacement, tx: &mut Tx) -> bool {
 pub fn sample_settings(s: &mut App) {
     let Some(window) = s.def.config.get().settings_window() else { return };
     if let Some(p) = s.settings_window.as_ref().and_then(rune::WindowHandle::placement) {
-        s.placements.note(window.label.as_str(), p, s.clock);
+        s.placements.note(window.label.as_str(), p);
     }
 }
 

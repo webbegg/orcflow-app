@@ -84,6 +84,57 @@ fn settings_page_keys_work_in_the_settings_window_and_not_beside_it() {
 }
 
 #[test]
+fn settings_page_keys_leave_the_palette_over_settings_alone() {
+    let mut rt = runtime();
+    press(&mut rt, Key::Command(','), primary());
+    press(&mut rt, Key::Command('k'), primary());
+    assert!(rt.state.kernel.overlays.contains(crate::shell::palette::ID));
+    digit(&mut rt, '2');
+    assert_eq!(state(&rt.state).page, Page::General, "the palette has the keys");
+}
+
+#[test]
+fn settings_page_keys_work_from_a_text_field() {
+    let mut rt = runtime();
+    press(&mut rt, Key::Command(','), primary());
+    digit(&mut rt, '2');
+    click(&mut rt, "settings-ui-font");
+    digit(&mut rt, '1');
+    assert_eq!(state(&rt.state).page, Page::General, "a field types no mod+digit");
+}
+
+fn burrow(_: &App, p: &orcflow_ui::palette::Pal, _: &mut Vec<rune::El>) -> rune::El {
+    rune::text("Burrow").color(p.text)
+}
+
+/// The app's page before About, a plugin's after it: the rail's order.
+#[test]
+fn settings_page_keys_count_the_apps_and_the_plugins_pages() {
+    static PAGED: AppDef = AppDef { settings_pages: &[crate::SettingsPage { id: "burrow", title: || "Burrow", rows: &[], render: burrow }], ..BASE };
+    let init = r#"const ui = require("@rune/ui");
+    module.exports = { activate(ctx) {
+        ctx.AddSettingsPage({ id: "extra", title: "Extra", description: "More.", render() { return ui.settingsList({ title: "Extra" }, []); } });
+    } };"#;
+    let files = [("plugin.json", r#"{"id":"hello","name":"Hello","version":"1.0.0"}"#), ("init.js", init)];
+    let hello = orcflow_plugin::Plugin::from_files(orcflow_plugin::Tier::Bundled, files).unwrap();
+    let app = App { plugins: crate::plugins::Plugins::new(&PAGED, vec![hello], None), ..App::new(&PAGED) };
+    let mut rt = runtime_for(app, true);
+    for i in 0..300 {
+        if !rt.state.plugins.pages().is_empty() {
+            break;
+        }
+        rt.frame(f64::from(i) / 60.0);
+    }
+    press(&mut rt, Key::Command(','), primary());
+    digit(&mut rt, '6');
+    assert_eq!(state(&rt.state).page, Page::App("burrow"));
+    digit(&mut rt, '7');
+    assert_eq!(state(&rt.state).page, Page::About);
+    digit(&mut rt, '8');
+    assert_eq!(state(&rt.state).page, Page::Plugin("hello.extra"));
+}
+
+#[test]
 fn settings_page_keys_wait_while_a_shortcut_is_recorded() {
     let mut rt = runtime();
     press(&mut rt, Key::Command(','), primary());

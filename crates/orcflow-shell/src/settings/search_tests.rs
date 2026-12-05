@@ -136,6 +136,7 @@ fn search_pick_focuses_the_rows_control() {
     press(&mut rt, Key::Enter, Mods::default());
     assert_eq!(search::reveal_of(&rt.state, "setting-system-titlebar"), Some(true), "lit as before");
     assert_eq!(focused(&rt).as_deref(), Some("setting-system-titlebar-switch"));
+    assert!(rt.elements().into_iter().any(|e| e.focused && e.focus_visible), "with its ring");
     press(&mut rt, Key::Text(" ".into()), Mods::default());
     assert!(rt.state.settings.system_titlebar, "Space flips it at once");
 }
@@ -172,6 +173,36 @@ fn search_pick_focuses_and_escape_goes_back_to_the_results_then_clears_then_leav
     press(&mut rt, Key::Escape, Mods::default());
     press(&mut rt, Key::Escape, Mods::default());
     assert!(!super::is_open(&rt.state));
+}
+
+/// A select's open list takes the first Escape; the next goes back to the results.
+#[test]
+fn search_pick_focuses_a_select_whose_list_closes_first() {
+    let mut rt = runtime();
+    search_for(&mut rt, "zoom");
+    let at = search::shown(&rt.state).0.iter().position(|e| e.row.as_deref() == Some("setting-zoom")).expect("the zoom row");
+    click(&mut rt, &format!("settings-result-{at}"));
+    let trigger = focused(&rt).expect("the select's trigger");
+    assert_eq!(trigger, "settings-zoom-trigger");
+    click(&mut rt, &trigger);
+    assert_eq!(state(&rt.state).select, Some("settings-zoom"), "its list opens");
+    press(&mut rt, Key::Escape, Mods::default());
+    assert_eq!(state(&rt.state).select, None, "the list closes");
+    assert_eq!(focused(&rt), Some(trigger), "and the select keeps the keys");
+    press(&mut rt, Key::Escape, Mods::default());
+    assert_eq!(focused(&rt).as_deref(), Some("settings-search-input"));
+}
+
+/// Escape over the palette is the palette's, even with a search held.
+#[test]
+fn search_pick_focuses_leaves_escape_to_the_palette_over_it() {
+    let mut rt = runtime();
+    search_for(&mut rt, "use system title bar");
+    press(&mut rt, Key::Enter, Mods::default());
+    press(&mut rt, Key::Command('k'), primary());
+    press(&mut rt, Key::Escape, Mods::default());
+    assert!(!rt.state.kernel.overlays.contains(crate::shell::palette::ID), "the palette closes");
+    assert_eq!(state(&rt.state).find.query.text, "use system title bar");
 }
 
 #[test]
