@@ -5,7 +5,7 @@
 use rune::{TrayIcon, TrayItem};
 
 use crate::testing::*;
-use crate::tray::{Changes, TrayState, action, changes, display, icon};
+use crate::tray::{Changes, Shown, TrayState, action, changes, display, drawn, icon};
 use crate::tray_icon::{Panel, RECOLOURS, pixels};
 use crate::{App, AppDef, Config};
 
@@ -71,4 +71,12 @@ fn tray_status_the_icon_drawn_is_the_states_else_the_apps() {
     assert_eq!(icon(&TRAYED, Some(OTHER_ICON), Panel::Dark), Some(decoded(OTHER_ICON)));
     assert_eq!(icon(&TRAYED, None, Panel::Dark), Some(decoded(TRAYED.tray_icon.unwrap())));
     assert_eq!(icon(&TRAYED, Some(b"\x89PNG not really"), Panel::Dark), None, "one that doesn't decode isn't sent");
+}
+
+#[test]
+fn tray_status_a_state_icon_that_doesnt_decode_shows_the_apps() {
+    let bad = Shown { icon: Some(b"\x89PNG not really"), panel: Panel::Light, ..Shown::default() };
+    assert_eq!(drawn(&TRAYED, &bad), icon(&TRAYED, None, Panel::Light), "at start and on each change alike, coloured for the panel");
+    let good = Shown { icon: Some(OTHER_ICON), ..bad };
+    assert_eq!(drawn(&TRAYED, &good), icon(&TRAYED, Some(OTHER_ICON), Panel::Light));
 }

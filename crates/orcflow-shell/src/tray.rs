@@ -86,7 +86,8 @@ pub fn display(s: &App) -> Shown {
         tooltip: state.tooltip.unwrap_or_else(|| tray.tooltip.clone()),
         menu: status.chain(menu).collect(),
         icon: state.icon,
-        panel: s.panel,
+        // Only a template is coloured for its panel: one in colour is drawn as it is.
+        panel: if tray.icon_is_template { s.panel } else { Panel::default() },
     }
 }
 
@@ -123,13 +124,11 @@ pub fn sync(s: &mut App) {
     let def = s.def;
     let Status::Running { tray, shown } = &mut s.tray else { return };
     let Changes { title, tooltip, menu, icon: new_icon } = changes(shown, &now);
-    // One that doesn't decode leaves the icon shown as it was.
-    if new_icon {
-        match icon(def, now.icon, now.panel).map(|image| tray.set_icon(image)) {
-            Some(Ok(())) => {}
-            Some(Err(e)) => crate::log::warn(format_args!("{}: the tray icon didn't change: {e:?}", def.id())),
-            None => crate::log::warn(format_args!("{}: the tray state's icon isn't a PNG the shell can read", def.id())),
-        }
+    if new_icon
+        && let Some(image) = drawn(def, &now)
+        && let Err(e) = tray.set_icon(image)
+    {
+        crate::log::warn(format_args!("{}: the tray icon didn't change: {e:?}", def.id()));
     }
     if let Some(title) = title {
         tray.set_title(title);
@@ -256,8 +255,7 @@ pub fn quits_on_close(s: &App) -> bool {
 pub fn start(def: &'static AppDef, app: AppHandle<App>, shown: &Shown) -> Result<Tray, String> {
     let config = def.config.get();
     config.tray.as_ref().ok_or("there is no \"tray\"")?;
-    // A state's icon that doesn't decode leaves the app's.
-    let icon = icon(def, shown.icon, shown.panel).or_else(|| icon(def, None, shown.panel)).ok_or("its icon isn't a PNG the shell can read")?;
+    let icon = drawn(def, shown).ok_or("its icon isn't a PNG the shell can read")?;
     let spec = TraySpec::new(def.id(), def.name(), icon).tooltip(shown.tooltip.as_str()).menu(shown.menu.clone());
     let tray = Tray::new(spec, move |event| {
         // Windows has no hook for a taskbar theme change: a click reads it again.
@@ -297,6 +295,18 @@ fn on_tray_event(config: &'static AppConfig, app: &AppHandle<App>, event: TrayEv
         (Some(Action::Quit), _) => app.quit(),
         (None, _) => {}
     }
+}
+
+/// The icon `shown` draws: the state's, or the app's when there is none or it doesn't decode
+/// (said in the log), coloured for its panel.
+pub fn drawn(def: &AppDef, shown: &Shown) -> Option<TrayIcon> {
+    if shown.icon.is_some() {
+        match icon(def, shown.icon, shown.panel) {
+            Some(image) => return Some(image),
+            None => crate::log::warn(format_args!("{}: the tray state's icon isn't a PNG the shell can read", def.id())),
+        }
+    }
+    icon(def, None, shown.panel)
 }
 
 /// `def`'s tray icon, the state's `png` or else [`AppDef::tray_icon`], decoded, a template image

@@ -78,3 +78,11 @@ fn tray_icon_colour_a_theme_change_resends_the_icon_only_when_it_differs() {
     assert_eq!(changes(&was, &now), Changes { icon: true, ..Changes::default() });
     assert_eq!(changes(&now, &display(&s)), Changes::default(), "the same panel again sends nothing");
 }
+
+#[test]
+fn tray_icon_colour_an_icon_in_colour_isnt_resent_on_a_theme_change() {
+    let mut s = App::new(&COLOURED);
+    let was = display(&s);
+    s.panel = Panel::Light;
+    assert_eq!(changes(&was, &display(&s)), Changes::default(), "drawn as it is on any panel");
+}
