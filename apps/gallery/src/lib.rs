@@ -10,6 +10,7 @@
 #![forbid(unsafe_code)]
 
 mod elements;
+mod forms;
 mod foundations;
 mod page;
 
@@ -40,6 +41,12 @@ pub const VIEWS: &[View] = &[
     View { id: "status", title: || "Tags & status", render: elements::status::page_view },
     View { id: "keys", title: || "Keys", render: elements::keys::page_view },
     View { id: "identity", title: || "Avatars & chips", render: elements::identity::page_view },
+    View { id: "inputs", title: || "Inputs", render: forms::inputs::page_view },
+    View { id: "choices", title: || "Choices", render: forms::choices::page_view },
+    View { id: "pickers", title: || "Pickers", render: forms::pickers::page_view },
+    View { id: "values", title: || "Search & values", render: forms::values::page_view },
+    View { id: "settings", title: || "Settings rows", render: forms::settings::page_view },
+    View { id: "cards", title: || "Cards & drops", render: forms::cards::page_view },
 ];
 
 /// A scene per page but the first, which the start draws.
@@ -52,4 +59,10 @@ pub const SCENES: &[Scene] = &[
     ("status", |s| views::open(s, "status")),
     ("keys", |s| views::open(s, "keys")),
     ("identity", |s| views::open(s, "identity")),
+    ("inputs", |s| views::open(s, "inputs")),
+    ("choices", |s| views::open(s, "choices")),
+    ("pickers", |s| views::open(s, "pickers")),
+    ("values", |s| views::open(s, "values")),
+    ("settings", |s| views::open(s, "settings")),
+    ("cards", |s| views::open(s, "cards")),
 ];
