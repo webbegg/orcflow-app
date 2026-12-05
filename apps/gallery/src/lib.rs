@@ -14,6 +14,7 @@ mod feedback;
 mod forms;
 mod foundations;
 mod layout;
+mod navigation;
 mod overlay;
 mod page;
 
@@ -60,6 +61,10 @@ pub const VIEWS: &[View] = &[
     View { id: "pages", title: || "Pages & sections", render: layout::pages::page_view },
     View { id: "panes", title: || "Panes & docks", render: layout::panes::page_view },
     View { id: "details", title: || "Lists & details", render: layout::details::page_view },
+    View { id: "tabs", title: || "Tabs & crumbs", render: navigation::tabs::page_view },
+    View { id: "sidebar-nav", title: || "Sidebar nav", render: navigation::sidebar::page_view },
+    View { id: "search-keys", title: || "Search & keys", render: navigation::search::page_view },
+    View { id: "steps", title: || "Steps & pages", render: navigation::steps::page_view },
 ];
 
 /// A scene per page but the first, which the start draws.
@@ -87,4 +92,8 @@ pub const SCENES: &[Scene] = &[
     ("pages", |s| views::open(s, "pages")),
     ("panes", |s| views::open(s, "panes")),
     ("details", |s| views::open(s, "details")),
+    ("tabs", |s| views::open(s, "tabs")),
+    ("sidebar-nav", |s| views::open(s, "sidebar-nav")),
+    ("search-keys", |s| views::open(s, "search-keys")),
+    ("steps", |s| views::open(s, "steps")),
 ];
