@@ -108,6 +108,8 @@ pub struct Settings {
     /// Whether the sidebar starts open.
     pub sidebar_on_launch: bool,
     /// Whether windows keep the OS's title bar instead of the app's own; read when a window opens.
+    /// On GNOME Wayland the compositor draws none, so this keeps winit's grey bar instead
+    /// (`orcflow_shell`'s `shell::chrome` has the limits of the frame it replaces).
     pub system_titlebar: bool,
     /// The commands last run from the palette, newest first.
     pub recent_commands: Vec<String>,
