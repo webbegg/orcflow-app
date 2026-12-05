@@ -25,7 +25,8 @@ use crate::tick::stage;
 
 pub const FILE: &str = "placement.json";
 
-/// How long a window stays put before its place is written.
+/// How long a window stays put before its place is written. The main window's hook can't time a
+/// move, so the poll it wakes this long after does: a move is written within twice this.
 pub const DEBOUNCE_SECS: f64 = 0.5;
 
 /// One window's place, in physical desktop pixels, as `placement.json` keeps it.
