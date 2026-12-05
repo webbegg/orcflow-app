@@ -65,9 +65,30 @@ pub const LAUNCH_CHROME: Chrome = Chrome { full_size_content: true, traffic_ligh
 /// Notes the chrome for this frame's view, at the app's `zoom`.
 pub fn set_chrome(insets: ChromeInsets, zoom: f32) {
     // Only where Rune replaced the native frame: a system title bar reports no height.
-    let caption_row = cfg!(any(target_os = "windows", target_os = "linux")) && insets.height > 0.0;
+    let caption_row = caption_row_here() && insets.height > 0.0;
     let row_h = if caption_row { titlebar_height(zoom) / zoom } else { 0.0 };
     CHROME.with(|c| c.set(WindowChrome { lights_end: insets.leading, row_h, caption_w: insets.trailing }));
+}
+
+/// Whether this platform keeps a titlebar row under Rune's frame: Windows, and Linux.
+fn caption_row_here() -> bool {
+    #[cfg(test)]
+    if let Some(here) = CAPTION_ROW_HERE.with(Cell::get) {
+        return here;
+    }
+    cfg!(any(target_os = "windows", target_os = "linux"))
+}
+
+#[cfg(test)]
+thread_local! {
+    static CAPTION_ROW_HERE: Cell<Option<bool>> = const { Cell::new(None) };
+}
+
+/// Tests: lay this thread's windows out as Windows and Linux do, with a titlebar row under
+/// Rune's frame, whatever the platform running them.
+#[cfg(test)]
+pub fn with_caption_row() {
+    CAPTION_ROW_HERE.with(|c| c.set(Some(true)));
 }
 
 pub fn chrome() -> WindowChrome {

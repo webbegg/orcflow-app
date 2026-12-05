@@ -55,16 +55,23 @@ fn the_window_shows_a_sidebar_beside_a_raised_main_panel() {
     assert!(panel[2] > crate::WINDOW_SIZE.0 - SIDEBAR_W - 40.0, "and fills the rest: {panel:?}");
 }
 
-/// GNOME on Wayland: Rune takes winit's grey bar away and draws its close button at the top
-/// right, 41 pt wide; the app's own row runs across the top in the sidebar's colour.
-#[cfg(target_os = "linux")]
-#[test]
-fn under_runes_own_frame_the_app_draws_the_titlebar_row_in_its_theme() {
+/// A window laid out as Windows and Linux under Rune's frame lay it out, whatever the platform
+/// running the test: a titlebar row, with caption buttons `caption_w` wide at its end.
+fn caption_row_runtime(caption_w: f32) -> Runtime<App> {
+    chrome::with_caption_row();
     let mut rt = runtime();
     let mut frame = rune::ChromeInsets::default();
-    (frame.trailing, frame.height) = (41.0, chrome::TITLEBAR_H);
+    (frame.trailing, frame.height) = (caption_w, chrome::TITLEBAR_H);
     rt.set_chrome_insets(frame);
     settle(&mut rt);
+    rt
+}
+
+/// GNOME on Wayland: Rune takes winit's grey bar away and draws its close button at the top
+/// right, 41 pt wide; the app's own row runs across the top in the sidebar's colour.
+#[test]
+fn under_runes_own_frame_the_app_draws_the_titlebar_row_in_its_theme() {
+    let rt = caption_row_runtime(41.0);
     let bar = rect(&rt, "titlebar").expect("a titlebar row");
     assert_eq!((bar[1], bar[3]), (0.0, chrome::TITLEBAR_H), "across the top, the frame's height");
     let toggle = rect(&rt, "sidebar-toggle").expect("the toggle");
@@ -138,6 +145,34 @@ fn the_inset_above_the_panel_moves_the_window_with_the_sidebar_open_or_closed() 
     let order: Vec<_> = rt.elements().into_iter().filter_map(|e| e.key).collect();
     let at = |k: &str| order.iter().position(|o| o == k).unwrap_or_else(|| panic!("{k}"));
     assert_eq!(at("drag-inset"), at("window") + 1, "the window's first child, beneath all the rest: {order:?}");
+}
+
+/// Windows' three caption buttons, and Linux under Rune's frame: the inset lies under the
+/// titlebar row, stops at the caption buttons, and leaves the row's controls their presses.
+#[test]
+fn under_a_titlebar_row_the_inset_leaves_the_row_and_its_caption_buttons_alone() {
+    const CAPTION_W: f32 = 138.0;
+    let mut rt = caption_row_runtime(CAPTION_W);
+    let w = crate::WINDOW_SIZE.0;
+    let (inset, bar, panel) = (rect(&rt, "drag-inset").unwrap(), rect(&rt, "titlebar").unwrap(), rect(&rt, "panel").unwrap());
+    assert!(inset[0] + inset[2] <= w - CAPTION_W + 0.5, "it stops at the caption buttons: {inset:?}");
+    assert!(inset[1] + inset[3] <= panel[1] + 0.5, "and at the panel: {inset:?}, panel {panel:?}");
+    assert!(bar[1] + bar[3] <= panel[1], "the row is above the panel: {bar:?}");
+    let order: Vec<_> = rt.elements().into_iter().filter_map(|e| e.key).collect();
+    let at = |k: &str| order.iter().position(|o| o == k).unwrap_or_else(|| panic!("{k}"));
+    assert!(at("drag-inset") < at("titlebar-band"), "beneath the row: {order:?}");
+
+    let row_mid = bar[1] + bar[3] / 2.0;
+    assert!(drags_window(&mut rt, w / 2.0, row_mid), "the row's gap moves the window");
+    assert!(drags_window(&mut rt, w / 2.0, panel[1] - 0.5), "so does the panel's outline under it");
+    let (tx, ty) = rt.find("sidebar-toggle").expect("the toggle in the row");
+    assert!(ty < bar[1] + bar[3], "the toggle is in the row");
+    assert!(!drags_window(&mut rt, tx, ty), "the toggle doesn't move the window");
+    settle(&mut rt);
+    let open = *rt.state.sidebar_open;
+    click(&mut rt, "sidebar-toggle");
+    settle(&mut rt);
+    assert_ne!(*rt.state.sidebar_open, open, "it keeps its press");
 }
 
 // --- sidebar toggle -----------------------------------------------------------------------

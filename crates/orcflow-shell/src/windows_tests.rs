@@ -29,6 +29,18 @@ static TWO: AppDef = AppDef {
     ..BASE
 };
 
+/// Quokka with a settings window whose title is far wider than the window.
+static LONG: AppDef = AppDef {
+    views: &[View { id: "den", title: || "Den", render: den }],
+    config: Config::new(
+        r#"{"format": 1, "id": "quokka-long", "name": "Quokka", "windows": [
+            {"label": "main", "layout": "shell", "title": "Quokka", "width": 1280, "height": 800},
+            {"label": "prefs", "layout": "settings", "width": 900, "height": 640, "create": false,
+             "title": "Quokka Settings for the den, the burrow, the long grass by the creek, the rocks above the bay, and every other place a quokka might rather be"}]}"#,
+    ),
+    ..BASE
+};
+
 fn main_window() -> Runtime<App> {
     runtime_for(App::new(&TWO), true)
 }
@@ -190,15 +202,49 @@ fn the_settings_windows_titlebar_shows_its_title_beside_the_traffic_lights() {
     assert!((tx - hx).abs() < 1.0 && (ty - hy).abs() < 1.0, "centred in it: {:?} in {header:?}", title.rect);
 }
 
-/// Rune's own frame on Linux: the caption row names the window, at its start.
-#[cfg(target_os = "linux")]
+/// macOS: a title too long for the lights' line is cut short, as clear of the lights as ever.
 #[test]
-fn the_settings_windows_titlebar_shows_its_title_in_the_caption_row() {
-    let mut rt = settings_window();
+fn a_long_settings_title_stays_clear_of_the_traffic_lights() {
+    let mut rt = settings_runtime_for(App::new(&LONG), true);
+    let mut lights = rune::ChromeInsets::default();
+    lights.leading = 70.0;
+    rt.set_chrome_insets(lights);
+    rt.frame(0.0);
+    let title = element(&rt, "settings-window-title").expect("the window's title").rect;
+    let header = element(&rt, "settings-header").expect("the lights' line").rect;
+    let clear = 70.0 + 8.0;
+    assert!(title[0] >= header[0] + clear - 0.5, "clear of the lights: {title:?} in {header:?}");
+    assert!(title[0] + title[2] <= header[0] + header[2] - clear + 0.5, "and as clear of the other side: {title:?} in {header:?}");
+}
+
+/// The caption row (Windows; Linux under Rune's frame) with Windows' three caption buttons: a
+/// title too long for it is cut short of them.
+#[test]
+fn a_long_settings_title_stays_clear_of_the_caption_buttons() {
+    let caption_w = 138.0;
+    let rt = caption_row_settings_window(&LONG, caption_w);
+    let title = element(&rt, "settings-window-title").expect("the window's title").rect;
+    let bar = element(&rt, "titlebar").expect("the caption row").rect;
+    assert!(title[0] >= bar[0], "in the row: {title:?} in {bar:?}");
+    assert!(title[0] + title[2] <= bar[0] + bar[2] - caption_w + 0.5, "short of the caption buttons: {title:?} in {bar:?}");
+}
+
+/// A settings window laid out as Windows and Linux under Rune's frame lay it out, whatever the
+/// platform running the test: a caption row, its buttons `caption_w` wide at its end.
+fn caption_row_settings_window(def: &'static AppDef, caption_w: f32) -> Runtime<App> {
+    crate::shell::chrome::with_caption_row();
+    let mut rt = settings_runtime_for(App::new(def), true);
     let mut frame = rune::ChromeInsets::default();
-    (frame.trailing, frame.height) = (41.0, crate::shell::chrome::TITLEBAR_H);
+    (frame.trailing, frame.height) = (caption_w, crate::shell::chrome::TITLEBAR_H);
     rt.set_chrome_insets(frame);
     rt.frame(0.0);
+    rt
+}
+
+/// Rune's own frame on Linux: the caption row names the window, at its start.
+#[test]
+fn the_settings_windows_titlebar_shows_its_title_in_the_caption_row() {
+    let rt = caption_row_settings_window(&TWO, 41.0);
     let title = element(&rt, "settings-window-title").expect("the window's title");
     assert_eq!(title.text.as_deref(), Some("Quokka Settings"));
     let bar = element(&rt, "titlebar").expect("the caption row").rect;
