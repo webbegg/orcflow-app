@@ -27,6 +27,7 @@ pub static DEF: AppDef = AppDef {
     set_locale: None,
     tray_icon: None,
     tray_state: None,
+    tray_text: None,
 };
 
 /// One view per page, in the order the sidebar lists them; the first is open at launch.

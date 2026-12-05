@@ -68,10 +68,45 @@ fn its_tray_command_flips_the_switch() {
     rt.update(move |s, tx| assert!(apply(s, tx, id), "it ran"));
     assert!(paused(&rt), "the tray command paused it");
     let now = display(&rt.state);
-    assert_eq!(now.menu[1], rune::TrayItem::check("tray-1", "Paused", true), "its item says so");
+    let item = |id: &str| {
+        now.menu.iter().find(|i| matches!(i, rune::TrayItem::Check { id: x, .. } | rune::TrayItem::Action { id: x, .. } if x == id)).cloned()
+    };
+    assert_eq!(item("tray-1"), Some(rune::TrayItem::check("tray-1", "Paused", true)), "its item says so");
     assert_eq!(now.tooltip, "Menubar (paused)");
     click(&mut rt, "setting-menubar-paused-switch");
     assert!(!paused(&rt), "and the switch resumes it");
+}
+
+/// Its tray's words are its own catalog's (`locales/app/en.json`), so they follow the Language
+/// setting: each menu item names a `titleKey` its `tray_text` knows.
+#[test]
+fn its_tray_reads_its_own_catalog() {
+    use orcflow_shell::config::{MenuItem, Title};
+    let menu = &DEF.config.get().tray.as_ref().unwrap().menu;
+    for item in menu {
+        let key = match item {
+            MenuItem::Open { title, .. } | MenuItem::Command { title, .. } | MenuItem::Quit { title } => title,
+            MenuItem::Separator => continue,
+        };
+        assert!(matches!(key, Title::Key(_)), "{item:?}");
+    }
+    assert_eq!(orcflow_menubar::tray_text("tray.quit").as_deref(), Some("Quit Menubar"));
+    assert_eq!(orcflow_menubar::tray_text("tray.nope"), None);
+    assert_eq!(display(&App::new(&DEF)).menu[0], rune::TrayItem::action("tray-0", "Settings…"));
+}
+
+/// Paused, its icon shows two bars instead of a dot, and its menu says so on its first line.
+#[test]
+fn paused_it_says_so_atop_its_menu_and_in_its_icon() {
+    let mut rt = menubar();
+    let running = display(&rt.state);
+    assert_eq!(running.icon, None, "running: the app's icon");
+    assert_eq!(running.menu[0], rune::TrayItem::action("tray-0", "Settings…"), "and no status line");
+    rt.update(|s, _| orcflow_menubar::pause(s));
+    let now = display(&rt.state);
+    assert_eq!(now.icon, Some(orcflow_menubar::PAUSED_ICON));
+    assert_eq!(now.menu[..2], [rune::TrayItem::action("tray-status", "Menubar is paused").enabled(false), rune::TrayItem::Separator]);
+    assert!(rune::image::png_rgba_bytes(orcflow_menubar::PAUSED_ICON).is_some_and(|(w, h, _)| (w, h) == (36, 36)), "a PNG as big as tray.png");
 }
 
 #[test]

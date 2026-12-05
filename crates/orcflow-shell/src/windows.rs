@@ -94,10 +94,12 @@ pub fn on_close_main(s: &mut App, tx: &mut Tx) {
 }
 
 /// The main window's focus: focused, it shows the palette and toasts, and counts as open for
-/// the Dock icon however it opened (a link, a single-instance handover, Rune's own reopen).
+/// the Dock icon however it opened (a link, a single-instance handover, Rune's own reopen). On
+/// Windows the taskbar's theme is read again for the tray icon ([`crate::tray_icon::refresh`]).
 pub fn on_focus_main(s: &mut App, focused: bool, _: &mut Tx) {
     if focused {
         *s.front = s.def.window().layout;
+        crate::tray_icon::refresh(s);
         if !s.main_open {
             s.main_open = true;
             crate::dock::apply(s);
@@ -106,10 +108,12 @@ pub fn on_focus_main(s: &mut App, focused: bool, _: &mut Tx) {
 }
 
 /// The settings window's focus: focused, it shows the palette and toasts; unfocused, its open
-/// list or shortcut recording ends ([`crate::settings::leave_window`]).
+/// list or shortcut recording ends ([`crate::settings::leave_window`]). Focused on Windows, the
+/// taskbar's theme is read again for the tray icon ([`crate::tray_icon::refresh`]).
 pub fn on_focus_settings(s: &mut App, focused: bool, _: &mut Tx) {
     if focused {
         *s.front = Layout::Settings;
+        crate::tray_icon::refresh(s);
     } else {
         crate::settings::leave_window(s);
     }

@@ -7,6 +7,7 @@ use rune::{TrayEvent, TrayIcon, TrayItem};
 use crate::launch::{Fallback, plan};
 use crate::testing::*;
 use crate::tray::{Action, Changes, Shown, TrayState, action, apply, changes, display, failed, icon, items, on_event, quits_on_close, start};
+use crate::tray_icon::{Panel, RECOLOURS, pixels};
 use crate::{App, AppDef, Config};
 
 /// The test app with a tray: open the window, toggle the sidebar, a line, quit.
@@ -27,7 +28,7 @@ static TRAYED: AppDef = AppDef {
 /// carries a check while it is.
 fn live(s: &App) -> TrayState {
     let open = *s.sidebar_open;
-    TrayState { title: Some(if open { "open" } else { "shut" }.into()), tooltip: None, checks: vec![("sidebar.toggle", open)] }
+    TrayState { title: Some(if open { "open" } else { "shut" }.into()), checks: vec![("sidebar.toggle", open)], ..TrayState::default() }
 }
 
 static LIVE: AppDef = AppDef { tray_state: Some(live), ..TRAYED };
@@ -42,7 +43,7 @@ fn a_tray_state_can_only_check_the_menus_command_items() {
 #[test]
 fn without_a_tray_state_the_tray_shows_its_config() {
     let s = App::new(&TRAYED);
-    assert_eq!(display(&s), Shown { title: "Q".into(), tooltip: "Quokka".into(), menu: items(TRAYED.config.get()) });
+    assert_eq!(display(&s), Shown { title: "Q".into(), tooltip: "Quokka".into(), menu: items(&TRAYED), ..Shown::default() });
 }
 
 #[test]
@@ -97,7 +98,7 @@ fn a_tray_that_failed_once_running_makes_closing_quit() {
 #[test]
 fn the_menu_is_the_configs_in_order() {
     assert_eq!(
-        items(TRAYED.config.get()),
+        items(&TRAYED),
         [
             TrayItem::action("tray-0", "Open Quokka"),
             TrayItem::action("tray-1", "Toggle sidebar"),
@@ -152,8 +153,8 @@ fn a_command_that_doesnt_run_says_so() {
 
 #[test]
 fn the_icon_is_the_apps_png_a_template_by_default() {
-    let (w, h, pixels) = rune::image::png_rgba_bytes(TRAYED.tray_icon.unwrap()).unwrap();
+    let (w, h, pixels) = pixels(&TRAYED, TRAYED.tray_icon.unwrap(), Panel::Dark, RECOLOURS).unwrap();
     assert_eq!((w, h), (16, 16));
-    assert_eq!(icon(&TRAYED), Some(TrayIcon::rgba(w, h, pixels).template(true)));
-    assert!(icon(&BASE).is_none(), "no tray, no icon");
+    assert_eq!(icon(&TRAYED, None, Panel::Dark), Some(TrayIcon::rgba(w, h, pixels).template(true)));
+    assert!(icon(&BASE, None, Panel::Dark).is_none(), "no tray, no icon");
 }

@@ -5,7 +5,7 @@ use orcflow_plugin::Plugin;
 use orcflow_ui::palette::Pal;
 use rune::{Cx, El};
 
-use crate::config::{MenuItem, Window};
+use crate::config::{MenuItem, Title, Window};
 use crate::{App, Config};
 
 /// A named starting state for `--snap out.png --scene NAME`.
@@ -43,6 +43,11 @@ pub struct AppDef {
     /// included, so keep it to reading state (no I/O, no locks held long); `None` shows the
     /// config's tray as it is. Only with a `tray`, and checking only its menu's command items.
     pub tray_state: Option<fn(&App) -> crate::tray::TrayState>,
+    /// The text of a tray menu item's `"titleKey"`, from the app's own catalog in its current
+    /// language (placeholders filled), or `None` for a key it doesn't know. Needed by a `tray`
+    /// with a `titleKey`, and knowing every one ([`AppDef::check`]). The tray reads it after each
+    /// turn, so a language change ([`set_locale`](AppDef::set_locale)) reaches the menu.
+    pub tray_text: Option<fn(&str) -> Option<String>>,
 }
 
 /// A Settings page of the app. Draw its rows with [`settings::widgets`](crate::settings::widgets)
@@ -97,7 +102,7 @@ impl AppDef {
     /// (`orcflow.json: …`), a tray menu item running a command neither the shell nor the app
     /// registers, a `tray` without [`tray_icon`](AppDef::tray_icon) or the other way round, an
     /// icon that isn't a PNG the shell can decode, a [`tray_state`](AppDef::tray_state) without a
-    /// `tray`, and
+    /// `tray`, a `titleKey` [`tray_text`](AppDef::tray_text) doesn't look up, and
     /// two views or two Settings pages (the shell's among them) sharing an id, whose rows, keys
     /// and search results would clash without a word. [`App::new`] runs it; an app's own test
     /// should too, so a broken one doesn't ship.
@@ -123,7 +128,17 @@ impl AppDef {
                 if let MenuItem::Command { title, id } = item
                     && kernel.commands.get(id).is_none()
                 {
+                    let title = title.as_written();
                     panic!("orcflow.json: tray menu item {title:?} runs {id:?}, which is no command of the shell or the app");
+                }
+                if let MenuItem::Open { title: Title::Key(key), .. }
+                | MenuItem::Command { title: Title::Key(key), .. }
+                | MenuItem::Quit { title: Title::Key(key) } = item
+                {
+                    let Some(lookup) = self.tray_text else {
+                        panic!("orcflow.json: tray menu item titleKey {key:?} needs AppDef.tray_text to look it up");
+                    };
+                    assert!(lookup(key).is_some(), "orcflow.json: tray menu item titleKey {key:?} is no key AppDef.tray_text knows");
                 }
             }
         }

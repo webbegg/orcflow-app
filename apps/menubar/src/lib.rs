@@ -7,8 +7,12 @@
 //! its window leaves it running. The rest is Rust, as in any app:
 //!
 //! - its tray icon, `icons/tray.png` ([`AppDef::tray_icon`]), a template image macOS tints;
-//! - what its tray shows as its state changes, [`tray_state`]: "Paused" checked while it is,
-//!   and the tooltip saying so;
+//! - what its tray shows as its state changes, [`tray_state`]: while paused, "Paused" checked,
+//!   a status line atop the menu, the tooltip saying so, and `icons/tray-paused.png`
+//!   ([`PAUSED_ICON`]);
+//! - its own strings: `locales/app/en.json`, built into a catalog by `build.rs`, read with
+//!   [`t!`], following the Language setting through [`set_locale`]; its tray menu names them
+//!   by `titleKey` and [`tray_text`] looks them up;
 //! - one feature, [`Menubar`]: its state in a kernel slot ([`STATE`]) and the command the tray
 //!   runs, `menubar.pause`;
 //! - one Settings page, [`settings_page`], with the switch that command flips;
@@ -22,6 +26,52 @@ use orcflow_shell::tray::TrayState;
 use orcflow_shell::{App, AppDef, Config, Scene, SearchRow, SettingsPage};
 use orcflow_ui::palette::Pal;
 use rune::El;
+
+// --- strings ---
+
+include!(concat!(env!("OUT_DIR"), "/i18n.rs"));
+
+pub use rune_i18n::Key;
+
+/// Menubar's translator.
+pub static I18N: rune_i18n::I18n = rune_i18n::I18n::new(&CATALOG);
+
+/// The message for a key of Menubar's catalog, checked at compile time.
+#[macro_export]
+macro_rules! t {
+    ($key:literal) => {
+        $crate::I18N.text($crate::key!($key))
+    };
+}
+
+/// A key of Menubar's catalog as a constant, checked at compile time.
+#[macro_export]
+macro_rules! key {
+    ($key:literal) => {{
+        const KEY: $crate::Key = $crate::Key::named($crate::KEYS, $key);
+        KEY
+    }};
+}
+
+/// The Language setting's choice for Menubar's catalog: that language if the catalog has it,
+/// else its source language (English). Returns whether it changed.
+pub fn set_locale(id: &str) -> bool {
+    I18N.set_locale(I18N.find_locale(id).unwrap_or(0))
+}
+
+/// The text of a tray menu item's `titleKey` in the current language. The catalog's keys are
+/// checked at compile time, so each one the menu names is listed here.
+pub fn tray_text(key: &str) -> Option<String> {
+    let text = match key {
+        "tray.settings" => t!("tray.settings"),
+        "tray.paused" => t!("tray.paused"),
+        "tray.quit" => t!("tray.quit"),
+        _ => return None,
+    };
+    Some(text.to_owned())
+}
+
+// --- the app ---
 
 /// Menubar.
 pub static DEF: AppDef = AppDef {
@@ -37,16 +87,26 @@ pub static DEF: AppDef = AppDef {
         rows: &[SearchRow { key: "menubar-paused", title: || "Paused", description: || DESCRIPTION, keywords: "pause resume stop" }],
         render: settings_page,
     }],
-    set_locale: None,
+    set_locale: Some(set_locale),
     tray_icon: Some(include_bytes!("../icons/tray.png")),
     tray_state: Some(tray_state),
+    tray_text: Some(tray_text),
 };
 
-/// What the tray shows: "Paused" (the `menubar.pause` item) checked while it is, and a tooltip
-/// that says so.
+/// The tray icon while paused: the ring with two bars instead of its dot.
+pub static PAUSED_ICON: &[u8] = include_bytes!("../icons/tray-paused.png");
+
+/// What the tray shows: while paused, "Paused" (the `menubar.pause` item) checked, a status
+/// line and a tooltip that say so, and the paused icon.
 pub fn tray_state(s: &App) -> TrayState {
     let paused = s.kernel.slots.get(&STATE).paused;
-    TrayState { tooltip: paused.then(|| "Menubar (paused)".into()), checks: vec![("menubar.pause", paused)], ..TrayState::default() }
+    TrayState {
+        tooltip: paused.then(|| t!("tray.tooltip.paused").into()),
+        checks: vec![("menubar.pause", paused)],
+        status: paused.then(|| t!("tray.status.paused").into()),
+        icon: paused.then_some(PAUSED_ICON),
+        ..TrayState::default()
+    }
 }
 
 const DESCRIPTION: &str = "Stop for now. \u{201c}Paused\u{201d} in the menu bar flips it too.";

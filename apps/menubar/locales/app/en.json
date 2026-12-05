@@ -1,0 +1,7 @@
+{
+  "tray.settings": "Settings…",
+  "tray.paused": "Paused",
+  "tray.quit": "Quit Menubar",
+  "tray.status.paused": "Menubar is paused",
+  "tray.tooltip.paused": "Menubar (paused)"
+}
