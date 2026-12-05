@@ -9,8 +9,8 @@
 //!
 //! - The caption buttons are the ones the desktop's button layout names. GNOME's default
 //!   (`appmenu:close`) is close alone; minimize and maximize appear only if the user adds them
-//!   (GNOME Tweaks › Windows › Titlebar Buttons). Double-clicking the row maximizes the window,
-//!   and right-clicking it opens the compositor's window menu.
+//!   (`org.gnome.desktop.wm.preferences button-layout`). Double-clicking the row's empty space
+//!   maximizes the window, and right-clicking it opens the compositor's window menu.
 //! - The window has no shadow and square corners, and it resizes from a band just inside its
 //!   edges rather than from outside them.
 //! - Opting out (Appearance › Use system title bar, or `RUNE_LINUX_FRAME=0`) doesn't bring a
