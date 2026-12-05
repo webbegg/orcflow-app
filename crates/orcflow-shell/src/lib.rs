@@ -53,7 +53,8 @@
 //!   their own instead of covering the panel, and `mod+,` (`settings.open`), a setting picked in
 //!   the palette or a tray item opens it, so it may stay closed at launch without a tray. Both
 //!   draw the one app state; the palette and toasts show in the window focused last
-//!   ([`windows`]). `apps/starter` has one.
+//!   ([`windows`]). `apps/starter` has one. Each window opens where it was last, at its last
+//!   size, and the main one maximized or full screen again ([`placement`]).
 //! - `tray` (optional): a menu-bar icon, its image [`AppDef::tray_icon`]. `title` is text beside
 //!   the icon, `tooltip` its hover text, `iconIsTemplate` (true unless `false`) lets macOS tint
 //!   it, and elsewhere draws it white on a dark panel or taskbar, black on a light one
@@ -135,6 +136,9 @@ mod locale_tests;
 pub mod log;
 #[cfg(test)]
 mod log_tests;
+pub mod placement;
+#[cfg(test)]
+mod placement_tests;
 pub mod plugins;
 pub mod prefs;
 pub mod quit;
@@ -223,6 +227,8 @@ pub fn run(def: &'static AppDef) {
         rune::prewarm_gpu();
     }
     let data_dir = orcflow_settings::app_dir(def.id());
+    // Where each window was: a headless run reads (and writes) none.
+    let placements = placement::Placements::load(data_dir.clone().filter(|_| !headless));
     // A headless run writes nothing of the user's: its lines go to stderr only.
     if !headless
         && let Some(dir) = &data_dir
@@ -238,6 +244,13 @@ pub fn run(def: &'static AppDef) {
     // The native chrome opens in the saved light or dark, not the OS's for a frame first, and
     // the app draws its own titlebar: no native bar over the theme (GNOME's grey one included).
     let mut app = shell::chrome::opening(app(def), &settings);
+    // The main window opens where it was, and keeps telling where it is.
+    if let Some(saved) = placements.get(&def.window().label) {
+        app = app.window_placement(saved.placement());
+    }
+    if !headless {
+        app = app.on_placement(placement::on_placement);
+    }
     // First of the updates: the hooks open windows and set the Dock icon through it.
     let handle = app.handle();
     app.handle().update(move |s, _| {
@@ -247,7 +260,7 @@ pub fn run(def: &'static AppDef) {
     });
     // The settings window beside the main one, when it opens at launch; else `mod+,` opens it.
     if plan.settings
-        && let Some(spec) = windows::spec(&settings, def)
+        && let Some(spec) = windows::spec(&settings, def, def.config.get().settings_window().and_then(|w| placements.get(&w.label)))
     {
         let window = app.shared_window(spec);
         app.handle().update(move |s, _| s.settings_window = Some(window));

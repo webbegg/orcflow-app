@@ -61,6 +61,8 @@ pub struct App {
     pub panel: crate::tray_icon::Panel,
     /// The settings window, while open ([`crate::windows`]).
     pub settings_window: Option<rune::WindowHandle>,
+    /// Where each window was ([`crate::placement`]): in memory, or the data folder's.
+    pub placements: crate::placement::Placements,
     /// The main window is open: shown at launch, or opened since and not closed.
     pub main_open: bool,
     /// The Dock icon as last set ([`crate::dock`]).
@@ -107,6 +109,7 @@ impl App {
             tray: crate::tray::Status::None,
             panel: crate::tray_icon::Panel::default(),
             settings_window: None,
+            placements: crate::placement::Placements::default(),
             main_open: def.window().create,
             dock: crate::dock::Dock::default(),
             handle: None,
@@ -163,6 +166,7 @@ impl App {
             None => Self::new(def),
         };
         app.plugins = crate::plugins::load(def, data_dir.as_deref(), dev_dir);
+        app.placements = crate::placement::Placements::load(data_dir);
         app
     }
 
