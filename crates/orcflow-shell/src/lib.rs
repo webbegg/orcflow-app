@@ -65,7 +65,9 @@
 //!   icon opens the window; on macOS a right-click or Control-click shows the menu. With a tray, closing the window leaves the app running until its "Quit";
 //!   with `"create": false` too, it has no Dock icon while none of its windows is open
 //!   ([`dock`]). Launching it again while it runs opens the window, as clicking the icon does
-//!   ([`windows::on_reopen`]). If the tray can't start, the app runs as a plain window app.
+//!   ([`windows::on_reopen`]). Launched with `--hidden` (as at login), it opens no window and
+//!   waits in its tray ([`launch::Launch::hidden`]). If the tray can't start, the app runs as a
+//!   plain window app.
 //!
 //! Text in it is literal, not catalog keys. A config the shell can't mount stops the app with
 //! an `orcflow.json: …` message; call [`AppDef::check`] in the app's tests so that happens
@@ -136,6 +138,9 @@ mod locale_tests;
 pub mod log;
 #[cfg(test)]
 mod log_tests;
+pub mod login;
+#[cfg(test)]
+mod login_item_tests;
 pub mod placement;
 #[cfg(test)]
 mod placement_tests;
@@ -217,7 +222,12 @@ fn with_hooks(spec: AppSpec<App>) -> rune::App<App> {
 pub fn run(def: &'static AppDef) {
     def.check();
     let headless = rune::is_headless();
-    let plan = launch::plan(def.config.get(), headless);
+    let mut plan = launch::plan(def.config.get(), headless);
+    // A launch at login waits in the tray (Windows and Linux pass it; macOS starts a tray app
+    // with `"create": false` windowless anyway).
+    if launch::hidden_arg(std::env::args().skip(1)) {
+        plan = plan.hidden();
+    }
     // Keyed by the data folder's name, so a debug build (`-dev`) runs beside the installed app,
     // as it has its own data. A second launch has handed over to the running app: done.
     if plan.single_instance && !rune::single_instance(&orcflow_settings::app_dir_name(def.id(), cfg!(debug_assertions))) {
@@ -257,6 +267,8 @@ pub fn run(def: &'static AppDef) {
         s.handle = Some(handle);
         s.dock = dock::Dock::launched(plan.accessory);
         s.main_open = plan.open;
+        // "Launch at login" asks the system once the app runs (an app with a tray only).
+        login::start(s);
     });
     // The settings window beside the main one, when it opens at launch; else `mod+,` opens it.
     if plan.settings

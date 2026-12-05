@@ -43,7 +43,25 @@ pub fn plan(config: &AppConfig, headless: bool) -> Launch {
     if headless { launch.without_tray() } else { launch }
 }
 
+/// The argument a login launch passes ([`hidden_arg`], `Launch::hidden`).
+pub const HIDDEN: &str = "--hidden";
+
+/// Whether the app was launched with [`HIDDEN`] among `args` (the ones after the program).
+pub fn hidden_arg(args: impl IntoIterator<Item = String>) -> bool {
+    args.into_iter().any(|a| a == HIDDEN)
+}
+
 impl Launch {
+    /// The launch at login ([`HIDDEN`]): an app with a tray opens no window and no Dock icon,
+    /// and waits in its tray. One without a tray (or a headless run, which starts none) opens
+    /// as ever, so it is never out of reach.
+    pub fn hidden(self) -> Self {
+        if !self.tray {
+            return self;
+        }
+        Self { open: false, settings: false, accessory: true, prewarm_gpu: false, ..self }
+    }
+
     /// The launch when the tray can't start: a plain window app, its window open and closing
     /// it quitting, so the app is never left unreachable.
     pub fn without_tray(self) -> Self {

@@ -41,7 +41,8 @@ fn sample() -> Vec<Plugin> {
 }
 
 /// `app` on the headless runtime, wired as [`crate::app()`] wires its def's, one frame in.
-pub fn runtime_for(app: App, dark: bool) -> Runtime<App> {
+pub fn runtime_for(mut app: App, dark: bool) -> Runtime<App> {
+    off_the_system(&mut app);
     let window = app.def.window();
     let spec = rune::AppSpec {
         poll: Some(crate::tick::poll),
@@ -60,7 +61,8 @@ pub fn runtime_for(app: App, dark: bool) -> Runtime<App> {
 /// # Panics
 ///
 /// When `app`'s config has no such window.
-pub fn settings_runtime_for(app: App, dark: bool) -> Runtime<App> {
+pub fn settings_runtime_for(mut app: App, dark: bool) -> Runtime<App> {
+    off_the_system(&mut app);
     let window = app.def.config.get().settings_window().expect("a settings window beside the main one");
     let spec = rune::AppSpec {
         poll: Some(crate::windows::poll_settings),
@@ -70,6 +72,15 @@ pub fn settings_runtime_for(app: App, dark: bool) -> Runtime<App> {
     let mut rt = crate::with_hooks(spec).init(move || app).headless_runtime(window.size(), Env::new(dark, 1.0));
     rt.frame(0.0);
     rt
+}
+
+/// A test never asks the system for its login item: one not given a backend of its own gets
+/// [`LoginItems::OFF`](crate::login::LoginItems::OFF), read now, so the row draws its switch
+/// (never "Checking…") in goldens and scene checks.
+fn off_the_system(app: &mut App) {
+    if app.login.items.is_none() {
+        *app.login = crate::login::Login::with(crate::login::LoginItems::OFF);
+    }
 }
 
 /// [`runtime_for`], as the shell's tests call it.
