@@ -6,7 +6,7 @@ use crate::dock::{Dock, wanted};
 use crate::launch::plan;
 use crate::testing::*;
 use crate::tray::failed;
-use crate::windows::{on_close_main, on_close_settings, on_reopen, open_main, open_settings};
+use crate::windows::{on_close_main, on_close_settings, on_focus_main, on_reopen, open_main, open_settings};
 use crate::{App, AppDef, Config};
 
 /// Quokka in the menu bar: no window at launch, its settings in a window of their own.
@@ -58,6 +58,15 @@ fn dock_icon_shows_while_the_main_window_is_open() {
     assert!(rt.state.main_open && rt.state.dock.shown, "opened from the tray");
     rt.update(on_close_main);
     assert!(!rt.state.main_open && !rt.state.dock.shown, "closed: menu bar only again");
+}
+
+#[test]
+fn dock_icon_shows_for_a_main_window_rune_opened_itself() {
+    let mut rt = runtime_for(launched(), true);
+    rt.update(|s, tx| on_focus_main(s, true, tx));
+    assert!(rt.state.main_open && rt.state.dock.shown, "focused, so open: a link, a handover, Rune's default");
+    rt.update(|s, tx| on_focus_main(s, false, tx));
+    assert!(rt.state.main_open && rt.state.dock.shown, "losing the focus doesn't close it");
 }
 
 #[test]

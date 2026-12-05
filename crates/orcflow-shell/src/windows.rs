@@ -93,10 +93,15 @@ pub fn on_close_main(s: &mut App, tx: &mut Tx) {
     }
 }
 
-/// The main window's focus: focused, it shows the palette and toasts.
+/// The main window's focus: focused, it shows the palette and toasts, and counts as open for
+/// the Dock icon however it opened (a link, a single-instance handover, Rune's own reopen).
 pub fn on_focus_main(s: &mut App, focused: bool, _: &mut Tx) {
     if focused {
         *s.front = s.def.window().layout;
+        if !s.main_open {
+            s.main_open = true;
+            crate::dock::apply(s);
+        }
     }
 }
 
