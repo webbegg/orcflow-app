@@ -1,4 +1,7 @@
-//! Orcflow's design-system foundation for Rune: palettes and themes (`palette`, `themes`),
+//! Orcflow's UI library for Rune. [`foundations`] holds the [`Theme`](foundations::Theme)
+//! handle and the tokens every component paints with (see `docs/ui-library.md`).
+//!
+//! Also here: palettes and themes (`palette`, `themes`),
 //! typography and layout tokens (`style`), dialog sizing (`dialog`), the keyboard focus ring
 //! (`focus`), scroll containers (`scroller`) and reusable controls (`widgets`).
 //!
@@ -10,6 +13,7 @@
 
 pub mod dialog;
 pub mod focus;
+pub mod foundations;
 pub mod palette;
 pub mod scroller;
 pub mod style;

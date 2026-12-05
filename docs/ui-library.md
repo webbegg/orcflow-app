@@ -1,0 +1,215 @@
+# The UI library
+
+Orcflow's UI is built from pieces that fit together like Lego, organised as Nuxt UI or shadcn
+organise theirs. They are extracted from two Rune apps whose look we want: opencode-rune
+(dense and web-like: hairline rings, stacked shadows, instant hover) and hex (native macOS:
+two text rails, concentric radii, six type sizes, nothing moving when content changes).
+
+See every piece in light and dark in the gallery: `cargo run -p orcflow-gallery`.
+
+## Layers
+
+| Layer | What | Where |
+| --- | --- | --- |
+| L0 Primitives | Rune's elements, and rune-kit's controls and headless behaviour (Button, Select, Combobox, Menu, Popover, Dialog, Toast stack, Table, Tree, SplitView…) | Rune, used as is |
+| L1 Foundations | The `Theme` handle and its tokens: colour roles, type roles, spacing, radius, elevation, tones, motion | `orcflow_ui::foundations` |
+| L2 Components | rune-kit controls in our style, pieces ported from opencode-ui and hex, and new ones, by category | `orcflow_ui::{layout, elements, forms, data, navigation, overlay, feedback, typography, motion}` |
+| L3 Blocks | Whole sections: app shell, settings page, list and detail, command palette, onboarding… | `orcflow-blocks` |
+
+We style rune-kit; we don't rebuild it. A piece is ported from opencode-ui or hex only where
+rune-kit lacks it, and a rune-kit bug is reported upstream (see `AGENTS.md`, "Rune").
+
+## The component contract
+
+- **A function or a builder that ends in `.build(t: Theme) -> El`.** Its callbacks are generic
+  over the app's state (`impl Fn(&mut S, &mut Tx)`), so any app can use it.
+- **No state of its own.** Behaviour that needs state is a small machine beside it (an `enum`
+  and `step(event) -> effects`, as rune-kit's `headless` does); the app keeps the state and
+  passes it in. Cancel puts back what was there.
+- **Popups go into the overlay layer** the view is handed (`&mut Vec<El>`), mounted once at the
+  root; Escape closes only the top one.
+- **Named and keyed.** Every control has an accessible name and a stable key derived from the
+  caller's key, so `check_scenes` passes and tests can find it.
+- **One file per component**, under the 1,500-line limit.
+- **In the gallery.** Each component has a gallery page or section, so its golden images show
+  every change to it, and its machine has unit tests.
+
+## Rules
+
+Adopted from hex's design system, and checked in review.
+
+1. **Tokens only.** A component reads colours and type from the `Theme` and sizes and motion
+   from `foundations`. No colour literal outside the theme; a number the tokens lack becomes a
+   new named token.
+2. **Six type sizes** (22, 18, 14, 13, 12, 11), named by role (`TextRole`). Hierarchy steps
+   size or colour, never two styles of one size side by side. Numbers that change in place are
+   tabular; mono is for code, paths and commands.
+3. **A 4 pt spacing scale** (2, 4, 8, 12, 16, 24, 32, 48) and two rails per page side: the card
+   edge (16) and the text rail (32), where titles, section labels and row text start.
+4. **Concentric radii.** A shape inside a rounded one rounds by what is left
+   (`inner = outer - inset`); further in than the curve it takes its own token. The pairs in
+   use are checked at compile time.
+5. **One accent per screen.** At most one primary button: the thing the person came to do.
+   Danger is for destructive and armed actions only.
+6. **Few visible actions.** A header shows one to three; the rest go in an overflow menu, with
+   the destructive choice last, ending in "…" and confirmed in two steps.
+7. **Hover is instant, and only on one target.** A window root sets
+   `hover_motion_within(INSTANT, INSTANT)` once (the shell still fades its hovers; it adopts
+   this in P3). Hover fills belong to things that are one
+   clickable target (list rows, menu rows, sidebar items), never to a settings row around its
+   control. What hover reveals also shows on keyboard focus, and always shows when the pointer
+   can't hover.
+8. **Nothing moves when content changes.** Reserve room for the widest label, a count that
+   ticks, a status that appears.
+9. **Motion has names, and nothing bounces.** Menus open at once; panels slide on `PANEL`;
+   under Reduce Motion Rune shortens every move, so components need no reduced variant.
+10. **Verify by looking.** A change to what a component draws updates its goldens in the same
+    PR, after looking at every changed image.
+
+## Catalogue
+
+Source: **kit** = style rune-kit's; **oc** = port from opencode-rune; **hex** = port from hex;
+**new** = build it. The research behind each entry (with file and line references in the
+reference apps) is kept outside the repo, in the maintainers' notes.
+
+### Foundations (P0)
+
+Theme handle (kit `Kit` + `Pal` + hairline + density) · colour roles · tones · text roles ·
+spacing and metrics per density · radii and the concentric rule · elevation · motion tokens ·
+focus ring (oc) · icon set (hex).
+
+### Elements (P1)
+
+| Component | Source |
+| --- | --- |
+| Button, IconButton | kit |
+| SplitButton, ButtonGroup | oc, new |
+| Badge, Tag (tones) | hex, kit |
+| StatusPill, StatusDot, PulsingDot | hex, oc |
+| Chip (filter, removable) | hex |
+| Kbd: flat keycaps, a physical keycap tray | oc, hex |
+| Avatar, AvatarGroup (+N) | hex, new |
+| IconTile | hex |
+| Link | new |
+| DisclosureArrow | oc |
+| LabeledDivider | oc |
+
+### Forms (P1)
+
+| Component | Source |
+| --- | --- |
+| Field (label, help, error) | kit |
+| TextInput, TextArea, NumberField | kit |
+| SearchField, FilterField | oc, hex |
+| Select, QuietSelect, ValueButton | kit, hex |
+| Combobox | kit |
+| Checkbox, Radio, Switch | kit |
+| ChoiceCard (mode card) | oc, hex |
+| Slider, SegmentedControl (room for its widest label) | kit, hex |
+| ShortcutRecorder | kit, hex |
+| ColorPicker, DatePicker, TimeField | kit |
+| Settings rows: toggle, described, with icon, managed | hex |
+| InlineRename | oc |
+| Dropzone | oc |
+| Form validation | new |
+
+### Overlay (P2)
+
+| Component | Source |
+| --- | --- |
+| OverlayStack (one modal, one menu; Escape closes the top) | hex, oc |
+| Modal, Dialog (S/M/L/XL, grows from 0.96) | hex, oc, kit |
+| ConfirmDialog, AlertDialog | new |
+| InlineConfirm (two-step destructive) | hex |
+| Sheet, Drawer | oc |
+| Popover (anchored by key), HoverCard, Tooltip | kit, oc |
+| FloatingCapsule, CapsuleConfirm (OS overlay windows) | hex |
+
+### Feedback (P2)
+
+| Component | Source |
+| --- | --- |
+| Toast, ToastStack (progress, outcome, undo) | kit, oc |
+| Alert, Banner, Callout | hex, new |
+| EmptyState, UnavailableState | hex, oc |
+| Skeleton | oc |
+| Progress, ProgressCircle, ring meter | kit, hex |
+| Spinner, Loader | kit |
+| ShimmerText | oc, hex |
+| LevelMeter, CountdownRing | hex |
+| CopiedTick | oc |
+| PermissionControl (Allow → Waiting → Allowed) | hex |
+| Tips | oc |
+
+### Layout (P3)
+
+| Component | Source |
+| --- | --- |
+| AppShell (ground + raised panel) | oc, hex |
+| Titlebar, Toolbar | kit |
+| Page, PageHeader (gives way as room runs out), Section | hex, oc |
+| Card (rows that fold away) | hex |
+| SplitPane, ResizeHandle | kit, oc |
+| DockableSidebar (hover peek) | kit, oc |
+| MasterDetail | hex |
+| ScrollArea (edge fades) | oc, hex |
+| Divider, BottomDock | kit, oc |
+
+### Navigation (P3)
+
+| Component | Source |
+| --- | --- |
+| Tabs (underline, segmented), TabStrip | kit, oc, new |
+| Breadcrumb | oc |
+| SidebarNav, NavItem (keycaps on hover) | hex, oc |
+| CommandPalette | oc, shell |
+| SearchPopover | hex |
+| Dropdown and context menus (submenu aim, press-drag-release) | kit, oc |
+| KeySequenceHint | oc |
+| Stepper, Pagination | new |
+
+### Data (P4)
+
+| Component | Source |
+| --- | --- |
+| List, ListRow (sliding highlight, sticky group headings) | oc, hex |
+| SourceList (selection is the focus) | hex |
+| ListItem (hover actions replace its time) | hex |
+| GroupHeading, relative day labels | hex |
+| Table | kit |
+| Tree, FileTree | kit, oc |
+| DescriptionList | hex |
+| StatTiles, StatStrip | hex |
+| Charts: line, bar, daily bars, heatmap | kit, hex |
+| Timeline, ActivityFeed | new |
+| SelectionBar | hex, oc |
+| SortableList, Accordion, Collapsible | kit |
+| Prose (Markdown), CodeBlock, Diff | kit, oc |
+| Image gallery, Lightbox | kit, oc |
+
+### Typography and motion (P6)
+
+RollingNumber (kit, oc) · Drum and InlineSwap (oc) · LiveTimer (hex) · presence helpers
+(hex) · shared-element flights (hex, oc) · Roll, a line of text replaced in place (hex).
+
+### Blocks (P5, `orcflow-blocks`)
+
+Dashboard shell · SettingsPage (rail, search, sections) · ListDetail page · CommandPalette ·
+Onboarding (page frame, step heading, permission step, finale) · feature store · what's-new
+feed · opt-in screen for a feature that is off · empty and unavailable pages. Later, as
+optional crates: **Chat** (composer, bubbles, tool cards, timeline) and **Editor** (code view,
+diff, find bar).
+
+## Phases
+
+| Phase | Delivers |
+| --- | --- |
+| P0 | Foundations, the gallery app, this document |
+| P1 | Elements and Forms |
+| P2 | Overlay and Feedback; the shell's toast and palette move onto them |
+| P3 | Layout and Navigation; the shell's sidebar and settings move onto them |
+| P4 | Data |
+| P5 | Blocks, in `orcflow-blocks` |
+| P6 | Motion extras; Chat and Editor as optional crates |
+
+Each phase is one PR, with its gallery pages and goldens.
