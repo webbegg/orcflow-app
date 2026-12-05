@@ -41,6 +41,7 @@
 //! built row every frame, so keep it cheap; the row element itself is built only when that hash
 //! changes.
 
+use std::collections::HashSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 
@@ -110,7 +111,8 @@ const _: () = assert!(inner(CARD_RADIUS, INSET) == RADIUS.md);
 pub struct PaletteItem {
     /// Keys the row (`{key}-row-{id}`) and is what the callbacks are given.
     pub id: String,
-    /// Its section's key (`{key}-section-{group}`): neighbours with the same group share one.
+    /// Its section's key (`{key}-section-{group}`): every item of a group is drawn in one
+    /// section, where the group first comes. An id is drawn once, where it first comes.
     pub group: String,
     /// Its section's header.
     pub header: String,
@@ -179,6 +181,7 @@ pub struct CommandPalette<S> {
     on_point: Option<Point<S>>,
     on_key: Option<Keys<S>>,
     on_close: Option<Close<S>>,
+    memo_version: u64,
 }
 
 impl<S: 'static> CommandPalette<S> {
@@ -197,7 +200,17 @@ impl<S: 'static> CommandPalette<S> {
             on_point: None,
             on_key: None,
             on_close: None,
+            memo_version: 0,
         }
+    }
+
+    /// What the rows' callbacks capture, as a number to compare. Rows are memoised: a row keeps
+    /// the `on_pick` and `on_point` it was built with until what it draws or this changes, so
+    /// a caller whose callbacks capture values (not only the state they are given) bumps it
+    /// when those values change. Callbacks that capture nothing never need it.
+    pub fn memo_version(mut self, version: u64) -> Self {
+        self.memo_version = version;
+        self
     }
 
     /// The search field, usually [`search_input`] with its `on_edit`. It is keyed `{key}-input`
@@ -313,6 +326,7 @@ impl<S: 'static> CommandPalette<S> {
             empty: self.empty,
             on_pick: self.on_pick,
             on_point: self.on_point,
+            memo_version: self.memo_version,
         };
         let (results, content_h) = list.build(t);
         let scroll_h = content_h.min(max_h - HEAD_H).max(0.0);
@@ -385,23 +399,35 @@ impl Line {
 
 /// The list's lines, in its sections: a header over each unless there's only one, rows 2 apart
 /// (and 2 under a header, 4 over a lone section's first), a section's last 4 over the next.
+///
+/// Every key in the list must be unique, so an id is drawn once (where it first comes) and a
+/// group is one section (where it first comes, its rows in their order), however the items
+/// are ordered.
 fn lines(items: &[PaletteItem]) -> Vec<Line> {
-    let bare = items.iter().all(|e| e.group == items[0].group);
-    let mut lines = Vec::with_capacity(items.len() + 8);
-    let mut start = 0;
-    while start < items.len() {
-        let group = &items[start].group;
-        let end = items[start..].iter().position(|e| e.group != *group).map_or(items.len(), |n| start + n);
-        if !bare {
-            lines.push(Line::Header(start));
+    let mut seen = HashSet::new();
+    let mut sections: Vec<(&str, Vec<usize>)> = Vec::new();
+    for (i, item) in items.iter().enumerate() {
+        if !seen.insert(item.id.as_str()) {
+            continue;
         }
-        let size = end - start;
-        for (n, i) in (start..end).enumerate() {
+        match sections.iter_mut().find(|(group, _)| *group == item.group) {
+            Some((_, rows)) => rows.push(i),
+            None => sections.push((item.group.as_str(), vec![i])),
+        }
+    }
+    let bare = sections.len() == 1;
+    let last = sections.len().saturating_sub(1);
+    let mut lines = Vec::with_capacity(items.len() + sections.len());
+    for (s, (_, rows)) in sections.iter().enumerate() {
+        if !bare {
+            lines.push(Line::Header(rows[0]));
+        }
+        let size = rows.len();
+        for (n, &i) in rows.iter().enumerate() {
             let above = if n == 0 && bare { BARE_PT } else { GAP };
-            let under = if i + 1 == end && end != items.len() { SECTION_PB } else { 0.0 };
+            let under = if n + 1 == size && s != last { SECTION_PB } else { 0.0 };
             lines.push(Line::Row { i, n: n + 1, size, above, under });
         }
-        start = end;
     }
     lines
 }
@@ -415,6 +441,7 @@ struct List<S> {
     empty: String,
     on_pick: Option<Pick<S>>,
     on_point: Option<Point<S>>,
+    memo_version: u64,
 }
 
 impl<S: 'static> List<S> {
@@ -435,7 +462,7 @@ impl<S: 'static> List<S> {
         let mut version = DefaultHasher::new();
         keys.hash(&mut version);
         let (items, lines, pal) = (Rc::new(self.items), Rc::new(lines), *p);
-        let (row_of, lit, on_pick, on_point) = (self.row_of, self.lit, self.on_pick, self.on_point);
+        let (row_of, lit, on_pick, on_point, memo_version) = (self.row_of, self.lit, self.on_pick, self.on_point, self.memo_version);
         let (row_keys, key_of) = (keys.clone(), key.clone());
         // The closure outlives the theme's borrow of the palette: it keeps a copy.
         let (kit, hair, density) = (t.k, t.hair, t.density);
@@ -467,7 +494,7 @@ impl<S: 'static> List<S> {
                             let item = &items[i];
                             let lit = lit.as_deref() == Some(item.id.as_str());
                             let data = row_of(s, i);
-                            let hooks = Hooks { pick: on_pick.clone(), point: on_point.clone() };
+                            let hooks = Hooks { pick: on_pick.clone(), point: on_point.clone(), version: memo_version };
                             col().w_full().pt(above).pb(under).child(memo_row(t, &key_of, &item.id, &data, lit, (n, size), hooks))
                         }
                     }
@@ -483,13 +510,15 @@ impl<S: 'static> List<S> {
 struct Hooks<S> {
     pick: Option<Pick<S>>,
     point: Option<Point<S>>,
+    /// What they capture ([`CommandPalette::memo_version`]).
+    version: u64,
 }
 
 /// A row is rebuilt only when what it draws changes.
 fn memo_row<S: 'static>(t: Theme, key: &str, id: &str, data: &PaletteRow, lit: bool, place: (usize, usize), hooks: Hooks<S>) -> El {
     let p = t.p;
     let mut v = DefaultHasher::new();
-    (id, data, lit, place, p.theme, p.generation, p.dark, p.forced, orcflow_i18n::locale().id()).hash(&mut v);
+    (id, data, lit, place, hooks.version, p.theme, p.generation, p.dark, p.forced, orcflow_i18n::locale().id()).hash(&mut v);
     // The memo's id is the row's key.
     rune::memo(format!("{key}-row-{id}"), v.finish(), || option(t, id, data, lit, hooks).position_in_set(place.0, place.1))
 }
@@ -691,6 +720,67 @@ mod tests {
         rt.pointer_move(r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
         rt.frame(0.0);
         assert!(rt.state.log.contains(&"point r2"), "{:?}", rt.state.log);
+    }
+
+    thread_local! {
+        /// What the next build's pick callback captures, and which row it lights.
+        static WORD: Cell<&'static str> = const { Cell::new("a") };
+        static LIT: Cell<Option<&'static str>> = const { Cell::new(None) };
+    }
+
+    fn captured(t: Theme<'static>) -> El {
+        let word = WORD.with(Cell::get);
+        palette(t, 3, None)
+            .memo_version(if word == "a" { 1 } else { 2 })
+            .on_pick(move |s: &mut Mounted, _: &str, _: &mut Tx| s.log.push(word))
+            .card(t)
+    }
+
+    fn rebuild<S: 'static>(rt: &mut rune::Runtime<S>) {
+        rt.update(|_, tx| tx.instant());
+        rt.frame(0.0);
+    }
+
+    #[test]
+    fn overlay_palette_a_row_picks_with_the_callbacks_of_its_memo_version() {
+        WORD.with(|w| w.set("a"));
+        let mut rt = mount(both()[0], captured);
+        click(&mut rt, "pal-row-r0");
+        WORD.with(|w| w.set("b"));
+        rebuild(&mut rt);
+        click(&mut rt, "pal-row-r0");
+        assert_eq!(rt.state.log, ["a", "b"], "a new version rebuilds the row with the new callback");
+    }
+
+    #[test]
+    fn overlay_palette_a_row_redraws_when_it_is_lit_or_the_theme_flips() {
+        fn view(t: Theme<'static>) -> El {
+            palette(t, 3, LIT.with(Cell::get)).card(t)
+        }
+        let [light, dark] = both();
+        LIT.with(|l| l.set(Some("r0")));
+        let mut rt = mount(light, view);
+        assert_eq!(info(&rt, "pal-row-r0").fill, light.p.hover);
+        LIT.with(|l| l.set(Some("r1")));
+        rebuild(&mut rt);
+        assert_eq!((info(&rt, "pal-row-r0").fill, info(&rt, "pal-row-r1").fill), (Color::TRANSPARENT, light.p.hover), "the light moved");
+        rt.update(|s, _| s.t = dark);
+        rt.frame(0.0);
+        assert_eq!(info(&rt, "pal-row-r1").fill, dark.p.hover, "the theme flipped");
+    }
+
+    #[test]
+    fn overlay_palette_a_group_is_one_section_and_an_id_one_row() {
+        let items = vec![
+            PaletteItem::new("a", "g1", "One"),
+            PaletteItem::new("b", "g2", "Two"),
+            PaletteItem::new("c", "g1", "One"),
+            PaletteItem::new("a", "g2", "Two"),
+        ];
+        let lines = lines(&items);
+        let keys: Vec<String> = lines.iter().map(|l| l.key("pal", &items)).collect();
+        assert_eq!(keys, ["pal-section-g1", "pal-line-a", "pal-line-c", "pal-section-g2", "pal-line-b"], "first come, together, once");
+        assert!(matches!(lines[2], Line::Row { i: 2, n: 2, size: 2, .. }), "c is second of two in its section");
     }
 
     #[test]

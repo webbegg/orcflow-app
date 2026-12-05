@@ -14,9 +14,12 @@ use orcflow_ui::overlay::popover::{PopoverPanel, hover_card, tooltip_style};
 use orcflow_ui::overlay::sheet::{Sheet, SheetEdge, SheetSize};
 use orcflow_ui::overlay::{MenuItem, Placement, Tooltip};
 use orcflow_ui::palette::Pal;
-use rune::{Cx, El, col, el, row};
+use rune::{Cx, El, Tx, col, el, row};
 
 use crate::page::{page, section, tiles};
+
+/// A close the gallery ignores: the sheets show how they look, crosses and all.
+fn nop(_: &mut App, _: &mut Tx) {}
 
 /// The room a menu opens into: its trigger at the stage's end, a menu's height below.
 const MENU_STAGE_W: f32 = 220.0;
@@ -133,6 +136,7 @@ fn window(t: Theme, edge: SheetEdge) -> El {
     let sheet = Sheet::new(key.clone(), "Inspector")
         .edge(edge)
         .size(SheetSize::Custom(reach))
+        .on_close(nop)
         .child(t.typeset(TextRole::Description, "Details of the selected capture.").key(format!("{key}-copy")).wrap().w_full())
         .footer(Button::new("Done").variant(ButtonVariant::Submit).control_size(ControlSize::Small).build(t.k).key(format!("{key}-done")));
     let frame = el()

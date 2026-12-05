@@ -24,7 +24,18 @@ pub const HOVER_REVEAL: Anim = Anim::new(Curve::tween(0.15, Easing::EASE));
 /// A control changing state: a switch's thumb, a checkbox's mark (the kit's `motion.control`).
 pub const CONTROL: Spring = Spring::new(0.2, 0.0);
 /// A dialog or sheet opening and closing (the kit's `motion.overlay`).
-pub const OVERLAY: Spring = Spring::new(0.24, 0.0);
+pub const OVERLAY: Spring = Spring::new(OVERLAY_SECS, 0.0);
+/// How long an overlay takes to arrive, and a sheet or scrim to leave (out is quicker).
+const OVERLAY_SECS: f32 = 0.24;
+const OVERLAY_OUT_SECS: f32 = 0.2;
+/// opencode's slide (`cubic-bezier(0.2, 0.8, 0.2, 1)`): quick off the edge, settling softly.
+const SLIDE: Easing = Easing::cubic(0.2, 0.8, 0.2, 1.0);
+/// A sheet sliding in from its edge, and out again.
+pub const SHEET_IN: Curve = Curve::tween(OVERLAY_SECS, SLIDE);
+pub const SHEET_OUT: Curve = Curve::tween(OVERLAY_OUT_SECS, SLIDE);
+/// A scrim fading in under an overlay (ease-out), and out (ease-in).
+pub const SCRIM_IN: Curve = Curve::tween(OVERLAY_SECS, Easing::EASE_OUT);
+pub const SCRIM_OUT: Curve = Curve::tween(OVERLAY_OUT_SECS, Easing::EASE_IN);
 /// The scale a dialog grows from as it fades in.
 pub const DIALOG_FROM: f32 = 0.96;
 /// A panel sliding, a section folding (the kit's `motion.disclosure`).

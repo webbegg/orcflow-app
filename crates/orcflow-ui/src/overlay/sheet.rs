@@ -24,26 +24,20 @@
 //! `{key}-close`, `{key}-body`, `{key}-footer` and `{key}-footer-rule`. The app keeps whether it
 //! is open: build it only while it is.
 
-use rune::{Curve, Easing, Edge, El, Transition, Tx, col, el, row};
+use rune::{Curve, Edge, El, Transition, Tx, col, el, row};
 use rune_kit::{ControlSize, IconButton, IconButtonVariant, popover::fit_scroll};
 
+use super::modal::DEFAULT_WINDOW;
 use super::popover::Dismiss;
 use crate::focus::FocusExt;
-use crate::foundations::{Elevation, METRICS, RADIUS, SPACE, TextRole, Theme};
+use crate::foundations::{Elevation, METRICS, RADIUS, SPACE, TextRole, Theme, motion};
 use crate::widgets::DIALOG_CLOSE;
 
-/// opencode's slide (`cubic-bezier(0.2, 0.8, 0.2, 1)`): quick off the edge, settling softly.
-const SLIDE: Easing = Easing::cubic(0.2, 0.8, 0.2, 1.0);
-/// How long the panel and its scrim take to arrive, in seconds (the kit's `motion.overlay`).
-const IN_SECS: f32 = 0.24;
-/// How long they take to leave: out is quicker than in.
-const OUT_SECS: f32 = 0.2;
-/// The panel sliding in from its edge, and out again.
-pub const SLIDE_IN: Curve = Curve::tween(IN_SECS, SLIDE);
-pub const SLIDE_OUT: Curve = Curve::tween(OUT_SECS, SLIDE);
-/// The scrim fading in (ease-out) and out (ease-in).
-pub const SCRIM_IN: Curve = Curve::tween(IN_SECS, Easing::EASE_OUT);
-pub const SCRIM_OUT: Curve = Curve::tween(OUT_SECS, Easing::EASE_IN);
+/// The panel sliding in from its edge and out again, and the scrim fading: the motion tokens.
+pub const SLIDE_IN: Curve = motion::SHEET_IN;
+pub const SLIDE_OUT: Curve = motion::SHEET_OUT;
+pub const SCRIM_IN: Curve = motion::SCRIM_IN;
+pub const SCRIM_OUT: Curve = motion::SCRIM_OUT;
 
 /// A side sheet's widths: a list column's, then wider ones for forms and detail.
 pub const WIDTH_SMALL: f32 = METRICS.list_w;
@@ -146,6 +140,7 @@ pub struct Sheet {
     body: Vec<El>,
     footer: Vec<El>,
     dismiss: Option<Dismiss>,
+    window: [f32; 2],
 }
 
 impl Sheet {
@@ -159,7 +154,15 @@ impl Sheet {
             body: Vec::new(),
             footer: Vec::new(),
             dismiss: None,
+            window: DEFAULT_WINDOW,
         }
+    }
+
+    /// The window it opens in (`widgets::dialog_window`): it never reaches further than the
+    /// window does. A large window by default.
+    pub fn window(mut self, window: [f32; 2]) -> Self {
+        self.window = window;
+        self
     }
 
     /// The edge it slides in from; the trailing one by default.
@@ -186,8 +189,8 @@ impl Sheet {
         self
     }
 
-    /// Closing it: the cross, Escape, a press on the scrim. Without it the sheet traps focus
-    /// but only the app can close it.
+    /// Closing it: the cross, Escape, a press on the scrim. Without it the sheet has no cross
+    /// and traps focus, and only the app can close it.
     pub fn on_close<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         self.dismiss = Some(Dismiss::new(f));
         self
@@ -199,17 +202,17 @@ impl Sheet {
         let dismiss = self.dismiss;
         let key = self.key;
         let part = |name: &str| format!("{key}-{name}");
-        let close = IconButton::new(&DIALOG_CLOSE)
-            .variant(IconButtonVariant::Ghost)
-            .control_size(ControlSize::Small)
-            .label(orcflow_i18n::t!("overlay.close"))
-            .build(t.k)
-            .key(part("close"))
-            .focus_default(t.p);
-        let close = match &dismiss {
-            Some(d) => d.press(close),
-            None => close,
-        };
+        // A cross only where it closes something: without on_close only the app closes it.
+        let close = dismiss.as_ref().map(|d| {
+            let cross = IconButton::new(&DIALOG_CLOSE)
+                .variant(IconButtonVariant::Ghost)
+                .control_size(ControlSize::Small)
+                .label(orcflow_i18n::t!("overlay.close"))
+                .build(t.k)
+                .key(part("close"))
+                .focus_default(t.p);
+            d.press(cross)
+        });
         let header = row()
             .key(part("header"))
             .w_full()
@@ -218,7 +221,7 @@ impl Sheet {
             .gap(SPACE.sm)
             .center_y()
             .child(t.typeset(TextRole::Title, self.title.clone()).key(part("title")).truncate().grow(1.0).shrink().a11y_hidden())
-            .child(close);
+            .children(close);
         let body =
             col().key(part("body")).w_full().grow(1.0).shrink().min_h(0.0).child(fit_scroll(col().w_full().px(PAD).pb(BODY_PB).children(self.body)));
         let mut panel = col()
@@ -253,7 +256,9 @@ impl Sheet {
             None => el().key(scrim_key).role("none").absolute(0.0, 0.0).w_full().h_full(),
         };
         let scrim = scrim.fill(t.k.c.scrim).transition(Transition::opacity()).transition_motion(SCRIM_IN, SCRIM_OUT);
-        let (edge, extent) = (self.edge, self.size.extent(self.edge));
+        let [win_w, win_h] = self.window;
+        let room = if self.edge == SheetEdge::Bottom { win_h } else { win_w };
+        let (edge, extent) = (self.edge, self.size.extent(self.edge).min(room.max(0.0)));
         let [left, top, right, bottom] = edge.pin();
         let (panel, dismiss) = self.panel(t);
         let panel = panel.pin(left, top, right, bottom);
@@ -378,7 +383,22 @@ mod tests {
         let rt = mount_layered(both()[0], view);
         let keys: Vec<_> = rt.elements().into_iter().filter_map(|e| e.key).collect();
         assert!(keys.iter().all(|k| k != "bare-footer" && k != "bare-footer-rule"), "{keys:?}");
-        assert!(keys.iter().any(|k| k == "bare-close"), "without on_close the cross is still drawn");
+        assert!(keys.iter().all(|k| k != "bare-close"), "without on_close there is no cross that does nothing");
+    }
+
+    #[test]
+    fn overlay_sheet_never_reaches_past_its_window() {
+        fn wide(s: &Layered, layer: &mut Vec<El>) -> El {
+            Sheet::new("wide", "Wide").size(SheetSize::Large).window([480.0, 360.0]).build(s.t, layer);
+            el().key("opener").size(10.0, 10.0)
+        }
+        fn tall(s: &Layered, layer: &mut Vec<El>) -> El {
+            Sheet::new("tall", "Tall").edge(SheetEdge::Bottom).size(SheetSize::Large).window([480.0, 360.0]).build(s.t, layer);
+            el().key("opener").size(10.0, 10.0)
+        }
+        const { assert!(WIDTH_LARGE > 480.0 && HEIGHT_LARGE > 360.0, "both reach past this window") };
+        assert_eq!(info(&mount_layered(both()[0], wide), "wide").rect[2], 480.0);
+        assert_eq!(info(&mount_layered(both()[0], tall), "tall").rect[3], 360.0);
     }
 
     #[test]
@@ -459,7 +479,8 @@ mod tests {
 
     #[test]
     fn overlay_sheet_slides_on_opencodes_curve() {
-        assert_eq!((SLIDE_IN, SLIDE_OUT), (Curve::tween(0.24, SLIDE), Curve::tween(0.2, SLIDE)));
+        assert_eq!((SLIDE_IN, SLIDE_OUT, SCRIM_IN, SCRIM_OUT), (motion::SHEET_IN, motion::SHEET_OUT, motion::SCRIM_IN, motion::SCRIM_OUT));
         assert!(SLIDE_OUT.logical_duration() < SLIDE_IN.logical_duration(), "out is quicker than in");
+        assert_eq!(SCRIM_IN.logical_duration(), SLIDE_IN.logical_duration(), "the scrim keeps pace with the panel");
     }
 }
