@@ -24,4 +24,12 @@ pub mod palette;
 pub mod popover;
 pub mod sheet;
 
+pub use confirm::{CapsuleConfirm, ConfirmDialog, InlineConfirm};
+pub use dialog::DialogPanel;
+pub use menu::{menu, more_button};
+pub use modal::Modal;
+pub use palette::{CommandPalette, PaletteItem, PaletteRow};
+pub use popover::{PopoverPanel, hover_card, tooltip_style};
+pub use sheet::{Sheet, SheetEdge, SheetSize};
+
 pub use rune_kit::{Dialog, HoverCard, Menu, MenuEntry, MenuItem, Placement, Popover, Tooltip, TooltipStyle, context_menu, scrim};
