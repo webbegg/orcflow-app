@@ -180,6 +180,8 @@ fn settings_window(s: &App, p: &Pal, cx: &mut Cx<App>, layer: &mut Vec<El>) -> E
 }
 
 #[cfg(test)]
+mod notify_route_tests;
+#[cfg(test)]
 mod overlay_tests;
 #[cfg(test)]
 mod tests;

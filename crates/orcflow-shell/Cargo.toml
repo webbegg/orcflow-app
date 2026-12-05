@@ -18,6 +18,8 @@ orcflow-ui = { path = "../orcflow-ui" }
 orcflow-window-list = { path = "../orcflow-window-list" }
 rune.workspace = true
 rune-kit.workspace = true
+# A toast also goes to the system's notifications while no window is open (`shell::toast`).
+rune-notify.workspace = true
 rune-psychoscript.workspace = true
 serde.workspace = true
 serde_json.workspace = true

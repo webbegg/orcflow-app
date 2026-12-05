@@ -1,0 +1,54 @@
+//! A toast also goes to the system's notifications while no window of the app is open (a tray
+//! app with its window closed), never in a headless run or a test, and always into the history.
+
+use super::toast::{self, Kind, Notice, Route};
+use crate::App;
+use crate::testing::TEST_DEF;
+
+/// With no window open, the system shows it; with one, the toast does.
+#[test]
+fn notify_route_goes_to_the_system_only_with_no_window_open() {
+    assert_eq!(toast::route(0, false), Route::System);
+    assert_eq!(toast::route(1, false), Route::Window);
+    assert_eq!(toast::route(2, false), Route::Window);
+}
+
+/// A headless run (`--snap`, a scripted run) never posts, window or not.
+#[test]
+fn notify_route_never_goes_to_the_system_headless() {
+    assert_eq!(toast::route(0, true), Route::Window);
+    assert_eq!(toast::route(1, true), Route::Window);
+}
+
+/// What the system is given: the app's own id for the toast, so a later one never replaces it,
+/// its title and its body.
+#[test]
+fn notify_route_posts_the_title_and_body_under_the_apps_id() {
+    let n = toast::system_notification("orcflow-menubar", 7, &Notice::new("Paused").body("Back in 5 minutes").kind(Kind::Info));
+    assert_eq!(n, rune_notify::Notification::new("orcflow-menubar-7", "Paused").body("Back in 5 minutes"));
+}
+
+/// Shown with every window closed, it is posted (to the test's sink: a test never reaches the
+/// system's) and kept in the history; with a window open, or headless, it is only a toast.
+#[test]
+fn notify_route_show_posts_with_no_window_and_always_keeps_the_history() {
+    let mut app = App::new(&TEST_DEF);
+    app.main_open = false;
+    toast::take_posted();
+    toast::show_in(&mut app, Notice::new("Synced").body("3 files"), false);
+    let posted = toast::take_posted();
+    assert_eq!(posted, [rune_notify::Notification::new(format!("{}-0", TEST_DEF.id()), "Synced").body("3 files")]);
+    assert_eq!(toast::history(&app)[0].title, "Synced", "into the history too");
+
+    toast::show_in(&mut app, Notice::new("Headless"), true);
+    app.main_open = true;
+    toast::show_in(&mut app, Notice::new("Windowed"), false);
+    assert!(toast::take_posted().is_empty(), "not headless, not with a window open");
+    assert_eq!(toast::history(&app).iter().map(|p| p.title.as_str()).collect::<Vec<_>>(), ["Windowed", "Headless", "Synced"]);
+}
+
+/// `show` asks the process whether it is headless: a test's runtime posts nothing anywhere.
+#[test]
+fn notify_route_a_test_never_reaches_the_system() {
+    assert!(!toast::reaches_system(), "tests and the `testing` feature post to the sink only");
+}
