@@ -1,9 +1,10 @@
 //! Settings search: the rail's field finds pages, every row of the app's pages, every command's
 //! shortcut, the installed plugins and the pages plugins added. While it holds a query its
 //! results take the page list's place, grouped into Pages and Settings. Opening one shows its
-//! page, scrolls its row to the middle and lights it, then fades it over 1.8 s; the results stay
-//! beside the page. `mod+f` (`settings.search`) focuses the field; Escape clears it, and only
-//! then leaves Settings.
+//! page, scrolls its row to the middle, focuses its control and lights it, then fades it over
+//! 1.8 s; the results stay beside the page. `mod+f` (`settings.search`) focuses the field;
+//! Escape on the control goes back to the field, Escape there clears it, and only then leaves
+//! Settings.
 //!
 //! A row the search can reveal is keyed `setting-<key>` (or `shortcut-<id>`) and draws
 //! [`reveal_mark`] as its first child.
@@ -307,7 +308,9 @@ fn highlighted_index(list: &[Entry], highlighted: Option<&str>) -> usize {
     highlighted.and_then(|id| list.iter().position(|e| e.id == id)).unwrap_or(0)
 }
 
-/// Opens result `e`: its page, its row scrolled to the middle and lit.
+/// Opens result `e`: its page, its row scrolled to the middle and lit, and its control focused
+/// (with its ring), so Space or the arrows change it at once; Escape hands the keys back to the
+/// results ([`back_to_results`]). A page, or a row without a control, leaves focus where it is.
 pub fn open(s: &mut App, e: &Entry, tx: &mut Tx) {
     tx.instant();
     state_mut(s).find.highlighted = Some(e.id.clone());
@@ -319,6 +322,8 @@ pub fn open(s: &mut App, e: &Entry, tx: &mut Tx) {
             let at = s.clock;
             state_mut(s).find.reveal = Some(Reveal { row: row.clone(), at, fading: false });
             tx.scroll_center(row.clone());
+            // The row's first focusable child takes it: its switch, select, field or keys.
+            tx.focus(row.clone(), true);
             tx.wake_after(std::time::Duration::from_secs_f64(LIT_S));
         }
         None => {
@@ -335,6 +340,16 @@ pub fn submit(s: &mut App, tx: &mut Tx) {
     if let Some(e) = list.get(at) {
         open(s, e, tx);
     }
+}
+
+/// Escape outside the field while a search holds a query: the field takes the keys again, the
+/// results kept, so a second Escape clears them and only a third leaves Settings.
+pub fn back_to_results(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if ev.key != Key::Escape || !active(s) || state(s).find.query.focused {
+        return false;
+    }
+    focus(s, tx);
+    true
 }
 
 /// `settings.search`: focuses the field, its text selected.

@@ -216,6 +216,31 @@ fn the_sample_button_shows_a_toast_where_they_go() {
     assert!(shown(&rt, "toast-0"));
 }
 
+/// The app's name and version at the rail's foot, below its pages: a click (or Return) opens
+/// About.
+#[test]
+fn rail_version_names_the_app_and_opens_about() {
+    let mut rt = runtime();
+    open_settings(&mut rt);
+    assert!(shown(&rt, "settings-version"));
+    assert!(has_text(&rt, "Quokka 9.8.7"), "{:?}", texts(&rt));
+    let rect = |rt: &rune::Runtime<App>, key: &str| rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).map(|e| e.rect).unwrap();
+    let (tabs, version) = (rect(&rt, "settings-tabs"), rect(&rt, "settings-version"));
+    assert!(version[1] > tabs[1] + tabs[3], "below the pages");
+    assert!(version[1] + version[3] > crate::WINDOW_SIZE.1 - 48.0, "at the foot: {version:?}");
+    click(&mut rt, "settings-version");
+    assert_eq!(super::state(&rt.state).page, super::Page::About);
+}
+
+#[test]
+fn rail_version_gives_way_to_search_results() {
+    let mut rt = runtime();
+    open_settings(&mut rt);
+    click(&mut rt, "settings-search-input");
+    type_text(&mut rt, "zoom");
+    assert!(!shown(&rt, "settings-version"));
+}
+
 #[test]
 fn search_finds_the_notification_settings() {
     let rows: Vec<_> = super::search::index(&App::default()).into_iter().map(|e| e.id).collect();

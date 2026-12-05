@@ -14,7 +14,7 @@
 //! Background work (plugins, file watches) wakes the main window; while it is closed or was
 //! never opened, it is taken in on the settings window's next frame.
 
-use rune::{SharedWindowSpec, Tx};
+use rune::{CloseResponse, SharedWindowSpec, Tx};
 
 use crate::App;
 use crate::config::Layout;
@@ -26,16 +26,26 @@ pub fn over_panel(s: &App) -> bool {
 }
 
 /// The settings window of `s`'s app, as `run` and [`open_settings`] open it: the settings
-/// screen alone, the shell's keys, and the kernel ticking from its frames too ([`poll_settings`]).
-/// `None` without one.
-pub fn spec(s_settings: &orcflow_settings::Settings, def: &'static crate::AppDef) -> Option<SharedWindowSpec<App>> {
+/// screen alone, the shell's keys, and the kernel ticking from its frames too ([`poll_settings`]),
+/// at the frame it had when it last closed (`saved`, [`crate::placement`]). `None` without one.
+pub fn spec(
+    s_settings: &orcflow_settings::Settings,
+    def: &'static crate::AppDef,
+    saved: Option<crate::placement::Saved>,
+) -> Option<SharedWindowSpec<App>> {
     let w = def.config.get().settings_window()?;
-    let spec = SharedWindowSpec::new(w.label.as_str(), w.title.as_str(), w.size(), crate::shell::settings_view)
+    let mut spec = SharedWindowSpec::new(w.label.as_str(), w.title.as_str(), w.size(), crate::shell::settings_view);
+    // First: `options` resets what the chrome sets on the platform options.
+    if let Some(saved) = saved {
+        spec = spec.options(saved.options_on(&rune::displays()));
+    }
+    let spec = spec
         .min_size(w.min_size())
         .poll(poll_settings)
         .on_key(crate::shell::keys::on_key)
         .on_key_capture(crate::shell::keys::on_key_capture)
         .on_focus(on_focus_settings)
+        .on_close_request(on_close_request_settings)
         .on_close(on_close_settings);
     Some(crate::shell::chrome::opening(spec, s_settings))
 }
@@ -43,8 +53,9 @@ pub fn spec(s_settings: &orcflow_settings::Settings, def: &'static crate::AppDef
 /// Opens the settings window, or brings it to the front when it is open. Nothing without one.
 /// An app without a Dock icon shows it first ([`crate::dock`]).
 pub fn open_settings(s: &mut App, tx: &mut Tx) {
+    let saved = s.def.config.get().settings_window().and_then(|w| s.placements.get(&w.label));
     if s.settings_window.is_none()
-        && let Some(spec) = spec(&s.settings, s.def)
+        && let Some(spec) = spec(&s.settings, s.def, saved)
     {
         s.settings_window = Some(tx.open_shared_window(spec));
     }
@@ -117,6 +128,13 @@ pub fn on_focus_settings(s: &mut App, focused: bool, _: &mut Tx) {
     } else {
         crate::settings::leave_window(s);
     }
+}
+
+/// The user closes the settings window: where it is, kept while it is still on screen
+/// ([`crate::placement`]), and written at once, as no window may be left to write it later.
+pub fn on_close_request_settings(s: &mut App, _: &mut Tx) -> CloseResponse {
+    crate::placement::flush(s);
+    CloseResponse::Close
 }
 
 /// The settings window closed: the next `settings.open` opens a new one, and the main window

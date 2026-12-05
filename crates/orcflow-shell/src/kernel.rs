@@ -42,8 +42,8 @@ pub fn build(def: &AppDef) -> Kernel<App> {
     b.build()
 }
 
-fn features() -> [&'static dyn Feature<App>; 4] {
-    [&Shell, &crate::prefs::Prefs, &crate::settings::Settings, &crate::plugins::PluginsFeature]
+fn features() -> [&'static dyn Feature<App>; 5] {
+    [&Shell, &crate::prefs::Prefs, &crate::placement::Placement, &crate::settings::Settings, &crate::plugins::PluginsFeature]
 }
 
 /// The shell: sidebar, zoom and quit commands, the command palette, toasts, keys pressed in turn.
