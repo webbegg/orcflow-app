@@ -20,31 +20,46 @@ fn notify_route_never_goes_to_the_system_headless() {
     assert_eq!(toast::route(1, true), Route::Window);
 }
 
-/// What the system is given: the app's own id for the toast, so a later one never replaces it,
-/// its title and its body.
+/// What the system is given: the app's own id for the toast and this run's, so neither a later
+/// toast nor a later run's replaces it, its title and its body.
 #[test]
 fn notify_route_posts_the_title_and_body_under_the_apps_id() {
-    let n = toast::system_notification("orcflow-menubar", 7, &Notice::new("Paused").body("Back in 5 minutes").kind(Kind::Info));
-    assert_eq!(n, rune_notify::Notification::new("orcflow-menubar-7", "Paused").body("Back in 5 minutes"));
+    let n = toast::system_notification("orcflow-menubar", "r1", 7, &Notice::new("Paused").body("Back in 5 minutes").kind(Kind::Info));
+    assert_eq!(n, rune_notify::Notification::new("orcflow-menubar-r1-7", "Paused").body("Back in 5 minutes"));
+    assert!(!toast::run_token().is_empty() && toast::run_token() == toast::run_token(), "one token for the run");
 }
 
-/// Shown with every window closed, it is posted (to the test's sink: a test never reaches the
-/// system's) and kept in the history; with a window open, or headless, it is only a toast.
+/// Shown with every window closed in an app run with a window, it is posted (to the test's
+/// sink: a test never reaches the system's) and kept in the history; with a window open, or
+/// in a headless run or a test (`system_notices` off, as `App::new` leaves it), only a toast.
 #[test]
 fn notify_route_show_posts_with_no_window_and_always_keeps_the_history() {
     let mut app = App::new(&TEST_DEF);
+    assert!(!app.system_notices, "off until `run` turns it on");
     app.main_open = false;
     toast::take_posted();
-    toast::show_in(&mut app, Notice::new("Synced").body("3 files"), false);
-    let posted = toast::take_posted();
-    assert_eq!(posted, [rune_notify::Notification::new(format!("{}-0", TEST_DEF.id()), "Synced").body("3 files")]);
-    assert_eq!(toast::history(&app)[0].title, "Synced", "into the history too");
+    toast::show(&mut app, Notice::new("Headless"));
+    assert!(toast::take_posted().is_empty(), "headless or a test: nothing posts");
 
-    toast::show_in(&mut app, Notice::new("Headless"), true);
+    app.system_notices = true;
+    toast::show(&mut app, Notice::new("Synced").body("3 files"));
+    let posted = toast::take_posted();
+    assert_eq!(posted, [rune_notify::Notification::new(format!("{}-{}-1", TEST_DEF.id(), toast::run_token()), "Synced").body("3 files")]);
+
     app.main_open = true;
-    toast::show_in(&mut app, Notice::new("Windowed"), false);
-    assert!(toast::take_posted().is_empty(), "not headless, not with a window open");
-    assert_eq!(toast::history(&app).iter().map(|p| p.title.as_str()).collect::<Vec<_>>(), ["Windowed", "Headless", "Synced"]);
+    toast::show(&mut app, Notice::new("Windowed"));
+    assert!(toast::take_posted().is_empty(), "not with a window open");
+    assert_eq!(toast::history(&app).iter().map(|p| p.title.as_str()).collect::<Vec<_>>(), ["Windowed", "Synced", "Headless"], "all in the history");
+}
+
+/// A burst of toasts (a plugin's loop) queues at most so many posts; the rest are dropped,
+/// never one thread each.
+#[test]
+fn notify_route_a_burst_queues_a_bounded_number_of_posts() {
+    let (tx, rx) = toast::post_queue();
+    let taken = (0..100).filter(|i| toast::enqueue(&tx, rune_notify::Notification::new(i.to_string(), "x"))).count();
+    assert_eq!(taken, toast::POST_QUEUE);
+    assert_eq!(rx.try_iter().count(), toast::POST_QUEUE);
 }
 
 /// `show` asks the process whether it is headless: a test's runtime posts nothing anywhere.
