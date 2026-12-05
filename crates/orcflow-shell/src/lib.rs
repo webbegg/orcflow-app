@@ -112,7 +112,8 @@
 //! Every app also gets one test, `testing::check_scenes(&DEF, &[])`: its start and each scene
 //! mount, name every control, and come to rest with Reduce motion on (`scene_runtime` draws one
 //! as `--snap --scene` does), and one golden-image test, `testing::golden::goldens(&DEF, dir)`:
-//! each scene, dark and light, compared with the PNGs in `dir`.
+//! each scene, dark and light, compared with the PNGs in `dir`; and one that its binary's
+//! `--snap` of each scene writes nothing of the user's, `testing::golden::snap_writes_nothing`.
 
 #![forbid(unsafe_code)]
 
