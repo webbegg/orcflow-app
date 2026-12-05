@@ -367,7 +367,7 @@ pub fn render(s: &App, cx: &mut Cx<App>) -> Vec<El> {
         .gap(SPACE.sm)
         .on_hover_change(|s: &mut App, inside, tx: &mut Tx| hold(s, inside, tx.clock()))
         .children(cards);
-    let hint = shares_corner_with_hint(s).then(|| super::sequence::card(s, p)).flatten();
+    let hint = shares_corner_with_hint(s).then(|| super::sequence::card(s, t)).flatten();
     let layer = super::floating_layer("toast-layer", spot, s.zoom());
     let layer = match hint {
         Some(hint) if top => layer.gap(SPACE.sm).child(hint).child(stack),
