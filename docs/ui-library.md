@@ -205,7 +205,7 @@ diff, find bar).
 | Phase | Delivers |
 | --- | --- |
 | P0 | Foundations, the gallery app, this document |
-| P1 | Elements and Forms |
+| P1 | Elements (P1a), then Forms (P1b), as two PRs |
 | P2 | Overlay and Feedback; the shell's toast and palette move onto them |
 | P3 | Layout and Navigation; the shell's sidebar and settings move onto them |
 | P4 | Data |

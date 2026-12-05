@@ -27,6 +27,15 @@ pub mod tag;
 #[cfg(test)]
 pub(crate) mod testing;
 
+pub use avatar::{Avatar, AvatarGroup, AvatarSize};
+pub use button_group::{ButtonGroup, GroupItem};
+pub use chip::Chip;
+pub use disclosure::{DisclosureArrow, DisclosureLink};
+pub use divider::{LabelAt, LabeledDivider};
+pub use icon_tile::IconTile;
+pub use kbd::{Kbd, KeySize, KeyTray, Keycap};
+pub use link::Link;
 pub use rune_kit::{Badge, BadgeVariant, Button, ButtonVariant, ControlSize, Divider, IconButton, IconButtonVariant, Keybind, KeybindVariant};
+pub use split_button::SplitButton;
 pub use status::{StatusDot, StatusPill};
 pub use tag::Tag;
