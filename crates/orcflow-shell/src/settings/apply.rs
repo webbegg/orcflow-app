@@ -28,7 +28,7 @@ pub fn sync_theme(s: &App) {
 }
 
 /// The native chrome's light or dark for `scheme`: the window opens in it (`crate::run`), and
-/// [`apply`] hands each change to Rune.
+/// `apply` hands each change to Rune.
 pub fn color_scheme(scheme: Scheme) -> ColorScheme {
     match scheme {
         Scheme::System => ColorScheme::System,
