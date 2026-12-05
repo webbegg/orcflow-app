@@ -70,6 +70,9 @@
 //!   ([`windows::on_reopen`]). Launched with `--hidden` (as at login), it opens no window and
 //!   waits in its tray ([`launch::Launch::hidden`]). If the tray can't start, the app runs as a
 //!   plain window app.
+//! - Links: `<id>://open/<label>` opens a window and `<id>://command/<command>` runs one of
+//!   the tray menu's commands, nothing else (`<id>-dev://` in a debug build; [`links`]).
+//!   `ORCFLOW_REGISTER_LINKS=1` asks the system to send the scheme to the running build.
 //!
 //! Text in it is literal, not catalog keys. A config the shell can't mount stops the app with
 //! an `orcflow.json: …` message; call [`AppDef::check`] in the app's tests so that happens
@@ -139,6 +142,9 @@ pub mod keymap;
 pub mod launch;
 #[cfg(test)]
 mod launch_tests;
+pub mod links;
+#[cfg(test)]
+mod links_tests;
 #[cfg(test)]
 mod locale_tests;
 pub mod log;
@@ -236,6 +242,10 @@ pub fn run(def: &'static AppDef) {
     if launch::hidden_arg(std::env::args().skip(1)) {
         plan = plan.hidden();
     }
+    // Only arguments on the app's own scheme are links ([`links`]); named before a second launch
+    // hands its link over.
+    let scheme = links::scheme(def.id(), cfg!(debug_assertions));
+    rune::url_schemes(scheme.iter());
     // Keyed by the data folder ([`instance::key`]), so a debug build (`-dev`) or a run on its own
     // `ORCFLOW_DATA_DIR` runs beside the installed app, as it has its own data. A second launch
     // has handed over to the running app: done.
@@ -270,6 +280,12 @@ pub fn run(def: &'static AppDef) {
     if !headless {
         app = app.on_placement(placement::on_placement);
     }
+    // Registering the scheme with the system is asked for, never assumed ([`links::register`]).
+    if let Some(scheme) = &scheme
+        && links::registers(std::env::var_os(links::REGISTER_ENV).as_deref(), headless)
+    {
+        links::register(&app.handle(), def.id(), scheme);
+    }
     // First of the updates: the hooks open windows and set the Dock icon through it.
     let handle = app.handle();
     app.handle().update(move |s, _| {
@@ -298,6 +314,7 @@ pub fn run(def: &'static AppDef) {
         .on_quit(|s, _| prefs::on_close(s))
         .on_focus(windows::on_focus_main)
         .on_reopen(windows::on_reopen)
+        .on_open_url(links::on_open_url)
         .on_visibility(tick::on_visibility)
         // After each turn the state may have changed: the tray shows it.
         .turn_scope(|_| {}, tray::sync);
