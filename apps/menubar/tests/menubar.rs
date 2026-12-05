@@ -7,6 +7,7 @@ use orcflow_shell::App;
 use orcflow_shell::config::Layout;
 use orcflow_shell::launch::{Launch, plan};
 use orcflow_shell::settings::{Page, is_open, state};
+use orcflow_shell::shell::toast;
 use orcflow_shell::testing::*;
 use orcflow_shell::tray::{Action, action, apply, display};
 use rune::{Key, Mods, Runtime};
@@ -75,6 +76,31 @@ fn its_tray_command_flips_the_switch() {
     assert_eq!(now.tooltip, "Menubar (paused)");
     click(&mut rt, "setting-menubar-paused-switch");
     assert!(!paused(&rt), "and the switch resumes it");
+}
+
+/// Paused or resumed from its tray (or the palette, or a link) while its window is closed, it
+/// says so in the system's notifications; from the switch, which shows it, it says nothing.
+#[test]
+fn pausing_from_its_tray_says_so_in_a_notification() {
+    let mut rt = menubar();
+    rt.update(|s, _| {
+        s.system_notices = true;
+        s.main_open = false;
+    });
+    toast::take_posted();
+    rt.update(|s, tx| assert!(apply(s, tx, "menubar.pause")));
+    rt.update(|s, tx| assert!(apply(s, tx, "menubar.pause")));
+    let posted: Vec<_> = toast::take_posted().iter().map(|n| format!("{n:?}")).collect();
+    assert_eq!(posted.len(), 2, "{posted:?}");
+    assert!(posted[0].contains("\"Menubar is paused\"") && posted[1].contains("\"Menubar is running again\""), "{posted:?}");
+    let said: Vec<_> = toast::history(&rt.state).iter().map(|p| p.title.clone()).collect();
+    assert_eq!(said, ["Menubar is running again", "Menubar is paused"]);
+
+    rt.update(|s, _| s.main_open = true);
+    click(&mut rt, "settings-nav-menubar");
+    click(&mut rt, "setting-menubar-paused-switch");
+    assert!(paused(&rt), "the switch paused it");
+    assert_eq!(toast::history(&rt.state).len(), 2, "without a toast: the switch shows it");
 }
 
 /// Its tray's words are its own catalog's (`locales/app/en.json`), so they follow the Language
