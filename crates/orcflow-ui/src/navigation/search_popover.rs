@@ -34,13 +34,17 @@
 //!   last row meanwhile).
 //! - **No surface while the query is blank** (only spaces count as blank): a field alone has
 //!   nothing to say yet. With text and no results, the surface holds one line ("No results").
-//! - **A press outside dismisses**, the field included: the surface sits over a transparent
-//!   press target as every popover does, so a press on the field ends the search. Typing again
-//!   is for the app to allow (clear its "dismissed" flag in `.on_query`).
+//! - **A press outside the field and the surface dismisses**, and still reaches what it
+//!   pressed: the popover watches presses (Rune's `on_any_press`) rather than covering the
+//!   window, so a press on the field places the caret and keeps the results. Whether the
+//!   results show is the app's: `.open(false)` after a dismiss, `.open(true)` again in
+//!   `.on_query` when the person types.
+//! - **One state type**: every callback is over the same app state `S` (a debug build
+//!   asserts it); the builder is not generic, so each is kept type-erased until it runs.
 //! - **A result is drawn once**: an id that comes twice is kept where it first comes.
 //!
-//! Keys: the field wrapper `{key}` holds the field `{key}-field`; the surface is `{key}-panel`
-//! (a press target `{key}-scrim` under it), its list `{key}-scroll` (a `listbox` named like the
+//! Keys: the field wrapper `{key}` holds the field `{key}-field`; the surface is `{key}-panel`,
+//! its list `{key}-scroll` (a `listbox` named like the
 //! field) over `{key}-list`, each row `{key}-row-{id}` (an `option` named by its title, the
 //! detail its description, the lit one selected) and the empty line `{key}-empty` (a `status`).
 //!
@@ -49,15 +53,16 @@
 //! changes, so a callback that captures values (not only the state it is given) bumps
 //! [`SearchPopover::memo_version`] when they change.
 
-use std::any::Any;
+use std::any::{Any, TypeId};
+use std::cell::Cell;
 use std::collections::HashSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 
 use orcflow_i18n::t;
-use rune::{Color, El, GrowthSpec, Icon, KeyEvent, Spring, TextEdit, Transition, Tx, col, icon, row, text};
+use rune::{Color, El, GrowthSpec, Icon, KeyEvent, PointerButton, PointerEvent, Spring, TextEdit, Transition, Tx, col, icon, row, text};
 use rune_kit::list_nav::{NavAction, NavPolicy};
-use rune_kit::{Placement, popover, scrim_tx};
+use rune_kit::{Placement, popover};
 
 use crate::forms::search::SearchField;
 use crate::foundations::radius::inner;
@@ -134,19 +139,46 @@ type Hook = Box<dyn FnOnce(SearchField) -> SearchField>;
 /// callback is given: the pieces that bind a handler, as function pointers over that type.
 #[derive(Clone, Copy)]
 struct Bind {
+    ty: TypeId,
     keys: fn(El, Rc<Keys>) -> El,
     press: fn(El, Pick, String) -> El,
     escape: fn(El, Done) -> El,
-    scrim: fn(String, Done) -> El,
+    watch: fn(El, Rc<Outside>) -> El,
 }
 
 impl Bind {
     fn of<S: 'static>() -> Self {
         Self {
+            ty: TypeId::of::<S>(),
             keys: |e, keys| e.on_key_preview(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| keys.handle(s, ev, tx)),
             press: |e, pick, id| e.on_press_tx(move |s: &mut S, tx: &mut Tx| pick(s, &id, tx)),
             escape: |e, done| e.on_escape(move |s: &mut S, tx: &mut Tx| done(s, tx)),
-            scrim: |key, done| scrim_tx(key, move |s: &mut S, tx: &mut Tx| done(s, tx)),
+            watch: |e, outside| e.on_any_press(move |s: &mut S, _: PointerButton, p: PointerEvent, tx: &mut Tx| outside.press(s, &p, tx)),
+        }
+    }
+}
+
+/// A press seen by both watchers, the field's and the surface's: the second to see it
+/// dismisses when it fell inside neither. (Watchers run in tree order, which this needn't know.)
+struct Outside {
+    seen: Cell<(u8, bool)>,
+    done: Done,
+}
+
+impl Outside {
+    const WATCHERS: u8 = 2;
+
+    fn press(&self, s: &mut dyn Any, p: &PointerEvent, tx: &mut Tx) {
+        let inside = p.x >= 0.0 && p.y >= 0.0 && p.x <= p.w && p.y <= p.h;
+        let (count, any) = self.seen.get();
+        let (count, any) = (count + 1, any || inside);
+        if count < Self::WATCHERS {
+            self.seen.set((count, any));
+            return;
+        }
+        self.seen.set((0, false));
+        if !any {
+            (self.done)(s, tx);
         }
     }
 }
@@ -214,6 +246,7 @@ pub struct SearchPopover {
     on_pick: Option<Pick>,
     on_dismiss: Option<Done>,
     bind: Option<Bind>,
+    open: bool,
 }
 
 impl SearchPopover {
@@ -235,7 +268,21 @@ impl SearchPopover {
             on_pick: None,
             on_dismiss: None,
             bind: None,
+            open: true,
         }
+    }
+
+    /// Whether the results show while the query has text: the app's, true unless set. Turn it
+    /// off in `.on_dismiss` and on again in `.on_query`, so typing brings them back.
+    pub fn open(mut self, open: bool) -> Self {
+        self.open = open;
+        self
+    }
+
+    /// The handlers' binding over `S`: every callback must be over the same state.
+    fn bind_over<S: 'static>(&self) -> Option<Bind> {
+        debug_assert!(self.bind.is_none_or(|b| b.ty == TypeId::of::<S>()), "SearchPopover's callbacks are over two state types");
+        Some(Bind::of::<S>())
     }
 
     /// The field's hint, which also names it and its list. Default "Search".
@@ -305,7 +352,7 @@ impl SearchPopover {
                 f(s, i, tx);
             }
         }));
-        self.bind = Some(Bind::of::<S>());
+        self.bind = self.bind_over::<S>();
         self
     }
 
@@ -316,18 +363,18 @@ impl SearchPopover {
                 f(s, id, tx);
             }
         }));
-        self.bind = Some(Bind::of::<S>());
+        self.bind = self.bind_over::<S>();
         self
     }
 
-    /// Escape, or a press outside the surface.
+    /// Escape, or a press outside the field and the surface.
     pub fn on_dismiss<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         self.on_dismiss = Some(Rc::new(move |s, tx| {
             if let Some(s) = s.downcast_mut::<S>() {
                 f(s, tx);
             }
         }));
-        self.bind = Some(Bind::of::<S>());
+        self.bind = self.bind_over::<S>();
         self
     }
 
@@ -354,7 +401,7 @@ impl SearchPopover {
         if let Some(bind) = self.bind {
             wrapper = (bind.keys)(wrapper, keys);
         }
-        if self.edit.text.trim().is_empty() {
+        if !self.open || self.edit.text.trim().is_empty() {
             return wrapper;
         }
         let body = if results.is_empty() {
@@ -366,8 +413,9 @@ impl SearchPopover {
         };
         let mut panel = surface(t, format!("{key}-panel")).padding(INSET).w(self.width).preserve_focus_on_press(true).child(body);
         if let (Some(bind), Some(done)) = (self.bind, self.on_dismiss) {
-            layer.push((bind.scrim)(format!("{key}-scrim"), done.clone()));
-            panel = (bind.escape)(panel, done);
+            let outside = Rc::new(Outside { seen: Cell::new((0, false)), done: done.clone() });
+            wrapper = (bind.watch)(wrapper, Rc::clone(&outside));
+            panel = (bind.watch)((bind.escape)(panel, done), outside);
         }
         layer.push(popover::anchored(t.k, panel, &self.anchor, Placement::BottomStart, GUTTER));
         wrapper
@@ -464,6 +512,7 @@ mod tests {
         query: TextEdit,
         lit: usize,
         count: usize,
+        open: bool,
         log: Vec<String>,
     }
 
@@ -486,9 +535,11 @@ mod tests {
             .placeholder("Find a setting")
             .results(hits(s.count))
             .highlight(s.lit)
+            .open(s.open)
             .on_edit(|s: &mut Demo| &mut s.query)
             .on_query(|s: &mut Demo, _: &mut Tx| {
                 s.lit = 0;
+                s.open = true;
                 s.log.push("query".to_owned());
             })
             .on_move(|s: &mut Demo, i, _: &mut Tx| {
@@ -496,15 +547,22 @@ mod tests {
                 s.log.push(format!("move {i}"));
             })
             .on_pick(|s: &mut Demo, id: &str, _: &mut Tx| s.log.push(format!("pick {id}")))
-            .on_dismiss(|s: &mut Demo, _: &mut Tx| s.log.push("dismiss".to_owned()))
+            .on_dismiss(|s: &mut Demo, _: &mut Tx| {
+                s.open = false;
+                s.log.push("dismiss".to_owned());
+            })
             .build(s.t, &mut layer);
         let page = col().key("page").w(300.0).pt(SPACE.xl).ml(SPACE.xl).child(field);
         el().key("window").w_full().h_full().child(page).children(layer)
     }
 
     fn mount_demo(t: Theme<'static>, query: &str, count: usize) -> Runtime<Demo> {
-        let mut rt =
-            Runtime::new(Demo { t, query: TextEdit::new(query), lit: 0, count, log: Vec::new() }, view, (480.0, 360.0), Env::new(t.dark(), 2.0));
+        let mut rt = Runtime::new(
+            Demo { t, query: TextEdit::new(query), lit: 0, count, open: true, log: Vec::new() },
+            view,
+            (480.0, 360.0),
+            Env::new(t.dark(), 2.0),
+        );
         rt.frame(0.0);
         rt
     }
@@ -515,7 +573,6 @@ mod tests {
     }
 
     fn focus_field(rt: &mut Runtime<Demo>) {
-        // With the results open, a press on the field is a press outside them: Tab in.
         press(rt, Key::Tab);
         assert!(inside(rt, "find-field", "input").focused, "the field holds focus");
     }
@@ -534,7 +591,7 @@ mod tests {
             assert_eq!(panel.rect[2], WIDTH);
             assert_eq!((panel.fill, panel.radius), (t.k.c.layer_01, RADIUS.lg));
             assert_eq!(panel.inset, [INSET; 4]);
-            assert!(has(&rt, "find") && has(&rt, "find-scrim"), "the wrapper and the press target");
+            assert!(has(&rt, "find"), "the wrapper");
         }
     }
 
@@ -543,7 +600,7 @@ mod tests {
         for query in ["", "   "] {
             let rt = mount_demo(both()[0], query, 3);
             assert!(has(&rt, "find-field"));
-            assert!(!has(&rt, "find-panel") && !has(&rt, "find-scrim") && !has(&rt, "find-empty"), "{query:?}");
+            assert!(!has(&rt, "find-panel") && !has(&rt, "find-empty"), "{query:?}");
         }
     }
 
@@ -581,7 +638,7 @@ mod tests {
         let rt = mount_demo(both()[0], "", 0);
         assert_eq!(inside(&rt, "find-field", "input").label.as_deref(), Some("Find a setting"));
         let mut other = Runtime::new(
-            Demo { t: both()[0], query: TextEdit::new(""), lit: 0, count: 0, log: Vec::new() },
+            Demo { t: both()[0], query: TextEdit::new(""), lit: 0, count: 0, open: true, log: Vec::new() },
             plain,
             (480.0, 360.0),
             Env::new(false, 2.0),
@@ -656,6 +713,32 @@ mod tests {
     }
 
     #[test]
+    fn navigation_search_popover_a_press_on_the_field_keeps_the_results() {
+        let mut rt = mount_demo(both()[0], "res", 3);
+        let in_field = |rt: &Runtime<Demo>| rt.elements().iter().any(|e| e.focused && e.path.contains("/find-field/"));
+        click(&mut rt, "find-field");
+        assert!(in_field(&rt), "the press reached the field");
+        // The surface's inset, beside its rows.
+        let panel = info(&rt, "find-panel").rect;
+        rt.pointer_down(panel[0] + 1.0, panel[1] + 1.0);
+        rt.pointer_up(panel[0] + 1.0, panel[1] + 1.0);
+        rt.frame(0.0);
+        assert_eq!(rt.state.log, Vec::<String>::new(), "inside the field or the surface is not outside");
+        assert!(has(&rt, "find-panel"));
+    }
+
+    #[test]
+    fn navigation_search_popover_a_dismissed_search_hides_until_the_app_opens_it() {
+        let mut rt = mount_demo(both()[0], "res", 3);
+        focus_field(&mut rt);
+        press(&mut rt, Key::Escape);
+        assert!(!has(&rt, "find-panel"), "open(false) hides the results");
+        press(&mut rt, Key::Text("u".into()));
+        assert!(has(&rt, "find-panel"), "typing opened them again");
+        assert_eq!(rt.state.log, ["dismiss", "query"]);
+    }
+
+    #[test]
     fn navigation_search_popover_typing_runs_on_query_and_keeps_focus() {
         let mut rt = mount_demo(both()[0], "", 3);
         focus_field(&mut rt);
@@ -713,14 +796,13 @@ mod tests {
             el().key("window").w_full().h_full().child(col().pt(SPACE.xl).w(300.0).child(field)).children(layer)
         }
         let mut rt = Runtime::new(
-            Demo { t: both()[0], query: TextEdit::new("q"), lit: 0, count: 0, log: Vec::new() },
+            Demo { t: both()[0], query: TextEdit::new("q"), lit: 0, count: 0, open: true, log: Vec::new() },
             quiet,
             (480.0, 360.0),
             Env::new(false, 2.0),
         );
         rt.frame(0.0);
         assert!(rt.elements().iter().any(|e| e.text.as_deref() == Some("Nothing here")));
-        assert!(!has(&rt, "find-scrim"), "no dismissal, no press target");
     }
 
     #[test]

@@ -51,6 +51,11 @@ const HEADING_LEVEL: u32 = 2;
 const ROW_GAP: f32 = SPACE.xxs;
 /// Between sections.
 const SECTION_GAP: f32 = SPACE.md;
+/// How many viewports of rows stay built either side of the one in sight, and how near its
+/// edge the window moves: Rune's most, so a sidebar's rows are all built (for focus, Home and
+/// End, and the accessibility tree) in all but lists of hundreds. Virtualizing is here only for
+/// the reveal.
+const OVERSCAN: (f32, f32) = (8.0, 4.0);
 
 fn part(key: &str, name: &str) -> String {
     format!("{key}-{name}")
@@ -126,7 +131,11 @@ impl NavSection {
         let mut list = col().key(key.clone()).role("tablist").focus_group().gap(ROW_GAP).children(rows);
         if reveal {
             // Rune reveals the selected row of a virtualized stack when the selection changes.
-            list = list.growth(GrowthSpec { spring: GROWTH, edge: edge::NO_MASK }).virtualize(COMPACT.row_h).reveal_selected(true);
+            list = list
+                .growth(GrowthSpec { spring: GROWTH, edge: edge::NO_MASK })
+                .virtualize(COMPACT.row_h)
+                .virtual_overscan(OVERSCAN.0, OVERSCAN.1)
+                .reveal_selected(true);
         }
         match (self.heading, self.label) {
             (Some(heading), _) => {
@@ -190,9 +199,9 @@ impl SidebarNav {
     ///   the stack is not in a scroll viewport and nothing is revealed; leave it off in a
     ///   sidebar that doesn't scroll;
     /// - **the first build reveals too**: a view opened at start-up shows its row;
-    /// - **rows are windowed**: those far past the viewport (two viewports either side of
-    ///   it) are not built, so they take no focus and are not in the accessibility tree
-    ///   until scrolled near; a sidebar's rows are all within that window in practice;
+    /// - **rows are windowed, widely**: only rows more than eight viewports from the one in
+    ///   sight go unbuilt (taking no focus, out of the accessibility tree until scrolled
+    ///   near), so a sidebar of a few hundred rows has them all;
     /// - **the layout is unchanged**: rows stay 28 pt tall, [`SPACE.xxs`](crate::foundations::SPACE)
     ///   apart, at the same places as without it (the row estimate is the compact row's 28,
     ///   which they are); the stack is Rune's growth stack without its streaming feather, so a row
@@ -460,6 +469,28 @@ mod tests {
         assert_eq!(focused(&rt).as_deref(), Some("after"));
         key(&mut rt, Key::Tab, true);
         assert_eq!(focused(&rt).as_deref(), Some("r0"));
+    }
+
+    /// With reveal on (each tablist a virtualized stack in a scroller) the keys still walk it:
+    /// the arrows and Space select, and End reaches the last row of a list within Rune's window.
+    #[test]
+    fn navigation_sidebar_nav_with_reveal_on_the_keys_walk_the_rows_and_space_selects() {
+        let mut rt = demo(both()[0], true, true);
+        rt.update(|s, _| s.selected = 2);
+        settle(&mut rt);
+        key(&mut rt, Key::Tab, false);
+        assert_eq!(focused(&rt).as_deref(), Some("r2"));
+        key(&mut rt, Key::Down, false);
+        assert_eq!((focused(&rt).as_deref(), rt.state.selected), (Some("r3"), 3));
+        key(&mut rt, Key::End, false);
+        settle(&mut rt);
+        assert_eq!((focused(&rt).as_deref(), rt.state.selected), (Some("r29"), 29));
+        key(&mut rt, Key::Home, false);
+        settle(&mut rt);
+        assert_eq!((focused(&rt).as_deref(), rt.state.selected), (Some("r0"), 0));
+        rt.state.log.clear();
+        key(&mut rt, Key::Text(" ".into()), false);
+        assert_eq!(rt.state.log, [0], "Space presses the focused row");
     }
 
     #[test]
