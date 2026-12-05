@@ -28,7 +28,7 @@ static TRAYED: AppDef = AppDef {
 /// carries a check while it is.
 fn live(s: &App) -> TrayState {
     let open = *s.sidebar_open;
-    TrayState { title: Some(if open { "open" } else { "shut" }.into()), tooltip: None, checks: vec![("sidebar.toggle", open)] }
+    TrayState { title: Some(if open { "open" } else { "shut" }.into()), checks: vec![("sidebar.toggle", open)], ..TrayState::default() }
 }
 
 static LIVE: AppDef = AppDef { tray_state: Some(live), ..TRAYED };
@@ -155,6 +155,6 @@ fn a_command_that_doesnt_run_says_so() {
 fn the_icon_is_the_apps_png_a_template_by_default() {
     let (w, h, pixels) = pixels(&TRAYED, TRAYED.tray_icon.unwrap(), Panel::Dark, RECOLOURS).unwrap();
     assert_eq!((w, h), (16, 16));
-    assert_eq!(icon(&TRAYED, Panel::Dark), Some(TrayIcon::rgba(w, h, pixels).template(true)));
-    assert!(icon(&BASE, Panel::Dark).is_none(), "no tray, no icon");
+    assert_eq!(icon(&TRAYED, None, Panel::Dark), Some(TrayIcon::rgba(w, h, pixels).template(true)));
+    assert!(icon(&BASE, None, Panel::Dark).is_none(), "no tray, no icon");
 }

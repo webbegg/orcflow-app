@@ -7,8 +7,9 @@
 //! its window leaves it running. The rest is Rust, as in any app:
 //!
 //! - its tray icon, `icons/tray.png` ([`AppDef::tray_icon`]), a template image macOS tints;
-//! - what its tray shows as its state changes, [`tray_state`]: "Paused" checked while it is,
-//!   and the tooltip saying so;
+//! - what its tray shows as its state changes, [`tray_state`]: while paused, "Paused" checked,
+//!   a status line atop the menu, the tooltip saying so, and `icons/tray-paused.png`
+//!   ([`PAUSED_ICON`]);
 //! - one feature, [`Menubar`]: its state in a kernel slot ([`STATE`]) and the command the tray
 //!   runs, `menubar.pause`;
 //! - one Settings page, [`settings_page`], with the switch that command flips;
@@ -42,11 +43,20 @@ pub static DEF: AppDef = AppDef {
     tray_state: Some(tray_state),
 };
 
-/// What the tray shows: "Paused" (the `menubar.pause` item) checked while it is, and a tooltip
-/// that says so.
+/// The tray icon while paused: the ring with two bars instead of its dot.
+pub static PAUSED_ICON: &[u8] = include_bytes!("../icons/tray-paused.png");
+
+/// What the tray shows: while paused, "Paused" (the `menubar.pause` item) checked, a status
+/// line and a tooltip that say so, and the paused icon.
 pub fn tray_state(s: &App) -> TrayState {
     let paused = s.kernel.slots.get(&STATE).paused;
-    TrayState { tooltip: paused.then(|| "Menubar (paused)".into()), checks: vec![("menubar.pause", paused)], ..TrayState::default() }
+    TrayState {
+        tooltip: paused.then(|| "Menubar (paused)".into()),
+        checks: vec![("menubar.pause", paused)],
+        status: paused.then(|| "Menubar is paused".into()),
+        icon: paused.then_some(PAUSED_ICON),
+        ..TrayState::default()
+    }
 }
 
 const DESCRIPTION: &str = "Stop for now. \u{201c}Paused\u{201d} in the menu bar flips it too.";

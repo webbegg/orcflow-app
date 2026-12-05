@@ -75,10 +75,11 @@
 //! - **Tray icon** (`tray_icon`): a PNG through `include_bytes!`, set exactly when the config
 //!   has a `tray`.
 //! - **Tray state** (`tray_state`, optional, only with a `tray`): what the app's state makes
-//!   its tray show ([`tray::TrayState`]): a title beside the icon, a tooltip, and command items
-//!   drawn as check items, checked or not. The shell reads it after each turn of the app and
-//!   tells the tray only what changed; a command item is greyed while its command is disabled.
-//!   `apps/menubar` checks "Paused" while it is.
+//!   its tray show ([`tray::TrayState`]): a title beside the icon, a tooltip, command items
+//!   drawn as check items, checked or not, a greyed status line atop the menu, and an icon of
+//!   its own. The shell reads it after each turn of the app and tells the tray only what
+//!   changed; a command item is greyed while its command is disabled. `apps/menubar`, while
+//!   paused, checks "Paused", says so atop its menu and shows its paused icon.
 //! - **Features** (`features`): [`orcflow_kernel::Feature`]s registered after the shell's.
 //!   Keep the app's state in kernel slots they register
 //!   ([`orcflow_kernel::Slot`], read with `s.kernel.slots.get(&SLOT)`), and add commands; a
@@ -148,6 +149,8 @@ pub mod tray;
 pub mod tray_icon;
 #[cfg(test)]
 mod tray_icon_tests;
+#[cfg(test)]
+mod tray_status_tests;
 #[cfg(test)]
 mod tray_tests;
 pub mod views;
