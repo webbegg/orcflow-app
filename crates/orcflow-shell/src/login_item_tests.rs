@@ -132,6 +132,51 @@ fn login_item_row_turning_it_on_registers_the_apps_login_id_with_hidden() {
     assert_eq!(switch_on(&rt), Some(false));
 }
 
+/// An app the system can't find (an unbundled macOS run) can't be registered: its switch
+/// asks nothing.
+#[test]
+fn login_item_row_not_found_switch_does_nothing() {
+    let mut rt = settings_with(&TRAYED, Some(reporting(|_| LoginItemStatus::NotFound)));
+    SET.with(|c| c.borrow_mut().clear());
+    click(&mut rt, SWITCH);
+    assert_eq!(SET.with(|c| c.borrow().len()), 0, "nothing asked");
+    assert_eq!(rt.state.login.status, Some(LoginItemStatus::NotFound));
+}
+
+/// While a change is on its way (a running app asks off the UI thread), another click waits
+/// for it: two asks never race over the same login item.
+#[test]
+fn login_item_row_waits_for_a_change_on_its_way() {
+    let mut rt = settings_with(&TRAYED, Some(reporting(|_| LoginItemStatus::Disabled)));
+    SET.with(|c| c.borrow_mut().clear());
+    rt.update(|s, _| s.login.busy = true);
+    click(&mut rt, SWITCH);
+    assert_eq!(SET.with(|c| c.borrow().len()), 0, "not while one is on its way");
+    rt.update(|s, _| crate::login::changed(s, Ok(LoginItemStatus::Enabled)));
+    assert!(!rt.state.login.busy, "its answer ends the wait");
+    rt.frame(0.0);
+    click(&mut rt, SWITCH);
+    assert_eq!(SET.with(|c| c.borrow().clone()).iter().map(|s| s.0).collect::<Vec<_>>(), [false], "then it turns off");
+}
+
+/// A backend that panics (off the UI thread) is an answer too, so the row never waits forever.
+#[test]
+fn login_item_row_a_panicking_backend_is_an_answer() {
+    let panics = LoginItems { status: |_| panic!("status"), set: |_, _| panic!("set") };
+    assert_eq!(crate::login::ask_status(panics, &LoginItemOptions::new()), LoginItemStatus::Unsupported);
+    assert!(matches!(crate::login::ask_set(panics, true, &LoginItemOptions::new()), Err(LoginItemError::Failed(_))));
+}
+
+/// A test that gives the app a status but not a backend still never reaches the system's.
+#[test]
+fn login_item_row_a_test_runtime_never_keeps_the_systems_backend() {
+    let mut app = App::new(&TRAYED);
+    app.login.status = Some(LoginItemStatus::Enabled);
+    let rt = runtime_for(app, true);
+    assert!(rt.state.login.items.is_some(), "the test backend, not the system's");
+    assert_eq!(rt.state.login.status, Some(LoginItemStatus::Disabled), "read from it");
+}
+
 #[test]
 fn login_item_row_shows_why_it_couldnt_change() {
     let mut rt = settings_with(&TRAYED, Some(Login::with(LoginItems { status: |_| LoginItemStatus::Disabled, set: denied })));

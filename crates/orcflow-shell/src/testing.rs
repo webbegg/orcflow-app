@@ -78,7 +78,7 @@ pub fn settings_runtime_for(mut app: App, dark: bool) -> Runtime<App> {
 /// [`LoginItems::OFF`](crate::login::LoginItems::OFF), read now, so the row draws its switch
 /// (never "Checking…") in goldens and scene checks.
 fn off_the_system(app: &mut App) {
-    if app.login.status.is_none() {
+    if app.login.items.is_none() {
         *app.login = crate::login::Login::with(crate::login::LoginItems::OFF);
     }
 }

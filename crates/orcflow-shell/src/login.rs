@@ -38,27 +38,42 @@ impl LoginItems {
 }
 
 /// The app's login item as the settings row shows it.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct Login {
-    pub items: LoginItems,
-    /// What the system last said; `None` while it is asked ("Checking…").
+    /// How it is asked; `None` is the system's ([`LoginItems::SYSTEM`]), so a test runtime can
+    /// tell it never got one of its own.
+    pub items: Option<LoginItems>,
+    /// What the system last said; `None` while it is asked ("Checking…"). [`start`] asks once
+    /// the app runs.
     pub status: Option<LoginItemStatus>,
     /// Why the last change didn't happen, shown under the row until the next one.
     pub error: Option<String>,
-}
-
-impl Default for Login {
-    /// The system's, not asked yet: [`start`] asks once the app runs.
-    fn default() -> Self {
-        Self { items: LoginItems::SYSTEM, status: None, error: None }
-    }
+    /// A change is on its way: the switch waits for its answer, so two never race.
+    pub busy: bool,
 }
 
 impl Login {
     /// Through `items`, its status read now (a test's).
     pub fn with(items: LoginItems) -> Self {
-        Self { items, status: Some((items.status)(&LoginItemOptions::new())), error: None }
+        Self { items: Some(items), status: Some((items.status)(&LoginItemOptions::new())), ..Self::default() }
     }
+
+    /// How it is asked.
+    pub fn items(&self) -> LoginItems {
+        self.items.unwrap_or(LoginItems::SYSTEM)
+    }
+}
+
+/// `items`' status for `opts`; one that panics (off the UI thread, where nothing else would
+/// catch it) is taken as no login items, so the row never says "Checking…" forever.
+pub fn ask_status(items: LoginItems, opts: &LoginItemOptions) -> LoginItemStatus {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (items.status)(opts))).unwrap_or(LoginItemStatus::Unsupported)
+}
+
+/// `items` set on or off for `opts`; one that panics is a failure the row shows.
+pub fn ask_set(items: LoginItems, on: bool, opts: &LoginItemOptions) -> Result<LoginItemStatus, LoginItemError> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (items.set)(on, opts)))
+        .unwrap_or_else(|_| Err(LoginItemError::Failed("the system's login items stopped".into())))
 }
 
 /// The login item `def`'s app registers: its data folder's name, its own name for Linux's
@@ -81,15 +96,15 @@ pub fn start(s: &mut App) {
     if s.def.config.get().tray.is_none() || s.login.status.is_some() {
         return;
     }
-    let (opts, status) = (options(s), s.login.items.status);
+    let (opts, items) = (options(s), s.login.items());
     match s.handle.clone().filter(|_| !rune::is_headless()) {
         Some(handle) => {
             std::thread::spawn(move || {
-                let now = status(&opts);
+                let now = ask_status(items, &opts);
                 handle.update(move |s, tx| arrived(s, now, tx));
             });
         }
-        None => s.login.status = Some(status(&opts)),
+        None => s.login.status = Some(ask_status(items, &opts)),
     }
 }
 
@@ -100,22 +115,34 @@ pub fn arrived(s: &mut App, status: LoginItemStatus, tx: &mut Tx) {
     s.login.status = Some(status);
 }
 
-/// The switch: turns it on when off, off when on.
+/// The switch: turns it on when off, off when on. Nothing while a change is on its way, or when
+/// the system said neither (a disabled switch has no press, and this holds without it too).
 fn flip(s: &mut App) {
-    let on = !s.login.status.is_some_and(LoginItemStatus::is_enabled);
-    let (opts, set) = (options(s), s.login.items.set);
+    let on = match s.login.status {
+        Some(LoginItemStatus::Enabled) => false,
+        Some(LoginItemStatus::Disabled) => true,
+        _ => return,
+    };
+    if s.login.busy {
+        return;
+    }
+    s.login.busy = true;
+    let (opts, items) = (options(s), s.login.items());
     match s.handle.clone() {
         Some(handle) => {
             std::thread::spawn(move || {
-                let after = set(on, &opts);
+                let after = ask_set(items, on, &opts);
                 handle.update(move |s, _| changed(s, after));
             });
         }
-        None => changed(s, set(on, &opts)),
+        None => changed(s, ask_set(items, on, &opts)),
     }
 }
 
-fn changed(s: &mut App, after: Result<LoginItemStatus, LoginItemError>) {
+/// A change's answer: the status after it, or why it didn't happen. The switch takes clicks
+/// again.
+pub fn changed(s: &mut App, after: Result<LoginItemStatus, LoginItemError>) {
+    s.login.busy = false;
     match after {
         Ok(status) => {
             s.login.status = Some(status);
@@ -144,11 +171,7 @@ pub fn row_el(s: &App, p: &Pal) -> Option<El> {
     let note = |words: &str| text(words.to_owned()).key("setting-launch-at-login-note").font(UI).color(p.muted);
     let control = match s.login.status {
         None => note(t!("settings.launch_at_login.checking")),
-        Some(LoginItemStatus::NotFound) => row()
-            .gap(12.0)
-            .center_y()
-            .child(note(t!("settings.launch_at_login.not_found")))
-            .child(switch(p, "launch-at-login", false, flip).disabled(true).layer_opacity(0.5)),
+        Some(LoginItemStatus::NotFound) => row().gap(12.0).center_y().child(note(t!("settings.launch_at_login.not_found"))).child(switch_off(p)),
         Some(LoginItemStatus::RequiresApproval) => match APPROVAL_URL {
             Some(url) => approve(p, url),
             None => note(t!("settings.launch_at_login.approval")),
@@ -167,6 +190,17 @@ pub fn row_el(s: &App, p: &Pal) -> Option<El> {
         ),
         None => el,
     })
+}
+
+/// A switch that can't be turned on: off, dimmed, with no press.
+fn switch_off(p: &Pal) -> El {
+    rune_kit::Switch::new(false)
+        .web()
+        .disabled(true)
+        .build(orcflow_ui::palette::kit(p))
+        .key("setting-launch-at-login-switch")
+        .labelled_by("title")
+        .described_by("about")
 }
 
 /// "Open settings", to the system's Login Items.
