@@ -196,10 +196,13 @@ pub fn start_on(s: &mut App, def: &'static AppDef, app: AppHandle<App>, plan: La
 }
 
 /// The app `s` lost its tray (`why`): says so, marks it so closing its window quits
-/// ([`quits_on_close`]), and returns what else brings it back as a window app.
+/// ([`quits_on_close`]) and its Dock icon stays ([`crate::dock`]), and returns what else brings
+/// it back as a window app, its main window open.
 pub fn failed(s: &mut App, plan: Launch, why: &str) -> Fallback {
     crate::log::warn(format_args!("{}: the menu-bar icon couldn't start ({why}); running as a window app", s.def.id()));
     s.tray = Status::Failed;
+    s.dock = crate::dock::Dock::launched(false);
+    s.main_open = true;
     plan.fallback()
 }
 
@@ -222,8 +225,13 @@ pub fn start(def: &'static AppDef, app: AppHandle<App>, shown: &Shown) -> Result
             app.update(crate::windows::open_settings);
         }
         // A Wayland tray host hands over a token that lets the main window take focus.
-        (Some(Action::Open(_)), TrayEvent::Activate { token: Some(token) }) => app.activate(token),
-        (Some(Action::Open(_)), _) => app.open(),
+        (Some(Action::Open(_)), event) => {
+            let token = match event {
+                TrayEvent::Activate { token } => token,
+                _ => None,
+            };
+            app.update(move |s, _| crate::windows::open_main(s, token));
+        }
         (Some(Action::Command(id)), _) => app.update(move |s, tx| {
             // `run`'s turn_scope syncs the tray after this turn.
             if !apply(s, tx, id) {

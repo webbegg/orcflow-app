@@ -59,6 +59,13 @@ pub struct App {
     pub tray: crate::tray::Status,
     /// The settings window, while open ([`crate::windows`]).
     pub settings_window: Option<rune::WindowHandle>,
+    /// The main window is open: shown at launch, or opened since and not closed.
+    pub main_open: bool,
+    /// The Dock icon as last set ([`crate::dock`]).
+    pub dock: crate::dock::Dock,
+    /// The running app, once [`run`](crate::run) runs it: what opens the main window and sets
+    /// the Dock icon from the app's hooks. `None` in tests.
+    pub handle: Option<rune::AppHandle<App>>,
     /// The layout of the window focused last, which shows the palette and the toasts: the main
     /// window's until a settings window of its own takes the focus.
     pub front: Tracked<crate::config::Layout>,
@@ -97,6 +104,9 @@ impl App {
             plugins: crate::plugins::Plugins::new(def, Vec::new(), None),
             tray: crate::tray::Status::None,
             settings_window: None,
+            main_open: def.window().create,
+            dock: crate::dock::Dock::default(),
+            handle: None,
             front: def.window().layout.into(),
             clocks: crate::tick::Clocks::default(),
         };
