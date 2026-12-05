@@ -32,6 +32,25 @@ fn gallery_opens_on_colours_and_every_view_draws_its_page() {
     }
 }
 
+/// Every page draws the same elements each time it is drawn. A control keyed from a state made
+/// fresh each frame (a kit date or time field without its own `.key(..)`) is replaced on every
+/// rebuild, so it loses its hover, the cursor flickers, and the page never comes to rest.
+#[test]
+fn gallery_every_page_draws_the_same_elements_when_drawn_again() {
+    let paths = |rt: &rune::Runtime<App>| rt.elements().into_iter().filter(|e| !e.exiting).map(|e| e.path).collect::<std::collections::BTreeSet<_>>();
+    let mut rt = runtime_for(App::new(&DEF), true);
+    for v in VIEWS {
+        rt.update(|s, _| views::open(s, v.id));
+        rt.frame(0.0);
+        let before = paths(&rt);
+        rt.update(|_, tx| tx.instant());
+        rt.frame(0.0);
+        let after = paths(&rt);
+        let gone: Vec<_> = before.difference(&after).take(3).collect();
+        assert!(gone.is_empty(), "{}: drawn again without {gone:?}", v.id);
+    }
+}
+
 #[test]
 fn gallery_foundations_show_every_role_tone_level_and_token() {
     let mut rt = runtime_for(App::new(&DEF), true);
