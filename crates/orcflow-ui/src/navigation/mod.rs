@@ -21,4 +21,14 @@ pub mod stepper;
 pub mod tab_strip;
 pub mod tabs;
 
+pub use breadcrumb::Breadcrumb;
+pub use key_hint::KeySequenceHint;
+pub use nav_item::NavItem;
+pub use pagination::Pagination;
+pub use search_popover::{SearchPopover, SearchResult};
+pub use sidebar_nav::{NavEntry, NavSection, SidebarNav};
+pub use stepper::{StepState, Stepper};
+pub use tab_strip::tab_strip;
+pub use tabs::{TabSpec, Tabs, TabsLook};
+
 pub use rune_kit::shell::{TabDensity, TabItem, TabItemStatus, TabOrientation, TabOverflow, TabSlot, TabStrip};
