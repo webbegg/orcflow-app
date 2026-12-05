@@ -78,6 +78,7 @@ pub static DEF: AppDef = AppDef {
     set_locale: Some(set_locale),
     tray_icon: None,
     tray_state: None,
+    tray_text: None,
 };
 
 /// Named starting states for `--snap out.png --scene NAME`.

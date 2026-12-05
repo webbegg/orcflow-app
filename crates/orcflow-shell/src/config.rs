@@ -3,7 +3,8 @@
 //! Format 1, field names in camelCase:
 //! `{"format": 1, "id": …, "name": …, "windows": [{"label", "layout", "title", "width",
 //! "height", "minWidth"?, "minHeight"?, "create"?}], "tray"?: {"title"?, "tooltip"?,
-//! "iconIsTemplate"?, "menu": […]}}`. Unknown fields are refused.
+//! "iconIsTemplate"?, "menu": […]}}`, a menu item's text a `"title"` or a `"titleKey"` of the
+//! app's own catalog ([`Title`]). Unknown fields are refused.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock, PoisonError};
@@ -186,24 +187,43 @@ pub struct Tray {
 }
 
 /// A tray menu item: exactly one of `{"title", "open"}`, `{"title", "command"}`,
-/// `{"separator": true}` or `{"title", "quit": true}`.
+/// `{"separator": true}` or `{"title", "quit": true}`, where `"titleKey"` may stand for
+/// `"title"`.
 #[derive(Debug, PartialEq, Eq, Deserialize)]
 #[serde(try_from = "RawItem")]
 pub enum MenuItem {
     /// Opens and focuses the window labelled `window`.
     Open {
-        title: String,
+        title: Title,
         window: String,
     },
     /// Runs the shell's or the app's command `id`.
     Command {
-        title: String,
+        title: Title,
         id: String,
     },
     Separator,
     Quit {
-        title: String,
+        title: Title,
     },
+}
+
+/// A menu item's text: as written (`"title"`), or a key of the app's own catalog
+/// (`"titleKey"`) that [`AppDef::tray_text`](crate::AppDef::tray_text) looks up in the current
+/// language.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Title {
+    Text(String),
+    Key(String),
+}
+
+impl Title {
+    /// As the config has it: the text, or the key.
+    pub fn as_written(&self) -> &str {
+        match self {
+            Self::Text(s) | Self::Key(s) => s,
+        }
+    }
 }
 
 /// A menu item as written, before it is known to be one shape.
@@ -211,6 +231,8 @@ pub enum MenuItem {
 #[serde(deny_unknown_fields)]
 struct RawItem {
     title: Option<String>,
+    #[serde(rename = "titleKey")]
+    title_key: Option<String>,
     open: Option<String>,
     command: Option<String>,
     separator: Option<bool>,
@@ -221,13 +243,19 @@ impl TryFrom<RawItem> for MenuItem {
     type Error = String;
 
     fn try_from(raw: RawItem) -> Result<Self, String> {
-        match raw {
-            RawItem { title: Some(title), open: Some(window), command: None, separator: None, quit: None } => Ok(Self::Open { title, window }),
-            RawItem { title: Some(title), open: None, command: Some(id), separator: None, quit: None } => Ok(Self::Command { title, id }),
-            RawItem { title: None, open: None, command: None, separator: Some(true), quit: None } => Ok(Self::Separator),
-            RawItem { title: Some(title), open: None, command: None, separator: None, quit: Some(true) } => Ok(Self::Quit { title }),
-            _ => Err(r#"a tray menu item is exactly one of {"title", "open"}, {"title", "command"}, {"separator": true} or {"title", "quit": true}"#
-                .into()),
+        const SHAPES: &str = r#"a tray menu item is exactly one of {"title", "open"}, {"title", "command"}, {"separator": true} or {"title", "quit": true}, with "titleKey" instead of "title" for the app's own catalog"#;
+        let title = match (raw.title, raw.title_key) {
+            (Some(text), None) => Some(Title::Text(text)),
+            (None, Some(key)) => Some(Title::Key(key)),
+            (None, None) => None,
+            (Some(_), Some(_)) => return Err(SHAPES.into()),
+        };
+        match (title, raw.open, raw.command, raw.separator, raw.quit) {
+            (Some(title), Some(window), None, None, None) => Ok(Self::Open { title, window }),
+            (Some(title), None, Some(id), None, None) => Ok(Self::Command { title, id }),
+            (None, None, None, Some(true), None) => Ok(Self::Separator),
+            (Some(title), None, None, None, Some(true)) => Ok(Self::Quit { title }),
+            _ => Err(SHAPES.into()),
         }
     }
 }

@@ -43,7 +43,7 @@ fn a_tray_state_can_only_check_the_menus_command_items() {
 #[test]
 fn without_a_tray_state_the_tray_shows_its_config() {
     let s = App::new(&TRAYED);
-    assert_eq!(display(&s), Shown { title: "Q".into(), tooltip: "Quokka".into(), menu: items(TRAYED.config.get()), ..Shown::default() });
+    assert_eq!(display(&s), Shown { title: "Q".into(), tooltip: "Quokka".into(), menu: items(&TRAYED), ..Shown::default() });
 }
 
 #[test]
@@ -98,7 +98,7 @@ fn a_tray_that_failed_once_running_makes_closing_quit() {
 #[test]
 fn the_menu_is_the_configs_in_order() {
     assert_eq!(
-        items(TRAYED.config.get()),
+        items(&TRAYED),
         [
             TrayItem::action("tray-0", "Open Quokka"),
             TrayItem::action("tray-1", "Toggle sidebar"),

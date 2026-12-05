@@ -57,10 +57,11 @@
 //! - `tray` (optional): a menu-bar icon, its image [`AppDef::tray_icon`]. `title` is text beside
 //!   the icon, `tooltip` its hover text, `iconIsTemplate` (true unless `false`) lets macOS tint
 //!   it, and elsewhere draws it white on a dark panel or taskbar, black on a light one
-//!   ([`tray_icon`]). Each `menu` item is exactly one of: `open` a window by label, run a `command` of the
-//!   shell or the app (not a plugin's: those aren't known before plugins load), a `separator`,
-//!   or `quit`. Clicking the icon opens the window; on macOS a right-click or Control-click
-//!   shows the menu. With a tray, closing the window leaves the app running until its "Quit";
+//!   ([`tray_icon`]). Each `menu` item is exactly one of: `open` a window by label, run a
+//!   `command` of the shell or the app (not a plugin's: those aren't known before plugins
+//!   load), a `separator`, or `quit`. An item's text is its `title`, or a `titleKey` of the
+//!   app's own catalog that [`AppDef::tray_text`] gives in the current language. Clicking the
+//!   icon opens the window; on macOS a right-click or Control-click shows the menu. With a tray, closing the window leaves the app running until its "Quit";
 //!   with `"create": false` too, it has no Dock icon while none of its windows is open
 //!   ([`dock`]). Launching it again while it runs opens the window, as clicking the icon does
 //!   ([`windows::on_reopen`]). If the tray can't start, the app runs as a plain window app.
@@ -80,6 +81,9 @@
 //!   its own. The shell reads it after each turn of the app and tells the tray only what
 //!   changed; a command item is greyed while its command is disabled. `apps/menubar`, while
 //!   paused, checks "Paused", says so atop its menu and shows its paused icon.
+//! - **Tray text** (`tray_text`, needed by a `titleKey`): a menu item's text for its key, from the
+//!   app's own catalog in its current language; read after each turn, so the menu follows the
+//!   Language setting. `apps/menubar` has one.
 //! - **Features** (`features`): [`orcflow_kernel::Feature`]s registered after the shell's.
 //!   Keep the app's state in kernel slots they register
 //!   ([`orcflow_kernel::Slot`], read with `s.kernel.slots.get(&SLOT)`), and add commands; a
@@ -153,6 +157,8 @@ mod tray_icon_tests;
 mod tray_status_tests;
 #[cfg(test)]
 mod tray_tests;
+#[cfg(test)]
+mod tray_title_key_tests;
 pub mod views;
 #[cfg(test)]
 mod views_tests;

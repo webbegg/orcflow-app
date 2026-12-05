@@ -4,7 +4,7 @@
 
 use rune::{AppHandle, Tray, TrayEvent, TrayIcon, TrayItem, TraySpec, Tx};
 
-use crate::config::{AppConfig, MenuItem};
+use crate::config::{AppConfig, MenuItem, Title};
 use crate::launch::{Fallback, Launch};
 use crate::tray_icon::Panel;
 use crate::{App, AppDef};
@@ -68,6 +68,7 @@ pub fn display(s: &App) -> Shown {
         let id = format!("{ID_PREFIX}{i}");
         match item {
             MenuItem::Command { title, id: command } => {
+                let title = text(s.def, title);
                 let enabled = s.kernel.commands.get(command).is_some_and(|c| c.is_enabled(s));
                 let item = match state.checks.iter().find(|(c, _)| c == command) {
                     Some(&(_, checked)) => TrayItem::check(id, title, checked),
@@ -75,7 +76,7 @@ pub fn display(s: &App) -> Shown {
                 };
                 item.enabled(enabled)
             }
-            MenuItem::Open { title, .. } | MenuItem::Quit { title } => TrayItem::action(id, title),
+            MenuItem::Open { title, .. } | MenuItem::Quit { title } => TrayItem::action(id, text(s.def, title)),
             MenuItem::Separator => TrayItem::Separator,
         }
     });
@@ -152,13 +153,22 @@ pub enum Action {
     Quit,
 }
 
-/// The tray's menu, in the config's order; each item's id is `tray-<index>`.
-pub fn items(config: &AppConfig) -> Vec<TrayItem> {
-    let menu = config.tray.iter().flat_map(|t| &t.menu);
+/// A menu item's text: its `title`, or what [`AppDef::tray_text`] gives for its `titleKey` in
+/// the app's current language (the key itself if it gives none, which [`AppDef::check`] refuses).
+pub fn text(def: &AppDef, title: &Title) -> String {
+    match title {
+        Title::Text(text) => text.clone(),
+        Title::Key(key) => def.tray_text.and_then(|lookup| lookup(key)).unwrap_or_else(|| key.clone()),
+    }
+}
+
+/// `def`'s tray menu as its config has it, in order; each item's id is `tray-<index>`.
+pub fn items(def: &AppDef) -> Vec<TrayItem> {
+    let menu = def.config.get().tray.iter().flat_map(|t| &t.menu);
     menu.enumerate()
         .map(|(i, item)| match item {
             MenuItem::Open { title, .. } | MenuItem::Command { title, .. } | MenuItem::Quit { title } => {
-                TrayItem::action(format!("{ID_PREFIX}{i}"), title)
+                TrayItem::action(format!("{ID_PREFIX}{i}"), text(def, title))
             }
             MenuItem::Separator => TrayItem::Separator,
         })

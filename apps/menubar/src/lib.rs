@@ -41,6 +41,7 @@ pub static DEF: AppDef = AppDef {
     set_locale: None,
     tray_icon: Some(include_bytes!("../icons/tray.png")),
     tray_state: Some(tray_state),
+    tray_text: None,
 };
 
 /// The tray icon while paused: the ring with two bars instead of its dot.

@@ -2,7 +2,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use crate::config::{Config, Layout, MenuItem, parse};
+use crate::config::{Config, Layout, MenuItem, Title, parse};
 
 /// `windows` and `tray` as given, in an otherwise complete config.
 fn with(windows: &str, tray: &str) -> String {
@@ -45,10 +45,10 @@ fn a_full_config_reads_as_written() {
     assert_eq!(
         tray.menu,
         [
-            MenuItem::Open { title: "Settings…".into(), window: "prefs".into() },
-            MenuItem::Command { title: "Hop".into(), id: "hop.hop".into() },
+            MenuItem::Open { title: Title::Text("Settings…".into()), window: "prefs".into() },
+            MenuItem::Command { title: Title::Text("Hop".into()), id: "hop.hop".into() },
             MenuItem::Separator,
-            MenuItem::Quit { title: "Quit".into() },
+            MenuItem::Quit { title: Title::Text("Quit".into()) },
         ]
     );
 }
