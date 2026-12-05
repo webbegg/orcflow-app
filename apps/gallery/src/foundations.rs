@@ -185,7 +185,7 @@ pub fn motion(_: &App, p: &Pal, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
         t,
         "motion",
         "Motion",
-        "Hover lands at once, nothing bounces, and under Reduce Motion every move lands at once.",
+        "Motion named by what moves. Nothing bounces, and Reduce Motion shortens every move.",
         vec![section(t, "tokens", "Tokens", col().key("motion-rows").w_full().gap(SPACE.xs).children(rows))],
     )
 }

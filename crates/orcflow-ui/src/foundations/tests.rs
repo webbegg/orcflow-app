@@ -1,4 +1,4 @@
-use super::motion::{CONTROL, OVERLAY, PANEL, TOKENS};
+use super::motion::{CONTROL, HOVER_INTENT, HOVER_REVEAL, INSTANT, OVERLAY, PANEL, SWAP_IN, SWAP_OUT, TOKENS};
 use super::radius::{concentric, inner};
 use super::space::COMPACT;
 use super::text::SIZES;
@@ -31,10 +31,20 @@ fn foundations_motion_springs_are_the_kits_and_listed() {
         let m = t.k.motion;
         assert_eq!((m.control, m.overlay, m.disclosure), (CONTROL, OVERLAY, PANEL));
     }
-    for (name, spring) in [("CONTROL", CONTROL), ("OVERLAY", OVERLAY), ("PANEL", PANEL)] {
-        let (_, _, secs) = TOKENS.iter().find(|(n, _, _)| *n == name).copied().unwrap_or_else(|| panic!("{name} not listed"));
-        assert_eq!(rune::Spring::new(secs, 0.0), spring, "{name} lists its duration");
+}
+
+/// The gallery and docs show `TOKENS`' seconds: each must be its constant's.
+#[test]
+fn foundations_motion_tokens_list_every_constant_at_its_duration() {
+    use rune::{Anim, Curve, Easing, Spring};
+    let listed = |name: &str| TOKENS.iter().find(|(n, _, _)| *n == name).map(|t| t.2).unwrap_or_else(|| panic!("{name} not listed"));
+    for (name, spring) in [("CONTROL", CONTROL), ("OVERLAY", OVERLAY), ("PANEL", PANEL), ("SWAP_IN", SWAP_IN), ("SWAP_OUT", SWAP_OUT)] {
+        assert_eq!(Spring::new(listed(name), 0.0), spring, "{name}");
     }
+    assert_eq!((listed("INSTANT"), INSTANT), (0.0, Anim::INSTANT));
+    assert_eq!(Anim::new(Curve::tween(listed("HOVER_REVEAL"), Easing::EASE)), HOVER_REVEAL);
+    assert_eq!(listed("HOVER_INTENT"), HOVER_INTENT);
+    assert_eq!(TOKENS.len(), 8, "a new token is tested here too");
 }
 
 #[test]
@@ -96,11 +106,20 @@ fn foundations_spacing_is_on_the_4pt_grid_but_its_smallest_step() {
 }
 
 #[test]
-fn foundations_tones_say_different_things() {
+fn foundations_status_tones_have_inks_of_their_own() {
     for t in both() {
-        let fg: Vec<_> = [Tone::Accent, Tone::Success, Tone::Warning, Tone::Danger].map(|x| t.tone(x).fg).into();
-        for (i, a) in fg.iter().enumerate() {
-            assert!(fg[i + 1..].iter().all(|b| b != a), "two tones share an ink in {}", if t.dark() { "dark" } else { "light" });
+        let mode = if t.dark() { "dark" } else { "light" };
+        let status = [Tone::Success, Tone::Warning, Tone::Danger, Tone::Info];
+        for (i, a) in status.iter().enumerate() {
+            for b in &status[i + 1..] {
+                let (x, y) = (t.tone(*a), t.tone(*b));
+                assert!(x.fg != y.fg && x.bg != y.bg, "{} and {} share an ink in {mode}", a.name(), b.name());
+            }
+        }
+        // The accent may be the info hue (blue in OpenCode's theme), never a warning's or a failure's.
+        let accent = t.tone(Tone::Accent).fg;
+        for x in [Tone::Success, Tone::Warning, Tone::Danger] {
+            assert_ne!(accent, t.tone(x).fg, "Accent and {} in {mode}", x.name());
         }
         assert_eq!(t.tone(Tone::Neutral).fg, t.muted());
     }

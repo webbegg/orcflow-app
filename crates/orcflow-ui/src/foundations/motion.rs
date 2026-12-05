@@ -1,9 +1,11 @@
-//! Motion, named by what moves. Rune reduces every curve and spring under Reduce Motion
-//! (a move lands at once, a fade stays short), so components name a token here and need no
-//! reduced variant of their own.
+//! Motion, named by what moves. Under Reduce Motion Rune shortens curves and springs itself
+//! (instant ones stay instant, long ones are capped to settle quickly), so components name a
+//! token here and need no reduced variant of their own.
 //!
-//! - Hover and press land at once: the window's root sets
-//!   `hover_motion_within(INSTANT, INSTANT)`; no element sets its own hover motion.
+//! The library's rules (the shell adopts them as its pieces move onto the library):
+//!
+//! - Hover and press fills land at once ([`INSTANT`]), set once at a window's root with
+//!   `hover_motion_within`, not per element.
 //! - What a hover reveals (a copy button, keycaps, a menu chevron) fades in over
 //!   [`HOVER_REVEAL`].
 //! - Menus, popovers and tooltips open at once; dialogs grow from [`DIALOG_FROM`] on

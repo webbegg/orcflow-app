@@ -53,14 +53,16 @@ Adopted from hex's design system, and checked in review.
    Danger is for destructive and armed actions only.
 6. **Few visible actions.** A header shows one to three; the rest go in an overflow menu, with
    the destructive choice last, ending in "…" and confirmed in two steps.
-7. **Hover is instant, and only on one target.** Hover fills belong to things that are one
+7. **Hover is instant, and only on one target.** A window root sets
+   `hover_motion_within(INSTANT, INSTANT)` once (the shell still fades its hovers; it adopts
+   this in P3). Hover fills belong to things that are one
    clickable target (list rows, menu rows, sidebar items), never to a settings row around its
    control. What hover reveals also shows on keyboard focus, and always shows when the pointer
    can't hover.
 8. **Nothing moves when content changes.** Reserve room for the widest label, a count that
    ticks, a status that appears.
 9. **Motion has names, and nothing bounces.** Menus open at once; panels slide on `PANEL`;
-   under Reduce Motion every move lands at once.
+   under Reduce Motion Rune shortens every move, so components need no reduced variant.
 10. **Verify by looking.** A change to what a component draws updates its goldens in the same
     PR, after looking at every changed image.
 
