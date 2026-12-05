@@ -57,6 +57,8 @@ pub struct App {
     pub plugins: crate::plugins::Plugins,
     /// The menu-bar icon, once [`run`](crate::run) started it ([`crate::tray`]).
     pub tray: crate::tray::Status,
+    /// The panel or taskbar the tray icon sits on, which colours it ([`crate::tray_icon`]).
+    pub panel: crate::tray_icon::Panel,
     /// The settings window, while open ([`crate::windows`]).
     pub settings_window: Option<rune::WindowHandle>,
     /// The main window is open: shown at launch, or opened since and not closed.
@@ -103,6 +105,7 @@ impl App {
             clock: 0.0,
             plugins: crate::plugins::Plugins::new(def, Vec::new(), None),
             tray: crate::tray::Status::None,
+            panel: crate::tray_icon::Panel::default(),
             settings_window: None,
             main_open: def.window().create,
             dock: crate::dock::Dock::default(),

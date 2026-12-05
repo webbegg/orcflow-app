@@ -6,6 +6,7 @@ use rune::{AppHandle, Tray, TrayEvent, TrayIcon, TrayItem, TraySpec, Tx};
 
 use crate::config::{AppConfig, MenuItem};
 use crate::launch::{Fallback, Launch};
+use crate::tray_icon::Panel;
 use crate::{App, AppDef};
 
 /// A menu item's id: `tray-<index in the config's menu>`.
@@ -44,6 +45,8 @@ pub struct Shown {
     pub title: String,
     pub tooltip: String,
     pub menu: Vec<TrayItem>,
+    /// The panel the icon is coloured for ([`crate::tray_icon`]).
+    pub panel: Panel,
 }
 
 /// What the tray shows now: the config's tray as the app's [`TrayState`] changes it, each
@@ -70,6 +73,7 @@ pub fn display(s: &App) -> Shown {
         title: state.title.unwrap_or_else(|| tray.title.clone()),
         tooltip: state.tooltip.unwrap_or_else(|| tray.tooltip.clone()),
         menu: menu.collect(),
+        panel: s.panel,
     }
 }
 
@@ -80,6 +84,8 @@ pub struct Changes {
     pub title: Option<String>,
     pub tooltip: Option<String>,
     pub menu: Option<Vec<TrayItem>>,
+    /// The icon is sent again.
+    pub icon: bool,
 }
 
 /// What changed from `was` to `now`.
@@ -89,6 +95,7 @@ pub fn changes(was: &Shown, now: &Shown) -> Changes {
         title: differs(&was.title, &now.title),
         tooltip: differs(&was.tooltip, &now.tooltip),
         menu: (was.menu != now.menu).then(|| now.menu.clone()),
+        icon: was.panel != now.panel,
     }
 }
 
@@ -100,8 +107,15 @@ pub fn sync(s: &mut App) {
         return;
     }
     let now = display(s);
+    let def = s.def;
     let Status::Running { tray, shown } = &mut s.tray else { return };
-    let Changes { title, tooltip, menu } = changes(shown, &now);
+    let Changes { title, tooltip, menu, icon: new_icon } = changes(shown, &now);
+    if new_icon
+        && let Some(image) = icon(def, now.panel)
+        && let Err(e) = tray.set_icon(image)
+    {
+        crate::log::warn(format_args!("{}: the tray icon didn't change: {e:?}", def.id()));
+    }
     if let Some(title) = title {
         tray.set_title(title);
     }
@@ -180,6 +194,7 @@ pub enum Status {
 /// runs: macOS makes a menu-bar item only once the app is up), and keeps it there; when it
 /// can't, falls back as [`failed`] says.
 pub fn start_on(s: &mut App, def: &'static AppDef, app: AppHandle<App>, plan: Launch) {
+    crate::tray_icon::refresh(s);
     let shown = display(s);
     match start(def, app.clone(), &shown) {
         Ok(tray) => s.tray = Status::Running { tray, shown },
@@ -217,9 +232,25 @@ pub fn quits_on_close(s: &App) -> bool {
 pub fn start(def: &'static AppDef, app: AppHandle<App>, shown: &Shown) -> Result<Tray, String> {
     let config = def.config.get();
     config.tray.as_ref().ok_or("there is no \"tray\"")?;
-    let icon = icon(def).ok_or("its icon isn't a PNG the shell can read")?;
+    let icon = icon(def, shown.panel).ok_or("its icon isn't a PNG the shell can read")?;
     let spec = TraySpec::new(def.id(), def.name(), icon).tooltip(shown.tooltip.as_str()).menu(shown.menu.clone());
-    let tray = Tray::new(spec, move |event| match (on_event(config, &event), event) {
+    let tray = Tray::new(spec, move |event| {
+        // Windows has no hook for a taskbar theme change: a click reads it again.
+        if cfg!(windows) {
+            app.update(|s, _| crate::tray_icon::refresh(s));
+        }
+        on_tray_event(config, &app, event);
+    })
+    .map_err(|e| format!("{e:?}"))?;
+    if !shown.title.is_empty() {
+        tray.set_title(shown.title.as_str());
+    }
+    Ok(tray)
+}
+
+/// Does what a tray `event` asks ([`on_event`]) on the app through `app`.
+fn on_tray_event(config: &'static AppConfig, app: &AppHandle<App>, event: TrayEvent) {
+    match (on_event(config, &event), event) {
         // The settings window beside the main one opens from the app's state.
         (Some(Action::Open(label)), _) if config.settings_window().is_some_and(|w| w.label == label) => {
             app.update(crate::windows::open_settings);
@@ -240,18 +271,14 @@ pub fn start(def: &'static AppDef, app: AppHandle<App>, shown: &Shown) -> Result
         }),
         (Some(Action::Quit), _) => app.quit(),
         (None, _) => {}
-    })
-    .map_err(|e| format!("{e:?}"))?;
-    if !shown.title.is_empty() {
-        tray.set_title(shown.title.as_str());
     }
-    Ok(tray)
 }
 
-/// `def`'s tray icon, decoded, a template image unless the config's `iconIsTemplate` is false;
-/// none without a tray or a PNG that decodes.
-pub fn icon(def: &AppDef) -> Option<TrayIcon> {
+/// `def`'s tray icon, decoded, a template image unless the config's `iconIsTemplate` is false,
+/// coloured for `panel` outside macOS ([`crate::tray_icon`]); none without a tray or a PNG that
+/// decodes.
+pub fn icon(def: &AppDef, panel: Panel) -> Option<TrayIcon> {
     let tray = def.config.get().tray.as_ref()?;
-    let (w, h, pixels) = rune::image::png_rgba_bytes(def.tray_icon?)?;
+    let (w, h, pixels) = crate::tray_icon::pixels(def, def.tray_icon?, panel, crate::tray_icon::RECOLOURS)?;
     Some(TrayIcon::rgba(w, h, pixels).template(tray.icon_is_template))
 }

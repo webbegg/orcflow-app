@@ -2442,6 +2442,7 @@ dependencies = [
  "rune-theme-opencode",
  "serde",
  "serde_json",
+ "windows-registry",
 ]
 
 [[package]]

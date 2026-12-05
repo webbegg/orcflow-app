@@ -56,7 +56,8 @@
 //!   ([`windows`]). `apps/starter` has one.
 //! - `tray` (optional): a menu-bar icon, its image [`AppDef::tray_icon`]. `title` is text beside
 //!   the icon, `tooltip` its hover text, `iconIsTemplate` (true unless `false`) lets macOS tint
-//!   it. Each `menu` item is exactly one of: `open` a window by label, run a `command` of the
+//!   it, and elsewhere draws it white on a dark panel or taskbar, black on a light one
+//!   ([`tray_icon`]). Each `menu` item is exactly one of: `open` a window by label, run a `command` of the
 //!   shell or the app (not a plugin's: those aren't known before plugins load), a `separator`,
 //!   or `quit`. Clicking the icon opens the window; on macOS a right-click or Control-click
 //!   shows the menu. With a tray, closing the window leaves the app running until its "Quit";
@@ -144,6 +145,9 @@ pub mod tick;
 #[cfg(test)]
 mod tick_tests;
 pub mod tray;
+pub mod tray_icon;
+#[cfg(test)]
+mod tray_icon_tests;
 #[cfg(test)]
 mod tray_tests;
 pub mod views;
@@ -262,5 +266,7 @@ pub fn run(def: &'static AppDef) {
         // An accessory app gets no menu bar of its own: this one gives its window ⌘W and ⌘M.
         app = app.accessory().standard_menus();
     }
+    // Linux: the tray icon follows the desktop's light or dark while the app runs.
+    let _colour_scheme = plan.tray.then(|| tray_icon::follow(app.handle()));
     app.run();
 }
