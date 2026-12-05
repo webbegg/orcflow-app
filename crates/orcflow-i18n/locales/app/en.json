@@ -19,6 +19,8 @@
   "feedback.callout.success": "Success",
   "feedback.callout.warning": "Warning",
   "feedback.value": "Value",
+  "layout.resize": "Resize",
+  "layout.search": "Search",
   "overlay.cancel": "Cancel",
   "overlay.close": "Close",
   "overlay.confirm": "Confirm",

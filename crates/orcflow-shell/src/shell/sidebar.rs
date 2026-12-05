@@ -3,6 +3,7 @@
 use orcflow_i18n::t;
 use orcflow_ui::focus::FocusExt as _;
 use orcflow_ui::palette::Pal;
+use orcflow_ui::scroller::{Bar, scroller};
 use orcflow_ui::style::{HOVER_FADE, INSTANT, UI, UI_MED};
 use rune::{Color, Cursor, Drag, El, Phase, Spring, Tx, col, el, icon, row, text};
 use rune_theme_opencode::icons as ic;
@@ -64,16 +65,16 @@ pub fn sidebar(s: &App, p: &Pal) -> El {
         // Room for the traffic lights, then the toggle at the trailing end; the line drags the window.
         row().key("sidebar-header").w_full().h(HEADER_H).window_drag()
     });
-    let content = col().key("sidebar-content").w(w).h_full().pt(if header.is_some() { 0.0 } else { chrome().top() }).children(header).child(
-        col()
-            .key("sidebar-body")
-            .w_full()
-            .grow(1.0)
-            .padding(8.0)
-            .gap(2.0)
-            .child(text(s.def.name()).font(UI_MED).color(p.text).ml(8.0).h(28.0))
-            .children(views(s, p)),
-    );
+    // The list scrolls when there are more views than the window is tall.
+    let body = col()
+        .key("sidebar-body")
+        .w_full()
+        .padding(8.0)
+        .gap(2.0)
+        .child(text(s.def.name()).font(UI_MED).color(p.text).ml(8.0).h(28.0))
+        .children(views(s, p));
+    let body = scroller("sidebar-scroll").bar(Bar::ScrollView).build::<App>(p, col().w_full().grow(1.0).min_h(0.0), body);
+    let content = col().key("sidebar-content").w(w).h_full().pt(if header.is_some() { 0.0 } else { chrome().top() }).children(header).child(body);
     let aside = col()
         .key("sidebar")
         .role("navigation")
