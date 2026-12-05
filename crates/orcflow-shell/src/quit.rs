@@ -8,7 +8,7 @@ use orcflow_i18n::{key, t};
 use orcflow_kernel::{CommandEntry, CommandTitle};
 use rune::Tx;
 
-use crate::App;
+use crate::{App, AppDef};
 
 /// The command's id.
 pub const ID: &str = "app.quit";
@@ -21,6 +21,13 @@ pub fn command() -> CommandEntry<App> {
 /// "Quit <name>" in the current locale.
 pub fn text(s: &App) -> String {
     t!("command.app.quit", name = s.def.name())
+}
+
+/// Whether the settings rail ends with a "Quit <name>" row: on `linux`, for an app with a tray.
+/// A GNOME without a tray host shows no icon, and the app keeps running once its window closes,
+/// so the window is where it quits. macOS has its menu bar and Dock, Windows its taskbar.
+pub fn rail_row(def: &AppDef, linux: bool) -> bool {
+    linux && def.config.get().tray.is_some()
 }
 
 fn title(s: &App) -> CommandTitle {
