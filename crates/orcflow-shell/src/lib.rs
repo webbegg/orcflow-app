@@ -71,7 +71,8 @@
 //!   waits in its tray ([`launch::Launch::hidden`]). If the tray can't start, the app runs as a
 //!   plain window app.
 //! - Links: `<id>://open/<label>` opens a window and `<id>://command/<command>` runs one of
-//!   the tray menu's commands, nothing else (`<id>-dev://` in a debug build; [`links`]).
+//!   the tray menu's commands, nothing else (`<id>-dev://` in a debug build; [`links`]). Any
+//!   web page can open a link, so a tray `command` item should be one that is safe to run so.
 //!   `ORCFLOW_REGISTER_LINKS=1` asks the system to send the scheme to the running build.
 //!
 //! Text in it is literal, not catalog keys. A config the shell can't mount stops the app with

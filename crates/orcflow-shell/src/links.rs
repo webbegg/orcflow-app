@@ -1,15 +1,18 @@
 //! Links to the app, for scripts and other apps: `<scheme>://open/<window label>` opens that
 //! window (as the tray's `open` item does), `<scheme>://command/<id>` runs a command the tray
-//! menu has a `command` item for. Nothing else: any web page can open a link, so a link can't
-//! run a command the tray doesn't offer, quit, or name a file.
+//! menu has a `command` item for, while it is enabled. Nothing else: any web page can open a
+//! link, so a link can't run a command the tray doesn't offer (a plugin's, settings, the
+//! palette) or name a file. What a tray `command` item does, any page can do, as often as it
+//! likes and without asking: put there only commands that are safe so (a toggle, a pause), not
+//! one that loses work.
 //!
 //! The scheme is the app's data folder name ([`scheme`]): `orcflow-menubar://` in a release
 //! build, `orcflow-menubar-dev://` in a debug one, so a dev build never takes the installed
 //! app's links. A second launch with a link hands it to the running app
 //! ([`rune::single_instance`]). Making the system send the scheme to the app is an installer's
 //! job; `ORCFLOW_REGISTER_LINKS=1` asks it of the running build ([`register`]): Windows writes
-//! it for the user; macOS needs an `.app` bundle declaring it, Linux a desktop entry, so there
-//! it only says why not.
+//! it for the user, a bundled macOS app makes itself the scheme's default handler; an
+//! unbundled macOS build and Linux (a desktop entry's job) only log why not.
 
 use std::ffi::OsStr;
 use std::future::Future;
