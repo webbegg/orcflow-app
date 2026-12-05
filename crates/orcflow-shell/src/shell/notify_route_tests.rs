@@ -62,7 +62,8 @@ fn notify_route_a_burst_queues_a_bounded_number_of_posts() {
     assert_eq!(rx.try_iter().count(), toast::POST_QUEUE);
 }
 
-/// `show` asks the process whether it is headless: a test's runtime posts nothing anywhere.
+/// A second layer under `App::system_notices`: built for a test (or the `testing` feature), a
+/// post goes to the test's sink, never the system's.
 #[test]
 fn notify_route_a_test_never_reaches_the_system() {
     assert!(!toast::reaches_system(), "tests and the `testing` feature post to the sink only");
