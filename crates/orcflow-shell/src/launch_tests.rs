@@ -108,6 +108,35 @@ fn launch_single_instance_outside_a_headless_run_whatever_the_shape() {
     }
 }
 
+/// A login launch (`--hidden`) of an app with a tray opens no window and no Dock icon; it waits
+/// in its tray. Without a tray it opens as ever, so the app is never out of reach, and a
+/// headless run draws its window regardless.
+#[test]
+fn launch_hidden_opens_no_window_only_in_an_app_with_a_tray() {
+    let quiet = Launch { open: false, settings: false, keep_running: true, accessory: true, tray: true, single_instance: true, prewarm_gpu: false };
+    for (main, settings, tray) in [false, true].into_iter().flat_map(|a| [false, true].into_iter().flat_map(move |b| [(a, b, false), (a, b, true)])) {
+        if !main && !tray {
+            continue; // a config error: nothing could open the main window
+        }
+        let c = two(main, settings, tray);
+        let shown = plan(&c, false);
+        let want = if tray { quiet } else { shown };
+        assert_eq!(shown.hidden(), want, "main {main}, settings {settings}, tray {tray}");
+        assert_eq!(plan(&c, true).hidden(), plan(&c, true), "headless, main {main}, settings {settings}, tray {tray}");
+    }
+    let hidden = plan(&config(true, true), false).hidden();
+    assert_eq!(hidden.fallback(), Fallback { open: true, dock_icon: true }, "a tray that fails still opens the window");
+}
+
+#[test]
+fn launch_hidden_is_read_from_the_arguments() {
+    let args = |a: &[&str]| crate::launch::hidden_arg(a.iter().map(|s| (*s).to_owned()));
+    assert!(args(&["--hidden"]));
+    assert!(args(&["--plugin-dir", "x", "--hidden"]));
+    assert!(!args(&[]));
+    assert!(!args(&["--hidden=1", "hidden", "--plugin-dir"]));
+}
+
 #[test]
 fn launch_prewarm_the_gpu_when_a_window_opens_at_launch() {
     let [window, window_and_tray, tray] = shapes().map(|(_, c)| c);
