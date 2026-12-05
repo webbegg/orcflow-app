@@ -1,0 +1,1 @@
+//! DisclosureArrow (writer A).

@@ -1,0 +1,1 @@
+//! Link (writer A).

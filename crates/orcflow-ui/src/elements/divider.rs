@@ -1,0 +1,1 @@
+//! LabeledDivider (writer A).
