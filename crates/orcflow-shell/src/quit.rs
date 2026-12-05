@@ -1,4 +1,4 @@
-//! Quitting the app from the keyboard and the palette: the `app.quit` command, "Quit <name>" on
+//! Quitting the app from the keyboard and the palette: the `app.quit` command, "Quit {name}" on
 //! `mod+q`. An app without a Dock icon or a menu bar of its own has no other Quit while its
 //! window shows ([`crate::launch::Launch::accessory`] gives only ⌘W and ⌘M).
 
@@ -18,12 +18,12 @@ pub fn command() -> CommandEntry<App> {
     CommandEntry::from_key(ID, key!("command.app.quit"), 90, |_: &mut App, tx: &mut Tx| tx.quit()).keybind("mod+q").titled(title)
 }
 
-/// "Quit <name>" in the current locale.
+/// "Quit {name}" in the current locale.
 pub fn text(s: &App) -> String {
     t!("command.app.quit", name = s.def.name())
 }
 
-/// Whether the settings rail ends with a "Quit <name>" row: on `linux`, for an app with a tray.
+/// Whether the settings rail ends with a "Quit {name}" row: on `linux`, for an app with a tray.
 /// A GNOME without a tray host shows no icon, and the app keeps running once its window closes,
 /// so the window is where it quits. macOS has its menu bar and Dock, Windows its taskbar.
 pub fn rail_row(def: &AppDef, linux: bool) -> bool {

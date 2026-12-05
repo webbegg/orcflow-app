@@ -103,7 +103,7 @@ fn rail(s: &App, p: &Pal, current: Page) -> El {
     rail.child(tabs).children(from_plugins).children(quit.map(|row| [col().grow(1.0), row]).into_iter().flatten()).pb(12.0)
 }
 
-/// "Quit <name>", at the rail's foot.
+/// "Quit {name}", at the rail's foot.
 fn quit_row(s: &App, p: &Pal) -> El {
     row()
         .key("settings-quit")
