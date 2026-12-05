@@ -60,8 +60,9 @@
 //!   shell or the app (not a plugin's: those aren't known before plugins load), a `separator`,
 //!   or `quit`. Clicking the icon opens the window; on macOS a right-click or Control-click
 //!   shows the menu. With a tray, closing the window leaves the app running until its "Quit";
-//!   with `"create": false` too, it has no Dock icon. If the tray can't start, the app runs as a
-//!   plain window app.
+//!   with `"create": false` too, it has no Dock icon while none of its windows is open
+//!   ([`dock`]). Launching it again while it runs opens the window, as clicking the icon does
+//!   ([`windows::on_reopen`]). If the tray can't start, the app runs as a plain window app.
 //!
 //! Text in it is literal, not catalog keys. A config the shell can't mount stops the app with
 //! an `orcflow.json: …` message; call [`AppDef::check`] in the app's tests so that happens
@@ -115,6 +116,9 @@ mod config_tests;
 pub mod def;
 #[cfg(test)]
 mod def_tests;
+pub mod dock;
+#[cfg(test)]
+mod dock_tests;
 pub mod kernel;
 pub mod keymap;
 pub mod launch;
@@ -127,6 +131,9 @@ pub mod log;
 mod log_tests;
 pub mod plugins;
 pub mod prefs;
+pub mod quit;
+#[cfg(test)]
+mod quit_tests;
 #[cfg(test)]
 mod scene_checks_tests;
 pub mod settings;
@@ -218,6 +225,13 @@ pub fn run(def: &'static AppDef) {
     // The native chrome opens in the saved light or dark, not the OS's for a frame first, and
     // the app draws its own titlebar: no native bar over the theme (GNOME's grey one included).
     let mut app = shell::chrome::opening(app(def), &settings);
+    // First of the updates: the hooks open windows and set the Dock icon through it.
+    let handle = app.handle();
+    app.handle().update(move |s, _| {
+        s.handle = Some(handle);
+        s.dock = dock::Dock::launched(plan.accessory);
+        s.main_open = plan.open;
+    });
     // The settings window beside the main one, when it opens at launch; else `mod+,` opens it.
     if plan.settings
         && let Some(spec) = windows::spec(&settings, def)
@@ -231,15 +245,10 @@ pub fn run(def: &'static AppDef) {
         app.handle().update(move |s, _| tray::start_on(s, def, handle, plan));
     }
     let mut app = app
-        .on_close(|s, tx| {
-            prefs::on_close(s);
-            // Never left unreachable: without its icon the app is a plain window app.
-            if tray::quits_on_close(s) {
-                tx.quit();
-            }
-        })
+        .on_close(windows::on_close_main)
         .on_quit(|s, _| prefs::on_close(s))
         .on_focus(windows::on_focus_main)
+        .on_reopen(windows::on_reopen)
         .on_visibility(tick::on_visibility)
         // After each turn the state may have changed: the tray shows it.
         .turn_scope(|_| {}, tray::sync);

@@ -3,7 +3,8 @@
 //! ```text
 //! row "settings"
 //!  ├ col "settings-rail"     240 pt: title, search field, then one tab per page, or the
-//!  │                         search's results while it holds a query
+//!  │                         search's results while it holds a query; on Linux, an app with a
+//!  │                         tray ends it with "settings-quit" ([`crate::quit::rail_row`])
 //!  └ scroller "settings-scroll"
 //!     └ col (max 640 pt, centred)
 //!        └ the page: "settings-general" | "settings-appearance" | "settings-notifications" |
@@ -98,7 +99,26 @@ fn rail(s: &App, p: &Pal, current: Page) -> El {
             .child(text(t!("settings.from_plugins")).font(UI_MED).color(p.muted).px(6.0).pb(4.0))
             .children(added.into_iter().map(|(id, _)| tab(Page::Plugin(id))))
     });
-    rail.child(tabs).children(from_plugins)
+    let quit = crate::quit::rail_row(s.def, cfg!(target_os = "linux")).then(|| quit_row(s, p));
+    rail.child(tabs).children(from_plugins).children(quit.map(|row| [col().grow(1.0), row]).into_iter().flatten()).pb(12.0)
+}
+
+/// "Quit <name>", at the rail's foot.
+fn quit_row(s: &App, p: &Pal) -> El {
+    row()
+        .key("settings-quit")
+        .role("button")
+        .focusable(true)
+        .h(28.0)
+        .px(8.0)
+        .radius(6.0)
+        .center_y()
+        .hover(p.layer1)
+        .hover_motion(HOVER_FADE, HOVER_FADE)
+        .on_press_tx(|s: &mut App, tx: &mut Tx| {
+            crate::commands::run(s, crate::quit::ID, tx);
+        })
+        .child(text(crate::quit::text(s)).font(UI).color(p.muted).truncate())
 }
 
 fn nav_item(p: &Pal, page: Page, label: String, on: bool) -> El {

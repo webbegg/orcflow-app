@@ -41,23 +41,67 @@ pub fn spec(s_settings: &orcflow_settings::Settings, def: &'static crate::AppDef
 }
 
 /// Opens the settings window, or brings it to the front when it is open. Nothing without one.
+/// An app without a Dock icon shows it first ([`crate::dock`]).
 pub fn open_settings(s: &mut App, tx: &mut Tx) {
+    if s.settings_window.is_none()
+        && let Some(spec) = spec(&s.settings, s.def)
+    {
+        s.settings_window = Some(tx.open_shared_window(spec));
+    }
+    crate::dock::apply(s);
+    // Activates it once it starts, also in an app without a Dock icon (opened from its tray).
     if let Some(window) = &s.settings_window {
         window.open();
-        return;
-    }
-    if let Some(spec) = spec(&s.settings, s.def) {
-        let window = tx.open_shared_window(spec);
-        // Activates it once it starts, also in an app without a Dock icon (opened from its tray).
-        window.open();
-        s.settings_window = Some(window);
     }
 }
 
-/// The main window's focus: focused, it shows the palette and toasts.
+/// Opens the main window and brings it to the front, with the Wayland activation `token` a tray
+/// host handed over when there is one. An app without a Dock icon shows it first
+/// ([`crate::dock`]).
+pub fn open_main(s: &mut App, token: Option<String>) {
+    s.main_open = true;
+    crate::dock::apply(s);
+    match (&s.handle, token) {
+        (Some(app), Some(token)) => app.activate(token),
+        (Some(app), None) => app.open(),
+        (None, _) => {}
+    }
+}
+
+/// The app was launched again while it runs (macOS: its Dock icon, Finder, Spotlight, `open`;
+/// Windows and Linux: a second launch): with no window showing, an app with a tray opens the
+/// window its tray click opens, which Rune's default doesn't do in an app without a Dock icon.
+/// Anything else is left to Rune's default (false): a window that shows, or an app without a
+/// working tray, whose minimized or hidden window it brings back.
+pub fn on_reopen(s: &mut App, has_visible_windows: bool, _: &mut Tx) -> bool {
+    let trayed = s.def.config.get().tray.is_some() && !crate::tray::quits_on_close(s);
+    if has_visible_windows || !trayed {
+        return false;
+    }
+    open_main(s, None);
+    true
+}
+
+/// The main window closed: its preferences saved, the Dock icon gone with the last window, and
+/// the app quit when it lost its tray, so it is never left unreachable.
+pub fn on_close_main(s: &mut App, tx: &mut Tx) {
+    crate::prefs::on_close(s);
+    s.main_open = false;
+    crate::dock::apply(s);
+    if crate::tray::quits_on_close(s) {
+        tx.quit();
+    }
+}
+
+/// The main window's focus: focused, it shows the palette and toasts, and counts as open for
+/// the Dock icon however it opened (a link, a single-instance handover, Rune's own reopen).
 pub fn on_focus_main(s: &mut App, focused: bool, _: &mut Tx) {
     if focused {
         *s.front = s.def.window().layout;
+        if !s.main_open {
+            s.main_open = true;
+            crate::dock::apply(s);
+        }
     }
 }
 
@@ -77,6 +121,7 @@ pub fn on_close_settings(s: &mut App, _: &mut Tx) {
     crate::settings::leave_window(s);
     s.settings_window = None;
     *s.front = s.def.window().layout;
+    crate::dock::apply(s);
 }
 
 /// The settings window's `poll`: the kernel's tick on the app's clock, then the tray brought up

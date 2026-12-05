@@ -56,7 +56,7 @@ fn mod_shift_p_opens_the_palette_listing_every_command_with_the_field_focused() 
     assert!(rt.state.kernel.slots.get(&PALETTE).open);
     assert!(rt.state.kernel.overlays.contains(palette::ID));
     assert_eq!(rt.presented_focus_key(), Some("palette-input"));
-    assert_eq!(rows(&rt), ["settings.open", "sidebar.toggle", "zoom.in", "zoom.out", "zoom.reset"]);
+    assert_eq!(rows(&rt), ["settings.open", "sidebar.toggle", "zoom.in", "zoom.out", "zoom.reset", "app.quit"]);
 }
 
 #[test]
@@ -178,7 +178,7 @@ fn commands_run_from_the_palette_lead_it_next_time_newest_first() {
     assert_eq!(rt.state.settings.recent_commands, ["zoom.out", "zoom.in"], "saved once each, newest first");
     open_palette(&mut rt);
     assert!(shown(&rt, "palette-section-recent"));
-    assert_eq!(rows(&rt), ["zoom.out", "zoom.in", "settings.open", "sidebar.toggle", "zoom.reset"], "each listed once");
+    assert_eq!(rows(&rt), ["zoom.out", "zoom.in", "settings.open", "sidebar.toggle", "zoom.reset", "app.quit"], "each listed once");
     assert_eq!(lit(&rt), "zoom.out", "Enter runs the last one again");
 }
 
@@ -212,7 +212,7 @@ fn a_recent_command_that_is_gone_is_skipped() {
     rt.frame(0.0);
     open_palette(&mut rt);
     assert!(!shown(&rt, "palette-section-recent"));
-    assert_eq!(rows(&rt), ["settings.open", "sidebar.toggle", "zoom.in", "zoom.out", "zoom.reset"]);
+    assert_eq!(rows(&rt), ["settings.open", "sidebar.toggle", "zoom.in", "zoom.out", "zoom.reset", "app.quit"]);
 }
 
 #[test]
@@ -254,11 +254,11 @@ fn home_and_end_light_the_first_and_last_rows_and_up_wraps() {
     let mut rt = runtime();
     open_palette(&mut rt);
     press(&mut rt, Key::Up, Mods::default());
-    assert_eq!(lit(&rt), "zoom.reset", "up from the first wraps to the last");
+    assert_eq!(lit(&rt), "app.quit", "up from the first wraps to the last");
     press(&mut rt, Key::Home, Mods::default());
     assert_eq!(lit(&rt), "settings.open");
     press(&mut rt, Key::End, Mods::default());
-    assert_eq!(lit(&rt), "zoom.reset");
+    assert_eq!(lit(&rt), "app.quit");
 }
 
 /// The app with `plugins` plugins of `each` commands each ("p<n>.c<m>", titled "Item <m>").
