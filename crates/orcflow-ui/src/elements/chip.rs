@@ -167,6 +167,26 @@ mod tests {
     }
 
     #[test]
+    fn elements_chip_remove_runs_its_own_handler_not_the_chips() {
+        use crate::elements::testing::{Mounted, click};
+        fn view(t: Theme<'static>) -> El {
+            Chip::new("rust")
+                .on_press(|s: &mut Mounted, _: &mut Tx| s.log.push("pick"))
+                .on_remove(|s: &mut Mounted, _: &mut Tx| s.log.push("remove"))
+                .build(t)
+                .key("token")
+        }
+        let mut rt = mount(both()[0], view);
+        click(&mut rt, "remove");
+        assert_eq!(rt.state.log, ["remove"]);
+        let r = info(&rt, "token").rect;
+        rt.pointer_down(r[0] + 8.0, r[1] + r[3] / 2.0);
+        rt.pointer_up(r[0] + 8.0, r[1] + r[3] / 2.0);
+        rt.frame(0.0);
+        assert_eq!(rt.state.log, ["remove", "pick"]);
+    }
+
+    #[test]
     fn elements_chip_removable_names_its_button_and_hugs_the_edge() {
         fn removable(t: Theme<'static>) -> El {
             Chip::new("rust").on_remove(|_: &mut Nothing, _| {}).build(t).key("token")

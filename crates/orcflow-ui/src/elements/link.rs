@@ -108,7 +108,7 @@ impl Link {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::elements::testing::{both, info, inside, mount};
+    use crate::elements::testing::{Mounted, a11y, both, click, info, inside, mount};
 
     fn view(t: Theme<'static>) -> El {
         row()
@@ -116,7 +116,20 @@ mod tests {
             .child(Link::new("Docs").href("https://example.com/docs").build(t).key("accent"))
             .child(Link::new("Privacy").href("/privacy").muted().build(t).key("muted"))
             .child(Link::new("Release notes").href("https://example.com/notes").external().build(t).key("external"))
-            .child(Link::new("Undo").on_press(|_: &mut crate::elements::testing::Mounted, _: &mut Tx| {}).build(t).key("callback"))
+            .child(Link::new("Undo").on_press(|s: &mut Mounted, _: &mut Tx| s.log.push("undo")).build(t).key("callback"))
+            .child(Link::new("Both").href("https://example.com").on_press(|s: &mut Mounted, _: &mut Tx| s.log.push("both")).build(t).key("both"))
+    }
+
+    #[test]
+    fn elements_link_tells_its_address_and_a_handler_runs_instead_of_it() {
+        let t = both()[0];
+        assert_eq!(Link::new("Docs").href("https://example.com/docs").build(t).link_url(), Some("https://example.com/docs"));
+        assert_eq!(Link::new("Undo").on_press(|_: &mut Mounted, _: &mut Tx| {}).build(t).link_url(), None);
+        let mut rt = mount(t, view);
+        assert_eq!(a11y(&rt, "callback").and_then(|n| n.get("role").cloned()), Some("link".into()), "a link without an address is still a link");
+        click(&mut rt, "callback");
+        click(&mut rt, "both");
+        assert_eq!(rt.state.log, ["undo", "both"]);
     }
 
     #[test]

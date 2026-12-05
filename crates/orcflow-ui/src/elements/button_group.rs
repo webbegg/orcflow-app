@@ -34,7 +34,8 @@ pub struct GroupItem {
     label: String,
     icon: Option<&'static Icon>,
     icon_only: bool,
-    selected: bool,
+    /// `Some` for a toggle (read as pressed or not), `None` for a plain action.
+    selected: Option<bool>,
     disabled: bool,
     acts: Acts,
 }
@@ -43,7 +44,7 @@ impl GroupItem {
     /// A segment named `label`, which it shows (and keys by) unless [`icon_only`](Self::icon_only).
     pub fn new(label: impl Into<String>) -> Self {
         let label = label.into();
-        Self { key: label.clone(), label, icon: None, icon_only: false, selected: false, disabled: false, acts: Acts::new() }
+        Self { key: label.clone(), label, icon: None, icon_only: false, selected: None, disabled: false, acts: Acts::new() }
     }
 
     /// The segment's key, when its label is not unique or not stable.
@@ -64,9 +65,10 @@ impl GroupItem {
         self
     }
 
-    /// A toggle that is on (`aria-pressed`): it holds the pressed fill.
+    /// Makes the segment a toggle (`aria-pressed`), on or not; on, it holds the pressed fill.
+    /// A segment never given this is a plain action, and assistive technology reads it as one.
     pub fn selected(mut self, on: bool) -> Self {
-        self.selected = on;
+        self.selected = Some(on);
         self
     }
 
@@ -135,7 +137,7 @@ fn segment(t: Theme, item: GroupItem, corners: [f32; 4], h: f32) -> El {
     let c = &t.k.c;
     let enabled = !item.disabled;
     let base = c.bg_button_neutral;
-    let fill = if item.selected { over(c.pressed, base) } else { base };
+    let fill = if item.selected == Some(true) { over(c.pressed, base) } else { base };
     let font = t.font(TextRole::Strong);
     let mut e = row()
         .key(item.key)
@@ -147,8 +149,10 @@ fn segment(t: Theme, item: GroupItem, corners: [f32; 4], h: f32) -> El {
         .fill(fill)
         .corners(corners)
         .focus_inset(t.p)
-        .checked(item.selected)
         .disabled(!enabled);
+    if let Some(on) = item.selected {
+        e = e.checked(on);
+    }
     e = if item.icon_only { e.w(h).help(item.label.clone()) } else { e.px(SEGMENT_PX) };
     if let Some(i) = item.icon {
         e = e.child(icon(i, t.metrics().icon).key("icon").color(c.text_base).a11y_hidden());
@@ -167,7 +171,7 @@ fn segment(t: Theme, item: GroupItem, corners: [f32; 4], h: f32) -> El {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::elements::testing::{both, info, inside, mount};
+    use crate::elements::testing::{Mounted, both, click, info, inside, mount, states};
     use crate::icons;
 
     fn view(t: Theme<'static>) -> El {
@@ -178,6 +182,29 @@ mod tests {
             .item(GroupItem::new("Copy").icon(&icons::COPY).icon_only().disabled(true))
             .build(t)
             .key("group")
+    }
+
+    #[test]
+    fn elements_button_group_toggles_read_as_pressed_and_actions_do_not() {
+        fn view(t: Theme<'static>) -> El {
+            rune::col()
+                .child(
+                    ButtonGroup::new("Text style")
+                        .item(GroupItem::new("Bold").selected(true).on_press(|s: &mut Mounted, _: &mut Tx| s.log.push("bold")))
+                        .item(GroupItem::new("Italic").selected(false).on_press(|s: &mut Mounted, _: &mut Tx| s.log.push("italic")))
+                        .build(t),
+                )
+                .child(ButtonGroup::new("Page").item(GroupItem::new("Back")).item(GroupItem::new("Forward")).build(t))
+                .child(ButtonGroup::new("Alone").item(GroupItem::new("Only")).build(t))
+        }
+        let mut rt = mount(both()[0], view);
+        assert!(states(&rt, "Bold").contains("\"checked\""), "{}", states(&rt, "Bold"));
+        assert!(states(&rt, "Italic").contains("unchecked"));
+        assert!(!states(&rt, "Back").contains("checked"), "an action is not a toggle: {}", states(&rt, "Back"));
+        let only = info(&rt, "Only");
+        assert_eq!(only.radius, RADIUS.md, "a group of one rounds every corner");
+        click(&mut rt, "Italic");
+        assert_eq!(rt.state.log, ["italic"], "only the pressed segment's handler runs");
     }
 
     #[test]

@@ -6,7 +6,7 @@
 //! reads as one thing aloud ("Command Shift P"); the chips and caps inside are decoration.
 //! rune-kit's own [`Keybind`](rune_kit::Keybind) is re-exported beside these.
 
-use rune::{Color, Direction, Edge, El, Shadow, Shortcut, Spring, TextStyle, Transition, col, row, text};
+use rune::{Color, Direction, Edge, El, Shadow, Shortcut, Spring, TextStyle, Transition, col, el, row, text};
 
 use crate::foundations::radius::inner;
 use crate::foundations::{RADIUS, SPACE, Theme};
@@ -55,7 +55,11 @@ impl Kbd {
         self
     }
 
+    /// An empty chord draws nothing and is hidden from assistive technology.
     pub fn build(self, t: Theme) -> El {
+        if self.keys.is_empty() {
+            return el().a11y_hidden();
+        }
         let (fill, border) = if self.outlined { (Color::TRANSPARENT, Some(t.border())) } else { (t.k.c.layer_03, None) };
         let label = spoken(&self.keys);
         let chips = self.keys.into_iter().enumerate().map(|(i, key)| {
@@ -355,7 +359,11 @@ impl KeyTray {
         self
     }
 
+    /// An empty tray draws nothing and is hidden from assistive technology.
     pub fn build(self, t: Theme) -> El {
+        if self.keys.is_empty() {
+            return el().a11y_hidden();
+        }
         let k = t.k;
         let c = &k.c;
         let (top, bottom, rim, well) = if t.dark() {
@@ -444,6 +452,21 @@ mod tests {
         let rt = mount(both()[0], view);
         let label = info(&rt, "kbd").label.unwrap_or_default();
         assert!(label.ends_with(" P") && label.contains("Shift"), "{label}");
+    }
+
+    #[test]
+    fn elements_kbd_an_empty_chord_is_nothing_to_read() {
+        fn view(t: Theme<'static>) -> El {
+            rune::row()
+                .child(Kbd::new(&[] as &[&str]).build(t).key("empty"))
+                .child(Kbd::accelerator("  ").build(t).key("blank"))
+                .child(KeyTray::new(&[] as &[&str]).build(t).key("tray"))
+        }
+        let rt = mount(both()[0], view);
+        for key in ["empty", "blank", "tray"] {
+            assert_eq!(info(&rt, key).rect[2], 0.0, "{key} draws nothing");
+            assert!(crate::elements::testing::a11y(&rt, key).is_none(), "{key} is not read");
+        }
     }
 
     #[test]
