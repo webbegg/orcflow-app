@@ -103,6 +103,42 @@ fn the_window_opens_with_the_titlebar_of_the_saved_zoom() {
     }
 }
 
+/// What a window opening is handed, as `rune::App` and `rune::SharedWindowSpec` would take it.
+#[derive(Debug, Default, PartialEq)]
+struct Opened {
+    scheme: Option<rune::ColorScheme>,
+    titlebar: Option<rune::Titlebar>,
+    chrome: Option<rune::Chrome>,
+}
+
+impl chrome::Opening for Opened {
+    fn color_scheme(self, scheme: rune::ColorScheme) -> Self {
+        Opened { scheme: Some(scheme), ..self }
+    }
+    fn titlebar(self, bar: rune::Titlebar) -> Self {
+        Opened { titlebar: Some(bar), ..self }
+    }
+    fn chrome(self, chrome: rune::Chrome) -> Self {
+        Opened { chrome: Some(chrome), ..self }
+    }
+}
+
+/// Both windows open in the saved light or dark (not the OS's for a frame first) and with the
+/// app's own titlebar, unless the user keeps the system's: then in the saved scheme alone.
+#[test]
+fn a_window_opens_in_the_saved_colour_scheme_and_titlebar() {
+    use orcflow_settings::{Scheme, Settings};
+    use rune::ColorScheme;
+    for (scheme, want) in [(Scheme::Light, ColorScheme::Light), (Scheme::Dark, ColorScheme::Dark), (Scheme::System, ColorScheme::System)] {
+        let settings = Settings { scheme, zoom: 1.25, ..Settings::default() };
+        let own = Opened { scheme: Some(want), titlebar: chrome::launch_titlebar(&settings), chrome: Some(chrome::LAUNCH_CHROME) };
+        assert!(own.titlebar.is_some());
+        assert_eq!(chrome::opening(Opened::default(), &settings), own, "{scheme:?}, the app's titlebar");
+        let system = Settings { system_titlebar: true, ..settings };
+        assert_eq!(chrome::opening(Opened::default(), &system), Opened { scheme: Some(want), ..Opened::default() }, "{scheme:?}, the OS's");
+    }
+}
+
 /// The caption buttons' symbols: a system contrast theme's text colour (Desktop's
 /// `window-text`), else white or black, whichever reads over the titlebar.
 #[test]
