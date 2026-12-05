@@ -28,6 +28,28 @@ pub fn mount(t: Theme<'static>, view: fn(Theme<'static>) -> El) -> Runtime<Mount
     rt
 }
 
+/// What a layered test window holds: as [`Mounted`], with a view that also pushes onto the
+/// overlay layer, and a flag the view reads to show its overlay (`open`).
+pub struct Layered {
+    pub t: Theme<'static>,
+    pub view: fn(&Layered, &mut Vec<El>) -> El,
+    pub open: bool,
+    pub log: Vec<&'static str>,
+}
+
+/// A 480 × 360 window drawing `view` as the shell draws a page: the page, then whatever it
+/// pushed onto `layer` above it, filling the window. Starts `open`; after one frame.
+pub fn mount_layered(t: Theme<'static>, view: fn(&Layered, &mut Vec<El>) -> El) -> Runtime<Layered> {
+    fn root(s: &Layered, _: &mut Cx<Layered>) -> El {
+        let mut layer = Vec::new();
+        let page = (s.view)(s, &mut layer);
+        rune::el().key("window").w_full().h_full().child(col().items_start().child(page)).children(layer)
+    }
+    let mut rt = Runtime::new(Layered { t, view, open: true, log: Vec::new() }, root, (480.0, 360.0), Env::new(t.dark(), 2.0));
+    rt.frame(0.0);
+    rt
+}
+
 /// The element keyed `key`.
 pub fn info<S>(rt: &Runtime<S>, key: &str) -> ElementInfo {
     rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).unwrap_or_else(|| panic!("no element keyed {key}"))
@@ -66,4 +88,21 @@ pub fn click<S: 'static>(rt: &mut Runtime<S>, key: &str) {
     rt.pointer_down(x, y);
     rt.pointer_up(x, y);
     rt.frame(0.0);
+}
+
+#[test]
+fn testing_a_layered_mount_draws_the_layer_over_the_page() {
+    fn view(s: &Layered, layer: &mut Vec<El>) -> El {
+        if s.open {
+            layer.push(rune::el().key("over").absolute(0.0, 0.0).w_full().h_full());
+        }
+        rune::el().key("page").size(10.0, 10.0)
+    }
+    let mut rt = mount_layered(both()[0], view);
+    assert!(rt.state.log.is_empty() && !rt.state.t.dark());
+    assert_eq!(info(&rt, "over").rect, [0.0, 0.0, 480.0, 360.0], "the layer fills the window");
+    assert!(info(&rt, "page").rect[2] > 0.0);
+    rt.update(|s, _| s.open = false);
+    rt.frame(0.0);
+    assert!(rt.elements().iter().all(|e| e.key.as_deref() != Some("over") || e.exiting), "closing drops it");
 }

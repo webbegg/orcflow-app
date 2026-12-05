@@ -13,6 +13,7 @@ mod elements;
 mod feedback;
 mod forms;
 mod foundations;
+mod overlay;
 mod page;
 
 use orcflow_shell::{AppDef, Config, Scene, View, views};
@@ -52,6 +53,9 @@ pub const VIEWS: &[View] = &[
     View { id: "notices", title: || "Alerts & empty states", render: feedback::notices::page_view },
     View { id: "progress", title: || "Progress & loading", render: feedback::progress::page_view },
     View { id: "toasts", title: || "Toasts & states", render: feedback::toasts::page_view },
+    View { id: "dialogs", title: || "Dialogs & confirms", render: overlay::dialogs::page_view },
+    View { id: "menus", title: || "Menus & popovers", render: overlay::menus::page_view },
+    View { id: "command-palette", title: || "Command palette", render: overlay::palette::page_view },
 ];
 
 /// A scene per page but the first, which the start draws.
@@ -73,4 +77,7 @@ pub const SCENES: &[Scene] = &[
     ("notices", |s| views::open(s, "notices")),
     ("progress", |s| views::open(s, "progress")),
     ("toasts", |s| views::open(s, "toasts")),
+    ("dialogs", |s| views::open(s, "dialogs")),
+    ("menus", |s| views::open(s, "menus")),
+    ("command-palette", |s| views::open(s, "command-palette")),
 ];
