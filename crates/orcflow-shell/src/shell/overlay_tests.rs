@@ -7,7 +7,7 @@ use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use super::palette::{self, PALETTE};
 use super::toast::{self, TOAST_SECS};
 use super::*;
-use crate::testing::{click, texts};
+use crate::testing::{click, has_text, texts};
 
 fn runtime() -> Runtime<App> {
     let mut rt = Runtime::new(App::default(), view, crate::WINDOW_SIZE, Env::new(true, 1.0));
@@ -435,6 +435,20 @@ fn a_toast_shows_the_icon_of_its_kind() {
     assert!(shown(&rt, "toast-0-icon"), "a success toast leads with its icon");
     assert!(!shown(&rt, "toast-1-icon"), "a plain toast has none");
     assert_eq!(toast::history(&rt.state)[1].kind, Kind::Success, "the history keeps the kind");
+}
+
+/// The card is the library's `ToastCard`: read once, as a group named by its title, with its
+/// texts hidden from assistive technology.
+#[test]
+fn a_toast_is_read_once_as_the_librarys_card() {
+    use toast::{Kind, Notice};
+    let mut rt = runtime();
+    toast::show(&mut rt.state, Notice::new("Could not save").body("The disk is full.").kind(Kind::Error));
+    rt.frame(0.0);
+    let a11y = rt.accessibility_json().to_string();
+    assert!(a11y.contains("Could not save"), "named by its title");
+    assert!(!a11y.contains("The disk is full."), "its texts are hidden: the card is read once");
+    assert!(has_text(&rt, "The disk is full."), "and still drawn");
 }
 
 #[test]
