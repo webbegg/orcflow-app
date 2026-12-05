@@ -160,24 +160,37 @@ impl Bind {
 
 /// A press seen by both watchers, the field's and the surface's: the second to see it
 /// dismisses when it fell inside neither. (Watchers run in tree order, which this needn't know.)
+/// A press is told apart by its clock and place, so one a watcher missed (Rune skips a watcher
+/// behind a modal or leaving) is forgotten at the next press rather than counted into it.
 struct Outside {
-    seen: Cell<(u8, bool)>,
+    seen: Cell<Option<Seen>>,
     done: Done,
+}
+
+/// The press being watched, how many watchers saw it, and whether it fell inside one.
+#[derive(Clone, Copy)]
+struct Seen {
+    press: (f64, f32, f32),
+    count: u8,
+    inside: bool,
 }
 
 impl Outside {
     const WATCHERS: u8 = 2;
 
     fn press(&self, s: &mut dyn Any, p: &PointerEvent, tx: &mut Tx) {
+        let press = (tx.clock(), p.window_x, p.window_y);
         let inside = p.x >= 0.0 && p.y >= 0.0 && p.x <= p.w && p.y <= p.h;
-        let (count, any) = self.seen.get();
-        let (count, any) = (count + 1, any || inside);
-        if count < Self::WATCHERS {
-            self.seen.set((count, any));
+        let seen = match self.seen.get() {
+            Some(seen) if seen.press == press => Seen { count: seen.count + 1, inside: seen.inside || inside, ..seen },
+            _ => Seen { press, count: 1, inside },
+        };
+        if seen.count < Self::WATCHERS {
+            self.seen.set(Some(seen));
             return;
         }
-        self.seen.set((0, false));
-        if !any {
+        self.seen.set(None);
+        if !seen.inside {
             (self.done)(s, tx);
         }
     }
@@ -413,7 +426,7 @@ impl SearchPopover {
         };
         let mut panel = surface(t, format!("{key}-panel")).padding(INSET).w(self.width).preserve_focus_on_press(true).child(body);
         if let (Some(bind), Some(done)) = (self.bind, self.on_dismiss) {
-            let outside = Rc::new(Outside { seen: Cell::new((0, false)), done: done.clone() });
+            let outside = Rc::new(Outside { seen: Cell::new(None), done: done.clone() });
             wrapper = (bind.watch)(wrapper, Rc::clone(&outside));
             panel = (bind.watch)((bind.escape)(panel, done), outside);
         }
@@ -725,6 +738,36 @@ mod tests {
         rt.frame(0.0);
         assert_eq!(rt.state.log, Vec::<String>::new(), "inside the field or the surface is not outside");
         assert!(has(&rt, "find-panel"));
+    }
+
+    /// Presses only one watcher sees (the other behind a modal, or leaving) never add up to a
+    /// dismissal. (Rune rebuilds the view after a press, so each press meets a fresh counter;
+    /// the press identity in `Outside` holds even where it would not.)
+    #[test]
+    fn navigation_search_popover_a_press_one_watcher_missed_is_forgotten() {
+        fn lone(s: &Demo, _: &mut Cx<Demo>) -> El {
+            let done: Done = Rc::new(|s, _| {
+                if let Some(s) = s.downcast_mut::<Demo>() {
+                    s.log.push("dismiss".to_owned());
+                }
+            });
+            let outside = Rc::new(Outside { seen: Cell::new(None), done });
+            let watched = el().key("watched").size(40.0, 40.0);
+            el().key("window").w_full().h_full().child((Bind::of::<Demo>().watch)(watched, outside)).child(el().key("spare").size(s.t.hair, s.t.hair))
+        }
+        let mut rt = Runtime::new(
+            Demo { t: both()[0], query: TextEdit::new(""), lit: 0, count: 0, open: true, log: Vec::new() },
+            lone,
+            (480.0, 360.0),
+            Env::new(false, 2.0),
+        );
+        rt.frame(0.0);
+        for (x, y) in [(200.0, 200.0), (300.0, 300.0), (400.0, 100.0)] {
+            rt.pointer_down(x, y);
+            rt.pointer_up(x, y);
+            rt.frame(0.0);
+        }
+        assert_eq!(rt.state.log, Vec::<String>::new());
     }
 
     #[test]
