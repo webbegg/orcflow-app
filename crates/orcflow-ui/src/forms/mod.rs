@@ -2,7 +2,10 @@
 //!
 //! rune-kit's own form controls are re-exported here as they are: they already follow the
 //! [`Theme`](crate::foundations::Theme)'s kit, so pass `t.k` to their `.build` (and the page's
-//! overlay `layer` to the ones that open a popup). The rest are ours, each a builder that ends in
+//! overlay `layer` to the ones that open a popup). Give a kit date or time field its key through
+//! its own `.key(..)`, before `.build`: without one it names its inner parts from a counter in
+//! its state, so a state made in the view renames them every frame and the cursor flickers over
+//! them. The rest are ours, each a builder that ends in
 //! `.build(t: Theme) -> El`:
 //!
 //! ```ignore

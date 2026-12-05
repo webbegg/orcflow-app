@@ -1,4 +1,8 @@
 //! Pickers: dates, times and colours. They show a fixed day, so the page draws the same any day.
+//!
+//! Their states are made fresh each frame, so each kit builder gets its own `.key(..)`: without
+//! it the kit names a field's inner parts from a counter in the state, they are replaced on
+//! every rebuild, and the cursor flickers over them.
 
 use orcflow_shell::App;
 use orcflow_ui::forms::{ColorPicker, DateField, DateFieldState, DatePicker, DatePickerState, DateValue, Hsv, TimeField, TimeFieldState, TimeValue};
@@ -22,16 +26,16 @@ pub fn page_view(_: &App, p: &Pal, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El 
     if let Some(day) = today {
         let field = DateFieldState::new(Some(day));
         let calendar = DatePickerState::new(Some(day));
-        dates.push(specimen(t, "date-field", "Field", vec![DateField::new(&field).today(day).label("Due").build(k, layer).key("date-field-due")]));
+        dates.push(specimen(t, "date-field", "Field", vec![DateField::new(&field).today(day).label("Due").key("date-field-due").build(k, layer)]));
         dates.push(specimen(
             t,
             "date-calendar",
             "Calendar",
-            vec![DatePicker::new(&calendar).today(day).label("Due").build(k).key("date-calendar-due")],
+            vec![DatePicker::new(&calendar).today(day).label("Due").key("date-calendar-due").build(k)],
         ));
     }
     let time = TimeFieldState::new(TimeValue::new(9, 30, 0));
-    dates.push(specimen(t, "time-field", "Time", vec![TimeField::new(&time).label("Starts at").build(k).key("time-field-starts")]));
+    dates.push(specimen(t, "time-field", "Time", vec![TimeField::new(&time).label("Starts at").key("time-field-starts").build(k)]));
     let colour = specimens(
         "colour-rows",
         vec![specimen(t, "colour", "Picker", vec![ColorPicker::new(Hsv::new(HUE.0, HUE.1, HUE.2)).label("Accent").build(k).key("colour-accent")])],
