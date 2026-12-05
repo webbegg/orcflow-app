@@ -36,6 +36,8 @@ pub fn general(s: &App, p: &Pal, layer: &mut Vec<El>) -> El {
             switch(p, "sidebar-on-launch", s.settings.sidebar_on_launch, |s| s.change_settings(|p| p.sidebar_on_launch = !p.sidebar_on_launch)),
         ));
     }
+    // An app with a tray can start at login.
+    rows.extend(crate::login::row_el(s, p));
     page(p, "settings-general", t!("settings.general"), t!("settings.general.desc"), vec![section(p, "general-list", None, rows)])
 }
 

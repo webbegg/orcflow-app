@@ -138,6 +138,9 @@ mod locale_tests;
 pub mod log;
 #[cfg(test)]
 mod log_tests;
+pub mod login;
+#[cfg(test)]
+mod login_item_tests;
 pub mod placement;
 #[cfg(test)]
 mod placement_tests;
@@ -264,6 +267,8 @@ pub fn run(def: &'static AppDef) {
         s.handle = Some(handle);
         s.dock = dock::Dock::launched(plan.accessory);
         s.main_open = plan.open;
+        // "Launch at login" asks the system once the app runs (an app with a tray only).
+        login::start(s);
     });
     // The settings window beside the main one, when it opens at launch; else `mod+,` opens it.
     if plan.settings

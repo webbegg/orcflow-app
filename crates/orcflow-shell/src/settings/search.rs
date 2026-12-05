@@ -171,6 +171,10 @@ pub fn index(s: &App) -> Vec<Entry> {
         if row == "sidebar-on-launch" && !crate::shell::has_sidebar(s) {
             continue;
         }
+        // And where there is no tray, or the system has no login items.
+        if row == "launch-at-login" && !crate::login::shown(s) {
+            continue;
+        }
         out.push(Entry {
             id: format!("{}:{row}", page.id()),
             title: orcflow_i18n::I18N.text(title).to_owned(),
@@ -246,6 +250,13 @@ pub fn index(s: &App) -> Vec<Entry> {
 const ROWS: &[(Page, &str, I18nKey, I18nKey, &str)] = &[
     (Page::General, "language", key!("settings.language"), key!("settings.language.desc"), "locale translation"),
     (Page::General, "sidebar-on-launch", key!("settings.sidebar_on_launch"), key!("settings.sidebar_on_launch.desc"), "start window"),
+    (
+        Page::General,
+        "launch-at-login",
+        key!("settings.launch_at_login"),
+        key!("settings.launch_at_login.desc"),
+        "startup login boot autostart open at login",
+    ),
     (Page::Appearance, "scheme", key!("settings.scheme"), key!("settings.scheme.desc"), "dark mode light mode system"),
     (Page::Appearance, "theme", key!("settings.theme"), key!("settings.theme.desc"), "colors palette"),
     (Page::Appearance, "zoom", key!("settings.zoom"), key!("settings.zoom.desc"), "scale size text larger bigger smaller accessibility"),

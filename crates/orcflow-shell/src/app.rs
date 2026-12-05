@@ -75,6 +75,8 @@ pub struct App {
     pub front: Tracked<crate::config::Layout>,
     /// Each window's offset onto the app's clock, [`clock`](App::clock).
     pub clocks: crate::tick::Clocks,
+    /// "Launch at login" ([`crate::login`]): how it is asked, and what the system said.
+    pub login: Tracked<crate::login::Login>,
 }
 
 /// The test app ([`TEST_DEF`](crate::testing::TEST_DEF)), in memory.
@@ -115,6 +117,7 @@ impl App {
             handle: None,
             front: def.window().layout.into(),
             clocks: crate::tick::Clocks::default(),
+            login: crate::login::Login::default().into(),
         };
         // A `"settings"` window is its settings, from the first frame.
         if crate::settings::fills_window(&app) {
