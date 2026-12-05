@@ -19,7 +19,7 @@ pub mod widgets;
 
 use orcflow_i18n::key;
 use orcflow_kernel::{CommandEntry, Feature, KernelBuilder, OverlayEntry, OverlayEvent, OverlayKind, OverlayRegistration, Slot};
-use rune::{TextEdit, Tx};
+use rune::{Chord, KeyEvent, KeyPlatform, TextEdit, Tx};
 
 use crate::App;
 use crate::config::Layout;
@@ -163,6 +163,33 @@ pub fn toggle(s: &mut App, tx: &mut Tx) {
     }
 }
 
+/// The rail's pages in its order: [`pages`], then the ones plugins added.
+pub fn rail_pages(s: &App) -> Vec<Page> {
+    pages(s).into_iter().chain(s.plugins.pages().into_iter().map(|(id, _)| Page::Plugin(id))).collect()
+}
+
+/// The settings overlay's keys: a shortcut recording takes every key ([`shortcuts::key`]);
+/// else `mod+1`…`mod+9` open the rail's n-th page while the screen has the keyboard
+/// ([`here`]), before an app command on the same keys. One past the last page goes on.
+fn key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if shortcuts::key(s, ev, tx) {
+        return true;
+    }
+    if !here(s) {
+        return false;
+    }
+    let Some(n) = crate::keymap::chord_of(ev).and_then(|c| page_number(&c)) else { return false };
+    let Some(page) = rail_pages(s).into_iter().nth(n - 1) else { return false };
+    tx.instant();
+    show_page(s, page);
+    true
+}
+
+/// 1 to 9 for `mod+1` to `mod+9`.
+fn page_number(chord: &Chord) -> Option<usize> {
+    (1..=9).find(|n| format!("mod+{n}").parse::<Chord>().is_ok_and(|c| chord.same_keys(&c, KeyPlatform::current())))
+}
+
 pub fn show_page(s: &mut App, page: Page) {
     let st = state_mut(s);
     st.page = page;
@@ -180,7 +207,7 @@ impl Feature<App> for Settings {
 
     fn register(&self, b: &mut KernelBuilder<App>) {
         b.register_slot(&SCREEN).register_overlay(
-            OverlayRegistration::new(ID).with_key_in(crate::kernel::band::DIALOGS, shortcuts::key).with_dismiss(|s: &mut App, _: &mut Tx| close(s)),
+            OverlayRegistration::new(ID).with_key_in(crate::kernel::band::DIALOGS, key).with_dismiss(|s: &mut App, _: &mut Tx| close(s)),
         );
         b.schedule(stage::DERIVE, "settings.fonts", apply::fonts_from_fields);
         b.schedule(stage::REACT, "settings.apply", apply::apply);
@@ -194,6 +221,8 @@ impl Feature<App> for Settings {
 mod app_pages_tests;
 #[cfg(test)]
 mod layout_tests;
+#[cfg(test)]
+mod page_keys_tests;
 #[cfg(test)]
 mod search_tests;
 #[cfg(test)]

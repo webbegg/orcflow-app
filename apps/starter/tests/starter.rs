@@ -61,6 +61,22 @@ fn its_home_view_is_open_at_launch() {
     assert!(has_text(&rt, "Hello from Starter."), "{:?}", texts(&rt));
 }
 
+/// `mod+1` is its "Go home" in the main window, and the first settings page in its settings
+/// window.
+#[test]
+fn settings_page_keys_leave_its_mod_1_to_the_main_window() {
+    let mut rt = settings_window();
+    *rt.state.view = None;
+    *rt.state.front = Layout::Settings;
+    click(&mut rt, "settings-nav-appearance");
+    press(&mut rt, Key::Command('1'), primary());
+    assert_eq!(state(&rt.state).page, Page::General);
+    assert_eq!(*rt.state.view, None, "not home");
+    *rt.state.front = Layout::Shell;
+    press(&mut rt, Key::Command('1'), primary());
+    assert_eq!(*rt.state.view, Some("home"));
+}
+
 #[test]
 fn its_command_is_in_the_palette_titled_from_its_own_strings() {
     let mut rt = starter();
