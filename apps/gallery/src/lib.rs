@@ -10,6 +10,7 @@
 #![forbid(unsafe_code)]
 
 mod elements;
+mod feedback;
 mod forms;
 mod foundations;
 mod page;
@@ -48,6 +49,9 @@ pub const VIEWS: &[View] = &[
     View { id: "values", title: || "Search & values", render: forms::values::page_view },
     View { id: "settings", title: || "Settings rows", render: forms::settings::page_view },
     View { id: "cards", title: || "Cards & drops", render: forms::cards::page_view },
+    View { id: "notices", title: || "Alerts & empty states", render: feedback::notices::page_view },
+    View { id: "progress", title: || "Progress & loading", render: feedback::progress::page_view },
+    View { id: "toasts", title: || "Toasts & states", render: feedback::toasts::page_view },
 ];
 
 /// A scene per page but the first, which the start draws.
@@ -66,4 +70,7 @@ pub const SCENES: &[Scene] = &[
     ("values", |s| views::open(s, "values")),
     ("settings", |s| views::open(s, "settings")),
     ("cards", |s| views::open(s, "cards")),
+    ("notices", |s| views::open(s, "notices")),
+    ("progress", |s| views::open(s, "progress")),
+    ("toasts", |s| views::open(s, "toasts")),
 ];
