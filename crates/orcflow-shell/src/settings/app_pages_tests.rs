@@ -35,7 +35,8 @@ fn paged() -> Runtime<App> {
 }
 
 fn rail(rt: &Runtime<App>) -> Vec<String> {
-    rt.elements().into_iter().filter_map(|e| e.key?.strip_prefix("settings-nav-").map(str::to_owned)).collect()
+    // The tabs, not their parts (a row's label is keyed `<row>-label`).
+    rt.elements().into_iter().filter(|e| e.role == "tab").filter_map(|e| e.key?.strip_prefix("settings-nav-").map(str::to_owned)).collect()
 }
 
 #[test]

@@ -41,6 +41,19 @@ fn the_settings_screen_is_the_librarys_master_detail() {
     assert!(!shown(&rt, "settings-rule"));
 }
 
+/// The rail's page tabs are the library's SidebarNav: one tablist inside it, rows as it draws them.
+#[test]
+fn the_settings_rail_is_the_librarys_sidebar_nav() {
+    let mut rt = runtime();
+    open_settings(&mut rt);
+    let els = rt.elements();
+    let find = |key: &str| els.iter().find(|e| e.key.as_deref() == Some(key)).unwrap_or_else(|| panic!("{key}"));
+    let (nav, tabs, general) = (find("settings-nav"), find("settings-tabs"), find("settings-nav-general"));
+    assert_eq!(tabs.role, "tablist");
+    assert!(tabs.path.starts_with(&nav.path), "the tablist is the nav's: {} in {}", tabs.path, nav.path);
+    assert_eq!((general.role, general.label.as_deref(), general.rect[3]), ("tab", Some("General"), 28.0));
+}
+
 #[test]
 fn mod_comma_also_closes_settings() {
     let mut rt = runtime();
