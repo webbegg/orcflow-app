@@ -60,11 +60,29 @@ pub struct MasterDetail {
     empty: Option<El>,
     detail: Option<El>,
     detail_label: Option<String>,
+    rule: bool,
 }
 
 impl MasterDetail {
     pub fn new(key: impl Into<String>) -> Self {
-        Self { key: key.into(), list: None, list_w: LIST_W, list_scrolls: true, search: None, empty: None, detail: None, detail_label: None }
+        Self {
+            key: key.into(),
+            list: None,
+            list_w: LIST_W,
+            list_scrolls: true,
+            search: None,
+            empty: None,
+            detail: None,
+            detail_label: None,
+            rule: true,
+        }
+    }
+
+    /// Whether a hairline divides the list from the detail (the default). Off where the two
+    /// already read apart, as the settings screen's rail and page on one surface.
+    pub fn rule(mut self, on: bool) -> Self {
+        self.rule = on;
+        self
     }
 
     /// The list, built by the caller: it scrolls in the column unless
@@ -138,7 +156,7 @@ impl MasterDetail {
             (None, None) => list,
         };
 
-        let rule = el().key(part(&key, "rule")).w(t.hair).h_full().fill(t.p.border_muted).a11y_hidden();
+        let rule = self.rule.then(|| el().key(part(&key, "rule")).w(t.hair).h_full().fill(t.p.border_muted).a11y_hidden());
         let mut detail = col().key(part(&key, "detail")).grow(1.0).min_w(0.0).h_full().clip_soft(0.0);
         detail = match self.detail_label {
             Some(label) => detail.role("region").label(label),
@@ -147,7 +165,7 @@ impl MasterDetail {
         if let Some(d) = self.detail {
             detail = detail.child(d);
         }
-        row().key(key).w_full().h_full().child(list).child(rule).child(detail)
+        row().key(key).w_full().h_full().child(list).children(rule).child(detail)
     }
 }
 
@@ -206,6 +224,17 @@ mod tests {
 
     fn labelled(t: Theme<'static>) -> El {
         framed(MasterDetail::new("m").rows(rows(1)).detail(pane()).detail_label("Lab"), t)
+    }
+
+    #[test]
+    fn layout_master_detail_without_its_rule_puts_the_detail_against_the_list() {
+        fn bare(t: Theme<'static>) -> El {
+            framed(MasterDetail::new("m").rows(rows(1)).detail(pane()).rule(false), t)
+        }
+        let rt = mount(both()[0], bare);
+        assert!(!rt.elements().iter().any(|e| e.key.as_deref() == Some("m-rule")), "no rule");
+        let (list, detail) = (info(&rt, "m-list"), info(&rt, "m-detail"));
+        assert_eq!(detail.rect[0], list.rect[0] + list.rect[2]);
     }
 
     #[test]
