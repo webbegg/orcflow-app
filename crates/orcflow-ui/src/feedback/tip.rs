@@ -19,13 +19,13 @@ use rune_kit::Acts;
 
 use crate::elements::link::Link;
 use crate::focus::FocusExt;
-use crate::foundations::{RADIUS, SPACE, TextRole, Theme, motion};
+use crate::foundations::{METRICS, RADIUS, SPACE, TextRole, Theme, motion};
 use crate::icons;
 use crate::widgets::DIALOG_CLOSE;
 
 /// The leading icon, and the slot it sits in: as tall as the label's line, so they centre on
 /// each other.
-const ICON: f32 = 16.0;
+const ICON: f32 = METRICS.icon;
 const ICON_SLOT_H: f32 = 20.0;
 /// The card's padding and the gap between its icon, words and cross.
 const PAD: f32 = SPACE.md;

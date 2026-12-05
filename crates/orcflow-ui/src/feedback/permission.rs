@@ -24,7 +24,7 @@ use rune_kit::Acts;
 
 use crate::elements::status::PULSE;
 use crate::focus::FocusExt;
-use crate::foundations::{RADIUS, SPACE, TextRole, Theme, Tone, motion};
+use crate::foundations::{METRICS, RADIUS, SPACE, TextRole, Theme, Tone, motion};
 use crate::icons;
 
 /// Where a permission stands.
@@ -90,7 +90,7 @@ impl PermissionLabels {
 /// The dot of Waiting.
 const DOT: f32 = 6.0;
 /// The check of Allowed.
-const CHECK: f32 = 16.0;
+const CHECK: f32 = METRICS.icon;
 /// The control's sides, and between its mark and its label.
 const PX: f32 = SPACE.md - 1.0;
 const GAP: f32 = SPACE.xs + SPACE.xxs;

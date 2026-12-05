@@ -17,10 +17,9 @@
 use orcflow_kernel::Slot;
 use orcflow_settings::Corner;
 use orcflow_ui::feedback::ToastCard;
-use orcflow_ui::foundations::{Theme, Tone};
-use orcflow_ui::palette::{Pal, pal};
-use rune::{Color, Cx, El, Icon, Tx, col};
-use rune_theme_opencode::icons as ic;
+use orcflow_ui::foundations::{SPACE, Theme, Tone};
+use orcflow_ui::palette::pal;
+use rune::{Cx, El, Tx, col};
 
 use crate::App;
 
@@ -56,18 +55,8 @@ impl Kind {
         })
     }
 
-    /// Its icon and that icon's colour.
-    pub fn icon(self, p: &Pal) -> Option<(&'static Icon, Color)> {
-        match self {
-            Self::Plain => None,
-            Self::Info => Some((&ic::INFO, p.icon)),
-            Self::Success => Some((&ic::CIRCLE_CHECK, p.success)),
-            Self::Warning => Some((&ic::WARNING, p.warning)),
-            Self::Error => Some((&ic::CIRCLE_X, p.danger)),
-        }
-    }
-
-    /// The tone its card is drawn in: a plain toast is neutral, with no icon.
+    /// The tone its card is drawn in, which picks its icon and ink
+    /// ([`orcflow_ui::feedback::toast_icon`]): a plain toast is neutral, with no icon.
     pub fn tone(self) -> Tone {
         match self {
             Self::Plain => Tone::Neutral,
@@ -375,14 +364,14 @@ pub fn render(s: &App, cx: &mut Cx<App>) -> Vec<El> {
     let stack = col()
         .key("toast-stack")
         .role("status")
-        .gap(8.0)
+        .gap(SPACE.sm)
         .on_hover_change(|s: &mut App, inside, tx: &mut Tx| hold(s, inside, tx.clock()))
         .children(cards);
     let hint = shares_corner_with_hint(s).then(|| super::sequence::card(s, p)).flatten();
     let layer = super::floating_layer("toast-layer", spot, s.zoom());
     let layer = match hint {
-        Some(hint) if top => layer.gap(8.0).child(hint).child(stack),
-        Some(hint) => layer.gap(8.0).child(stack).child(hint),
+        Some(hint) if top => layer.gap(SPACE.sm).child(hint).child(stack),
+        Some(hint) => layer.gap(SPACE.sm).child(stack).child(hint),
         None => layer.child(stack),
     };
     vec![layer]

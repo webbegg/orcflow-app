@@ -437,6 +437,22 @@ fn a_toast_shows_the_icon_of_its_kind() {
     assert_eq!(toast::history(&rt.state)[1].kind, Kind::Success, "the history keeps the kind");
 }
 
+#[test]
+fn a_toasts_kind_picks_its_cards_tone() {
+    use orcflow_ui::foundations::Tone;
+    use toast::Kind;
+    let pairs = [
+        (Kind::Plain, Tone::Neutral),
+        (Kind::Info, Tone::Info),
+        (Kind::Success, Tone::Success),
+        (Kind::Warning, Tone::Warning),
+        (Kind::Error, Tone::Danger),
+    ];
+    for (kind, tone) in pairs {
+        assert_eq!(kind.tone(), tone, "{kind:?}");
+    }
+}
+
 /// The card is the library's `ToastCard`: read once, as a group named by its title and
 /// described by its body, so a screen reader hears both, each once.
 #[test]

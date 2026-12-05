@@ -14,7 +14,7 @@ use std::f32::consts::TAU;
 use rune::{El, Icon, LineCap, Shape, Tx, canvas, el, icon, row};
 use rune_kit::Acts;
 
-use super::progress::percent;
+use super::progress::{percent, unit};
 use crate::focus::FocusExt;
 use crate::foundations::{TextRole, Theme, Tone};
 use crate::icons;
@@ -40,11 +40,6 @@ pub(crate) fn arc_points(centre: [f32; 2], r: f32, from: f32, to: f32) -> Vec<[f
         .collect()
 }
 
-/// A fraction clamped to 0..=1; what is not a number is 0.
-fn unit(fraction: f32) -> f32 {
-    if fraction.is_finite() { fraction.clamp(0.0, 1.0) } else { 0.0 }
-}
-
 // --- RingMeter ---
 
 /// How big a [`RingMeter`] is.
@@ -59,23 +54,28 @@ pub enum RingSize {
     Large,
 }
 
+/// Each [`RingSize`]'s diameter and line, small to large: the line grows a point a size, so it
+/// stays about a fourteenth of the ring.
+const RING_DIAMETERS: [f32; 3] = [44.0, 56.0, 80.0];
+const RING_STROKES: [f32; 3] = [3.0, 4.0, 5.0];
+
 impl RingSize {
+    const fn index(self) -> usize {
+        match self {
+            RingSize::Small => 0,
+            RingSize::Medium => 1,
+            RingSize::Large => 2,
+        }
+    }
+
     /// The ring's width and height, in points.
     pub const fn diameter(self) -> f32 {
-        match self {
-            RingSize::Small => 44.0,
-            RingSize::Medium => 56.0,
-            RingSize::Large => 80.0,
-        }
+        RING_DIAMETERS[self.index()]
     }
 
     /// The line's width, in points.
     pub const fn stroke(self) -> f32 {
-        match self {
-            RingSize::Small => 3.0,
-            RingSize::Medium => 4.0,
-            RingSize::Large => 5.0,
-        }
+        RING_STROKES[self.index()]
     }
 
     /// The type of the figure in the middle.
@@ -163,7 +163,8 @@ const BAR_REST: f32 = 4.0;
 const BAR_GAIN: f32 = 8.0;
 
 /// `level` (0..=1) as the step it shows, `0..=LEVEL_STEPS`: a level between two steps shows the
-/// nearer, so the meter draws again only when the step changes. What is not a number is 0.
+/// nearer, so the meter draws again only when the step changes. Past either end is that end;
+/// what is not a number is 0.
 pub fn quantise(level: f32) -> u8 {
     (unit(level) * f32::from(LEVEL_STEPS)).round() as u8
 }
@@ -407,7 +408,7 @@ mod tests {
     #[test]
     fn feedback_level_meter_quantises_to_six_steps() {
         assert_eq!([0.0, 0.08, 0.09, 0.25, 0.5, 0.92, 1.0].map(quantise), [0, 0, 1, 2, 3, 6, 6]);
-        assert_eq!([-1.0, 2.0, f32::NAN, f32::INFINITY].map(quantise), [0, 6, 0, 0]);
+        assert_eq!([-1.0, 2.0, f32::NAN, f32::INFINITY, f32::NEG_INFINITY].map(quantise), [0, 6, 0, 6, 0], "a saturated reading is full");
         let steps: Vec<u8> = (0..=100).map(|i| quantise(i as f32 / 100.0)).collect();
         assert!(steps.windows(2).all(|w| w[0] <= w[1]), "a louder level never shows fewer steps");
         assert_eq!(steps.iter().copied().max(), Some(LEVEL_STEPS));

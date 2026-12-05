@@ -13,7 +13,7 @@ use rune::{El, Spring, SpringPair, Transition, Tx, icon, row};
 use rune_kit::Acts;
 
 use crate::focus::FocusExt;
-use crate::foundations::{RADIUS, Theme, Tone, motion};
+use crate::foundations::{METRICS, RADIUS, Theme, Tone, motion};
 use crate::icons;
 
 /// How long an app should keep `copied` set: long enough to read the tick, short enough that
@@ -21,7 +21,7 @@ use crate::icons;
 pub const SHOW_SECS: f32 = 1.5;
 /// The button's square, and its glyph.
 pub const SIZE: f32 = 24.0;
-pub const GLYPH: f32 = 16.0;
+pub const GLYPH: f32 = METRICS.icon;
 /// The scale the check grows from as it fades in.
 pub const TICK_FROM: f32 = 0.7;
 /// The check arriving: a spring without bounce. It leaves at once.

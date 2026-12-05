@@ -23,26 +23,26 @@ use super::alert::{tone_icon as notice_icon, tone_icon_ink};
 use rune_kit::Acts;
 
 use crate::focus::FocusExt;
-use crate::foundations::{Elevation, RADIUS, SPACE, TextRole, Theme, Tone, motion};
+use crate::foundations::{Elevation, METRICS, RADIUS, SPACE, TextRole, Theme, Tone, motion};
 use crate::widgets::DIALOG_CLOSE;
 
 /// A card's width.
 pub const W: f32 = 340.0;
 /// The padding: more on the leading side, where the icon sits, than on the close cross's.
-const PAD_LEAD: f32 = 14.0;
+const PAD_LEAD: f32 = SPACE.md + SPACE.xxs;
 const PAD_TRAIL: f32 = SPACE.sm + SPACE.xxs;
 const PAD_Y: f32 = SPACE.sm + SPACE.xxs;
 /// Between the icon, the words and the cross.
 const GAP: f32 = SPACE.md;
 /// The tone icon, and the slot it sits in: as tall as the title's first line, so the two are
 /// centred on each other.
-const ICON: f32 = 16.0;
+const ICON: f32 = METRICS.icon;
 const ICON_SLOT_H: f32 = 20.0;
 /// Between the title, the body and the action.
 const WORDS_GAP: f32 = SPACE.xxs;
 /// The action: its height, its sides, and its room above.
 const ACTION_H: f32 = 26.0;
-const ACTION_PX: f32 = 10.0;
+const ACTION_PX: f32 = SPACE.sm + SPACE.xxs;
 const ACTION_TOP: f32 = SPACE.xs + SPACE.xxs;
 /// The close cross's square and glyph.
 const CLOSE: f32 = 20.0;
@@ -109,7 +109,7 @@ impl ToastCard {
         let key = self.key;
         let part = |name: &str| format!("{key}-{name}");
 
-        let lead = tone_icon(t, self.tone).map(|(glyph, ink)| {
+        let lead = toast_icon(t, self.tone).map(|(glyph, ink)| {
             row().key(part("icon")).w(ICON).h(ICON_SLOT_H).center().a11y_hidden().child(icon(glyph, ICON).key("glyph").color(ink))
         });
         let description = self.body.clone();
@@ -183,8 +183,9 @@ impl ToastCard {
     }
 }
 
-/// A tone's icon and its ink, as every notice draws them; a neutral or accent toast has none.
-fn tone_icon(t: Theme, tone: Tone) -> Option<(&'static Icon, rune::Color)> {
+/// The icon a toast of `tone` leads with, and its ink: every notice's, but a neutral or accent
+/// toast has none. A list of past toasts draws its rows' icons with it, so they match the cards.
+pub fn toast_icon(t: Theme, tone: Tone) -> Option<(&'static Icon, rune::Color)> {
     match tone {
         Tone::Neutral | Tone::Accent => None,
         _ => Some((notice_icon(tone), tone_icon_ink(t, tone))),

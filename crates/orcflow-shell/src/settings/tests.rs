@@ -209,6 +209,26 @@ fn notifications_lists_past_toasts_and_clears_them() {
 }
 
 #[test]
+fn notifications_history_icons_are_the_toast_cards() {
+    use crate::shell::toast::{Kind, Notice};
+    let mut rt = runtime();
+    on_notifications(&mut rt);
+    for (id, kind) in [Kind::Info, Kind::Success, Kind::Warning, Kind::Error].into_iter().enumerate() {
+        // Each while its card is up: only the newest three are.
+        crate::shell::toast::show(&mut rt.state, Notice::new("Hello").kind(kind));
+        rt.frame(0.0);
+        let els = rt.elements();
+        let ink_in = |parent: &str| {
+            let p = els.iter().find(|e| e.key.as_deref() == Some(parent)).unwrap_or_else(|| panic!("no {parent}"));
+            els.iter().find(|e| e.path.starts_with(&p.path) && e.path != p.path && e.text_color.is_some()).and_then(|e| e.text_color)
+        };
+        let card = ink_in(&format!("toast-{id}-icon"));
+        assert!(card.is_some(), "{kind:?}: the card leads with an icon");
+        assert_eq!(ink_in(&format!("notification-{id}-icon")), card, "{kind:?}: the history draws the card's ink");
+    }
+}
+
+#[test]
 fn the_sample_button_shows_a_toast_where_they_go() {
     let mut rt = runtime();
     on_notifications(&mut rt);

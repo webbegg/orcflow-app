@@ -31,6 +31,6 @@ pub use meter::{CountdownRing, LevelMeter, LevelSmoother, RingMeter, RingSize};
 pub use permission::{Permission, PermissionControl, PermissionLabels};
 pub use progress::ProgressLine;
 pub use tip::Tip;
-pub use toast::ToastCard;
+pub use toast::{ToastCard, toast_icon};
 
 pub use rune_kit::{Loader, Progress, ProgressCircle, Spinner};

@@ -15,7 +15,13 @@ const WIDEST: &str = "100%";
 
 /// The whole percent `value` shows, 0 to 100; a value that is not a number shows 0.
 pub fn percent(value: f32) -> u8 {
-    if value.is_finite() { (value.clamp(0.0, 1.0) * 100.0).round() as u8 } else { 0 }
+    (unit(value) * 100.0).round() as u8
+}
+
+/// A fraction held to 0..=1: past either end (infinities too, as a saturated ratio gives) it
+/// is that end, and what is not a number is 0.
+pub(crate) fn unit(fraction: f32) -> f32 {
+    if fraction.is_nan() { 0.0 } else { fraction.clamp(0.0, 1.0) }
 }
 
 /// `ProgressLine::new("download", Some(0.42)).stage("Downloading").on_cancel(|s: &mut App, _|
@@ -81,7 +87,7 @@ impl ProgressLine {
         if let Some(stage) = self.stage {
             main = main.child(t.typeset(TextRole::Meta, stage).key("stage").truncate().a11y_hidden());
         }
-        line = line.child(main.child(Progress::new(self.value).build(t.k).key("bar").a11y_hidden()));
+        line = line.child(main.child(Progress::new(self.value.map(unit)).build(t.k).key("bar").a11y_hidden()));
         if self.cancellable {
             let button = IconButton::new(t.k.glyph.close)
                 .variant(IconButtonVariant::Ghost)
@@ -127,7 +133,8 @@ mod tests {
     #[test]
     fn feedback_progress_line_percent_rounds_and_survives_nonsense() {
         assert_eq!((percent(0.0), percent(0.424), percent(0.425), percent(1.0)), (0, 42, 43, 100));
-        assert_eq!((percent(-1.0), percent(7.0), percent(f32::NAN), percent(f32::INFINITY)), (0, 100, 0, 0));
+        assert_eq!((percent(-1.0), percent(7.0), percent(f32::NAN)), (0, 100, 0));
+        assert_eq!((percent(f32::INFINITY), percent(f32::NEG_INFINITY)), (100, 0), "past the ends saturates, as 7.0 does");
     }
 
     #[test]

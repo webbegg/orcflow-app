@@ -11,12 +11,14 @@
 
 use rune::{Easing, El, LoopSpec, col, el, row, text};
 
-use crate::foundations::{RADIUS, SPACE, TextRole, Theme};
+use crate::foundations::{METRICS, RADIUS, SPACE, TextRole, Theme};
 
 /// A placeholder row's height.
 const ROW_H: f32 = 40.0;
-/// The square leading a row, and its corners.
-const MARK: f32 = 16.0;
+/// The square leading a row, where a row's icon would be, and its corners.
+const MARK: f32 = METRICS.icon;
+/// Between rows: a hairline's worth, as a list's dividers leave.
+const ROWS_GAP: f32 = SPACE.xxs / 2.0;
 /// A bar's height; its corners are half of it.
 const BAR_H: f32 = 8.0;
 /// How wide each row's bar is, in percent of the room it has; the rows past the sixth start the
@@ -66,7 +68,7 @@ impl Skeleton {
         match self.shape {
             Kind::Block(w, h) => el().key(self.key).role("status").label(name).size(w, h).radius(RADIUS.sm.min(h / 2.0)).fill(ink).looping(BREATH),
             Kind::Rows(n) => {
-                let mut rows = col().key(self.key.clone()).role("status").label(name).w_full().gap(1.0);
+                let mut rows = col().key(self.key.clone()).role("status").label(name).w_full().gap(ROWS_GAP);
                 for i in 0..n {
                     rows = rows.child(placeholder_row(&self.key, i, ink));
                 }
