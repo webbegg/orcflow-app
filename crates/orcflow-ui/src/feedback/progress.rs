@@ -12,10 +12,6 @@ use crate::foundations::{SPACE, TextRole, Theme};
 
 /// The widest the percentage reads, which the slot holds room for.
 const WIDEST: &str = "100%";
-/// What a line is called when the caller gives it no name.
-const NAME: &str = "Progress";
-/// What the × is called when the caller gives it no name.
-const CANCEL: &str = "Cancel";
 
 /// The whole percent `value` shows, 0 to 100; a value that is not a number shows 0.
 pub fn percent(value: f32) -> u8 {
@@ -36,7 +32,15 @@ pub struct ProgressLine {
 
 impl ProgressLine {
     pub fn new(key: impl Into<String>, value: Option<f32>) -> Self {
-        Self { key: key.into(), value, stage: None, label: None, cancel: Acts::new(), cancel_label: CANCEL.to_owned(), cancellable: false }
+        Self {
+            key: key.into(),
+            value,
+            stage: None,
+            label: None,
+            cancel: Acts::new(),
+            cancel_label: orcflow_i18n::t!("feedback.cancel").to_owned(),
+            cancellable: false,
+        }
     }
 
     /// What it is doing now ("Downloading", "Unpacking"), small above the bar.
@@ -66,7 +70,7 @@ impl ProgressLine {
     }
 
     pub fn build(self, t: Theme) -> El {
-        let name = self.label.or_else(|| self.stage.clone()).unwrap_or_else(|| NAME.to_owned());
+        let name = self.label.or_else(|| self.stage.clone()).unwrap_or_else(|| orcflow_i18n::t!("feedback.progress").to_owned());
         let mut line = row().key(self.key).role("progressbar").label(name).w_full().gap(SPACE.sm).center_y();
         if let Some(v) = self.value {
             let shown = percent(v);
@@ -184,7 +188,7 @@ mod tests {
             ProgressLine::new("line", Some(0.5)).build(t)
         }
         assert_eq!(info(&mount(both()[0], named), "line").label.as_deref(), Some("Voice model"));
-        assert_eq!(info(&mount(both()[0], bare), "line").label.as_deref(), Some(NAME));
+        assert_eq!(info(&mount(both()[0], bare), "line").label.as_deref(), Some("Progress"));
     }
 
     #[test]

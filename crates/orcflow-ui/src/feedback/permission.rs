@@ -16,7 +16,7 @@
 //! named by its label, or as a `status` when it is not pressable (Waiting, Allowed).
 //!
 //! ```ignore
-//! PermissionControl::new(s.mic).on_press(|s: &mut App, _| s.ask_mic()).build(t).key("perm-mic")
+//! PermissionControl::new("perm-mic", s.mic).on_press(|s: &mut App, _| s.ask_mic()).build(t)
 //! ```
 
 use rune::{El, Tx, el, icon, row};
@@ -52,7 +52,7 @@ impl Permission {
     }
 }
 
-/// The words of each state, English by default; give another language's with
+/// The words of each state, from the app's catalogue by default; give others with
 /// [`PermissionControl::labels`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PermissionLabels {
@@ -66,11 +66,11 @@ pub struct PermissionLabels {
 impl Default for PermissionLabels {
     fn default() -> Self {
         Self {
-            allow: "Allow".into(),
-            waiting: "Waiting…".into(),
-            stale: "Open Settings".into(),
-            restart: "Restart".into(),
-            allowed: "Allowed".into(),
+            allow: orcflow_i18n::t!("feedback.permission.allow").into(),
+            waiting: orcflow_i18n::t!("feedback.permission.waiting").into(),
+            stale: orcflow_i18n::t!("feedback.permission.stale").into(),
+            restart: orcflow_i18n::t!("feedback.permission.restart").into(),
+            allowed: orcflow_i18n::t!("feedback.permission.allowed").into(),
         }
     }
 }
@@ -95,16 +95,18 @@ const CHECK: f32 = 16.0;
 const PX: f32 = SPACE.md - 1.0;
 const GAP: f32 = SPACE.xs + SPACE.xxs;
 
-/// `PermissionControl::new(Permission::Allow).on_press(..).build(t)`.
+/// `PermissionControl::new("perm-mic", Permission::Allow).on_press(..).build(t)`.
 pub struct PermissionControl {
+    key: String,
     state: Permission,
     labels: PermissionLabels,
     press: Acts,
 }
 
 impl PermissionControl {
-    pub fn new(state: Permission) -> Self {
-        Self { state, labels: PermissionLabels::default(), press: Acts::new() }
+    /// The control keyed `key`, in `state`: keep the key as the state moves on, so it eases.
+    pub fn new(key: impl Into<String>, state: Permission) -> Self {
+        Self { key: key.into(), state, labels: PermissionLabels::default(), press: Acts::new() }
     }
 
     /// The words of every state.
@@ -131,6 +133,7 @@ impl PermissionControl {
             Permission::Allowed => (rune::Color::TRANSPARENT, rune::Color::TRANSPARENT, t.tone(Tone::Success).fg),
         };
         let mut control = row()
+            .key(self.key)
             .h(t.metrics().control_h)
             .px(PX)
             .gap(GAP)
@@ -173,7 +176,7 @@ mod tests {
     use crate::elements::testing::{Mounted, a11y, both, click, info, mount};
 
     fn make(t: Theme<'static>, state: Permission) -> El {
-        PermissionControl::new(state).on_press(|s: &mut Mounted, _: &mut Tx| s.log.push("press")).build(t).key("perm")
+        PermissionControl::new("perm", state).on_press(|s: &mut Mounted, _: &mut Tx| s.log.push("press")).build(t)
     }
 
     fn allow(t: Theme<'static>) -> El {
@@ -283,7 +286,7 @@ mod tests {
     fn feedback_permission_labels_can_be_translated() {
         fn es(t: Theme<'static>) -> El {
             let labels = PermissionLabels { allow: "Permitir".into(), ..PermissionLabels::default() };
-            PermissionControl::new(Permission::Allow).labels(labels).build(t).key("perm")
+            PermissionControl::new("perm", Permission::Allow).labels(labels).build(t)
         }
         let rt = mount(both()[0], es);
         assert_eq!(info(&rt, "perm").label.as_deref(), Some("Permitir"));

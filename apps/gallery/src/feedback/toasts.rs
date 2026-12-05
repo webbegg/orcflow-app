@@ -26,7 +26,7 @@ fn permission(t: Theme, state: Permission) -> El {
         .key(key.clone())
         .gap(SPACE.sm)
         .items_center()
-        .child(PermissionControl::new(state).on_press(nop).build(t).key(format!("{key}-control")))
+        .child(PermissionControl::new(format!("{key}-control"), state).on_press(nop).build(t))
         .child(t.typeset(TextRole::Meta, name).key("state-name"))
 }
 
@@ -49,7 +49,7 @@ pub fn page_view(_: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El
                 vec![
                     ToastCard::new("toast-success-card", "Export finished")
                         .tone(Tone::Success)
-                        .action("Show in Finder", nop)
+                        .on_action("Show in Finder", nop)
                         .on_dismiss(nop)
                         .build(t),
                 ],
@@ -81,8 +81,8 @@ pub fn page_view(_: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El
     let copied = specimens(
         "copied-rows",
         vec![
-            specimen(t, "copied-rest", "At rest", vec![CopiedTick::new(false).on_copy(nop).build(t).key("copied-rest-button")]),
-            specimen(t, "copied-done", "Copied", vec![CopiedTick::new(true).on_copy(nop).build(t).key("copied-done-button")]),
+            specimen(t, "copied-rest", "At rest", vec![CopiedTick::new("copied-rest-button", false).on_copy(nop).build(t)]),
+            specimen(t, "copied-done", "Copied", vec![CopiedTick::new("copied-done-button", true).on_copy(nop).build(t)]),
         ],
     );
     let tips = specimens(
@@ -93,9 +93,7 @@ pub fn page_view(_: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El
                 "tip-plain",
                 "Without next",
                 vec![
-                    row()
-                        .w(TIP_W)
-                        .child(Tip::new("Press ⌘K to open the command palette from anywhere.").on_dismiss(nop).build(t).key("tip-plain-card")),
+                    row().w(TIP_W).child(Tip::new("tip-plain-card", "Press ⌘K to open the command palette from anywhere.").on_dismiss(nop).build(t)),
                 ],
             ),
             specimen(
@@ -104,12 +102,11 @@ pub fn page_view(_: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El
                 "With next",
                 vec![
                     row().w(TIP_W).child(
-                        Tip::new("Drag a tab out of the window to open it on its own.")
+                        Tip::new("tip-next-card", "Drag a tab out of the window to open it on its own.")
                             .count(2, 5)
                             .on_next(nop)
                             .on_dismiss(nop)
-                            .build(t)
-                            .key("tip-next-card"),
+                            .build(t),
                     ),
                 ],
             ),

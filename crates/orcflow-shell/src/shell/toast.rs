@@ -407,7 +407,7 @@ fn card(t: Theme, toast: &Toast, top: bool) -> El {
         .from_top(top)
         .on_dismiss(move |s: &mut App, _tx: &mut Tx| dismiss(s, id));
     let card = match n.action.clone() {
-        Some(a) => card.action(a.label.clone(), move |s: &mut App, tx: &mut Tx| act(s, id, &a, tx)),
+        Some(a) => card.on_action(a.label.clone(), move |s: &mut App, tx: &mut Tx| act(s, id, &a, tx)),
         None => card,
     };
     card.build(t)

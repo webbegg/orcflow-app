@@ -3,7 +3,7 @@
 //! A 340 pt card on `layer1` at the floating elevation: an optional tone icon, the title over
 //! its wrapping body and an optional action, and a close cross at the top trailing corner. It
 //! enters from its edge (8 pt off, fading in) and leaves the same way. It reads as a `group`
-//! named by its title; the inner parts are keyed from the card's key (`{key}-icon`,
+//! named by its title and described by its body; the inner parts are keyed from the card's key (`{key}-icon`,
 //! `{key}-title`, `{key}-body`, `{key}-action`, `{key}-dismiss`), and the action and the cross
 //! are buttons. The stack and its timers stay with the app (the shell's toast host).
 //!
@@ -11,18 +11,19 @@
 //! ToastCard::new("toast-7", "Export finished")
 //!     .tone(Tone::Success)
 //!     .body("12 files saved to Documents.")
-//!     .action("Show", show)
+//!     .on_action("Show", show)
 //!     .on_dismiss(close)
 //!     .from_top(true)
 //!     .build(t)
 //! ```
 
 use rune::{Curve, Easing, El, Icon, Transition, Tx, col, icon, row};
+
+use super::alert::{tone_icon as notice_icon, tone_icon_ink};
 use rune_kit::Acts;
 
 use crate::focus::FocusExt;
 use crate::foundations::{Elevation, RADIUS, SPACE, TextRole, Theme, Tone, motion};
-use crate::icons;
 use crate::widgets::DIALOG_CLOSE;
 
 /// A card's width.
@@ -84,7 +85,7 @@ impl ToastCard {
     }
 
     /// A bordered button under the words.
-    pub fn action<S: 'static>(mut self, label: impl Into<String>, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
+    pub fn on_action<S: 'static>(mut self, label: impl Into<String>, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         let mut acts = Acts::new();
         acts.press_tx(f);
         self.action = Some((label.into(), acts));
@@ -111,6 +112,7 @@ impl ToastCard {
         let lead = tone_icon(t, self.tone).map(|(glyph, ink)| {
             row().key(part("icon")).w(ICON).h(ICON_SLOT_H).center().a11y_hidden().child(icon(glyph, ICON).key("glyph").color(ink))
         });
+        let description = self.body.clone();
         let body = self.body.map(|b| t.typeset(TextRole::Row, b).key(part("body")).color(t.muted()).wrap().w_full().a11y_hidden());
         let action = self.action.map(|(label, acts)| {
             let button = row()
@@ -172,18 +174,20 @@ impl ToastCard {
             .children(lead)
             .child(words)
             .children(close);
+        // Heard after the title: the body's words are on the card, not its hidden text.
+        let card = match description {
+            Some(body) => card.description(body),
+            None => card,
+        };
         t.elevate(card, Elevation::Floating)
     }
 }
 
-/// A tone's icon and its ink: Info's is the plain icon ink, the status tones' their own.
+/// A tone's icon and its ink, as every notice draws them; a neutral or accent toast has none.
 fn tone_icon(t: Theme, tone: Tone) -> Option<(&'static Icon, rune::Color)> {
     match tone {
         Tone::Neutral | Tone::Accent => None,
-        Tone::Info => Some((&icons::INFO, t.k.c.icon_base)),
-        Tone::Success => Some((&icons::CIRCLE_CHECK, t.tone(tone).icon)),
-        Tone::Warning => Some((&icons::WARNING, t.tone(tone).icon)),
-        Tone::Danger => Some((&icons::CIRCLE_X, t.tone(tone).icon)),
+        _ => Some((notice_icon(tone), tone_icon_ink(t, tone))),
     }
 }
 
@@ -199,7 +203,7 @@ mod tests {
                 ToastCard::new("full", "Export finished")
                     .tone(Tone::Success)
                     .body("12 files saved to Documents.")
-                    .action("Show", |s: &mut Mounted, _: &mut Tx| s.log.push("action"))
+                    .on_action("Show", |s: &mut Mounted, _: &mut Tx| s.log.push("action"))
                     .on_dismiss(|s: &mut Mounted, _: &mut Tx| s.log.push("dismiss"))
                     .build(t),
             )
@@ -238,6 +242,8 @@ mod tests {
             let card = info(&rt, "full");
             assert_eq!((card.rect[2], card.radius, card.fill), (W, RADIUS.lg, t.k.c.layer_01));
             assert_eq!((card.role, card.label.as_deref()), ("group", Some("Export finished")));
+            let node = a11y(&rt, "full").expect("the card is in the tree");
+            assert_eq!(node["description"].as_str(), Some("12 files saved to Documents."), "described by its body");
             assert!(card.inset[0] == PAD_LEAD && card.inset[2] == PAD_TRAIL && card.inset[1] == PAD_Y, "{:?}", card.inset);
             // One name: the parts inside it stay out of the accessibility tree.
             assert!(a11y(&rt, "full-title").is_none() && a11y(&rt, "full-body").is_none() && a11y(&rt, "full-icon").is_none());

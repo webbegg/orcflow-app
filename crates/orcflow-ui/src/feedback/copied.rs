@@ -6,7 +6,7 @@
 //! about 1.5 seconds ([`SHOW_SECS`]), waking itself with `Tx::wake_at`. Reads as a `button`.
 //!
 //! ```ignore
-//! CopiedTick::new(s.copied).on_copy(|s: &mut App, tx| { copy(s); s.copied = true; }).build(t).key("copy-id")
+//! CopiedTick::new("copy-id", s.copied).on_copy(|s: &mut App, tx| { copy(s); s.copied = true; }).build(t)
 //! ```
 
 use rune::{El, Spring, SpringPair, Transition, Tx, icon, row};
@@ -27,8 +27,9 @@ pub const TICK_FROM: f32 = 0.7;
 /// The check arriving: a spring without bounce. It leaves at once.
 const GROW: Spring = motion::SWAP_IN;
 
-/// `CopiedTick::new(copied).on_copy(..).build(t)`.
+/// `CopiedTick::new("copy-id", copied).on_copy(..).build(t)`.
 pub struct CopiedTick {
+    key: String,
     copied: bool,
     copy_label: String,
     copied_label: String,
@@ -36,9 +37,15 @@ pub struct CopiedTick {
 }
 
 impl CopiedTick {
-    /// A copy button; `copied` is whether it shows its check now.
-    pub fn new(copied: bool) -> Self {
-        Self { copied, copy_label: "Copy".into(), copied_label: "Copied".into(), copy: Acts::new() }
+    /// A copy button keyed `key`; `copied` is whether it shows its check now.
+    pub fn new(key: impl Into<String>, copied: bool) -> Self {
+        Self {
+            key: key.into(),
+            copied,
+            copy_label: orcflow_i18n::t!("feedback.copy").into(),
+            copied_label: orcflow_i18n::t!("feedback.copied").into(),
+            copy: Acts::new(),
+        }
     }
 
     /// The button's name and tooltip at rest and once copied, for another language.
@@ -63,6 +70,7 @@ impl CopiedTick {
             icon(&icons::OUTLINE_COPY, GLYPH).key("copy-glyph").color(c.icon_muted).transition(Transition::none())
         };
         let button = row()
+            .key(self.key)
             .role("button")
             .label(name.clone())
             .help(name)
@@ -91,11 +99,11 @@ mod tests {
     use crate::elements::testing::{Mounted, a11y, both, click, info, inside, mount};
 
     fn at_rest(t: Theme<'static>) -> El {
-        CopiedTick::new(false).on_copy(|s: &mut Mounted, _: &mut Tx| s.log.push("copy")).build(t).key("btn")
+        CopiedTick::new("btn", false).on_copy(|s: &mut Mounted, _: &mut Tx| s.log.push("copy")).build(t)
     }
 
     fn copied(t: Theme<'static>) -> El {
-        CopiedTick::new(true).on_copy(|s: &mut Mounted, _: &mut Tx| s.log.push("copy")).build(t).key("btn")
+        CopiedTick::new("btn", true).on_copy(|s: &mut Mounted, _: &mut Tx| s.log.push("copy")).build(t)
     }
 
     fn has(rt: &rune::Runtime<Mounted>, key: &str) -> bool {
@@ -138,7 +146,7 @@ mod tests {
     #[test]
     fn feedback_copied_tick_labels_can_be_translated() {
         fn es(t: Theme<'static>) -> El {
-            CopiedTick::new(true).labels("Copiar", "Copiado").build(t).key("btn")
+            CopiedTick::new("btn", true).labels("Copiar", "Copiado").build(t)
         }
         let rt = mount(both()[0], es);
         assert_eq!(info(&rt, "btn").label.as_deref(), Some("Copiado"));

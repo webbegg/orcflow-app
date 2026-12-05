@@ -437,18 +437,27 @@ fn a_toast_shows_the_icon_of_its_kind() {
     assert_eq!(toast::history(&rt.state)[1].kind, Kind::Success, "the history keeps the kind");
 }
 
-/// The card is the library's `ToastCard`: read once, as a group named by its title, with its
-/// texts hidden from assistive technology.
+/// The card is the library's `ToastCard`: read once, as a group named by its title and
+/// described by its body, so a screen reader hears both, each once.
 #[test]
 fn a_toast_is_read_once_as_the_librarys_card() {
     use toast::{Kind, Notice};
     let mut rt = runtime();
     toast::show(&mut rt.state, Notice::new("Could not save").body("The disk is full.").kind(Kind::Error));
     rt.frame(0.0);
-    let a11y = rt.accessibility_json().to_string();
-    assert!(a11y.contains("Could not save"), "named by its title");
-    assert!(!a11y.contains("The disk is full."), "its texts are hidden: the card is read once");
-    assert!(has_text(&rt, "The disk is full."), "and still drawn");
+    fn find<'a>(n: &'a serde_json::Value, key: &str) -> Option<&'a serde_json::Value> {
+        if n["key"] == key {
+            return Some(n);
+        }
+        n["children"].as_array()?.iter().find_map(|c| find(c, key))
+    }
+    let a11y = rt.accessibility_json();
+    let card = find(&a11y, "toast-0").expect("the card is in the tree");
+    assert_eq!((card["role"].as_str(), card["name"].as_str()), (Some("group"), Some("Could not save")), "a group named by its title");
+    let all = a11y.to_string();
+    assert_eq!(all.matches("The disk is full.").count(), 1, "its body is heard, once: {card}");
+    assert!(card.to_string().contains("The disk is full."), "on the card: {card}");
+    assert!(has_text(&rt, "The disk is full."), "and drawn");
 }
 
 #[test]

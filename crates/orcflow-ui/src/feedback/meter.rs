@@ -24,11 +24,12 @@ const TURN_STEPS: f32 = 96.0;
 
 /// Points along the circle of radius `r` about `centre`, from `from` to `to` of the way round,
 /// clockwise from 12 o'clock (`0.0` is the top, `0.25` the right, `1.0` the top again). Empty
-/// when there is no arc to draw.
-pub fn arc_points(centre: [f32; 2], r: f32, from: f32, to: f32) -> Vec<[f32; 2]> {
+/// when there is no arc to draw; never more than one turn, however far apart they are.
+pub(crate) fn arc_points(centre: [f32; 2], r: f32, from: f32, to: f32) -> Vec<[f32; 2]> {
     if !(from.is_finite() && to.is_finite() && r.is_finite()) || to <= from {
         return Vec::new();
     }
+    let to = to.min(from + 1.0);
     let n = ((to - from) * TURN_STEPS).ceil().max(1.0) as usize;
     (0..=n)
         .map(|i| {
@@ -87,9 +88,6 @@ impl RingSize {
     }
 }
 
-/// What a meter is called when the caller gives it no name.
-const METER: &str = "Value";
-
 /// `RingMeter::new("disk", 0.42).size(RingSize::Large).label("Disk used").build(t)`: a ring
 /// filled clockwise from the top to `value` (0..=1) over a faint track, the percentage centred
 /// in it in tabular figures. It reads as a `meter` named by `label`, with its value.
@@ -103,7 +101,7 @@ pub struct RingMeter {
 
 impl RingMeter {
     pub fn new(key: impl Into<String>, value: f32) -> Self {
-        Self { key: key.into(), value, size: RingSize::default(), tone: Tone::Accent, label: METER.to_owned() }
+        Self { key: key.into(), value, size: RingSize::default(), tone: Tone::Accent, label: orcflow_i18n::t!("feedback.value").to_owned() }
     }
 
     pub fn size(mut self, size: RingSize) -> Self {
@@ -188,7 +186,7 @@ pub struct LevelMeter {
 
 impl LevelMeter {
     pub fn new(key: impl Into<String>, level: f32) -> Self {
-        Self { key: key.into(), level, label: "Level".to_owned() }
+        Self { key: key.into(), level, label: orcflow_i18n::t!("feedback.level").to_owned() }
     }
 
     /// What is measured ("Microphone level"): the meter's accessible name.
@@ -275,7 +273,7 @@ pub struct CountdownRing {
 
 impl CountdownRing {
     pub fn new(key: impl Into<String>, remaining: f32) -> Self {
-        Self { key: key.into(), remaining, label: "Dismiss".to_owned(), icon: &icons::CLOSE_SMALL, press: Acts::new() }
+        Self { key: key.into(), remaining, label: orcflow_i18n::t!("common.dismiss").to_owned(), icon: &icons::CLOSE_SMALL, press: Acts::new() }
     }
 
     /// The button's accessible name, and what it says of the time left ("Dismiss, closes in 4
@@ -346,6 +344,7 @@ mod tests {
     fn feedback_meter_arc_is_empty_when_there_is_nothing_to_draw() {
         assert!(arc_points([0.0, 0.0], 5.0, 0.5, 0.5).is_empty());
         assert!(arc_points([0.0, 0.0], 5.0, 0.8, 0.2).is_empty());
+        assert_eq!(arc_points([0.0, 0.0], 5.0, 0.0, 1e9).len(), arc_points([0.0, 0.0], 5.0, 0.0, 1.0).len(), "a span past a turn is one turn");
         assert!(arc_points([0.0, 0.0], 5.0, f32::NAN, 1.0).is_empty());
     }
 

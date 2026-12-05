@@ -96,7 +96,7 @@ fn controls(t: Theme, key: &str, name: &str, action: Option<Act>, dismiss: Optio
         let button = IconButton::new(&icons::CLOSE_SMALL)
             .variant(IconButtonVariant::Ghost)
             .control_size(ControlSize::Small)
-            .label(format!("Dismiss {name}"))
+            .label(orcflow_i18n::t!("feedback.dismiss_named", name = name))
             .build(t.k);
         out.push(acts.apply(button, true).key(part(key, "dismiss")));
     }
@@ -240,10 +240,10 @@ impl Banner {
 /// What a callout without a title is named: the word markdown's `> [!note]` gives the tone.
 fn callout_word(tone: Tone) -> &'static str {
     match tone {
-        Tone::Neutral | Tone::Accent | Tone::Info => "Note",
-        Tone::Success => "Success",
-        Tone::Warning => "Warning",
-        Tone::Danger => "Danger",
+        Tone::Neutral | Tone::Accent | Tone::Info => orcflow_i18n::t!("feedback.callout.note"),
+        Tone::Success => orcflow_i18n::t!("feedback.callout.success"),
+        Tone::Warning => orcflow_i18n::t!("feedback.callout.warning"),
+        Tone::Danger => orcflow_i18n::t!("feedback.callout.danger"),
     }
 }
 

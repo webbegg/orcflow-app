@@ -7,12 +7,11 @@
 //! inside it are decoration, except the two controls, the link and the cross.
 //!
 //! ```ignore
-//! Tip::new("Press ⌘K to open the palette.")
+//! Tip::new("tip", "Press ⌘K to open the palette.")
 //!     .count(2, 5)
 //!     .on_next(|s: &mut App, _| s.next_tip())
 //!     .on_dismiss(|s: &mut App, _| s.hide_tip())
 //!     .build(t)
-//!     .key("tip")
 //! ```
 
 use rune::{El, Tx, col, icon, row};
@@ -37,8 +36,9 @@ const WORDS_GAP: f32 = SPACE.xs;
 const CLOSE: f32 = 20.0;
 const CLOSE_ICON: f32 = 14.0;
 
-/// `Tip::new("text").count(2, 5).on_next(..).on_dismiss(..).build(t)`.
+/// `Tip::new("tip", "text").count(2, 5).on_next(..).on_dismiss(..).build(t)`.
 pub struct Tip {
+    key: String,
     text: String,
     label: String,
     next_label: String,
@@ -49,11 +49,13 @@ pub struct Tip {
 }
 
 impl Tip {
-    pub fn new(text: impl Into<String>) -> Self {
+    /// A tip keyed `key`, saying `text`.
+    pub fn new(key: impl Into<String>, text: impl Into<String>) -> Self {
         Self {
+            key: key.into(),
             text: text.into(),
-            label: "Tip".into(),
-            next_label: "Next tip".into(),
+            label: orcflow_i18n::t!("feedback.tip").into(),
+            next_label: orcflow_i18n::t!("feedback.tip.next").into(),
             count: None,
             next: Acts::new(),
             has_next: false,
@@ -61,7 +63,7 @@ impl Tip {
         }
     }
 
-    /// The words "Tip" and "Next tip", for another language.
+    /// The words "Tip" and "Next tip", where the app's catalogue's won't do.
     pub fn labels(mut self, tip: impl Into<String>, next: impl Into<String>) -> Self {
         self.label = tip.into();
         self.next_label = next.into();
@@ -98,7 +100,8 @@ impl Tip {
             .child(t.typeset(TextRole::Group, self.label.clone()).key("label").grow(1.0).a11y_hidden());
         if let Some((index, total)) = self.count {
             let style = t.tabular(t.font(TextRole::Meta));
-            header = header.child(rune::text(format!("{index} of {total}")).key("count").font(style).color(t.faint()).a11y_hidden());
+            let count = orcflow_i18n::t!("feedback.tip.count", index = index, total = total);
+            header = header.child(rune::text(count).key("count").font(style).color(t.faint()).a11y_hidden());
         }
         let mut words = col()
             .key("words")
@@ -130,6 +133,7 @@ impl Tip {
             self.dismiss.apply(button, true)
         });
         row()
+            .key(self.key)
             .role("note")
             .label(format!("{}: {}", self.label, self.text))
             .w_full()
@@ -152,16 +156,15 @@ mod tests {
     const TEXT: &str = "Press ⌘K to open the palette from anywhere.";
 
     fn full(t: Theme<'static>) -> El {
-        Tip::new(TEXT)
+        Tip::new("tip", TEXT)
             .count(2, 5)
             .on_next(|s: &mut Mounted, _: &mut Tx| s.log.push("next"))
             .on_dismiss(|s: &mut Mounted, _: &mut Tx| s.log.push("dismiss"))
             .build(t)
-            .key("tip")
     }
 
     fn bare(t: Theme<'static>) -> El {
-        Tip::new(TEXT).build(t).key("tip")
+        Tip::new("tip", TEXT).build(t)
     }
 
     fn has(rt: &rune::Runtime<Mounted>, key: &str) -> bool {
@@ -214,7 +217,7 @@ mod tests {
     #[test]
     fn feedback_tip_text_wraps_inside_its_card() {
         fn narrow(t: Theme<'static>) -> El {
-            row().w(240.0).child(Tip::new("A tip long enough that it must wrap onto a second line of this narrow card.").build(t).key("tip"))
+            row().w(240.0).child(Tip::new("tip", "A tip long enough that it must wrap onto a second line of this narrow card.").build(t))
         }
         let rt = mount(both()[0], narrow);
         let (tip, text) = (info(&rt, "tip"), info(&rt, "text"));
