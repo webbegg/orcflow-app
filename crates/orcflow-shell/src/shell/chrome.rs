@@ -76,7 +76,7 @@ pub const LAUNCH_CHROME: Chrome = Chrome { full_size_content: true, traffic_ligh
 /// A window about to open, as `rune::App` (the main window) and `rune::SharedWindowSpec` (the
 /// settings window) take what [`opening`] decides. Rune reads none of it back, so a test can
 /// stand in for them.
-pub trait Opening: Sized {
+pub(crate) trait Opening: Sized {
     fn color_scheme(self, scheme: ColorScheme) -> Self;
     fn titlebar(self, bar: Titlebar) -> Self;
     fn chrome(self, chrome: Chrome) -> Self;
@@ -109,7 +109,7 @@ impl Opening for rune::SharedWindowSpec<crate::App> {
 /// `window` as the saved `settings` open it, decided before Rune makes it: in their light or
 /// dark, not the OS's for a frame first, and with the app's own titlebar ([`launch_titlebar`])
 /// unless the user keeps the system's.
-pub fn opening<W: Opening>(window: W, settings: &orcflow_settings::Settings) -> W {
+pub(crate) fn opening<W: Opening>(window: W, settings: &orcflow_settings::Settings) -> W {
     let window = window.color_scheme(crate::settings::color_scheme(settings.scheme));
     match launch_titlebar(settings) {
         Some(bar) => window.titlebar(bar).chrome(LAUNCH_CHROME),
