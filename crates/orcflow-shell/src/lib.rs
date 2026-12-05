@@ -267,6 +267,8 @@ pub fn run(def: &'static AppDef) {
         s.handle = Some(handle);
         s.dock = dock::Dock::launched(plan.accessory);
         s.main_open = plan.open;
+        // A toast reaches the system's notifications while no window is open; never headless.
+        s.system_notices = !headless;
         // "Launch at login" asks the system once the app runs (an app with a tray only).
         login::start(s);
     });

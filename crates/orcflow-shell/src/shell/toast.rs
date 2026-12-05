@@ -6,6 +6,12 @@
 //!
 //! A [`Notice`] may have a [`Kind`], which leads the card with its icon (an error also stays
 //! until closed), and an [`Action`]: a button that runs a command and closes the toast.
+//!
+//! With no window of the app open (a tray app, its window closed) a toast has nowhere to show,
+//! so it also goes to the system's notifications ([`route`]): its title and body, without its
+//! action. Never in a headless run or a test. Where the system takes none from this app (a
+//! macOS run outside a `.app`; Windows, which needs a registered identity the repo doesn't make)
+//! nothing posts; the history has it either way.
 
 use orcflow_kernel::Slot;
 use orcflow_settings::Corner;
@@ -152,13 +158,121 @@ pub fn notify(s: &mut App, title: impl Into<String>, body: impl Into<String>) {
     show(s, Notice::new(title).body(body));
 }
 
-/// Shows `notice`; returns its toast's id.
+/// Where a toast shows besides the history.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Route {
+    /// On the app's window (none open: nowhere, as a headless run draws it).
+    Window,
+    /// In the system's notifications too: no window of the app is open.
+    System,
+}
+
+/// Where a toast shows with `open_windows` of the app's windows open, in a `headless` run or
+/// not: the system's notifications only while none is, and never headless.
+pub fn route(open_windows: usize, headless: bool) -> Route {
+    if open_windows == 0 && !headless { Route::System } else { Route::Window }
+}
+
+/// The system notification for toast `id` of app `app_id` in run `run` ([`run_token`]): an id of
+/// its own, so neither a later toast nor a later run's (toast ids start over) replaces it, its
+/// title and its body.
+pub fn system_notification(app_id: &str, run: &str, id: u64, n: &Notice) -> rune_notify::Notification {
+    rune_notify::Notification::new(format!("{app_id}-{run}-{id}"), n.title.clone()).body(n.body.clone())
+}
+
+/// This run's part of a notification's id: when it started, in milliseconds, in hex.
+pub fn run_token() -> &'static str {
+    static TOKEN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    TOKEN.get_or_init(|| {
+        let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+        format!("{:x}", since.as_millis())
+    })
+}
+
+/// How many posts wait for the system at most: a burst of toasts (a plugin's loop) drops the
+/// rest rather than queueing without end. Each toast is in the history either way.
+pub const POST_QUEUE: usize = 16;
+
+type Posts = std::sync::mpsc::SyncSender<rune_notify::Notification>;
+
+/// A queue of posts, [`POST_QUEUE`] long.
+pub fn post_queue() -> (Posts, std::sync::mpsc::Receiver<rune_notify::Notification>) {
+    std::sync::mpsc::sync_channel(POST_QUEUE)
+}
+
+/// Queues `n` on `posts`; false when the queue is full (or its thread is gone).
+pub fn enqueue(posts: &Posts, n: rune_notify::Notification) -> bool {
+    posts.try_send(n).is_ok()
+}
+
+/// Whether a post reaches the system's notifications: not in a test or with the `testing`
+/// feature (apps' tests), which keep it for `take_posted`.
+pub const fn reaches_system() -> bool {
+    !cfg!(any(test, feature = "testing"))
+}
+
+#[cfg(any(test, feature = "testing"))]
+thread_local! {
+    static POSTED: std::cell::RefCell<Vec<rune_notify::Notification>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// What this thread's toasts posted since the last call, in a test (where nothing reaches the
+/// system).
+#[cfg(any(test, feature = "testing"))]
+pub fn take_posted() -> Vec<rune_notify::Notification> {
+    POSTED.with(|p| std::mem::take(&mut *p.borrow_mut()))
+}
+
+/// Posts `n`: in a test, to `take_posted`.
+#[cfg(any(test, feature = "testing"))]
+fn post(n: rune_notify::Notification) {
+    POSTED.with(|p| p.borrow_mut().push(n));
+}
+
+/// Posts `n` on the app's one notifications thread, off the UI thread (Linux's first post
+/// connects to the session bus, which can take seconds), through a queue [`POST_QUEUE`] long.
+#[cfg(not(any(test, feature = "testing")))]
+fn post(n: rune_notify::Notification) {
+    static POSTS: std::sync::OnceLock<Option<Posts>> = std::sync::OnceLock::new();
+    let posts = POSTS.get_or_init(|| {
+        let (posts, queued) = post_queue();
+        let thread = std::thread::Builder::new().name("notifications".into()).spawn(move || {
+            // Said once: a run the system takes none from would say it for every toast.
+            let mut said = false;
+            for n in queued {
+                if !rune_notify::post(&n) && !std::mem::replace(&mut said, true) {
+                    let why = if cfg!(target_os = "macos") {
+                        "a run outside a .app bundle"
+                    } else if cfg!(target_os = "windows") {
+                        "no registered notification identity"
+                    } else {
+                        "no notification server on the session bus"
+                    };
+                    crate::log::warn(format_args!("notification: the system takes none from this app ({why})"));
+                }
+            }
+        });
+        thread.inspect_err(|e| crate::log::warn(format_args!("notification: no thread to post from: {e}"))).ok().map(|_| posts)
+    });
+    if let Some(posts) = posts {
+        enqueue(posts, n);
+    }
+}
+
+/// Shows `notice`; returns its toast's id. Also posts it to the system's notifications while no
+/// window of the app is open, in an app [`run`](crate::run) with a window
+/// ([`App::system_notices`]).
 pub fn show(s: &mut App, notice: Notice) -> u64 {
+    let route = route(crate::dock::open_windows(s), !s.system_notices);
+    let app_id = s.def.id();
     let t = s.kernel.slots.get_mut(&TOASTS);
     let id = t.next_id;
     t.next_id += 1;
     t.history.insert(0, Past { id, kind: notice.kind, title: notice.title.clone(), body: notice.body.clone() });
     t.history.truncate(HISTORY);
+    if route == Route::System {
+        post(system_notification(app_id, run_token(), id, &notice));
+    }
     t.items.push(Toast { id, notice, until: None });
     let overflow = t.items.len().saturating_sub(MAX);
     t.items.drain(..overflow);

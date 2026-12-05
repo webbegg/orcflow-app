@@ -65,6 +65,9 @@ pub struct App {
     pub placements: crate::placement::Placements,
     /// The main window is open: shown at launch, or opened since and not closed.
     pub main_open: bool,
+    /// A toast may also go to the system's notifications ([`crate::shell::toast::route`]): only
+    /// an app [`run`](crate::run) with a window does; a headless run or a test never.
+    pub system_notices: bool,
     /// The Dock icon as last set ([`crate::dock`]).
     pub dock: crate::dock::Dock,
     /// The running app, once [`run`](crate::run) runs it: what opens the main window and sets
@@ -113,6 +116,7 @@ impl App {
             settings_window: None,
             placements: crate::placement::Placements::default(),
             main_open: def.window().create,
+            system_notices: false,
             dock: crate::dock::Dock::default(),
             handle: None,
             front: def.window().layout.into(),
