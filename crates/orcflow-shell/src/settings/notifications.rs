@@ -3,6 +3,8 @@
 
 use orcflow_i18n::t;
 use orcflow_settings::Corner;
+use orcflow_ui::feedback::toast_icon;
+use orcflow_ui::foundations::Theme;
 use orcflow_ui::palette::Pal;
 use orcflow_ui::style::{HOVER_FADE, UI, UI_MED};
 use rune::{El, Tx, col, icon, row, text};
@@ -74,11 +76,10 @@ fn pick_spot(s: &mut App, id: &str, _: &mut Tx) {
     s.change_settings(|p| p.toast_spot = Corner::parse(Some(id)));
 }
 
-/// One past toast: its kind's icon, as the toast had it, and its title over its body.
+/// One past toast: its kind's icon, as the toast's card drew it, and its title over its body.
 fn entry(p: &Pal, n: &toast::Past) -> El {
-    let lead = n
-        .kind
-        .icon(p)
+    // Only inks are read from the theme, so the window's scale does not matter.
+    let lead = toast_icon(Theme::new(p, 1.0), n.kind.tone())
         .map(|(glyph, color)| row().key(format!("notification-{}-icon", n.id)).w(16.0).h(20.0).center().child(icon(glyph, 16.0).color(color)));
     let body = (!n.body.is_empty()).then(|| text(n.body.clone()).font(UI).color(p.muted).wrap().w_full());
     let words = col().grow(1.0).shrink().min_w(0.0).gap(2.0).child(text(n.title.clone()).font(UI_MED).color(p.text).wrap().w_full()).children(body);

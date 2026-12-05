@@ -5,7 +5,8 @@
 //! that Settings › Notifications lists.
 //!
 //! A [`Notice`] may have a [`Kind`], which leads the card with its icon (an error also stays
-//! until closed), and an [`Action`]: a button that runs a command and closes the toast.
+//! until closed), and an [`Action`]: a button that runs a command and closes the toast. Each
+//! card is the library's [`ToastCard`]; the stack, its timers and its history stay here.
 //!
 //! With no window of the app open (a tray app, its window closed) a toast has nowhere to show,
 //! so it also goes to the system's notifications ([`route`]): its title and body, without its
@@ -15,11 +16,10 @@
 
 use orcflow_kernel::Slot;
 use orcflow_settings::Corner;
-use orcflow_ui::palette::{Elevate as _, Pal, pal};
-use orcflow_ui::style::HOVER_FADE;
-use orcflow_ui::widgets::DIALOG_CLOSE;
-use rune::{Color, Curve, Cx, Easing, El, Icon, TextStyle, Transition, Tx, col, icon, row, text};
-use rune_theme_opencode::icons as ic;
+use orcflow_ui::feedback::ToastCard;
+use orcflow_ui::foundations::{SPACE, Theme, Tone};
+use orcflow_ui::palette::pal;
+use rune::{Cx, El, Tx, col};
 
 use crate::App;
 
@@ -29,9 +29,6 @@ pub const TOAST_SECS: f64 = orcflow_settings::TOAST_SECS as f64;
 const MAX: usize = 3;
 /// How many past toasts the history keeps.
 const HISTORY: usize = 50;
-const W: f32 = 340.0;
-const TITLE: TextStyle = TextStyle::new(13.0, 530.0).lh(20.0).tracking(-0.04);
-const BODY: TextStyle = TextStyle::new(13.0, 440.0).lh(20.0).tracking(-0.04);
 
 /// What a toast is about, which picks its icon and colour.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -58,14 +55,15 @@ impl Kind {
         })
     }
 
-    /// Its icon and that icon's colour.
-    pub fn icon(self, p: &Pal) -> Option<(&'static Icon, Color)> {
+    /// The tone its card is drawn in, which picks its icon and ink
+    /// ([`orcflow_ui::feedback::toast_icon`]): a plain toast is neutral, with no icon.
+    pub fn tone(self) -> Tone {
         match self {
-            Self::Plain => None,
-            Self::Info => Some((&ic::INFO, p.icon)),
-            Self::Success => Some((&ic::CIRCLE_CHECK, p.success)),
-            Self::Warning => Some((&ic::WARNING, p.warning)),
-            Self::Error => Some((&ic::CIRCLE_X, p.danger)),
+            Self::Plain => Tone::Neutral,
+            Self::Info => Tone::Info,
+            Self::Success => Tone::Success,
+            Self::Warning => Tone::Warning,
+            Self::Error => Tone::Danger,
         }
     }
 }
@@ -358,21 +356,22 @@ pub fn render(s: &App, cx: &mut Cx<App>) -> Vec<El> {
         return Vec::new();
     }
     let p = pal(crate::settings::dark(s, cx));
+    let t = Theme::of(p, cx);
     let spot = s.settings.toast_spot;
     // The newest sits nearest the edge, and comes in from it.
     let top = matches!(spot, Corner::TopLeft | Corner::TopRight);
-    let cards: Vec<El> = if top { items.iter().rev().map(|t| card(p, t, top)).collect() } else { items.iter().map(|t| card(p, t, top)).collect() };
+    let cards: Vec<El> = if top { items.iter().rev().map(|i| card(t, i, top)).collect() } else { items.iter().map(|i| card(t, i, top)).collect() };
     let stack = col()
         .key("toast-stack")
         .role("status")
-        .gap(8.0)
+        .gap(SPACE.sm)
         .on_hover_change(|s: &mut App, inside, tx: &mut Tx| hold(s, inside, tx.clock()))
         .children(cards);
     let hint = shares_corner_with_hint(s).then(|| super::sequence::card(s, p)).flatten();
     let layer = super::floating_layer("toast-layer", spot, s.zoom());
     let layer = match hint {
-        Some(hint) if top => layer.gap(8.0).child(hint).child(stack),
-        Some(hint) => layer.gap(8.0).child(stack).child(hint),
+        Some(hint) if top => layer.gap(SPACE.sm).child(hint).child(stack),
+        Some(hint) => layer.gap(SPACE.sm).child(stack).child(hint),
         None => layer.child(stack),
     };
     vec![layer]
@@ -387,69 +386,18 @@ fn act(s: &mut App, id: u64, a: &Action, tx: &mut Tx) {
     dismiss(s, id);
 }
 
-/// A card: its kind's icon, the title over its body, which wraps, and its action under them;
-/// the close cross at the top trailing corner.
-fn card(p: &Pal, t: &Toast, top: bool) -> El {
-    let (id, n) = (t.id, &t.notice);
-    let lead = n.kind.icon(p).map(|(glyph, color)| {
-        // As tall as the title's first line, so the two sit centred on each other.
-        row().key(format!("toast-{id}-icon")).w(16.0).h(20.0).center().child(icon(glyph, 16.0).color(color))
-    });
-    let body = (!n.body.is_empty()).then(|| text(n.body.clone()).key(format!("toast-{id}-body")).font(BODY).color(p.muted).wrap().w_full());
-    let action = n.action.as_ref().map(|a| {
-        let action = a.clone();
-        row()
-            .key(format!("toast-{id}-action"))
-            .role("button")
-            .label(a.label.clone())
-            .focusable(true)
-            .mt(6.0)
-            .h(26.0)
-            .px(10.0)
-            .radius(6.0)
-            .center_y()
-            .border(1.0, p.border_muted)
-            .hover(p.hover)
-            .press(p.pressed)
-            .hover_motion(HOVER_FADE, HOVER_FADE)
-            .on_press_tx(move |s: &mut App, tx: &mut Tx| act(s, id, &action, tx))
-            .child(text(a.label.clone()).font(TITLE).color(p.text))
-    });
-    let words = col()
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
-        .gap(2.0)
-        .child(text(n.title.clone()).key(format!("toast-{id}-title")).font(TITLE).color(p.text).wrap().w_full())
-        .children(body)
-        .children(action.map(|a| row().child(a)));
-    let close = row()
-        .key(format!("toast-{id}-dismiss"))
-        .role("button")
-        .label(orcflow_i18n::t!("common.dismiss"))
-        .size(20.0, 20.0)
-        .radius(4.0)
-        .center()
-        .hover(p.hover)
-        .press(p.pressed)
-        .hover_motion(HOVER_FADE, HOVER_FADE)
-        .on_press_tx(move |s: &mut App, _tx: &mut Tx| dismiss(s, id))
-        .child(icon(&DIALOG_CLOSE, 14.0).color(p.icon_muted));
-    row()
-        .key(format!("toast-{id}"))
-        .role("group")
-        .label(n.title.clone())
-        .w(W)
-        .gap(12.0)
-        .pl(14.0)
-        .pr(10.0)
-        .py(10.0)
-        .radius(8.0)
-        .fill(p.layer1)
-        .elevate(p.floating)
-        .transition(Transition::offset(0.0, if top { -8.0 } else { 8.0 }).combined(Transition::opacity()))
-        .transition_motion(Curve::tween(0.2, Easing::EASE_OUT), Curve::tween(0.15, Easing::EASE_IN))
-        .children(lead)
-        .child(words)
-        .child(close)
+/// A card: the library's [`ToastCard`], keyed `toast-{id}`, its action running the notice's
+/// command and its cross closing it.
+fn card(t: Theme, toast: &Toast, top: bool) -> El {
+    let (id, n) = (toast.id, &toast.notice);
+    let card = ToastCard::new(format!("toast-{id}"), n.title.clone())
+        .tone(n.kind.tone())
+        .body(n.body.clone())
+        .from_top(top)
+        .on_dismiss(move |s: &mut App, _tx: &mut Tx| dismiss(s, id));
+    let card = match n.action.clone() {
+        Some(a) => card.on_action(a.label.clone(), move |s: &mut App, tx: &mut Tx| act(s, id, &a, tx)),
+        None => card,
+    };
+    card.build(t)
 }

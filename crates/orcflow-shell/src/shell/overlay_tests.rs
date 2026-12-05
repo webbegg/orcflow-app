@@ -7,7 +7,7 @@ use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use super::palette::{self, PALETTE};
 use super::toast::{self, TOAST_SECS};
 use super::*;
-use crate::testing::{click, texts};
+use crate::testing::{click, has_text, texts};
 
 fn runtime() -> Runtime<App> {
     let mut rt = Runtime::new(App::default(), view, crate::WINDOW_SIZE, Env::new(true, 1.0));
@@ -435,6 +435,45 @@ fn a_toast_shows_the_icon_of_its_kind() {
     assert!(shown(&rt, "toast-0-icon"), "a success toast leads with its icon");
     assert!(!shown(&rt, "toast-1-icon"), "a plain toast has none");
     assert_eq!(toast::history(&rt.state)[1].kind, Kind::Success, "the history keeps the kind");
+}
+
+#[test]
+fn a_toasts_kind_picks_its_cards_tone() {
+    use orcflow_ui::foundations::Tone;
+    use toast::Kind;
+    let pairs = [
+        (Kind::Plain, Tone::Neutral),
+        (Kind::Info, Tone::Info),
+        (Kind::Success, Tone::Success),
+        (Kind::Warning, Tone::Warning),
+        (Kind::Error, Tone::Danger),
+    ];
+    for (kind, tone) in pairs {
+        assert_eq!(kind.tone(), tone, "{kind:?}");
+    }
+}
+
+/// The card is the library's `ToastCard`: read once, as a group named by its title and
+/// described by its body, so a screen reader hears both, each once.
+#[test]
+fn a_toast_is_read_once_as_the_librarys_card() {
+    use toast::{Kind, Notice};
+    let mut rt = runtime();
+    toast::show(&mut rt.state, Notice::new("Could not save").body("The disk is full.").kind(Kind::Error));
+    rt.frame(0.0);
+    fn find<'a>(n: &'a serde_json::Value, key: &str) -> Option<&'a serde_json::Value> {
+        if n["key"] == key {
+            return Some(n);
+        }
+        n["children"].as_array()?.iter().find_map(|c| find(c, key))
+    }
+    let a11y = rt.accessibility_json();
+    let card = find(&a11y, "toast-0").expect("the card is in the tree");
+    assert_eq!((card["role"].as_str(), card["name"].as_str()), (Some("group"), Some("Could not save")), "a group named by its title");
+    let all = a11y.to_string();
+    assert_eq!(all.matches("The disk is full.").count(), 1, "its body is heard, once: {card}");
+    assert!(card.to_string().contains("The disk is full."), "on the card: {card}");
+    assert!(has_text(&rt, "The disk is full."), "and drawn");
 }
 
 #[test]
