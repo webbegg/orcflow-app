@@ -332,10 +332,9 @@ fn the_watcher_reports_a_plugin_whose_kept_files_change() {
     fs::create_dir(&dir).unwrap();
     write_plugin(&dir, "One");
     let (tx, rx) = std::sync::mpsc::channel();
-    let woken = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let w = woken.clone();
+    let (woke, woken) = std::sync::mpsc::channel();
     let waker: rune::Waker = std::sync::Arc::new(move || {
-        w.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let _ = woke.send(());
     });
     let _watch = hot::watch("quokka", vec![root.clone()], Duration::from_millis(20), hot::Sender::new(tx), waker);
     std::thread::sleep(Duration::from_millis(100));
@@ -343,5 +342,7 @@ fn the_watcher_reports_a_plugin_whose_kept_files_change() {
     assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "files it doesn't keep don't count");
     write_plugin(&dir, "Two, longer");
     assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), dir);
-    assert!(woken.load(std::sync::atomic::Ordering::SeqCst) > 0, "the window is woken");
+    // The watcher wakes the window after sending, so the folder is waiting when it looks: the
+    // wake can land just after `recv` returns.
+    assert!(woken.recv_timeout(Duration::from_secs(5)).is_ok(), "the window is woken");
 }
