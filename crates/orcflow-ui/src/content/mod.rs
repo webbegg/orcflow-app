@@ -12,3 +12,9 @@ pub mod diff;
 pub mod image_gallery;
 pub mod lightbox;
 pub mod prose;
+
+pub use code_block::CodeBlock;
+pub use diff::{DiffFileHeader, DiffMode, DiffOptions, DiffStat, DiffState, DiffView, FileDiff, FileStatus, diff_view, parse_patch};
+pub use image_gallery::{ImageGallery, justify};
+pub use lightbox::{BoundLightbox, ImageZoom, Lightbox};
+pub use prose::{Prose, prose_style};
