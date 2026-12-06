@@ -12,7 +12,7 @@ use rune::{Cx, El, Tx, col};
 
 use crate::page::{page, section, tiles};
 
-/// The day the feed is read on: days since 1970-01-01 (Saturday, 4 Oct 2024).
+/// The day the feed is read on: days since 1970-01-01 (Friday, 4 Oct 2024).
 const TODAY: i64 = 20_000;
 /// A state page's box.
 /// Three side by side, and the gaps between, fit the page's text column.
@@ -106,8 +106,8 @@ mod tests {
         }
         for key in [
             "whats-new-feed",
-            "whats-new-feed-sounds",
-            "whats-new-feed-launch",
+            "whats-new-feed-entry-sounds",
+            "whats-new-feed-entry-launch",
             "state-empty",
             "state-unavailable",
             "state-failed",

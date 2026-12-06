@@ -1,8 +1,7 @@
 //! PermissionStep: rows asking for what the app needs (hex's permissions step).
 //!
 //! ```ignore
-//! PermissionStep::new("perms")
-//!     .title("Allow what Orcflow needs")
+//! PermissionStep::new("perms", "Allow what Orcflow needs")
 //!     .lead("You can change these later in System Settings.")
 //!     .row(PermissionRow::new("mic", &icons::WAVEFORM, "Microphone", "To hear you.", s.mic))
 //!     .row(PermissionRow::new("keys", &icons::KEYBOARD, "Accessibility", "To type for you.", s.keys))
@@ -10,7 +9,7 @@
 //!     .build(t)
 //! ```
 //!
-//! - **Heading**: a [`StepHeading`] keyed `<key>-heading`.
+//! - **Heading**: a [`StepHeading`] keyed `<key>-heading`, of the title `new` takes.
 //! - **Rows**: in a card on `bg_base` with a hairline edge and [`RADIUS`]`.lg` corners, a
 //!   hairline between rows. A row is a leading icon, a title over a wrapped description (long
 //!   words, other languages wrap in the row), and the library's
@@ -21,8 +20,8 @@
 //!   its title and described by its description, holding its control (a `button`, or a
 //!   `status` once asked). Icons and texts are hidden.
 //!
-//! Keyed `<key>`; rows `<key>-<id>` with their control `<key>-<id>-control`; the card
-//! `<key>-list`, its rules `<key>-rule-<i>`.
+//! Keyed `<key>`; rows `<key>-row-<id>` with their control `<key>-row-<id>-control`, so no id
+//! takes the card's keys: `<key>-list`, its rules `<key>-rule-<i>`.
 
 use std::rc::Rc;
 
@@ -116,7 +115,7 @@ impl PermissionRow {
 /// Gives a row's control its press, from the app's callback and the row's id.
 type Wire = Box<dyn Fn(&str, PermissionControl) -> PermissionControl>;
 
-/// `PermissionStep::new("perms").title(..).lead(..).row(..).on_allow(..).build(t)`.
+/// `PermissionStep::new("perms", title).lead(..).row(..).on_allow(..).build(t)`.
 pub struct PermissionStep {
     key: String,
     title: String,
@@ -126,14 +125,9 @@ pub struct PermissionStep {
 }
 
 impl PermissionStep {
-    pub fn new(key: impl Into<String>) -> Self {
-        Self { key: key.into(), title: String::new(), lead: None, rows: Vec::new(), allow: None }
-    }
-
-    /// The step's title: its heading, and the list's name.
-    pub fn title(mut self, s: impl Into<String>) -> Self {
-        self.title = s.into();
-        self
+    /// A step titled `title`: its heading, and the list's name.
+    pub fn new(key: impl Into<String>, title: impl Into<String>) -> Self {
+        Self { key: key.into(), title: title.into(), lead: None, rows: Vec::new(), allow: None }
     }
 
     /// The line under the title.
@@ -172,7 +166,7 @@ impl PermissionStep {
             .rows
             .into_iter()
             .map(|r| {
-                let row_key = part(&key, &r.id);
+                let row_key = format!("{key}-row-{}", r.id);
                 let mut control = PermissionControl::new(part(&row_key, "control"), r.state);
                 if let Some(wire) = &self.allow {
                     control = wire(&r.id, control);
@@ -191,8 +185,7 @@ mod tests {
     use orcflow_ui::icons;
 
     fn step(t: Theme<'static>) -> El {
-        PermissionStep::new("perms")
-            .title("Allow what Orcflow needs")
+        PermissionStep::new("perms", "Allow what Orcflow needs")
             .lead("You can change these later.")
             .row(PermissionRow::new("mic", &icons::WAVEFORM, "Microphone", "To hear you when you talk.", Permission::Allow))
             .row(PermissionRow::new("keys", &icons::KEYBOARD, "Accessibility", "To type for you.", Permission::Waiting))
@@ -212,9 +205,9 @@ mod tests {
                 ("keys", "Accessibility", "To type for you."),
                 ("bell", "Notifications", "To tell you when it is done."),
             ] {
-                let row = info(&rt, &format!("perms-{id}"));
+                let row = info(&rt, &format!("perms-row-{id}"));
                 assert_eq!((row.role, row.label.as_deref()), ("listitem", Some(title)), "{id}");
-                let node = a11y(&rt, &format!("perms-{id}")).map(|n| n.to_string()).unwrap_or_default();
+                let node = a11y(&rt, &format!("perms-row-{id}")).map(|n| n.to_string()).unwrap_or_default();
                 assert!(node.contains(detail), "described by {detail}: {node}");
                 assert!(a11y(&rt, "title").is_none() && a11y(&rt, "icon").is_none(), "texts and icons are hidden");
             }
@@ -227,11 +220,11 @@ mod tests {
         for t in both() {
             let rt = mount(t, step);
             for (id, role, name) in [("mic", "button", "Allow"), ("keys", "status", "Waiting…"), ("bell", "status", "Allowed")] {
-                let c = info(&rt, &format!("perms-{id}-control"));
+                let c = info(&rt, &format!("perms-row-{id}-control"));
                 assert_eq!((c.role, c.label.as_deref()), (role, Some(name)), "{id}");
-                let row = info(&rt, &format!("perms-{id}"));
+                let row = info(&rt, &format!("perms-row-{id}"));
                 assert!(c.rect[0] + c.rect[2] <= row.rect[0] + row.rect[2], "inside its row");
-                assert!(inside(&rt, &format!("perms-{id}"), "icon").rect[2] > 0.0);
+                assert!(inside(&rt, &format!("perms-row-{id}"), "icon").rect[2] > 0.0);
             }
         }
     }
@@ -239,11 +232,42 @@ mod tests {
     #[test]
     fn blocks_permission_step_allow_calls_back_with_the_rows_id_and_only_where_pressable() {
         let mut rt = mount(both()[0], step);
-        click(&mut rt, "perms-keys-control");
-        click(&mut rt, "perms-bell-control");
+        click(&mut rt, "perms-row-keys-control");
+        click(&mut rt, "perms-row-bell-control");
         assert!(rt.state.log.is_empty(), "Waiting and Allowed are not pressable");
-        click(&mut rt, "perms-mic-control");
+        click(&mut rt, "perms-row-mic-control");
         assert_eq!(rt.state.log, ["mic"]);
+    }
+
+    #[test]
+    fn blocks_permission_step_the_retry_states_call_back_too() {
+        fn retry(t: Theme<'static>) -> El {
+            PermissionStep::new("perms", "Allow")
+                .row(PermissionRow::new("stale", &icons::WAVEFORM, "Microphone", "Still off.", Permission::Stale))
+                .row(PermissionRow::new("restart", &icons::KEYBOARD, "Accessibility", "Restart to use it.", Permission::Restart))
+                .on_allow(|s: &mut Mounted, id: &str, _: &mut Tx| s.log.push(if id == "stale" { "stale" } else { "restart" }))
+                .build(t)
+        }
+        let mut rt = mount(both()[0], retry);
+        click(&mut rt, "perms-row-stale-control");
+        click(&mut rt, "perms-row-restart-control");
+        assert_eq!(rt.state.log, ["stale", "restart"]);
+    }
+
+    #[test]
+    fn blocks_permission_step_any_row_id_keeps_clear_of_the_cards_keys() {
+        fn clash(t: Theme<'static>) -> El {
+            PermissionStep::new("perms", "Allow")
+                .row(PermissionRow::new("list", &icons::WAVEFORM, "A", "a", Permission::Allow))
+                .row(PermissionRow::new("rule-1", &icons::WAVEFORM, "B", "b", Permission::Allow))
+                .row(PermissionRow::new("heading", &icons::WAVEFORM, "C", "c", Permission::Allow))
+                .build(t)
+        }
+        let rt = mount(both()[0], clash);
+        for key in ["perms-list", "perms-rule-1", "perms-heading", "perms-row-list", "perms-row-rule-1", "perms-row-heading"] {
+            assert_eq!(rt.elements().iter().filter(|e| e.key.as_deref() == Some(key)).count(), 1, "{key} once");
+        }
+        assert_eq!(info(&rt, "perms-list").role, "list");
     }
 
     #[test]

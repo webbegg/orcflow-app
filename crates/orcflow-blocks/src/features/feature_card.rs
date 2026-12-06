@@ -10,7 +10,7 @@
 //! - **Look**: a card on `bg_base` with a hairline edge on `RADIUS.lg`, [`SPACE`]`.md` inside.
 //!   A 32 pt [`IconTile`] leads (when `.icon(..)` is given); beside it the title
 //!   ([`TextRole::Strong`], one line, truncated) with its tags, then the kit's mini
-//!   [`Switch`](rune_kit::Switch) at the end of the same line; under it the description
+//!   [`Switch`] at the end of the same line; under it the description
 //!   ([`TextRole::Description`], muted) clamped to **two lines** and the note, the same type,
 //!   clamped to **three**, so a caveat is never cut short at one line. The tags are the "New"
 //!   tag (`.new_tag(true)`, accent, `t!("blocks.features.new")`) first, then each

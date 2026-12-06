@@ -14,3 +14,17 @@
 pub mod features;
 pub mod feed;
 pub mod onboarding;
+
+use orcflow_ui::foundations::SPACE;
+
+/// The widest a block's centred copy runs: a step's lead, a setup screen's column.
+pub const MEASURE: f32 = 440.0;
+/// The room a centred block leaves clear at its foot, so it sits a little above the middle
+/// (hex's 40 pt bottom pad on our scale: the 32 pt the library's `EmptyState` keeps for itself).
+pub const LIFT: f32 = SPACE.xxl;
+
+/// Whether the current locale's text runs right to left: the window's direction, which blocks
+/// mirror their arrows and arrow keys by.
+fn rtl() -> bool {
+    orcflow_i18n::direction() == orcflow_i18n::Direction::Rtl
+}

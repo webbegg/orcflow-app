@@ -10,7 +10,7 @@
 //!   with it.
 //! - **Lead**: [`lead_style`], 15 pt, in the muted ink, wrapped and held to a [`LEAD_W`]
 //!   measure, centred.
-//! - **Entrance**: the heading rises [`RISE`] and fades in on [`motion::SWAP_IN`] when a step
+//! - **Entrance**: the heading rises `RISE` (8 pt) and fades in on [`motion::SWAP_IN`] when a step
 //!   mounts (and out on [`motion::SWAP_OUT`]); under Reduce motion Rune shortens it itself, so
 //!   it rests.
 //! - **Accessibility**: the title is a `heading` of level 1; the lead is plain text after it.
@@ -34,8 +34,8 @@ const TITLE_TRACKING: f32 = -0.35;
 const LEAD_SIZE: f32 = 15.0;
 const LEAD_LINE: f32 = 22.0;
 const LEAD_WEIGHT: f32 = 410.0;
-/// The widest the lead runs.
-pub const LEAD_W: f32 = 440.0;
+/// The widest the lead runs: the blocks' measure.
+pub const LEAD_W: f32 = crate::MEASURE;
 /// Between the title and the lead.
 const GAP: f32 = SPACE.sm;
 /// How far the heading rises into place.

@@ -31,13 +31,11 @@
 //! them (`-badge`, `-icon`, `-title`, `-hint`, `-detail`); the page around it is `<key>-page`.
 
 use orcflow_ui::feedback::empty::{EmptyState, UnavailableReason, UnavailableState};
-use orcflow_ui::foundations::{SPACE, Theme};
+use orcflow_ui::foundations::Theme;
 use orcflow_ui::icons;
 use rune::{El, Icon, Tx, col};
 
-/// The room the page leaves clear at its foot, so its state sits a little above the middle
-/// (hex's 40 pt bottom pad on our scale: the same 32 pt as [`EmptyState`] keeps for itself).
-pub const LIFT: f32 = SPACE.xxl;
+use crate::LIFT;
 
 /// What the page says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

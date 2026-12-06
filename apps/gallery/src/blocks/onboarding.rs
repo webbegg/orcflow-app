@@ -139,8 +139,7 @@ fn actions(t: Theme) -> El {
 
 fn permissions(t: Theme, state: &OnboardingState) -> El {
     let rows = ASKS.iter().zip(state.perms).map(|(a, st)| PermissionRow::new(a.0, a.1, a.2, a.3, st));
-    PermissionStep::new("flow-perms")
-        .title("Allow what Orcflow needs")
+    PermissionStep::new("flow-perms", "Allow what Orcflow needs")
         .lead("You can change any of these later in System Settings.")
         .rows(rows)
         .on_allow(|s: &mut App, id: &str, _: &mut Tx| allow(s, id))
@@ -274,7 +273,7 @@ mod tests {
         let mut rt = at(Step::Permissions);
         let perms = |rt: &Runtime<App>| rt.state.kernel.slots.get(&ONBOARDING).perms;
         assert_eq!(perms(&rt), START);
-        press(&mut rt, "flow-perms-mic-control");
+        press(&mut rt, "flow-perms-row-mic-control");
         assert_eq!(perms(&rt), [Permission::Waiting, Permission::Waiting, Permission::Allowed]);
         press(&mut rt, "flow-actions-continue");
         assert_eq!((step(&rt), perms(&rt)), (Step::Ready, [Permission::Allowed; 3]));

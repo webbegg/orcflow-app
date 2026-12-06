@@ -37,9 +37,9 @@ fn part(key: &str, name: &str) -> String {
     format!("{key}-{name}")
 }
 
-/// The arrow that points onward: right, or left under right-to-left text.
-fn onward() -> &'static Icon {
-    if orcflow_i18n::direction() == orcflow_i18n::Direction::Rtl { &icons::ARROW_LEFT } else { &icons::ARROW_RIGHT }
+/// The arrow that points onward: right, or left when the text runs right to left (`rtl`).
+fn onward(rtl: bool) -> &'static Icon {
+    if rtl { &icons::ARROW_LEFT } else { &icons::ARROW_RIGHT }
 }
 
 /// `StepActions::new("welcome-actions").on_continue(..).on_skip(..).build(t)`.
@@ -55,7 +55,7 @@ impl StepActions {
         Self { key: key.into(), continue_label: None, on_continue: Acts::new(), on_skip: None }
     }
 
-    /// Words for Continue other than the catalogue's ("Get started").
+    /// Words for Continue other than the catalogue's "Continue" (say, "Get started").
     pub fn continue_label(mut self, label: impl Into<String>) -> Self {
         self.continue_label = Some(label.into());
         self
@@ -87,7 +87,7 @@ impl StepActions {
                     .gap(CONTINUE_GAP)
                     .center_y()
                     .child(text(shown).key("label").font(font).color(ink))
-                    .child(icon(onward(), CONTINUE_ARROW).key("arrow").color(ink))
+                    .child(icon(onward(crate::rtl()), CONTINUE_ARROW).key("arrow").color(ink))
             })
             .build(t.k);
         let mut e = row().key(key.clone()).gap(GAP).center_y().child(self.on_continue.apply(go, true).key(part(&key, "continue")));
@@ -100,7 +100,7 @@ impl StepActions {
                         .gap(SKIP_GAP)
                         .center_y()
                         .child(text(t!("blocks.onboarding.skip")).key("label").font(font).color(ink))
-                        .child(icon(onward(), SKIP_ARROW).key("arrow").color(ink))
+                        .child(icon(onward(crate::rtl()), SKIP_ARROW).key("arrow").color(ink))
                 })
                 .build(t.k);
             e = e.child(acts.apply(skip, true).key(part(&key, "skip")));
@@ -124,6 +124,12 @@ mod tests {
 
     fn only_continue(t: Theme<'static>) -> El {
         StepActions::new("act").continue_label("Get started").on_continue(|s: &mut Mounted, _: &mut Tx| s.log.push("continue")).build(t)
+    }
+
+    #[test]
+    fn blocks_step_actions_arrows_point_onward_either_way_the_text_runs() {
+        assert!(std::ptr::eq(onward(false), &icons::ARROW_RIGHT), "left to right: right");
+        assert!(std::ptr::eq(onward(true), &icons::ARROW_LEFT), "right to left: left");
     }
 
     #[test]

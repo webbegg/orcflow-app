@@ -36,17 +36,15 @@ use orcflow_ui::foundations::{Elevation, RADIUS, SPACE, TextRole, Theme};
 use rune::{Align, El, Icon, Tx, col, el};
 use rune_kit::{Acts, Button, ButtonVariant};
 
+use crate::{LIFT, MEASURE};
+
 /// How many rows a setup screen holds.
 pub const MAX_ROWS: usize = 3;
-/// The widest the column runs: the text measure the onboarding steps hold their copy to.
-pub const MEASURE: f32 = 440.0;
 /// The tile to the title, the title to the lead.
 const TILE_GAP: f32 = SPACE.md;
 const COPY_GAP: f32 = SPACE.xs;
 /// Between the header, the card and the action.
 const BLOCK_GAP: f32 = SPACE.xl;
-/// Room left clear at the foot, so the column sits a little above the middle.
-const LIFT: f32 = SPACE.xxl;
 
 fn part(key: &str, name: &str) -> String {
     format!("{key}-{name}")

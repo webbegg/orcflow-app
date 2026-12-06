@@ -36,10 +36,6 @@ use rune::{El, Key, KeyEvent, Tx, row};
 /// Between chips, along the row and between wrapped rows.
 const CHIP_GAP: f32 = SPACE.xs;
 
-fn rtl() -> bool {
-    orcflow_i18n::direction() == orcflow_i18n::Direction::Rtl
-}
-
 /// The chip a key moves to: [`step`]'s, and Up and Down as a radio group has them, the previous
 /// and the next chip whichever way the line runs.
 fn target(key: &Key, from: Option<usize>, count: usize, rtl: bool) -> Option<usize> {
@@ -94,9 +90,12 @@ impl FilterBar {
     }
 
     /// The next chip: `id` names it in keys and in what `on_select` is handed; `count` is what
-    /// it filters to, faint after the label.
+    /// it filters to, faint after the label. An id given twice keeps its first chip.
     pub fn option(mut self, id: impl Into<String>, label: impl Into<String>, count: usize) -> Self {
-        self.options.push(Opt { id: id.into(), label: label.into(), count });
+        let id = id.into();
+        if self.options.iter().all(|o| o.id != id) {
+            self.options.push(Opt { id, label: label.into(), count });
+        }
         self
     }
 
@@ -128,7 +127,7 @@ impl FilterBar {
                     if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.logo {
                         return false;
                     }
-                    let Some(to) = target(&ev.key, k.at, k.ids.len(), rtl()) else { return false };
+                    let Some(to) = target(&ev.key, k.at, k.ids.len(), crate::rtl()) else { return false };
                     tx.instant();
                     if Some(to) != k.at {
                         f(s, &k.ids[to], tx);
@@ -179,7 +178,7 @@ impl FilterBar {
 mod tests {
     use super::*;
     use orcflow_ui::elements::chip::CHIP_H;
-    use orcflow_ui::elements::testing::{a11y, both, click, info, inside, states};
+    use orcflow_ui::elements::testing::{a11y, both, click, info, inside, mount, states};
     use rune::{Cx, Env, Key, Mods, Runtime, col};
 
     /// A window of one bar over the state it reports to.
@@ -282,6 +281,47 @@ mod tests {
         assert_eq!(rt.state.log, ["writing", "meetings"]);
     }
 
+    /// Tabs from a button before the bar choosing `selected`, and returns where focus lands.
+    fn tab_in(selected: &str) -> (Runtime<Demo>, Option<String>) {
+        fn view(s: &Demo) -> El {
+            col().items_start().child(rune::el().key("before").size(40.0, 20.0).role("button").label("Before").focusable(true)).child(bar(s))
+        }
+        fn root(s: &Demo, _: &mut Cx<Demo>) -> El {
+            view(s)
+        }
+        let t = both()[0];
+        let mut rt = Runtime::new(Demo { t, selected: selected.into(), log: Vec::new(), wired: true }, root, (480.0, 360.0), Env::new(false, 2.0));
+        rt.frame(0.0);
+        focus(&mut rt, "before");
+        press(&mut rt, Key::Tab);
+        let at = focused(&rt);
+        (rt, at)
+    }
+
+    #[test]
+    fn blocks_filter_bar_with_no_chip_chosen_tab_lands_on_the_first_and_arrows_choose() {
+        let (mut rt, at) = tab_in("nothing");
+        assert_eq!(at.as_deref(), Some("f-all"), "the bar stays reachable");
+        assert!(["f-all", "f-writing", "f-meetings"].iter().all(|k| states(&rt, k).contains("unchecked")), "none reads chosen");
+        press(&mut rt, Key::Right);
+        assert_eq!(rt.state.log, ["all"], "from nothing, the first arrow chooses the first chip");
+    }
+
+    #[test]
+    fn blocks_filter_bar_a_repeated_id_and_no_options_build_safely() {
+        fn twice(t: Theme<'static>) -> El {
+            FilterBar::new("f").option("all", "All", 1).option("all", "All again", 2).selected("all").build(t)
+        }
+        fn none(t: Theme<'static>) -> El {
+            FilterBar::new("f").selected("all").build(t)
+        }
+        let rt = mount(both()[0], twice);
+        assert_eq!(rt.elements().iter().filter(|e| e.key.as_deref() == Some("f-all")).count(), 1, "the first option with an id wins");
+        assert_eq!(inside(&rt, "f-all", "count").text.as_deref(), Some("1"));
+        let rt = mount(both()[0], none);
+        assert!(rt.elements().iter().all(|e| e.role != "radio"), "no options, no radios");
+    }
+
     #[test]
     fn blocks_filter_bar_is_one_tab_stop_on_the_chosen_chip() {
         fn view(s: &Demo) -> El {
@@ -334,7 +374,7 @@ mod tests {
         assert_eq!([target(&Key::Right, Some(1), 3, true), target(&Key::Left, Some(1), 3, true)], [Some(0), Some(2)]);
         // Up and Down do not mirror.
         assert_eq!([target(&Key::Down, Some(1), 3, true), target(&Key::Up, Some(1), 3, true)], [Some(2), Some(0)]);
-        assert!(!rtl(), "tests run left to right");
+        assert!(!crate::rtl(), "tests run left to right");
     }
 
     #[test]
