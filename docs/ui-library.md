@@ -180,12 +180,19 @@ focus ring (oc) · icon set (hex).
 | Tree, FileTree | kit, oc |
 | DescriptionList | hex |
 | StatTiles, StatStrip | hex |
-| Charts: line, bar, daily bars, heatmap | kit, hex |
+| Charts: line, bar (kit presets), DailyBars, Heatmap, HourStrip | kit, hex |
 | Timeline, ActivityFeed | new |
 | SelectionBar | hex, oc |
 | SortableList, Accordion, Collapsible | kit |
-| Prose (Markdown), CodeBlock, Diff | kit, oc |
-| Image gallery, Lightbox | kit, oc |
+
+### Content (P4b, `orcflow_ui::content`)
+
+| Component | Source |
+| --- | --- |
+| Prose (Markdown on our type, `prose_style`) | kit, oc |
+| CodeBlock (language, Copy, Wrap) | kit, oc |
+| DiffStat, DiffFileHeader, `diff_view` | kit, oc |
+| ImageGallery (justified rows), Lightbox | kit, oc |
 
 ### Typography and motion (P6)
 
@@ -208,7 +215,7 @@ diff, find bar).
 | P1 | Elements (P1a), then Forms (P1b), as two PRs |
 | P2 | Overlay and Feedback; the shell's toast and palette move onto them |
 | P3 | Layout and Navigation; the shell's sidebar and settings move onto them |
-| P4 | Data |
+| P4 | Data (P4a: lists and records), then charts and Content (P4b), as two PRs |
 | P5 | Blocks, in `orcflow-blocks` |
 | P6 | Motion extras; Chat and Editor as optional crates |
 

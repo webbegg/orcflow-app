@@ -34,10 +34,10 @@ const GALLERY: &str = "media-gallery";
 const LIGHTBOX: &str = "media-lightbox";
 
 /// How tall each picture's pixels are: its width follows its aspect.
-const ART_H: u32 = 96;
+const ART_H: u32 = 384;
 /// How many points a picture's pixel stands for in the lightbox: its natural size, which it is
 /// fitted down from and zoomed back up to.
-const ART_SCALE: f32 = 8.0;
+const ART_SCALE: f32 = 2.0;
 /// How much of the way from the gradient to the shape's ink a shape's body is painted, and how
 /// many pixels its edge is softened over.
 const SHAPE_WEIGHT: f32 = 0.85;
