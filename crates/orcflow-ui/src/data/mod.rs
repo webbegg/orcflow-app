@@ -1,6 +1,7 @@
-//! Data: lists and records. A list's rows under their group headings, a source list whose
-//! selection is the focus, a record's facts, stats, a timeline of what happened, and rune-kit's
-//! tables, trees and sortable lists on our tokens.
+//! Data: lists, records and charts. A list's rows under their group headings, a source list
+//! whose selection is the focus, a record's facts, stats, a timeline of what happened,
+//! rune-kit's tables, trees, sortable lists and line and bar charts on our tokens, bars a day
+//! and a year's heatmap.
 //!
 //! rune-kit's Table, Tree, FileTree and SortableList are re-exported as they are (they follow
 //! the [`Theme`](crate::foundations::Theme)'s kit, so pass `t.k` to their `.build`), with
@@ -30,8 +31,11 @@ pub mod timeline;
 pub mod tree;
 
 pub use activity_feed::{ActivityEvent, ActivityFeed};
+pub use charts::{bar_chart, line_chart, series_color};
+pub use daily_bars::DailyBars;
 pub use description_list::DescriptionList;
 pub use group_heading::{DayLabel, GroupHeading, relative_day};
+pub use heatmap::{Heatmap, HourStrip};
 pub use list_item::ListItem;
 pub use list_row::ListRow;
 pub use selection_bar::SelectionBar;
@@ -44,6 +48,6 @@ pub use timeline::{Timeline, TimelineEvent};
 pub use tree::{file_tree, tree, tree_style};
 
 pub use rune_kit::{
-    FileTree, SortableEffect, SortableEvent, SortableGroup, SortableItem, SortableList, SortableState, Table, TableColumn, TableState, TableStyle,
-    Tree, TreeItem, TreeKey, TreeModel, TreeRow,
+    BarChart, FileTree, LineChart, SortableEffect, SortableEvent, SortableGroup, SortableItem, SortableList, SortableState, Table, TableColumn,
+    TableState, TableStyle, Tree, TreeItem, TreeKey, TreeModel, TreeRow,
 };
