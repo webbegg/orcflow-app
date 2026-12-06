@@ -206,10 +206,14 @@ RollingNumber (kit, oc) · Drum and InlineSwap (oc) · LiveTimer (hex) · presen
 | `onboarding`: OnboardingFrame, StepHeading, StepActions (Continue →, Skip →), PermissionStep (rows ending in PermissionControl), ReadyFinale | hex |
 | `features`: FilterBar (chips as one radio group, with counts), FeatureCard (its switch the one control), FeatureGroup (folding, as many 280 pt columns as fit), FeatureSetup (the opt-in screen of a feature that is off) | hex |
 | `feed`: WhatsNew (dated entries grouped by day, newest first), StatePage (a whole page that is empty, unavailable or failed) | hex |
+| `dashboard`: DashboardShell (AppShell with a brand header, the app's nav and a pinned foot; a titlebar of the page's title and actions), DashboardPage (a header, a stats row, panels in two columns) | oc |
+| `settings`: SettingsPage (a rail of pages and a search beside the current page; the search ranks the app's entries into Pages and Settings, lit by the arrows), `rank` | oc, hex |
+| `list_detail`: ListDetailPage (a searchable list grouped by day beside the selected item's detail; no items, no match and nothing selected told apart), DetailHeader, Detail | hex |
+| `palette`: PreviewPalette (a rail of rows beside the lit row's preview and up to three actions, a footer of key hints; Up/Down, Enter, Escape) | hex |
 
-P5a ships those. P5b adds the app screens: a dashboard shell, SettingsPage (rail, search,
-sections), a ListDetail page and a PreviewPalette. The catalogue's CommandPalette is
-`overlay::CommandPalette` (P2b). Blocks are tested with `orcflow_ui::elements::testing`,
+P5a shipped the first three, P5b the app screens. The shell's own settings screen stays on
+`MasterDetail` and `SidebarNav`: its search knows the shell's rows, shortcuts and plugins.
+The catalogue's CommandPalette is `overlay::CommandPalette` (P2b). Blocks are tested with `orcflow_ui::elements::testing`,
 public behind `orcflow-ui`'s `testing` feature. Later, as optional crates: **Chat** (composer, bubbles, tool cards, timeline) and **Editor** (code view,
 diff, find bar).
 

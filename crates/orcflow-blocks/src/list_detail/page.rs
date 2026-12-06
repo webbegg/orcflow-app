@@ -26,11 +26,11 @@
 //!
 //! - **Search**: a [`SearchField`] on the app's `TextEdit` (`on_edit` says where it lives,
 //!   `on_clear` what the × does), filling the column. Its name and placeholder are "Search".
-//!   The query narrows the items by [`matches`]: the trimmed query, case-folded (Unicode
+//!   The query narrows the items by [`matches()`]: the trimmed query, case-folded (Unicode
 //!   lowercase), found in the title or the meta; an empty query keeps every item.
 //! - **Items**: each an [`Item`] (id, day, title; optional meta, time, note, icon), grouped by
 //!   day, the newest day first, an item's order within a day as given ([`by_day`]). A day's
-//!   [`GroupHeading`] reads [`relative_day`]`(day, today).text()`; `today` is the app's (days
+//!   [`GroupHeading`](orcflow_ui::data::group_heading::GroupHeading) reads [`relative_day`]`(day, today).text()`; `today` is the app's (days
 //!   since 1970-01-01 in its calendar; the page reads no clock). The rows are [`ListItem`]s in
 //!   a [`SourceList`]: Tab enters at the selected row, the arrows move the selection, as the
 //!   library's list does.
@@ -43,7 +43,7 @@
 //!   [`DescriptionList`] of facts, in a scroller on the detail's gutters.
 //! - **The empty cases are told apart**: with **no items** the list's place shows the app's
 //!   [`empty`](ListDetailPage::empty) element (an `EmptyState`; nothing without one); with
-//!   items but **none matching** the query it reads "No matches for “<query>”" (the trimmed
+//!   items but **none matching** the query it reads "No matches for “`<query>`”" (the trimmed
 //!   query); with **nothing selected** (no id, or no detail given) the detail is one quiet
 //!   centred line, "Nothing selected". The search field stays in the first two.
 //! - **Accessibility**: the list is a `list` (named by [`label`](ListDetailPage::label), if
@@ -325,8 +325,8 @@ fn nothing_selected(t: Theme, key: &str) -> El {
 
 /// `Detail::new("note", header).body(el).facts(list).build::<App>(t)`: the usual detail of a
 /// [`ListDetailPage`]: a [`DetailHeader`], the app's body and an optional [`DescriptionList`] of
-/// facts, [`DETAIL_GAP`] apart, in a scroller that fills the pane (its content inset
-/// [`DETAIL_PX`] either side). Keyed `<key>` (the scroll) with the content `<key>-content`.
+/// facts, `DETAIL_GAP` (16 pt) apart, in a scroller that fills the pane (its content inset
+/// `DETAIL_PX` (24 pt) either side). Keyed `<key>` (the scroll) with the content `<key>-content`.
 pub struct Detail {
     key: String,
     header: DetailHeader,
