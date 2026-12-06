@@ -279,6 +279,15 @@ fn rail_version_names_the_app_and_opens_about() {
     assert_eq!(super::state(&rt.state).page, super::Page::About);
 }
 
+/// A screen reader names the row by what it does, not only by the words it shows.
+#[test]
+fn rail_version_is_named_for_what_it_opens() {
+    let mut rt = runtime();
+    open_settings(&mut rt);
+    let row = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("settings-version")).unwrap();
+    assert_eq!(row.label.as_deref(), Some("About Quokka, version 9.8.7"));
+}
+
 #[test]
 fn rail_version_gives_way_to_search_results() {
     let mut rt = runtime();

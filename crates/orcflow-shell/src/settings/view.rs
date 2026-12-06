@@ -119,6 +119,8 @@ fn version_row(s: &App, p: &Pal) -> El {
     row()
         .key("settings-version")
         .role("button")
+        // Named for what it opens; its words alone (name and version) don't say.
+        .label(t!("settings.version.label", name = s.def.name(), version = s.def.version))
         .focusable(true)
         .h(24.0)
         .px(8.0)
