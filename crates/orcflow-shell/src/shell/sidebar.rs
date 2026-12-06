@@ -4,10 +4,12 @@ use orcflow_i18n::t;
 use orcflow_ui::focus::FocusExt as _;
 use orcflow_ui::foundations::Theme;
 use orcflow_ui::layout::resize::ResizeHandle;
+use orcflow_ui::navigation::nav_item::NavItem;
+use orcflow_ui::navigation::sidebar_nav::{NavSection, SidebarNav};
 use orcflow_ui::palette::Pal;
 use orcflow_ui::scroller::{Bar, scroller};
-use orcflow_ui::style::{HOVER_FADE, INSTANT, UI, UI_MED};
-use rune::{Color, El, Spring, Tx, col, el, icon, row, text};
+use orcflow_ui::style::{INSTANT, UI_MED};
+use rune::{El, Spring, Tx, col, el, icon, row, text};
 use rune_theme_opencode::icons as ic;
 
 use super::chrome::chrome;
@@ -61,8 +63,8 @@ pub fn sidebar(s: &App, p: &Pal) -> El {
     if open { aside } else { aside.inert().a11y_hidden() }
 }
 
-/// The app's main views, one row each (`sidebar-view-<id>`), the open one selected; a row opens
-/// its view. None without views.
+/// The app's main views, one row each (`sidebar-view-<id>`), the open one selected and scrolled
+/// into sight however it was opened; a row opens its view. None without views.
 fn views(s: &App, p: &Pal) -> Option<El> {
     let views = s.def.views;
     if views.is_empty() {
@@ -70,27 +72,13 @@ fn views(s: &App, p: &Pal) -> Option<El> {
     }
     let open = *s.view;
     let row_of = |v: &'static crate::View| {
-        let on = open == Some(v.id) && !crate::windows::over_panel(s);
         let id = v.id;
-        row()
-            .key(format!("sidebar-view-{id}"))
-            .role("tab")
-            .focusable(true)
-            .focus_selected(on)
-            .h(28.0)
-            .px(8.0)
-            .radius(6.0)
-            .center_y()
-            .fill(if on { p.layer3 } else { Color::TRANSPARENT })
-            .hover(if on { p.layer3 } else { p.layer1 })
-            .hover_motion(HOVER_FADE, HOVER_FADE)
-            .on_press_tx(move |s: &mut App, tx: &mut Tx| {
-                tx.instant();
-                crate::views::open(s, id);
-            })
-            .child(text((v.title)()).font(UI).color(if on { p.text } else { p.muted }).truncate())
+        NavItem::new(format!("sidebar-view-{id}"), (v.title)())
+            .selected(open == Some(id) && !crate::windows::over_panel(s))
+            .on_select(move |s: &mut App, _: &mut Tx| crate::views::open(s, id))
     };
-    Some(col().key("sidebar-views").role("tablist").focus_group().gap(2.0).children(views.iter().map(row_of)))
+    let list = NavSection::new("sidebar-views").items(views.iter().map(row_of));
+    Some(SidebarNav::new("sidebar-nav").section(list).reveal(true).build(Theme::new(p, 1.0)))
 }
 
 /// The 8 pt draggable edge right of the sidebar, invisible at rest, below the titlebar row; a

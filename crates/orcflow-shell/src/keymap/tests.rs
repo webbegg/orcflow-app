@@ -139,6 +139,17 @@ fn the_leader_works_while_typing_in_a_field() {
     assert_eq!(rt.state.kernel.slots.get(palette).query.text, "b", "after it, typing is the field's again");
 }
 
+/// The card is the library's KeySequenceHint: each held chord its own keyed part, so two held
+/// chords no longer share a sibling key.
+#[test]
+fn the_hint_is_the_librarys_key_sequence_hint() {
+    let mut rt = runtime();
+    press(&mut rt, Key::Command('a'), Mods { ctrl: true, ..Mods::default() });
+    for key in ["key-sequence-card", "key-sequence-held", "key-sequence-held-0", "key-sequence-key-0", "key-sequence-name-0"] {
+        assert!(shown(&rt, key), "{key}");
+    }
+}
+
 #[test]
 fn the_hint_sits_where_the_setting_puts_it() {
     use orcflow_settings::KeyHints;

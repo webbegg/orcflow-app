@@ -2,8 +2,10 @@
 //!
 //! ```text
 //! MasterDetail "settings" (orcflow_ui::layout), without its rule
-//!  ├ col "settings-rail"     240 pt (its list): title, search field, then one tab per page, or the
-//!  │                         search's results while it holds a query; on Linux, an app with a
+//!  ├ col "settings-rail"     240 pt (its list): title, search field, then a SidebarNav
+//!  │                         "settings-nav" (orcflow_ui::navigation) with one tab per page and
+//!  │                         the plugins' pages under their heading, or the search's results
+//!  │                         while it holds a query; on Linux, an app with a
 //!  │                         tray ends it with "settings-quit" ([`crate::quit::rail_row`])
 //!  └ scroller "settings-scroll" (its detail, a region named by the page)
 //!     └ col (max 640 pt, centred)
@@ -14,10 +16,12 @@
 use orcflow_i18n::t;
 use orcflow_ui::foundations::Theme;
 use orcflow_ui::layout::master_detail::MasterDetail;
+use orcflow_ui::navigation::nav_item::NavItem;
+use orcflow_ui::navigation::sidebar_nav::{NavSection, SidebarNav};
 use orcflow_ui::palette::Pal;
 use orcflow_ui::scroller::scroller;
 use orcflow_ui::style::{HOVER_FADE, UI, UI_MED, UI_SMALL};
-use rune::{Color, Cx, El, Tx, col, row, text};
+use rune::{Cx, El, Tx, col, row, text};
 
 use super::{Page, pages, show_page, state};
 use crate::App;
@@ -99,20 +103,15 @@ fn rail(s: &App, p: &Pal, current: Page) -> El {
     if super::search::active(s) {
         return rail.child(super::search::results(s, p));
     }
-    let tab = |page: Page| nav_item(p, page, page_label(s, page), page == current);
-    let tabs = col().key("settings-tabs").role("tablist").focus_group().gap(2.0).children(super::pages(s).into_iter().map(tab));
+    let tab = |page: Page| nav_item(page, page_label(s, page), page == current);
+    let mut nav = SidebarNav::new("settings-nav").section(NavSection::new("settings-tabs").items(super::pages(s).into_iter().map(tab)));
     let added = s.plugins.pages();
-    let from_plugins = (!added.is_empty()).then(|| {
-        col()
-            .key("settings-plugin-tabs")
-            .role("tablist")
-            .focus_group()
-            .gap(2.0)
-            .child(text(t!("settings.from_plugins")).font(UI_MED).color(p.muted).px(6.0).pb(4.0))
-            .children(added.into_iter().map(|(id, _)| tab(Page::Plugin(id))))
-    });
+    if !added.is_empty() {
+        let plugins = added.into_iter().map(|(id, _)| tab(Page::Plugin(id)));
+        nav = nav.section(NavSection::new("settings-plugin-tabs").heading(t!("settings.from_plugins")).items(plugins));
+    }
     let quit = crate::quit::rail_row(s.def, cfg!(target_os = "linux")).then(|| quit_row(s, p));
-    rail.child(tabs).children(from_plugins).child(col().grow(1.0)).children(quit).child(version_row(s, p)).pb(12.0)
+    rail.child(nav.build(Theme::new(p, 1.0))).child(col().grow(1.0)).children(quit).child(version_row(s, p)).pb(12.0)
 }
 
 /// "{name} {version}", the rail's last row: it opens About.
@@ -152,22 +151,6 @@ fn quit_row(s: &App, p: &Pal) -> El {
         .child(text(crate::quit::text(s)).font(UI).color(p.muted).truncate())
 }
 
-fn nav_item(p: &Pal, page: Page, label: String, on: bool) -> El {
-    row()
-        .key(format!("settings-nav-{}", page.id()))
-        .role("tab")
-        .focusable(true)
-        .focus_selected(on)
-        .h(28.0)
-        .px(8.0)
-        .radius(6.0)
-        .center_y()
-        .fill(if on { p.layer3 } else { Color::TRANSPARENT })
-        .hover(if on { p.layer3 } else { p.layer1 })
-        .hover_motion(HOVER_FADE, HOVER_FADE)
-        .on_press_tx(move |s: &mut App, tx: &mut Tx| {
-            tx.instant();
-            show_page(s, page);
-        })
-        .child(text(label).font(UI).color(if on { p.text } else { p.muted }).truncate())
+fn nav_item(page: Page, label: String, on: bool) -> NavItem {
+    NavItem::new(format!("settings-nav-{}", page.id()), label).selected(on).on_select(move |s: &mut App, _: &mut Tx| show_page(s, page))
 }
