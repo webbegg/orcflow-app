@@ -24,7 +24,8 @@ fn bare(_: &App, _: &Pal, _: &mut Cx<App>, _: &mut Vec<El>) -> El {
 }
 
 const HOME: Scene = ("home", |s| views::open(s, "home"));
-const VIEWS: &[View] = &[View { id: "home", title: || "Home", render: home }, View { id: "bare", title: || "Bare", render: bare }];
+const VIEWS: &[View] =
+    &[View { id: "home", title: || "Home", render: home, group: None }, View { id: "bare", title: || "Bare", render: bare, group: None }];
 
 static SCENED: AppDef = AppDef { views: VIEWS, scenes: &[HOME], ..BASE };
 

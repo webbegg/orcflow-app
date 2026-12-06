@@ -24,6 +24,12 @@
 //!   the tablist; it sits outside it, so the tablist holds tabs only. A section without a
 //!   heading may take a `.label(..)` instead; with neither, the tablist is unnamed (the
 //!   sidebar's own landmark names it).
+//! - **Folding**: a section with a heading may be [`collapsible`](NavSection::collapsible).
+//!   Its heading is then a full-width row with a [`DisclosureArrow`] at its end, a `button`
+//!   keyed `<section>-toggle` that reads as expanded or collapsed, inside the `heading`; a
+//!   press, Enter or Space asks the app to flip it. Folded, the section's rows are not built
+//!   at all (no focus, nothing to reveal): whether a section is open is the app's, which
+//!   should open the one holding a row it selects from outside.
 //! - **Keyboard**: each tablist is a `focus_group`: **one tab stop**, on the selected row (the
 //!   first when none is). Up, Down, Left, Right, Home and End move focus between its rows
 //!   and, because Rune's `tab` role follows focus, select the row they land on (as the
@@ -35,12 +41,15 @@
 //!
 //! Where people are belongs to the app: each [`NavItem`] says whether it is selected.
 
-use rune::{El, GROWTH, GrowthSpec, col, edge, text};
+use rune::{El, GROWTH, GrowthSpec, Tx, col, edge, row, text};
+use rune_kit::Acts;
 
 use super::nav_item::NavItem;
+use crate::elements::disclosure::DisclosureArrow;
+use crate::focus::FocusExt as _;
 use crate::foundations::space::COMPACT;
-use crate::foundations::{SPACE, Theme};
-use crate::style::UI_MED;
+use crate::foundations::{RADIUS, SPACE, Theme};
+use crate::style::{HOVER_FADE, UI_MED};
 
 /// A heading's inset: in from the rail the rows' fill starts on, so its text sits over the
 /// rows' (`SPACE.sm` text inset less this).
@@ -51,6 +60,10 @@ const HEADING_LEVEL: u32 = 2;
 const ROW_GAP: f32 = SPACE.xxs;
 /// Between sections.
 const SECTION_GAP: f32 = SPACE.md;
+/// A folding heading's arrow: small, beside 13 pt text.
+const FOLD_ARROW: f32 = 14.0;
+/// A folding heading's text to its arrow.
+const FOLD_GAP: f32 = SPACE.xs;
 /// How many viewports of rows stay built either side of the one in sight, and how near its
 /// edge the window moves: Rune's most, so a sidebar's rows are all built (for focus, Home and
 /// End, and the accessibility tree) in all but lists of hundreds. Virtualizing is here only for
@@ -87,13 +100,24 @@ pub struct NavSection {
     heading: Option<String>,
     label: Option<String>,
     entries: Vec<NavEntry>,
+    /// Whether the section is open, and what flipping it does, when it folds.
+    fold: Option<(bool, Acts)>,
 }
 
 impl NavSection {
     /// The section's tablist is keyed `key`; its parts are `<key>-group` (the heading with the
-    /// tablist, when there is a heading) and `<key>-heading`.
+    /// tablist, when there is a heading), `<key>-heading` and, when it folds, `<key>-toggle`.
     pub fn new(key: impl Into<String>) -> Self {
-        Self { key: key.into(), heading: None, label: None, entries: Vec::new() }
+        Self { key: key.into(), heading: None, label: None, entries: Vec::new(), fold: None }
+    }
+
+    /// The section folds under its [`heading`](Self::heading) (without one this does nothing):
+    /// `open` says whether its rows show, and `on_toggle` should flip that in the app's state.
+    pub fn collapsible<S: 'static>(mut self, open: bool, on_toggle: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
+        let mut acts = Acts::new();
+        acts.press_tx(on_toggle);
+        self.fold = Some((open, acts));
+        self
     }
 
     /// A title over the rows; it also names the tablist.
@@ -138,6 +162,29 @@ impl NavSection {
                 .reveal_selected(true);
         }
         match (self.heading, self.label) {
+            (Some(heading), _) if self.fold.is_some() => {
+                let (open, acts) = self.fold.unwrap_or_else(|| (true, Acts::new()));
+                let toggle = row()
+                    .key(part(&key, "toggle"))
+                    .role("button")
+                    .label(heading.clone())
+                    .expanded(open)
+                    .w_full()
+                    .h(COMPACT.row_h)
+                    .px(HEADING_PX)
+                    .gap(FOLD_GAP)
+                    .center_y()
+                    .radius(RADIUS.md)
+                    .focusable(true)
+                    .focus_inset(p)
+                    .press_on_return()
+                    .child(text(heading.clone()).font(UI_MED).color(p.muted).grow(1.0).min_w(0.0).truncate().a11y_hidden())
+                    .child(DisclosureArrow::new(open).size(FOLD_ARROW).color(t.faint()).build(t));
+                let toggle = acts.apply(t.k.interactive_with(toggle, p.layer1, p.layer3), true).hover_motion(HOVER_FADE, HOVER_FADE);
+                let title = col().key(heading_key.clone()).role("heading").level(HEADING_LEVEL).label(heading).w_full().child(toggle);
+                let group = col().key(part(&key, "group")).gap(ROW_GAP).child(title);
+                if open { group.child(list.labelled_by(heading_key)) } else { group }
+            }
             (Some(heading), _) => {
                 let title = text(heading)
                     .font(UI_MED)
@@ -524,5 +571,75 @@ mod tests {
             SidebarNav::new("nav").section(NavSection::new("main").label("Views").item(NavItem::new("a", "First"))).build(t)
         });
         assert_eq!(a11y(&rt, "main").unwrap_or_default()["name"], "Views");
+    }
+
+    /// A sidebar with a folding section "Forms" (two rows) over a plain one.
+    struct Folds {
+        t: Theme<'static>,
+        open: bool,
+        log: Vec<&'static str>,
+    }
+
+    fn folds(s: &Folds, _: &mut Cx<Folds>) -> El {
+        let forms = NavSection::new("forms")
+            .heading("Forms")
+            .collapsible(s.open, |s: &mut Folds, _: &mut Tx| {
+                s.open = !s.open;
+                s.log.push("toggle");
+            })
+            .items([NavItem::new("inputs", "Inputs").selected(true), NavItem::new("choices", "Choices")]);
+        let more = NavSection::new("more").heading("More").item(NavItem::new("other", "Other"));
+        col().w(240.0).child(SidebarNav::new("nav").section(forms).section(more).build(s.t))
+    }
+
+    fn mount_folds(t: Theme<'static>) -> Runtime<Folds> {
+        let mut rt = Runtime::new(Folds { t, open: true, log: Vec::new() }, folds, (480.0, 360.0), Env::new(t.dark(), 2.0));
+        rt.frame(0.0);
+        rt
+    }
+
+    #[test]
+    fn navigation_sidebar_nav_a_collapsible_heading_is_a_button_that_folds_its_rows() {
+        for t in both() {
+            let mut rt = mount_folds(t);
+            let toggle = a11y(&rt, "forms-toggle").unwrap_or_default();
+            assert_eq!((toggle["role"].as_str(), toggle["name"].as_str()), (Some("button"), Some("Forms")), "{toggle}");
+            assert_eq!(info(&rt, "forms-toggle").expanded, Some(true), "reads expanded");
+            assert_eq!(a11y(&rt, "forms-heading").unwrap_or_default()["role"], "heading");
+            assert_eq!(a11y(&rt, "forms").unwrap_or_default()["name"], "Forms", "the heading still names the tablist");
+            let (heading, other) = (info(&rt, "forms-heading").rect, info(&rt, "more-heading").rect);
+            let r = info(&rt, "forms-toggle").rect;
+            rt.pointer_down(r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
+            rt.pointer_up(r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
+            for _ in 0..60 {
+                rt.frame(1.0 / 60.0);
+            }
+            assert_eq!(rt.state.log, ["toggle"]);
+            assert!(rect_of_folds(&rt, "inputs").is_none() && rect_of_folds(&rt, "forms").is_none(), "folded: no rows");
+            assert_eq!(info(&rt, "forms-toggle").expanded, Some(false), "reads collapsed");
+            assert_eq!(info(&rt, "forms-heading").rect, heading, "the heading stays put");
+            assert!(info(&rt, "more-heading").rect[1] < other[1], "the next section moves up");
+        }
+    }
+
+    #[test]
+    fn navigation_sidebar_nav_a_collapsible_heading_is_a_tab_stop_enter_toggles() {
+        let mut rt = mount_folds(both()[0]);
+        rt.key(KeyEvent { key: Key::Tab, mods: Mods::default() });
+        rt.frame(0.0);
+        assert_eq!(rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key).as_deref(), Some("forms-toggle"));
+        rt.key(KeyEvent { key: Key::Enter, mods: Mods::default() });
+        rt.frame(0.0);
+        assert_eq!(rt.state.log, ["toggle"]);
+        assert!(!rt.state.open);
+        rt.key(KeyEvent { key: Key::Text(" ".into()), mods: Mods::default() });
+        rt.frame(0.0);
+        assert_eq!(rt.state.log, ["toggle", "toggle"], "Space too");
+        assert!(rt.state.open);
+        assert_eq!(a11y(&rt, "forms").unwrap_or_default()["name"], "Forms", "open again, the heading names the tablist");
+    }
+
+    fn rect_of_folds(rt: &Runtime<Folds>, key: &str) -> Option<[f32; 4]> {
+        rt.elements().iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).map(|e| e.rect)
     }
 }

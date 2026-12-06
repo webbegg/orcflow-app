@@ -155,9 +155,30 @@ impl AppDef {
             );
         }
         let mut views = Vec::new();
+        // The groups met so far, and the group of the view before.
+        let (mut groups, mut before): (Vec<&'static ViewGroup>, Option<&str>) = (Vec::new(), None);
         for v in self.views {
             assert!(!views.contains(&v.id), "view id {:?} is taken: give {}'s view another", v.id, self.name());
             views.push(v.id);
+            let group = v.group.map(|g| g.id);
+            if let Some(g) = v.group {
+                // Compared by what they show, not by address: a `const` group may be copied at
+                // each use.
+                if let Some(met) = groups.iter().find(|m| m.id == g.id) {
+                    assert!((met.title)() == (g.title)(), "two view groups are named {:?}: give {}'s another id", g.id, self.name());
+                }
+                if before != group {
+                    assert!(
+                        !groups.iter().any(|m| m.id == g.id),
+                        "view group {:?} is split: list {}'s views in it one after another",
+                        g.id,
+                        self.name()
+                    );
+                    assert!(!(g.title)().trim().is_empty(), "view group {:?} has no title", g.id);
+                    groups.push(g);
+                }
+            }
+            before = group;
         }
         let mut pages: Vec<&str> = crate::settings::Page::ALL.iter().map(|p| p.id()).collect();
         for p in self.settings_pages {
@@ -176,4 +197,34 @@ pub struct View {
     pub title: fn() -> &'static str,
     /// Draws it; open selects' lists go into the last argument, as settings pages do.
     pub render: fn(&App, &Pal, &mut Cx<App>, &mut Vec<El>) -> El,
+    /// The group the sidebar lists it under, or `None` for no heading. A group's views come
+    /// one after another in [`AppDef::views`] ([`AppDef::check`] says so when they don't).
+    pub group: Option<&'static ViewGroup>,
+}
+
+impl View {
+    /// View `id`, named `title` in the sidebar and drawn by `render`, in no group. Usable in a
+    /// `const`/`static`: `View::new("home", || t!("home.title"), home).group(&WORK)`. Prefer it
+    /// to a struct literal, which breaks when a field is added.
+    pub const fn new(id: &'static str, title: fn() -> &'static str, render: fn(&App, &Pal, &mut Cx<App>, &mut Vec<El>) -> El) -> Self {
+        Self { id, title, render, group: None }
+    }
+
+    /// In view group `group`.
+    pub const fn group(mut self, group: &'static ViewGroup) -> Self {
+        self.group = Some(group);
+        self
+    }
+}
+
+/// A heading the sidebar gathers views under, which folds them away: the views that name it
+/// in [`View::group`]. Its sidebar section is keyed `sidebar-group-<id>`, its heading's button
+/// `sidebar-group-<id>-toggle`. Folded or open is the window's, not saved; opening a view in a
+/// folded group opens the group. Declare each group once: [`AppDef::check`] refuses two groups
+/// with one id and different titles, and a group with an empty title.
+pub struct ViewGroup {
+    /// Names it in the sidebar's keys and in [`App::sidebar_folded`](crate::App::sidebar_folded).
+    pub id: &'static str,
+    /// Its heading in the sidebar.
+    pub title: fn() -> &'static str,
 }

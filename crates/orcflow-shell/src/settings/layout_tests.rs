@@ -27,7 +27,7 @@ fn den(_: &App, _: &Pal, _: &mut Cx<App>, _: &mut Vec<El>) -> El {
 /// The test app whose one window is its settings, with a settings page of its own (and a view,
 /// which can't take the window from it).
 static ALONE: AppDef = AppDef {
-    views: &[View { id: "den", title: || "Den", render: den }],
+    views: &[View { id: "den", title: || "Den", render: den, group: None }],
     config: Config::new(
         r#"{"format": 1, "id": "quokka-settings", "name": "Quokka", "windows": [{"label": "main", "layout": "settings", "title": "Quokka", "width": 1280, "height": 800}]}"#,
     ),

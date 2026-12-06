@@ -99,7 +99,9 @@
 //!   command's `keybind` is its shortcut and its title may come from the app's own strings
 //!   ([`orcflow_kernel::CommandTitle::Fn`]).
 //! - **Views** (`views`, [`View`]): the main panel's content, listed in the sidebar, the first
-//!   open at launch; [`views::open`] switches, from a command or anywhere else.
+//!   open at launch; [`views::open`] switches, from a command or anywhere else. A view may
+//!   name a [`ViewGroup`] (`group`): the sidebar lists a group's views under its heading,
+//!   which folds them away.
 //! - **Settings pages** (`settings_pages`, [`SettingsPage`]): drawn with
 //!   [`settings::widgets`]; each declared [`SearchRow`] is found by settings search and the
 //!   palette and revealed on the page.
@@ -192,7 +194,7 @@ mod windows_tests;
 
 pub use app::App;
 pub use config::Config;
-pub use def::{AppDef, Scene, SearchRow, SettingsPage, View};
+pub use def::{AppDef, Scene, SearchRow, SettingsPage, View, ViewGroup};
 // The shell's tests size their runtimes as the test app's window.
 use rune::AppSpec;
 #[cfg(test)]
