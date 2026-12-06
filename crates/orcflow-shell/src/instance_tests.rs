@@ -106,10 +106,11 @@ fn instance_key_dotdot_after_a_missing_folder_keeps_its_key() {
     assert_eq!(key("app", false, Some(&parent.join("x"))), before, "where it is");
 }
 
-/// `.` after a missing folder, and `..` that would climb past the root, are taken as written:
-/// the same key as the plain path.
+/// A path spelled with `.` or with `..` climbing past the root keys as the plain path (the path
+/// and the OS normalize those before `resolved` sees them; the `..` it handles itself is the
+/// one after a missing folder, pinned below and above).
 #[test]
-fn instance_key_dot_and_dotdot_past_the_root() {
+fn instance_key_spelled_with_dots_keys_as_the_plain_path() {
     let parent = temp_dir("dots");
     let plain = key("app", false, Some(&parent.join("a").join("b")));
     assert_eq!(key("app", false, Some(&parent.join("a").join(".").join("b"))), plain, "`.`");
