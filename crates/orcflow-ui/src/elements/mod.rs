@@ -24,8 +24,8 @@ pub mod split_button;
 pub mod status;
 pub mod tag;
 
-#[cfg(test)]
-pub(crate) mod testing;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
 
 pub use avatar::{Avatar, AvatarGroup, AvatarSize};
 pub use button_group::{ButtonGroup, GroupItem};

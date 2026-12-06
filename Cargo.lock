@@ -2367,6 +2367,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "orcflow-blocks"
+version = "0.1.0"
+dependencies = [
+ "orcflow-i18n",
+ "orcflow-ui",
+ "rune",
+ "rune-kit",
+ "serde_json",
+]
+
+[[package]]
 name = "orcflow-desktop"
 version = "0.1.0"
 dependencies = [
@@ -2381,6 +2392,7 @@ dependencies = [
 name = "orcflow-gallery"
 version = "0.1.0"
 dependencies = [
+ "orcflow-blocks",
  "orcflow-kernel",
  "orcflow-shell",
  "orcflow-ui",

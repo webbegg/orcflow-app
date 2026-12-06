@@ -9,6 +9,7 @@
 
 #![forbid(unsafe_code)]
 
+mod blocks;
 mod content;
 mod data;
 mod elements;
@@ -28,7 +29,7 @@ pub static DEF: AppDef = AppDef {
     version: env!("CARGO_PKG_VERSION"),
     scenes: SCENES,
     bundled: Vec::new,
-    features: &[&data::tables::Tables, &content::diffs::Diffs, &content::media::Media],
+    features: &[&data::tables::Tables, &content::diffs::Diffs, &content::media::Media, &blocks::onboarding::Onboarding],
     views: VIEWS,
     settings_pages: &[],
     set_locale: None,
@@ -47,6 +48,7 @@ static LAYOUT: ViewGroup = ViewGroup { id: "layout", title: || "Layout" };
 static NAVIGATION: ViewGroup = ViewGroup { id: "navigation", title: || "Navigation" };
 static DATA: ViewGroup = ViewGroup { id: "data", title: || "Data" };
 static CONTENT: ViewGroup = ViewGroup { id: "content", title: || "Content" };
+static BLOCKS: ViewGroup = ViewGroup { id: "blocks", title: || "Blocks" };
 
 /// One view per page, in the order the sidebar lists them under their sections; the first is
 /// open at launch.
@@ -86,6 +88,9 @@ pub const VIEWS: &[View] = &[
     View::new("prose", || "Prose & code", content::prose::page_view).group(&CONTENT),
     View::new("diffs", || "Diffs", content::diffs::page_view).group(&CONTENT),
     View::new("media", || "Images", content::media::page_view).group(&CONTENT),
+    View::new("onboarding", || "Onboarding", blocks::onboarding::page_view).group(&BLOCKS),
+    View::new("features", || "Feature store", blocks::features::page_view).group(&BLOCKS),
+    View::new("whats-new", || "What's new & states", blocks::whats_new::page_view).group(&BLOCKS),
 ];
 
 /// A scene per page but the first, which the start draws.
@@ -128,4 +133,15 @@ pub const SCENES: &[Scene] = &[
         views::open(s, "media");
         content::media::open_lightbox(s);
     }),
+    ("onboarding", |s| views::open(s, "onboarding")),
+    ("onboarding-permissions", |s| {
+        views::open(s, "onboarding");
+        blocks::onboarding::go(s, blocks::onboarding::Step::Permissions);
+    }),
+    ("onboarding-ready", |s| {
+        views::open(s, "onboarding");
+        blocks::onboarding::go(s, blocks::onboarding::Step::Ready);
+    }),
+    ("features", |s| views::open(s, "features")),
+    ("whats-new", |s| views::open(s, "whats-new")),
 ];

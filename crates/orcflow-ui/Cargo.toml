@@ -13,5 +13,10 @@ rune-theme-opencode.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
+[features]
+# `elements::testing`: mounting components in a headless window, for the tests of crates built
+# on the library (orcflow-blocks).
+testing = []
+
 [lints]
 workspace = true
