@@ -1,0 +1,19 @@
+[package]
+name = "orcflow-blocks"
+description = "Orcflow's page-level blocks on orcflow-ui: onboarding, feature store, setup screens, what's new and state pages"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+orcflow-i18n = { path = "../orcflow-i18n" }
+orcflow-ui = { path = "../orcflow-ui" }
+rune.workspace = true
+rune-kit.workspace = true
+
+[dev-dependencies]
+orcflow-ui = { path = "../orcflow-ui", features = ["testing"] }
+serde_json.workspace = true
+
+[lints]
+workspace = true

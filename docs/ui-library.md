@@ -201,10 +201,16 @@ RollingNumber (kit, oc) · Drum and InlineSwap (oc) · LiveTimer (hex) · presen
 
 ### Blocks (P5, `orcflow-blocks`)
 
-Dashboard shell · SettingsPage (rail, search, sections) · ListDetail page · CommandPalette ·
-Onboarding (page frame, step heading, permission step, finale) · feature store · what's-new
-feed · opt-in screen for a feature that is off · empty and unavailable pages. Later, as
-optional crates: **Chat** (composer, bubbles, tool cards, timeline) and **Editor** (code view,
+| Block | Source |
+| --- | --- |
+| `onboarding`: OnboardingFrame, StepHeading, StepActions (Continue →, Skip →), PermissionStep (rows ending in PermissionControl), ReadyFinale | hex |
+| `features`: FilterBar (chips as one radio group, with counts), FeatureCard (its switch the one control), FeatureGroup (folding, as many 280 pt columns as fit), FeatureSetup (the opt-in screen of a feature that is off) | hex |
+| `feed`: WhatsNew (dated entries grouped by day, newest first), StatePage (a whole page that is empty, unavailable or failed) | hex |
+
+P5a ships those. P5b adds the app screens: a dashboard shell, SettingsPage (rail, search,
+sections), a ListDetail page and a PreviewPalette. The catalogue's CommandPalette is
+`overlay::CommandPalette` (P2b). Blocks are tested with `orcflow_ui::elements::testing`,
+public behind `orcflow-ui`'s `testing` feature. Later, as optional crates: **Chat** (composer, bubbles, tool cards, timeline) and **Editor** (code view,
 diff, find bar).
 
 ## Phases
@@ -216,7 +222,7 @@ diff, find bar).
 | P2 | Overlay and Feedback; the shell's toast and palette move onto them |
 | P3 | Layout and Navigation; the shell's sidebar and settings move onto them |
 | P4 | Data (P4a: lists and records), then charts and Content (P4b), as two PRs |
-| P5 | Blocks, in `orcflow-blocks` |
+| P5 | Blocks, in `orcflow-blocks`: onboarding and feature pages (P5a), then app screens (P5b), as two PRs |
 | P6 | Motion extras; Chat and Editor as optional crates |
 
 Each phase is one PR, with its gallery pages and goldens.
