@@ -149,6 +149,23 @@ fn a_groups_views_come_one_after_another() {
 }
 
 #[test]
+#[should_panic(expected = "two view groups are named \"work\"")]
+fn two_view_groups_cannot_share_an_id() {
+    static AGAIN: ViewGroup = ViewGroup { id: "work", title: || "Other work" };
+    static TWINS: AppDef =
+        AppDef { views: &[View::new("notes", || "Notes", notes).group(&WORK), View::new("drafts", || "Drafts", notes).group(&AGAIN)], ..BASE };
+    let _ = App::new(&TWINS);
+}
+
+#[test]
+#[should_panic(expected = "view group \"blank\" has no title")]
+fn a_view_group_needs_a_title() {
+    static BLANK: ViewGroup = ViewGroup { id: "blank", title: || " " };
+    static UNNAMED: AppDef = AppDef { views: &[View::new("notes", || "Notes", notes).group(&BLANK)], ..BASE };
+    let _ = App::new(&UNNAMED);
+}
+
+#[test]
 fn an_app_without_views_keeps_an_empty_panel() {
     let rt = runtime();
     assert_eq!(*rt.state.view, None);

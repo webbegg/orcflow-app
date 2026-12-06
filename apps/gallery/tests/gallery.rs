@@ -78,6 +78,34 @@ fn gallery_sidebar_scrolls_away_from_the_open_views_row() {
     assert!(r[1] >= side[1], "scrolled back into sight: {r:?} in {side:?}");
 }
 
+/// Folding and unfolding the group that holds the open view leaves its heading in sight: the
+/// rebuilt list reveals its selected row, which sits under the heading the press was on.
+#[test]
+fn gallery_sidebar_unfolding_the_open_views_group_keeps_its_heading_in_sight() {
+    let mut rt = runtime_for(App::new(&DEF), true);
+    rt.update(|s, _| views::open(s, "cards"));
+    for _ in 0..120 {
+        rt.frame(1.0 / 60.0);
+    }
+    let toggle = "sidebar-group-forms-toggle";
+    let side = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("sidebar")).unwrap().rect;
+    let inside = |rt: &rune::Runtime<App>, key: &str| {
+        rt.elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some(key))
+            .is_some_and(|e| e.rect[1] >= side[1] && e.rect[1] + e.rect[3] <= side[1] + side[3])
+    };
+    assert!(inside(&rt, toggle) && inside(&rt, "sidebar-view-cards"));
+    for _ in 0..2 {
+        click(&mut rt, toggle);
+        for _ in 0..120 {
+            rt.frame(1.0 / 60.0);
+        }
+        assert!(inside(&rt, toggle), "the heading pressed stays in sight");
+    }
+    assert!(inside(&rt, "sidebar-view-cards"), "unfolded, the open view's row shows");
+}
+
 /// A view opened from outside the sidebar (the palette, a scene) has its row scrolled into sight.
 #[test]
 fn gallery_sidebar_reveals_a_view_opened_from_outside() {

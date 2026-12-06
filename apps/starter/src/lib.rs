@@ -63,7 +63,7 @@ pub static DEF: AppDef = AppDef {
     scenes: SCENES,
     bundled: Vec::new,
     features: &[&Starter],
-    views: &[View { id: "home", title: || t!("home.title"), render: home, group: None }],
+    views: &[View::new("home", || t!("home.title"), home)],
     settings_pages: &[SettingsPage {
         id: "starter",
         title: || t!("settings.title"),

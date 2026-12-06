@@ -604,7 +604,7 @@ mod tests {
             let mut rt = mount_folds(t);
             let toggle = a11y(&rt, "forms-toggle").unwrap_or_default();
             assert_eq!((toggle["role"].as_str(), toggle["name"].as_str()), (Some("button"), Some("Forms")), "{toggle}");
-            assert!(toggle.to_string().contains("expanded"), "open: {toggle}");
+            assert_eq!(info(&rt, "forms-toggle").expanded, Some(true), "reads expanded");
             assert_eq!(a11y(&rt, "forms-heading").unwrap_or_default()["role"], "heading");
             assert_eq!(a11y(&rt, "forms").unwrap_or_default()["name"], "Forms", "the heading still names the tablist");
             let (heading, other) = (info(&rt, "forms-heading").rect, info(&rt, "more-heading").rect);
@@ -616,7 +616,7 @@ mod tests {
             }
             assert_eq!(rt.state.log, ["toggle"]);
             assert!(rect_of_folds(&rt, "inputs").is_none() && rect_of_folds(&rt, "forms").is_none(), "folded: no rows");
-            assert!(!a11y(&rt, "forms-toggle").unwrap_or_default().to_string().contains("\"expanded\""), "reads collapsed");
+            assert_eq!(info(&rt, "forms-toggle").expanded, Some(false), "reads collapsed");
             assert_eq!(info(&rt, "forms-heading").rect, heading, "the heading stays put");
             assert!(info(&rt, "more-heading").rect[1] < other[1], "the next section moves up");
         }
@@ -632,6 +632,11 @@ mod tests {
         rt.frame(0.0);
         assert_eq!(rt.state.log, ["toggle"]);
         assert!(!rt.state.open);
+        rt.key(KeyEvent { key: Key::Text(" ".into()), mods: Mods::default() });
+        rt.frame(0.0);
+        assert_eq!(rt.state.log, ["toggle", "toggle"], "Space too");
+        assert!(rt.state.open);
+        assert_eq!(a11y(&rt, "forms").unwrap_or_default()["name"], "Forms", "open again, the heading names the tablist");
     }
 
     fn rect_of_folds(rt: &Runtime<Folds>, key: &str) -> Option<[f32; 4]> {
