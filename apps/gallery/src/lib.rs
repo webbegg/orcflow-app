@@ -27,7 +27,7 @@ pub static DEF: AppDef = AppDef {
     version: env!("CARGO_PKG_VERSION"),
     scenes: SCENES,
     bundled: Vec::new,
-    features: &[],
+    features: &[&data::tables::Tables],
     views: VIEWS,
     settings_pages: &[],
     set_locale: None,

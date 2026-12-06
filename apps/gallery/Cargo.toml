@@ -11,6 +11,7 @@ name = "gallery"
 path = "src/main.rs"
 
 [dependencies]
+orcflow-kernel = { path = "../../crates/orcflow-kernel" }
 orcflow-shell = { path = "../../crates/orcflow-shell" }
 orcflow-ui = { path = "../../crates/orcflow-ui" }
 rune.workspace = true
