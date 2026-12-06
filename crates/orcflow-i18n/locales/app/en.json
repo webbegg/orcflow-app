@@ -79,6 +79,7 @@
   "settings.toast_spot": "Position",
   "settings.toast_spot.desc": "Where notices stack in the window.",
   "settings.version": "{{name}} {{version}}",
+  "settings.version.label": "About {{name}}, version {{version}}",
   "settings.reduce_motion": "Reduce motion",
   "settings.reduce_motion.desc": "Fewer and shorter animations.",
   "settings.reduce_motion.off": "Off",

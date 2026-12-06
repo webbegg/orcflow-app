@@ -22,7 +22,7 @@ pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     replace(path, bytes, false)
 }
 
-/// [`write`] for a file only its owner may read (Unix mode 0600), whatever it had before.
+/// [`write()`] for a file only its owner may read (Unix mode 0600), whatever it had before.
 pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     replace(path, bytes, true)
 }
