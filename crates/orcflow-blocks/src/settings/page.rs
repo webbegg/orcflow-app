@@ -20,8 +20,11 @@
 //! ```
 //!
 //! The block draws; the app owns the state: the open page, the query's `TextEdit`, the lit
-//! result. Nothing here is generic over it but the callbacks, which must all be over one state
-//! type (a debug build asserts it).
+//! result. Nothing here is generic over it but the callbacks, which must all be over the app's
+//! one state type. Over two, a debug build asserts; a release build keeps the last given as the
+//! block's, and a callback of a pick-style setter (`on_page`, `on_move`, `on_open`) over another
+//! type then does nothing, while `on_edit`, `on_query` and `on_clear` are wired to Rune's own
+//! handlers, which panic for a state type that is not the app's.
 //!
 //! - **Layout**: a `MasterDetail` keyed `<key>`, a `region` named by the title given to `new`,
 //!   the rail [`RAIL_W`] wide (`<key>-rail`: a muted title, the search field, then the pages or
@@ -48,8 +51,11 @@
 //!   (or one that is not among the results) is. Focus never leaves the field: Up and Down ask
 //!   `.on_move(id)` for the next result and stop at the ends ([`step`]; not asked to stay),
 //!   Enter asks `.on_open(id)` for the lit one, Escape asks `.on_clear` (and so does the field's
-//!   × cross): only while the query holds text, and not while an IME composes. A pointer over
-//!   an unlit result asks `.on_move` too; a press on one asks `.on_open`. The lit result is
+//!   × cross). The keys are the search's only while focus is in the text field (not on the
+//!   ×), with no modifier held, and not while an IME composes; Escape clears while the field
+//!   holds any text (spaces too), the others need results. A pointer moving over an unlit result
+//!   asks `.on_move` too (not one that rests while the keys scroll rows under it); a press on
+//!   one asks `.on_open`. The lit result is
 //!   scrolled into view by the keys. `.on_query` runs after each edit of the text (the
 //!   app clears the light there) and the results go back to their top.
 //! - **Keys**: every part is keyed `<key>-<part>`, and what the app names is scoped by a prefix
@@ -74,10 +80,13 @@ use orcflow_ui::navigation::nav_item::NavItem;
 use orcflow_ui::navigation::sidebar_nav::{NavSection, SidebarNav};
 use orcflow_ui::scroller::{Bar, scroller};
 use orcflow_ui::style::HOVER_FADE;
-use rune::{Color, El, Icon, Key, KeyEvent, TextEdit, Tx, col, el, row};
+use rune::{Color, El, Icon, Key, KeyEvent, PointerEvent, TextEdit, Tx, col, el, row};
 
 use super::rank::{Kind, SettingsEntry, rank};
 
+/// The key of the `TextInput` inside the library's `FilterField`: the keys are the search's only
+/// while focus is on it, not on the field's × cross, a Tab stop of its own under the same wrapper.
+const FIELD_INPUT: &str = "input";
 /// The rail's width (the shell's settings screen is the same).
 pub const RAIL_W: f32 = 240.0;
 /// The page's widest: its column, padding included.
@@ -167,12 +176,13 @@ impl Bind {
             keys: |e, keys| e.on_key_preview(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| keys.handle(s, ev, tx)),
             page: |item, pick, id| item.on_select(move |s: &mut S, tx: &mut Tx| pick(s, &id, tx)),
             press: |e, pick, id| e.on_press_tx(move |s: &mut S, tx: &mut Tx| pick(s, &id, tx)),
+            // The pointer's own movement, not its entering: rows that slide under a pointer at
+            // rest (the keys scroll the lit one into view) are entered once the motion settles,
+            // and must not take the light from the keys.
             hover: |e, pick, id| {
-                e.on_hover_change(move |s: &mut S, inside: bool, tx: &mut Tx| {
-                    if inside {
-                        tx.instant();
-                        pick(s, &id, tx);
-                    }
+                e.on_pointer_move_local(move |s: &mut S, _: PointerEvent, tx: &mut Tx| {
+                    tx.instant();
+                    pick(s, &id, tx);
                 })
             },
         }
@@ -192,26 +202,25 @@ struct Keys {
 }
 
 impl Keys {
-    /// Whether `ev` was this search's: it is then taken, and the field never sees it.
+    /// Whether `ev` was this search's: it is then taken, and the field never sees it. Only
+    /// while focus is in the text field, and not while an input method composes.
     fn handle(&self, s: &mut dyn Any, ev: &KeyEvent, tx: &mut Tx) -> bool {
-        if self.composing {
+        if self.composing || tx.focused() != Some(FIELD_INPUT) {
             return false;
-        }
-        if ev.key == Key::Escape {
-            return match &self.on_clear {
-                Some(clear) => {
-                    tx.instant();
-                    clear(s, tx);
-                    true
-                }
-                None => false,
-            };
         }
         let m = &ev.mods;
         if m.shift || m.ctrl || m.cmd || m.alt || m.logo {
             return false;
         }
         match ev.key {
+            Key::Escape => match &self.on_clear {
+                Some(clear) => {
+                    tx.instant();
+                    clear(s, tx);
+                    true
+                }
+                None => false,
+            },
             Key::Up | Key::Down => {
                 let dir = if ev.key == Key::Up { Dir::Up } else { Dir::Down };
                 let (Some(on_move), false) = (&self.on_move, self.ids.is_empty()) else {
@@ -357,13 +366,15 @@ impl SettingsPage {
         self
     }
 
-    /// The handlers' binding over `S`: every callback must be over the same state.
+    /// The handlers' binding over `S`: every callback must be over the same state (a debug
+    /// build asserts; see the module doc for a release build).
     fn bind_over<S: 'static>(&mut self) {
         debug_assert!(self.bind.is_none_or(|b| b.ty == TypeId::of::<S>()), "SettingsPage's callbacks are over two state types");
         self.bind = Some(Bind::of::<S>());
     }
 
-    /// A page pressed in the rail: its id.
+    /// A page pressed in the rail: its id. Over the same state type as every callback: one over
+    /// another does nothing in a release build (a debug build asserts).
     pub fn on_page<S: 'static>(mut self, f: impl Fn(&mut S, &str, &mut Tx) + 'static) -> Self {
         self.on_page = Some(pick(f));
         self.bind_over::<S>();
@@ -391,22 +402,25 @@ impl SettingsPage {
         self
     }
 
-    /// Up or Down, or a pointer over an unlit result: the id to light. Not asked to stay.
+    /// Up or Down, or a pointer moving over an unlit result: the id to light. Not asked to
+    /// stay. As for [`on_page`](Self::on_page), a mismatched state type does nothing in release.
     pub fn on_move<S: 'static>(mut self, f: impl Fn(&mut S, &str, &mut Tx) + 'static) -> Self {
         self.on_move = Some(pick(f));
         self.bind_over::<S>();
         self
     }
 
-    /// Enter on the lit result, or a press on one: its id.
+    /// Enter on the lit result, or a press on one: its id. As for [`on_page`](Self::on_page), a
+    /// mismatched state type does nothing in release.
     pub fn on_open<S: 'static>(mut self, f: impl Fn(&mut S, &str, &mut Tx) + 'static) -> Self {
         self.on_open = Some(pick(f));
         self.bind_over::<S>();
         self
     }
 
-    /// Escape in the field while it holds text, or its × cross: empty the query, and the pages
-    /// come back.
+    /// Escape in the field while it holds any text (spaces too), or its × cross: empty the
+    /// query, and the pages come back. Escape's callback does nothing in release over a
+    /// mismatched state type (a debug build asserts); the ×'s is Rune's own and panics.
     pub fn on_clear<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         let f = Rc::new(f);
         let erased = Rc::clone(&f);
@@ -429,7 +443,9 @@ impl SettingsPage {
         if let Some(title) = &current {
             page = page.header(PageHeader::new(part(&key, "body"), title.clone()));
         }
-        // `()`: the overlay thumb measures nothing, so the block is not generic over the app.
+        // `()` is sound: the state type only feeds the scroller's overflow measuring, which
+        // `Bar::ScrollView` and `.list_scrolls(false)` never use, and the scroll offsets live in
+        // Rune's keyed scroll state. So the block is not generic over the app.
         let detail = page.sections(self.body).build::<()>(t);
         MasterDetail::new(key)
             .list(rail)
@@ -438,7 +454,7 @@ impl SettingsPage {
             .rule(false)
             .detail(detail)
             .detail_label(current.unwrap_or_else(|| self.title.clone()))
-            .build::<()>(t)
+            .build::<()>(t) // `()`: as for the page above.
             .role("region")
             .label(self.title)
     }
@@ -447,13 +463,14 @@ impl SettingsPage {
     fn rail(&self, t: Theme, hooks: Vec<Hook>, foot: Vec<El>) -> El {
         let key = &self.key;
         let name = t!("blocks.settings.search").to_owned();
+        // Results show for a query with a word in it; the keys are the field's for any text.
         let searching = !self.query.text.trim().is_empty();
         let hits = if searching { shown(&self.entries, &self.query.text) } else { Vec::new() };
         let lit = lit_at(&hits, self.highlight.as_deref());
 
         let title = t.typeset(TextRole::Label, self.title.clone()).key(part(key, "title")).color(t.muted()).px(TITLE_PX).a11y_hidden();
         let mut rail = col().key(part(key, "rail")).w(RAIL_W).h_full().px(RAIL_PX).pt(RAIL_PT).pb(RAIL_PB).gap(RAIL_GAP).child(title);
-        rail = rail.child(self.field(t, &name, hooks, searching.then_some((hits.as_slice(), lit))));
+        rail = rail.child(self.field(t, &name, hooks, (hits.as_slice(), lit)));
         rail = rail.child(if searching { self.results(t, &name, &hits, lit) } else { self.nav(t) });
         if !foot.is_empty() {
             rail = rail.child(col().key(part(key, "foot")).w_full().children(foot));
@@ -461,13 +478,15 @@ impl SettingsPage {
         rail
     }
 
-    /// The field, with the keys that move the light while the query holds text (`found`: the
-    /// results shown and the lit one's place).
-    fn field(&self, t: Theme, name: &str, hooks: Vec<Hook>, found: Option<(&[&SettingsEntry], usize)>) -> El {
+    /// The field, with the keys while it holds any text, spaces too: Escape clears it, and the
+    /// light moves over `found` (the results shown, empty for a blank query, and the lit one's
+    /// place).
+    fn field(&self, t: Theme, name: &str, hooks: Vec<Hook>, found: (&[&SettingsEntry], usize)) -> El {
         let key = &self.key;
         let field = hooks.into_iter().fold(FilterField::new(&self.query).placeholder(name).label(name), |field, hook| hook(field));
         let mut wrapper = col().key(part(key, "search")).w_full().child(field.build(t));
-        if let (Some((hits, lit)), Some(bind)) = (found, self.bind) {
+        let (hits, lit) = found;
+        if let (false, Some(bind)) = (self.query.text.is_empty(), self.bind) {
             let keys = Keys {
                 key: key.clone(),
                 ids: hits.iter().map(|e| e.id.clone()).collect(),

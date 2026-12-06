@@ -1,7 +1,7 @@
 use super::*;
 use orcflow_ui::elements::testing::{a11y, both, info, inside};
 use orcflow_ui::icons;
-use rune::{Cx, Env, Mods, Runtime};
+use rune::{Cx, Env, Ime, Mods, Runtime};
 
 /// The window the tests mount in: wide enough that the page reaches its 640 pt.
 const WIN: (f32, f32) = (960.0, 500.0);
@@ -411,10 +411,64 @@ fn blocks_settings_page_the_keys_are_the_fields_while_there_is_no_query() {
         press(&mut rt, key);
     }
     assert!(rt.state.log.is_empty(), "{:?}", rt.state.log);
+}
+
+#[test]
+fn blocks_settings_page_escape_clears_a_query_of_only_spaces_and_the_rest_is_the_fields() {
     let mut rt = mount_query(both()[0], "  ");
     focus_field(&mut rt);
+    for key in [Key::Down, Key::Up, Key::Enter] {
+        press(&mut rt, key);
+    }
+    assert!(rt.state.log.is_empty(), "blank is no query: {:?}", rt.state.log);
+    assert!(has(&rt, "s-nav") && !has(&rt, "s-results") && !has(&rt, "s-empty"), "still the pages");
     press(&mut rt, Key::Escape);
-    assert!(rt.state.log.is_empty(), "blank is no query");
+    assert_eq!(rt.state.log, ["clear"], "the field holds text, so Escape empties it");
+    assert!(rt.state.query.text.is_empty());
+}
+
+#[test]
+fn blocks_settings_page_the_keys_leave_the_cross_its_own_enter() {
+    let mut rt = mount_query(both()[0], "dark");
+    focus_field(&mut rt);
+    press(&mut rt, Key::Tab);
+    assert!(inside(&rt, "s-search", "clear").focused, "Tab reaches the cross");
+    press(&mut rt, Key::Down);
+    assert!(rt.state.log.is_empty(), "the light does not move from the cross: {:?}", rt.state.log);
+    press(&mut rt, Key::Enter);
+    assert!(rt.state.log.is_empty(), "Enter on the cross opens nothing: {:?}", rt.state.log);
+    press(&mut rt, Key::Text(" ".into()));
+    assert_eq!(rt.state.log, ["clear"], "Space presses the cross, as a button's");
+}
+
+#[test]
+fn blocks_settings_page_no_key_is_the_lights_while_an_input_method_composes() {
+    let mut rt = mount_query(both()[0], "a");
+    focus_field(&mut rt);
+    rt.ime(Ime::Preedit("か".into(), Some((0, 3)), Vec::new()));
+    rt.frame(0.0);
+    assert!(rt.state.query.is_composing(), "the field is composing");
+    for key in [Key::Down, Key::Up, Key::Enter, Key::Escape] {
+        press(&mut rt, key);
+    }
+    assert!(rt.state.log.iter().all(|l| l == "query"), "{:?}", rt.state.log);
+}
+
+#[test]
+fn blocks_settings_page_escape_with_a_modifier_is_not_a_clear() {
+    let mut rt = mount_query(both()[0], "dark");
+    focus_field(&mut rt);
+    for mods in [
+        Mods { shift: true, ..Mods::default() },
+        Mods { alt: true, ..Mods::default() },
+        Mods { ctrl: true, ..Mods::default() },
+        Mods { cmd: true, ..Mods::default() },
+        Mods { logo: true, ..Mods::default() },
+    ] {
+        press_with(&mut rt, Key::Escape, mods);
+    }
+    assert!(rt.state.log.is_empty(), "{:?}", rt.state.log);
+    assert_eq!(rt.state.query.text, "dark");
 }
 
 #[test]
@@ -473,6 +527,31 @@ fn blocks_settings_page_a_pointer_over_an_unlit_result_asks_to_light_it() {
     rt.pointer_move(r[0] + 9.0, r[1] + r[3] / 2.0);
     rt.frame(0.0);
     assert_eq!(rt.state.log, ["move accent"], "the lit one is not asked again");
+}
+
+#[test]
+fn blocks_settings_page_a_pointer_at_rest_does_not_take_the_light_from_the_keys() {
+    for t in both() {
+        let mut s = demo(t, "extra");
+        s.entries = 40;
+        let mut rt = mount_with(s);
+        focus_field(&mut rt);
+        let r = info(&rt, "s-result-extra3").rect;
+        rt.pointer_move(r[0] + 8.0, r[1] + r[3] / 2.0);
+        rt.frame(0.0);
+        assert_eq!(rt.state.lit.as_deref(), Some("extra3"), "the pointer lit the row it moved onto");
+        rt.state.log.clear();
+        for _ in 0..25 {
+            press(&mut rt, Key::Down);
+        }
+        for _ in 0..60 {
+            rt.frame(0.016);
+        }
+        assert!(info(&rt, "s-result-extra3").rect[1] != r[1], "the list scrolled under the pointer");
+        let want: Vec<String> = (4..29).map(|i| format!("move extra{i}")).collect();
+        assert_eq!(rt.state.log, want, "only the keys moved the light, though rows slid under the pointer");
+        assert_eq!(rt.state.lit.as_deref(), Some("extra28"));
+    }
 }
 
 #[test]

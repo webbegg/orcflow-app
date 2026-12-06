@@ -345,6 +345,68 @@ fn blocks_preview_palette_a_modified_arrow_is_left_alone() {
 }
 
 #[test]
+fn blocks_preview_palette_a_shifted_enter_or_arrow_is_left_alone() {
+    let mut rt = mounted(both()[0], 3, None);
+    for k in [Key::Down, Key::Up, Key::Enter] {
+        rt.key(KeyEvent { key: k, mods: Mods { shift: true, ..Mods::default() } });
+        rt.frame(0.0);
+    }
+    assert!(seen().is_empty(), "Shift+Enter ran the primary or Shift+arrow moved the light: {:?}", seen());
+}
+
+#[test]
+fn blocks_preview_palette_the_list_holds_focus_on_open_and_its_active_descendant_follows_the_light() {
+    fn focused(rt: &Runtime<Layered>) -> Option<String> {
+        rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key)
+    }
+    for t in both() {
+        let mut rt = mounted(t, 3, Some("r1"));
+        assert_eq!(focused(&rt).as_deref(), Some("pal-list"), "the list, not the primary");
+        assert_eq!(a11y(&rt, "pal-list").unwrap_or_default()["activeDescendant"].as_str(), Some("pal-row-r1"));
+        key(&mut rt, Key::Down);
+        assert_eq!(focused(&rt).as_deref(), Some("pal-list"), "the arrows keep focus on the list");
+        assert_eq!(a11y(&rt, "pal-list").unwrap_or_default()["activeDescendant"].as_str(), Some("pal-row-r2"));
+        click(&mut rt, "pal-row-r0");
+        assert_eq!(focused(&rt).as_deref(), Some("pal-list"), "a press on a row keeps it there");
+        key(&mut rt, Key::Enter);
+        assert_eq!(seen().last().map(String::as_str), Some("Paste r0"));
+    }
+}
+
+#[test]
+fn blocks_preview_palette_tab_reaches_the_actions_then_the_trailing_link_and_enter_presses_the_one_focused() {
+    fn focused(rt: &Runtime<Layered>) -> Option<String> {
+        rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key)
+    }
+    fn linked(s: &Layered, layer: &mut Vec<El>) -> El {
+        let t = s.t;
+        PreviewPalette::new("pal", "Clipboard")
+            .rows(rows(3))
+            .trailing(Link::new("Show all").on_press(|_: &mut Layered, _: &mut Tx| note("all".into())).build(t).key("more"))
+            .window(WIN)
+            .action("Paste", |_: &mut Layered, id: &str, _: &mut Tx| note(format!("Paste {id}")))
+            .action("Copy", |_: &mut Layered, id: &str, _: &mut Tx| note(format!("Copy {id}")))
+            .build(t, layer);
+        el().key("page").size(10.0, 10.0)
+    }
+    reset(3, None);
+    let mut rt = mount_layered(both()[0], linked);
+    let mut order = vec![focused(&rt)];
+    for _ in 0..3 {
+        key(&mut rt, Key::Tab);
+        order.push(focused(&rt));
+    }
+    let order: Vec<_> = order.into_iter().map(Option::unwrap_or_default).collect();
+    assert_eq!(order, ["pal-list", "pal-action-1", "pal-action-0", "more"]);
+    key(&mut rt, Key::Enter);
+    assert_eq!(seen(), ["all"], "the link took its own Return");
+    rt.update(|_, tx| tx.focus("pal-action-1", true));
+    rt.frame(0.0);
+    key(&mut rt, Key::Enter);
+    assert_eq!(seen(), ["all", "Copy r0"]);
+}
+
+#[test]
 fn blocks_preview_palette_escape_and_a_press_outside_close_and_one_inside_does_not() {
     let mut rt = mounted(both()[0], 3, None);
     click(&mut rt, "body");
@@ -451,6 +513,54 @@ fn blocks_preview_palette_a_long_rail_scrolls_and_the_keys_bring_the_highlight_i
         }
         assert_eq!(LIT.with(|l| l.borrow().clone()).as_deref(), Some("r29"));
         assert!(whole(&rt, "pal-row-r29"), "the last row was scrolled to");
+    }
+}
+
+#[test]
+fn blocks_preview_palette_a_row_lit_past_the_rail_is_in_view_when_it_opens() {
+    for t in both() {
+        let mut rt = mounted(t, 14, Some("r11"));
+        for frame in 0..4 {
+            let (rail, row) = (info(&rt, "pal-rail"), info(&rt, "pal-row-r11"));
+            assert!(whole(&rt, "pal-row-r11"), "frame {frame}: the 12th row is clipped: {:?} in {:?}", row.visible, rail.rect);
+            assert!(
+                row.rect[1] >= rail.rect[1] - 0.5 && row.rect[1] + row.rect[3] <= rail.rect[1] + rail.rect[3] + 0.5,
+                "frame {frame}: inside the rail"
+            );
+            rt.frame(0.1);
+        }
+        assert!(!whole(&rt, "pal-row-r0"), "the first row went up to make room");
+    }
+}
+
+#[test]
+fn blocks_preview_palette_a_highlight_set_from_outside_is_scrolled_to() {
+    for t in both() {
+        let mut rt = mounted(t, 30, None);
+        assert!(whole(&rt, "pal-row-r0"));
+        LIT.with(|l| *l.borrow_mut() = Some("r25".into()));
+        rt.update(|_, tx| tx.instant());
+        for _ in 0..4 {
+            rt.frame(0.1);
+        }
+        assert!(whole(&rt, "pal-row-r25"), "revealed without a key");
+        LIT.with(|l| *l.borrow_mut() = Some("r2".into()));
+        rt.update(|_, tx| tx.instant());
+        for _ in 0..4 {
+            rt.frame(0.1);
+        }
+        assert!(whole(&rt, "pal-row-r2"), "and back");
+    }
+}
+
+#[test]
+fn blocks_preview_palette_the_rows_keep_their_places_in_the_rail() {
+    for t in both() {
+        let rt = mounted(t, 3, None);
+        let (rail, first, second) = (info(&rt, "pal-rail"), info(&rt, "pal-row-r0"), info(&rt, "pal-row-r1"));
+        assert_eq!(first.rect[1], rail.rect[1] + INSET, "the inset above the first");
+        assert_eq!(second.rect[1], first.rect[1] + ROW_H + ROW_GAP, "a gap between rows");
+        assert_eq!(first.rect[0], rail.rect[0] + INSET);
     }
 }
 

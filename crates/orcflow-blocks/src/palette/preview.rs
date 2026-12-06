@@ -26,24 +26,31 @@
 //! - **Rail**: [`RAIL_W`] (300 pt) of [`PreviewRow`]s, [`ROWS`] tall and scrolling when there are
 //!   more. A row is a lead (an icon on a tile, or the app's thumbnail held to [`LEAD_W`] ×
 //!   [`LEAD_H`]), the first words of its title on one line, and under it `kind · age`. The lit
-//!   row is on `layer_02`; a press on a row asks the app to light it. A row is built for every
-//!   entry, so give it a recent few, not a whole history.
+//!   row is on `layer_02`; a press on a row asks the app to light it. The rows are Rune's
+//!   growth stack, windowed and revealing its selected row (as the sidebar's `reveal`): the lit
+//!   row is scrolled into view when the card opens and whenever the app changes it, from a key,
+//!   a press or its own state, and only rows more than eight viewports away go unbuilt. The app
+//!   still hands over every row each build, so give it a recent few, not a whole history.
 //! - **Preview**: after a hairline, the element the app gives, then up to three actions, each
-//!   called with the lit row's id. The first is the primary, a contrast button that takes focus
-//!   when the card opens and draws last, at the trailing edge; the others are neutral. A fourth
+//!   called with the lit row's id. The first is the primary, a contrast button that
+//!   draws last, at the trailing edge; the others are neutral. A fourth
 //!   is ignored.
 //! - **Footer**: key hints as the library's [`Kbd`] chips, ↑↓ Move, ↵ the primary's label (none
 //!   without actions) and esc Close, then, at the trailing edge, whatever the app passes to
-//!   [`trailing`](PreviewPalette::trailing) (a ghost link).
+//!   [`trailing`](PreviewPalette::trailing) (a ghost link, which the card makes press on Return).
 //! - **Keys**: Up and Down move the light by one, clamped at the ends ([`step`]), through
-//!   [`on_highlight`](PreviewPalette::on_highlight), and scroll the new row into view; Enter runs
+//!   [`on_highlight`](PreviewPalette::on_highlight), (the rail then reveals the new row); Enter runs
 //!   the primary for the lit row, unless focus is on another action or the trailing link, which
-//!   take their own Return. They need no focus on the rows: they work wherever focus is inside
-//!   the card. A modified arrow is left alone.
+//!   take their own Return. They work wherever focus is inside the card. A key with any modifier
+//!   (Shift included) is left alone.
+//! - **Focus**: the card opens with focus on the rail's list (the rows are not Tab stops), so the
+//!   lit row is its active descendant and a screen reader hears the light move; the list draws
+//!   no focus ring of its own, the lit row being the mark. Tab goes on to the other actions, the
+//!   primary (last) and the trailing element, and round.
 //! - **Empty**: with no rows the rail says `blocks.palette.empty` ("Nothing here yet"), the actions
 //!   and the ↵ hint are not drawn, and the keys have nothing to do but Escape.
 //! - **Accessibility**: the card is a `dialog` named by the title given to `new`; the rail's list a
-//!   `listbox` of the same name whose active descendant is the lit row; a row an `option` named by
+//!   `listbox` of the same name, focused, whose active descendant is the lit row; a row an `option` named by
 //!   its words, described by its `kind · age`, in its place in the set, selected when lit. The
 //!   texts and the lead inside a row, and the key hints, are out of the tree.
 //!
@@ -66,7 +73,7 @@ use orcflow_ui::icons;
 use orcflow_ui::layout::ScrollArea;
 use orcflow_ui::overlay::modal::{DEFAULT_WINDOW, EXIT_RATIO};
 use orcflow_ui::widgets::modal;
-use rune::{Color, El, Icon, Key, KeyEvent, Spring, SpringPair, Transition, Tx, col, el, row};
+use rune::{Color, El, GROWTH, GrowthSpec, Icon, Key, KeyEvent, Spring, SpringPair, Transition, Tx, col, edge, el, row};
 
 /// The card's width, and the rail's within it (hex's 720 and 300).
 pub const CARD_W: f32 = 720.0;
@@ -99,6 +106,8 @@ const HINTS_GAP: f32 = SPACE.md;
 const HINT_GAP: f32 = SPACE.xs;
 /// The rail's rows all show, so the rail is as tall as this many rows and their gaps.
 const BODY_H: f32 = 2.0 * INSET + ROWS as f32 * ROW_H + (ROWS as f32 - 1.0) * ROW_GAP;
+/// How far past the rail's viewport, in viewports, and past its edge, the rows stay built.
+const OVERSCAN: (f32, f32) = (8.0, 4.0);
 /// Between a kind and an age.
 const SEPARATOR: &str = " · ";
 /// The keys of the hints: Up and Down, Return, Escape.
@@ -200,8 +209,6 @@ struct Action {
 /// What the arrow keys need to know of the rail.
 struct Nav {
     ids: Vec<String>,
-    row_keys: Vec<String>,
-    rail: String,
     at: usize,
 }
 
@@ -211,9 +218,9 @@ struct Light {
     keys: Box<dyn Fn(El, Nav) -> El>,
 }
 
-/// A key with none of the modifiers a shortcut takes.
+/// A key with no modifier: a modified one is left alone.
 fn plain(ev: &KeyEvent) -> bool {
-    !(ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.logo)
+    !(ev.mods.shift || ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.logo)
 }
 
 /// `PreviewPalette::new("clips", "Clipboard").rows(..).highlighted(..).preview(..).action(..)
@@ -305,9 +312,9 @@ impl PreviewPalette {
     }
 
     /// An element at the footer's trailing edge: a ghost link ("Show all history"), say. It has
-    /// its own Return.
+    /// its own Return (the card makes it press on Return, and leaves Return to it).
     pub fn trailing(mut self, trailing: El) -> Self {
-        self.trailing = Some(trailing);
+        self.trailing = Some(trailing.press_on_return());
         self
     }
 
@@ -345,8 +352,8 @@ impl PreviewPalette {
                     let to = step(nav.at, delta, nav.ids.len());
                     if to != nav.at {
                         tx.instant();
+                        // The rows' stack scrolls the new row into view when the app lights it.
                         f(s, &nav.ids[to], tx);
-                        tx.scroll_into_view_in(nav.rail.clone(), nav.row_keys[to].clone());
                     }
                     true
                 })
@@ -389,9 +396,7 @@ impl PreviewPalette {
         let (w, body_h) = card_size(window);
         let at = highlighted.as_deref().and_then(|id| rows.iter().position(|r| r.id == id)).unwrap_or(0);
         let lit = rows.get(at).map(|r| r.id.clone());
-        let rail_key = format!("{key}-rail");
         let ids: Vec<String> = rows.iter().map(|r| r.id.clone()).collect();
-        let row_keys: Vec<String> = ids.iter().map(|id| format!("{key}-row-{id}")).collect();
 
         let rail = rail(t, &key, &title, rows, at, light.as_ref().map(|l| &l.press));
         let divider = el().key(format!("{key}-divider")).w(t.hair).h_full().fill(t.border_muted());
@@ -418,7 +423,7 @@ impl PreviewPalette {
             .motion(Spring::NONE)
             .child(content);
         if let Some(light) = light {
-            card = (light.keys)(card, Nav { ids, row_keys, rail: rail_key, at });
+            card = (light.keys)(card, Nav { ids, at });
         }
         card
     }
@@ -440,7 +445,18 @@ fn rail(t: Theme, key: &str, title: &str, rows: Vec<PreviewRow>, at: usize, pres
         .px(INSET)
         .py(INSET)
         .gap(ROW_GAP)
-        .active_descendant(format!("{key}-row-{}", rows[at].id));
+        // The list holds the card's focus and the lit row is its active descendant, so a screen
+        // reader hears the light move; the list's own ring would only outline the rail.
+        .focusable(true)
+        .autofocus()
+        .no_focus_ring()
+        .active_descendant(format!("{key}-row-{}", rows[at].id))
+        // Rune scrolls the lit row (`focus_selected`) into view on the first build and whenever it
+        // changes, wherever the change came from; the layout is as without it.
+        .growth(GrowthSpec { spring: GROWTH, edge: edge::NO_MASK })
+        .virtualize(ROW_H)
+        .virtual_overscan(OVERSCAN.0, OVERSCAN.1)
+        .reveal_selected(true);
     for (n, r) in rows.into_iter().enumerate() {
         list = list.child(row_el(t, key, r, n == at, (n + 1, size), press));
     }
@@ -507,9 +523,9 @@ fn pane(t: Theme, key: &str, preview: Option<El>, actions: &[Action], lit: Optio
     let buttons = order.map(|i| {
         let a = &actions[i];
         let button = Button::new(a.label.clone()).variant(if i == 0 { PRIMARY } else { OTHER }).build(t.k).key(format!("{key}-action-{i}"));
-        // A button presses on Space; the primary takes focus when the card opens, the others take
-        // Return when they have it (the card leaves it to them).
-        let button = if i == 0 { button.autofocus() } else { button.press_on_return() };
+        // A button presses on Space; the others take Return when they have it (the card leaves
+        // it to them).
+        let button = if i == 0 { button } else { button.press_on_return() };
         (a.press)(button, id)
     });
     // The row wraps in a narrow window, the primary still last.
