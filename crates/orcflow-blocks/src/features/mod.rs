@@ -7,3 +7,8 @@ pub mod feature_card;
 pub mod feature_group;
 pub mod feature_setup;
 pub mod filter_bar;
+
+pub use feature_card::FeatureCard;
+pub use feature_group::FeatureGroup;
+pub use feature_setup::FeatureSetup;
+pub use filter_bar::FilterBar;

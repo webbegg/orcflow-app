@@ -3,3 +3,6 @@
 
 pub mod state_page;
 pub mod whats_new;
+
+pub use state_page::StatePage;
+pub use whats_new::{Entry, WhatsNew};

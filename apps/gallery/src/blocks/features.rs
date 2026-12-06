@@ -19,8 +19,9 @@ use rune::{Cx, El, Tx, col};
 
 use crate::page::{page, section};
 
-/// The setup example's box: tall enough for its column (265 pt) and the room it keeps clear below.
-const SETUP_BOX_H: f32 = 300.0;
+/// The setup example's box: tall enough for its column (265 pt), the room it keeps clear below,
+/// and a margin over its icon.
+const SETUP_BOX_H: f32 = 320.0;
 
 /// A choice the gallery ignores.
 fn nop_pick(_: &mut App, _: &str, _: &mut Tx) {}
@@ -36,8 +37,8 @@ fn nop(_: &mut App, _: &mut Tx) {}
 
 fn filters(t: Theme) -> El {
     FilterBar::new("store-filter")
-        .option("all", "All", 9)
-        .option("writing", "Writing", 4)
+        .option("all", "All", 7)
+        .option("writing", "Writing", 2)
         .option("meetings", "Meetings", 2)
         .option("developer", "Developer", 3)
         .selected("all")
@@ -45,7 +46,8 @@ fn filters(t: Theme) -> El {
         .build(t)
 }
 
-/// Four cards: one on and New, a Beta one with a note, one off, one the system holds off.
+/// One row of cards, so the page fits its window: one on and New, a Beta one with a note.
+/// (Off and disabled cards are pinned by the block's tests.)
 fn writing_cards(t: Theme) -> Vec<El> {
     vec![
         FeatureCard::new("dictation", "Dictation")
@@ -61,17 +63,6 @@ fn writing_cards(t: Theme) -> Vec<El> {
             .description("Tidies filler words and punctuation as you write.")
             .note("Text is rewritten on this Mac; nothing is sent anywhere.")
             .on_toggle(nop_toggle)
-            .build(t),
-        FeatureCard::new("replies", "Quick replies")
-            .icon(&icons::SPEECH_BUBBLE)
-            .description("Drafts a short answer to the message you are reading.")
-            .on_toggle(nop_toggle)
-            .build(t),
-        FeatureCard::new("translate", "Translate")
-            .icon(&icons::OUTLINE_GLOBE)
-            .description("Translates what you select into your language.")
-            .note("Turned off by your organisation.")
-            .disabled(true)
             .build(t),
     ]
 }
@@ -89,7 +80,7 @@ fn groups(t: Theme) -> El {
         .key("store-groups")
         .w_full()
         .gap(t.metrics().section_gap)
-        .child(FeatureGroup::new("writing", "Writing").count(4).open(true).cards(writing_cards(t)).on_toggle(nop_fold).build(t))
+        .child(FeatureGroup::new("writing", "Writing").count(2).open(true).cards(writing_cards(t)).on_toggle(nop_fold).build(t))
         .child(FeatureGroup::new("developer", "Developer").count(3).cards_with(move || developer_cards(t)).on_toggle(nop_fold).build(t))
 }
 
@@ -165,11 +156,21 @@ mod tests {
         assert!(rect(&rt, "meetings-tile")[1] >= frame[1]);
     }
 
+    /// The gallery window's height (`orcflow.json`): the golden draws only what is above it.
+    const WINDOW_H: f32 = 760.0;
+
+    #[test]
+    fn gallery_features_page_fits_one_window_so_its_golden_shows_every_section() {
+        let rt = opened();
+        let frame = rect(&rt, "setup-box");
+        assert!(frame[1] + frame[3] <= WINDOW_H, "the setup box ends at {} in a window {WINDOW_H} tall", frame[1] + frame[3]);
+    }
+
     #[test]
     fn gallery_features_page_lays_the_open_group_in_two_columns() {
         let rt = opened();
-        let (a, b, c) = (rect(&rt, "dictation"), rect(&rt, "cleanup"), rect(&rt, "replies"));
+        let (a, b) = (rect(&rt, "dictation"), rect(&rt, "cleanup"));
         assert_eq!(a[1], b[1], "two cards a row: {a:?} {b:?}");
-        assert!(c[1] > a[1] && c[0] == a[0] && a[2] == b[2]);
+        assert!(b[0] > a[0] + a[2] && a[2] == b[2], "side by side, equal: {a:?} {b:?}");
     }
 }

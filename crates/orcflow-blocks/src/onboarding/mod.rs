@@ -8,3 +8,9 @@ pub mod permission_step;
 pub mod ready_finale;
 pub mod step_actions;
 pub mod step_heading;
+
+pub use frame::OnboardingFrame;
+pub use permission_step::{PermissionRow, PermissionStep};
+pub use ready_finale::ReadyFinale;
+pub use step_actions::StepActions;
+pub use step_heading::StepHeading;
