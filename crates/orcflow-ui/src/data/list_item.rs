@@ -149,15 +149,19 @@ impl ListItem {
             top = top.children(time);
         } else {
             // The time and the actions share one spot: the time is what lays it out, the
-            // actions are pinned over it, so swapping them reflows nothing.
+            // actions are pinned over it, so swapping them reflows nothing. With no time, the
+            // actions lay the spot out themselves.
             let actions = row()
                 .key(part(&key, "actions"))
                 .gap(ACTIONS_GAP)
                 .center_y()
-                .pin(None, Some(0.0), Some(0.0), Some(0.0))
                 .group_opacity(0.0, 1.0)
                 .children(self.actions.into_iter().map(|a| a.focusable(false)));
-            let end = el().key(part(&key, "end")).children(time.map(|time| time.group_opacity(1.0, 0.0))).child(actions);
+            let end = el().key(part(&key, "end"));
+            let end = match time {
+                Some(time) => end.child(time.group_opacity(1.0, 0.0)).child(actions.pin(None, Some(0.0), Some(0.0), Some(0.0))),
+                None => end.child(actions),
+            };
             top = top.child(end);
         }
 
@@ -330,6 +334,25 @@ mod tests {
             let (mid_a, mid_t) = (del.rect[1] + del.rect[3] / 2.0, time.rect[1] + time.rect[3] / 2.0);
             assert!((mid_a - mid_t).abs() <= 0.5, "centred on the first line: {mid_a} vs {mid_t}");
             assert_eq!(del.rect[0] - (copy.rect[0] + copy.rect[2]), ACTIONS_GAP);
+        }
+    }
+
+    fn actions_alone(t: Theme<'static>) -> El {
+        let del = el().key("i-del").size(28.0, 28.0).role("button").label("Delete");
+        ListItem::new("i", "Standup notes").meta("Done").actions([del]).build(t).w(WIDTH)
+    }
+
+    /// With no time to stand in for, the actions take their own room at the row's end (shown
+    /// on hover all the same), centred on the first line.
+    #[test]
+    fn data_list_item_actions_without_a_time_take_their_own_room() {
+        for t in both() {
+            let rt = mount(t, actions_alone);
+            let (r, del, title) = (info(&rt, "i"), info(&rt, "i-del"), info(&rt, "i-title"));
+            assert_eq!(del.rect[2], 28.0, "{del:?}");
+            assert_eq!(del.rect[0] + del.rect[2] + METRICS.row_px, r.rect[0] + r.rect[2], "at the row's end");
+            assert!(title.rect[0] + title.rect[2] <= del.rect[0], "the title gives way");
+            assert_eq!(info(&rt, "i-actions").opacity, 0.0, "hidden until hovered");
         }
     }
 

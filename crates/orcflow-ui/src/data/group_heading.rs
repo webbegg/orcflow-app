@@ -115,6 +115,24 @@ const EPOCH_FROM_MARCH_ZERO: i64 = 719_468;
 /// Days in 400 years, an era after which the calendar repeats.
 const DAYS_PER_ERA: i64 = 146_097;
 const YEARS_PER_ERA: i64 = 400;
+const DAYS_PER_YEAR: i64 = 365;
+/// A leap year every four, but not every hundred (unless every four hundred: the era).
+const LEAP_EVERY: i64 = 4;
+const CENTURY: i64 = 100;
+/// Days in four years, and in a century: the leap days they skip are what the era counts.
+const DAYS_PER_FOUR_YEARS: i64 = DAYS_PER_YEAR * LEAP_EVERY;
+const DAYS_PER_CENTURY: i64 = DAYS_PER_YEAR * CENTURY + CENTURY / LEAP_EVERY - 1;
+/// From March, the months' lengths repeat in runs of five months of 153 days (31, 30, 31, 30,
+/// 31); `MONTH_ROUND` rounds a day into its month within a run.
+const RUN_MONTHS: i64 = 5;
+const RUN_DAYS: i64 = 153;
+const MONTH_ROUND: i64 = 2;
+/// Months counted from March: March to December are 0 to 9, January and February 10 and 11.
+const MARCH: i64 = 3;
+const FROM_MARCH_TO_JANUARY: i64 = 10;
+const MONTHS_PER_YEAR: i64 = 12;
+/// January and February close a year counted from March, so they count to the next one.
+const FEBRUARY: u8 = 2;
 
 /// The (year, month, day) of the day numbered `day`: Howard Hinnant's `civil_from_days`,
 /// with years starting in March so the leap day falls last.
@@ -122,13 +140,13 @@ fn civil(day: i64) -> (i64, u8, u8) {
     let z = day + EPOCH_FROM_MARCH_ZERO;
     let era = z.div_euclid(DAYS_PER_ERA);
     let doe = z - era * DAYS_PER_ERA;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / (DAYS_PER_ERA - 1)) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
+    let yoe = (doe - doe / DAYS_PER_FOUR_YEARS + doe / DAYS_PER_CENTURY - doe / (DAYS_PER_ERA - 1)) / DAYS_PER_YEAR;
+    let doy = doe - (DAYS_PER_YEAR * yoe + yoe / LEAP_EVERY - yoe / CENTURY);
+    let mp = (RUN_MONTHS * doy + MONTH_ROUND) / RUN_DAYS;
     // Within 1..=31 and 1..=12, so the casts keep them.
-    let date = (doy - (153 * mp + 2) / 5 + 1) as u8;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 } as u8;
-    let year = yoe + era * YEARS_PER_ERA + i64::from(month <= 2);
+    let date = (doy - (RUN_DAYS * mp + MONTH_ROUND) / RUN_MONTHS + 1) as u8;
+    let month = if mp < FROM_MARCH_TO_JANUARY { mp + MARCH } else { mp + MARCH - MONTHS_PER_YEAR } as u8;
+    let year = yoe + era * YEARS_PER_ERA + i64::from(month <= FEBRUARY);
     (year, month, date)
 }
 

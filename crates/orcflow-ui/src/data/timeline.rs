@@ -21,7 +21,7 @@
 //! Keyed `<key>`; events `<key>-event-<i>` with `-dot-<i>`, `-rail-<i>` (under dot `i`),
 //! `-title-<i>`, `-time-<i>` and `-detail-<i>`.
 
-use rune::{El, TextStyle, col, el, row};
+use rune::{El, col, el, row};
 
 use crate::elements::status::{DOT, StatusDot};
 use crate::foundations::{SPACE, TextRole, Theme, Tone};
@@ -70,11 +70,7 @@ impl TimelineEvent {
 
     /// What assistive technology adds to the title: the time, then the detail.
     fn description(&self) -> Option<String> {
-        match (&self.time, &self.detail) {
-            (Some(t), Some(d)) => Some(format!("{t}, {d}")),
-            (Some(x), None) | (None, Some(x)) => Some(x.clone()),
-            (None, None) => None,
-        }
+        joined(self.time.as_deref(), self.detail.as_deref())
     }
 }
 
@@ -109,35 +105,35 @@ impl Timeline {
     }
 }
 
-/// A style's line height: its own, or the 1.25 × size the text falls back on.
-fn line_height(s: TextStyle) -> f32 {
-    if s.line_height > 0.0 { s.line_height } else { s.size * 1.25 }
+/// `a, b`, either alone, or nothing: an event's description from its parts.
+pub(super) fn joined(a: Option<&str>, b: Option<&str>) -> Option<String> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(format!("{a}, {b}")),
+        (Some(x), None) | (None, Some(x)) => Some(x.to_owned()),
+        (None, None) => None,
+    }
+}
+
+/// An event's first line: its wrapping `title`, and its tabular `time` at the end centred on
+/// the title's first line; keyed `title_key` and `time_key`, both hidden (the row is named).
+/// The timeline's and the activity feed's events share it.
+pub(super) fn event_head(t: Theme, title: &str, title_key: String, time: Option<&str>, time_key: String) -> El {
+    let head =
+        row().w_full().gap(TITLE_GAP).items_start().child(t.typeset(TextRole::Row, title).key(title_key).grow(1.0).min_w(0.0).wrap().a11y_hidden());
+    let Some(time) = time else { return head };
+    let meta = t.tabular(t.font(TextRole::Meta));
+    let top = (t.font(TextRole::Row).line_px() - meta.line_px()) / 2.0;
+    head.child(t.typeset(TextRole::Meta, time).key(time_key).font(meta).color(t.faint()).pt(top).a11y_hidden())
 }
 
 fn event_row(t: Theme, key: &str, i: usize, rail: bool, event: TimelineEvent) -> El {
     let part = |name: &str| format!("{key}-{name}-{i}");
-    let title_line = line_height(t.font(TextRole::Row));
-    let dot = StatusDot::new(event.tone).build(t).key(part("dot")).mt((title_line - DOT) / 2.0);
+    let dot = StatusDot::new(event.tone).build(t).key(part("dot")).mt((t.font(TextRole::Row).line_px() - DOT) / 2.0);
     let mut track = col().w(DOT).items_center().a11y_hidden().child(dot);
     if rail {
         track = track.child(el().key(part("rail")).w(t.hair).grow(1.0).mt(RAIL_INSET).mb(RAIL_INSET).fill(t.k.c.border_strong));
     }
-    let mut head = row()
-        .w_full()
-        .gap(TITLE_GAP)
-        .items_start()
-        .child(t.typeset(TextRole::Row, event.title.clone()).key(part("title")).grow(1.0).min_w(0.0).wrap().a11y_hidden());
-    if let Some(time) = &event.time {
-        let meta = t.tabular(t.font(TextRole::Meta));
-        head = head.child(
-            t.typeset(TextRole::Meta, time.clone())
-                .key(part("time"))
-                .font(meta)
-                .color(t.faint())
-                .pt((title_line - line_height(meta)) / 2.0)
-                .a11y_hidden(),
-        );
-    }
+    let head = event_head(t, &event.title, part("title"), event.time.as_deref(), part("time"));
     let mut body = col().grow(1.0).min_w(0.0).gap(DETAIL_GAP).child(head);
     if let Some(detail) = &event.detail {
         body = body.child(t.typeset(TextRole::Description, detail.clone()).key(part("detail")).wrap().a11y_hidden());
@@ -216,7 +212,7 @@ mod tests {
                     (info(&rt, &format!("tl-dot-{i}")), info(&rt, &format!("tl-rail-{i}")), info(&rt, &format!("tl-dot-{}", i + 1)));
                 assert_eq!((rail.rect[2], rail.fill), (t.hair, t.k.c.border_strong), "a hairline in the strong border");
                 assert_eq!(rail.rect[0] + rail.rect[2] / 2.0, dot.rect[0] + dot.rect[2] / 2.0, "down the dots' middle");
-                let dot_top = (line_height(t.font(TextRole::Row)) - DOT) / 2.0;
+                let dot_top = (t.font(TextRole::Row).line_px() - DOT) / 2.0;
                 assert_eq!(rail.rect[1], dot.rect[1] + dot.rect[3] + RAIL_INSET, "just under its dot");
                 assert_eq!(next.rect[1] - (rail.rect[1] + rail.rect[3]), RAIL_INSET + dot_top, "just over the next");
             }
@@ -233,7 +229,7 @@ mod tests {
         for t in both() {
             let rt = mount(t, three);
             let (dot, title, time, event) = (info(&rt, "tl-dot-1"), info(&rt, "tl-title-1"), info(&rt, "tl-time-1"), info(&rt, "tl-event-1"));
-            let line = line_height(t.font(TextRole::Row));
+            let line = t.font(TextRole::Row).line_px();
             assert_eq!(dot.rect[1] + DOT / 2.0, title.rect[1] + line / 2.0, "centred on the first line");
             assert_eq!(time.rect[0] + time.rect[2], event.rect[0] + event.rect[2], "the time is at the trailing edge");
             assert_eq!((title.text_color, time.text_color), (Some(t.text()), Some(t.faint())));

@@ -31,8 +31,8 @@ use crate::foundations::{RADIUS, SPACE, TextRole, Theme};
 const PAD_Y: f32 = SPACE.sm;
 /// Either side of a cell's text, so a rule has room on both sides.
 const CELL_PAD_X: f32 = SPACE.md;
-/// A value to its label.
-const CELL_GAP: f32 = 1.0;
+/// A value to its label, as in a tile.
+const CELL_GAP: f32 = SPACE.xxs;
 
 /// `StatStrip::new("stats").stat(Stat::new("Words", "48,902")).build(t)`.
 pub struct StatStrip {

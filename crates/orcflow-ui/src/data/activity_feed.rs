@@ -26,16 +26,15 @@
 
 use std::collections::BTreeMap;
 
-use rune::{El, Icon, TextStyle, col, row};
+use rune::{El, Icon, col, row};
 
 use super::group_heading::{GroupHeading, relative_day};
+use super::timeline::{event_head, joined};
 use crate::elements::icon_tile::{IconTile, TILE_SM};
 use crate::foundations::{SPACE, TextRole, Theme, Tone};
 
 /// An icon tile to the text.
 const ICON_GAP: f32 = SPACE.md;
-/// The title to its time.
-const TITLE_GAP: f32 = SPACE.sm;
 /// A title's line to the meta under it.
 const META_GAP: f32 = SPACE.xxs;
 /// Above and below a row's content.
@@ -83,11 +82,7 @@ impl ActivityEvent {
 
     /// What assistive technology adds to the title: the meta, then the time.
     fn description(&self) -> Option<String> {
-        match (&self.meta, &self.time) {
-            (Some(m), Some(t)) => Some(format!("{m}, {t}")),
-            (Some(x), None) | (None, Some(x)) => Some(x.clone()),
-            (None, None) => None,
-        }
+        joined(self.meta.as_deref(), self.time.as_deref())
     }
 }
 
@@ -134,30 +129,9 @@ impl ActivityFeed {
     }
 }
 
-/// A style's line height: its own, or the 1.25 × size the text falls back on.
-fn line_height(s: TextStyle) -> f32 {
-    if s.line_height > 0.0 { s.line_height } else { s.size * 1.25 }
-}
-
 fn event_row(t: Theme, key: &str, i: usize, event: ActivityEvent) -> El {
     let part = |name: &str| format!("{key}-{name}-{i}");
-    let title_line = line_height(t.font(TextRole::Row));
-    let mut head = row()
-        .w_full()
-        .gap(TITLE_GAP)
-        .items_start()
-        .child(t.typeset(TextRole::Row, event.title.clone()).key(part("title")).grow(1.0).min_w(0.0).wrap().a11y_hidden());
-    if let Some(time) = &event.time {
-        let meta = t.tabular(t.font(TextRole::Meta));
-        head = head.child(
-            t.typeset(TextRole::Meta, time.clone())
-                .key(part("time"))
-                .font(meta)
-                .color(t.faint())
-                .pt((title_line - line_height(meta)) / 2.0)
-                .a11y_hidden(),
-        );
-    }
+    let head = event_head(t, &event.title, part("title"), event.time.as_deref(), part("time"));
     let mut body = col().grow(1.0).min_w(0.0).gap(META_GAP).child(head);
     if let Some(meta) = &event.meta {
         body = body.child(t.typeset(TextRole::Description, meta.clone()).key(part("meta")).wrap().a11y_hidden());
