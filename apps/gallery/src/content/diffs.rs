@@ -98,7 +98,7 @@ fn headers(t: Theme) -> El {
 }
 
 fn live(s: &App, t: Theme) -> El {
-    let view = diff_view(t, |s: &App| &state(s).diff, |s: &mut App| &mut state_mut(s).diff).key("diffs-view");
+    let view = diff_view(t, "diffs-view", |s: &App| &state(s).diff, |s: &mut App| &mut state_mut(s).diff);
     row().key("diffs-live").w_full().child(card(t, "diffs-live-card", view.build(s, t.k).h(DIFF_H)))
 }
 
@@ -158,9 +158,9 @@ mod tests {
     #[test]
     fn gallery_diffs_view_draws_both_files_with_our_headers() {
         let rt = opened();
-        assert!(shown(&rt, "diff-file-0"), "the first file's header");
-        assert_eq!(lines(&rt, "diff-file-0-letter").as_deref(), Some("M"));
-        assert_eq!(lines(&rt, "diff-file-0-name").as_deref(), Some("main.rs"));
+        assert!(shown(&rt, "diffs-view-file-0"), "the first file's header");
+        assert_eq!(lines(&rt, "diffs-view-file-0-letter").as_deref(), Some("M"));
+        assert_eq!(lines(&rt, "diffs-view-file-0-name").as_deref(), Some("main.rs"));
         let diff = &rt.state.kernel.slots.get(&DIFFS).diff;
         assert_eq!(diff.files().len(), 2);
         assert_eq!((diff.files()[0].additions(), diff.files()[0].deletions()), (2, 1));
@@ -170,11 +170,11 @@ mod tests {
     fn gallery_diffs_a_header_press_folds_its_file() {
         let mut rt = opened();
         assert!(!rt.state.kernel.slots.get(&DIFFS).diff.collapsed(0));
-        click(&mut rt, "diff-file-0");
+        click(&mut rt, "diffs-view-file-0");
         settle(&mut rt);
         let diff = &rt.state.kernel.slots.get(&DIFFS).diff;
         assert!(diff.collapsed(0) && !diff.collapsed(1), "the first file folded, the second open");
-        click(&mut rt, "diff-file-0");
+        click(&mut rt, "diffs-view-file-0");
         assert!(!rt.state.kernel.slots.get(&DIFFS).diff.collapsed(0), "pressed again, it opens");
     }
 }

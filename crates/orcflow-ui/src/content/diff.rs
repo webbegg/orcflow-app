@@ -8,7 +8,7 @@
 //!     .expanded(open)                                        // folds the diff: arrow first
 //!     .on_press(|s: &mut App, _| s.fold())
 //!     .build(t);
-//! diff_view(t, |s: &App| &s.diff, |s: &mut App| &mut s.diff).build(s, t.k)
+//! diff_view(t, "review", |s: &App| &s.diff, |s: &mut App| &mut s.diff).build(s, t.k)
 //! ```
 //!
 //! # DiffStat
@@ -40,9 +40,8 @@
 //! status from the file's, its counts, an arrow that shows whether the file is folded, and a
 //! press that folds it (`DiffState::set_collapsed`). The kit follows the theme through
 //! `t.k`, so build it with `.build(s, t.k)`. It fills the height it is given and scrolls;
-//! headers are keyed `diff-file-<i>` by the file's index in the state (two diffs in one window
-//! would share them: key the second's headers by building [`DiffFileHeader`] yourself through
-//! `.file_header(..)`).
+//! headers are keyed `<key>-file-<i>` by the view's key and the file's index in the state, so
+//! two diffs in one window keep theirs apart.
 //!
 //! ## Building the state
 //!
@@ -84,8 +83,8 @@ const GAP: f32 = SPACE.sm;
 const STAT_GAP: f32 = SPACE.sm;
 /// The true minus the removed count starts with.
 const MINUS: char = '\u{2212}';
-/// The key prefix of the headers [`diff_view`] draws.
-const FILE_KEY: &str = "diff-file";
+/// What follows the view's key in the keys of the headers [`diff_view`] draws.
+const FILE_KEY: &str = "file";
 
 /// What happened to a file: the letter, the word and the tone it is shown in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -270,11 +269,13 @@ impl DiffFileHeader {
 type Get<S> = Rc<dyn Fn(&S) -> &DiffState>;
 type GetMut<S> = Rc<dyn Fn(&mut S) -> &mut DiffState>;
 
-/// rune-kit's [`DiffView`] over the [`DiffState`] `get` finds, each file's header drawn by
-/// [`DiffFileHeader`] (see the module). The caller sets what is its own (`.key(..)`,
-/// `.on_select(..)`, `.annotation(..)`, `.scroll_bar(true)`) and builds with `.build(s, t.k)`.
+/// rune-kit's [`DiffView`] keyed `key` over the [`DiffState`] `get` finds, each file's header
+/// drawn by [`DiffFileHeader`] keyed `<key>-file-<i>` (see the module). The caller sets what is
+/// its own (`.on_select(..)`, `.annotation(..)`, `.scroll_bar(true)`) and builds with
+/// `.build(s, t.k)`.
 pub fn diff_view<S: 'static>(
     t: Theme,
+    key: impl Into<String>,
     get: impl Fn(&S) -> &DiffState + 'static,
     get_mut: impl Fn(&mut S) -> &mut DiffState + 'static,
 ) -> DiffView<S> {
@@ -282,11 +283,13 @@ pub fn diff_view<S: 'static>(
     let (p, k, hair, density) = (*t.p, t.k, t.hair, t.density);
     let (get, get_mut): (Get<S>, GetMut<S>) = (Rc::new(get), Rc::new(get_mut));
     let (read, write, fold) = (get.clone(), get_mut.clone(), get_mut.clone());
-    DiffView::new(move |s| read(s), move |s| write(s)).file_header(move |s: &S, file, collapsed| {
+    let key: String = key.into();
+    let heads = key.clone();
+    DiffView::new(move |s| read(s), move |s| write(s)).key(key).file_header(move |s: &S, file, collapsed| {
         let t = Theme { p: &p, k, hair, density };
         let Some(diff) = get(s).files().get(file) else { return el() };
         let fold = fold.clone();
-        DiffFileHeader::new(format!("{FILE_KEY}-{file}"), diff.path(), FileStatus::from_kit(diff.status))
+        DiffFileHeader::new(format!("{heads}-{FILE_KEY}-{file}"), diff.path(), FileStatus::from_kit(diff.status))
             .lines(diff.additions(), diff.deletions())
             .expanded(!collapsed)
             .on_press(move |s: &mut S, _| {
@@ -471,7 +474,25 @@ mod tests {
     }
 
     fn demo_view(s: &Demo, _: &mut Cx<Demo>) -> El {
-        col().size(ROOM.0, ROOM.1).child(diff_view(s.t, |s: &Demo| &s.diff, |s: &mut Demo| &mut s.diff).build(s, s.t.k).h(ROOM.1))
+        col().size(ROOM.0, ROOM.1).child(diff_view(s.t, "diff", |s: &Demo| &s.diff, |s: &mut Demo| &mut s.diff).build(s, s.t.k).h(ROOM.1))
+    }
+
+    /// Two views of one diff side by side, as a window showing two diffs would.
+    fn twin_view(s: &Demo, _: &mut Cx<Demo>) -> El {
+        let view = |key: &str| diff_view(s.t, key, |s: &Demo| &s.diff, |s: &mut Demo| &mut s.diff).build(s, s.t.k).w(ROOM.0 / 2.0).h(ROOM.1);
+        row().size(ROOM.0, ROOM.1).child(view("left")).child(view("right"))
+    }
+
+    #[test]
+    fn content_diff_view_two_in_a_window_key_their_headers_apart() {
+        let t = both()[0];
+        let files = vec![FileDiff::from_texts("a.rs", "a\n", "b\n")];
+        let mut rt = Runtime::new(Demo { t, diff: DiffState::new(files) }, twin_view, ROOM, Env::new(t.dark(), 2.0));
+        rt.frame(0.0);
+        rt.frame(1.0 / 60.0);
+        for key in ["left", "right"] {
+            assert_eq!(rt.elements().iter().filter(|e| e.key.as_deref() == Some(&format!("{key}-file-0"))).count(), 1, "{key}'s header, once");
+        }
     }
 
     fn demo(t: Theme<'static>) -> Runtime<Demo> {

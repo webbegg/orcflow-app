@@ -129,6 +129,23 @@ pub struct BoundLightbox<S> {
 }
 
 /// Where a step of `delta` from `index` of `total` lands, or `None` at an end.
+/// What a bare arrow `key` steps by: Right goes on and Left back, mirrored under right-to-left
+/// text; `None` for any other key.
+fn arrow_step(key: &Key, rtl: bool) -> Option<i32> {
+    let delta = match key {
+        Key::Left => -1,
+        Key::Right => 1,
+        _ => return None,
+    };
+    Some(if rtl { -delta } else { delta })
+}
+
+/// The previous and next buttons' glyphs, and whether each sits at the right edge: previous
+/// points and sits left, next right, mirrored under right-to-left text.
+fn nav_sides(rtl: bool) -> [(&'static rune::Icon, bool); 2] {
+    if rtl { [(&icons::CHEVRON_RIGHT, true), (&icons::CHEVRON_LEFT, false)] } else { [(&icons::CHEVRON_LEFT, false), (&icons::CHEVRON_RIGHT, true)] }
+}
+
 fn stepped(index: usize, total: usize, delta: i32) -> Option<usize> {
     let to = if delta < 0 { index.checked_sub(1)? } else { index + 1 };
     (to < total).then_some(to)
@@ -233,13 +250,9 @@ impl<S: 'static> BoundLightbox<S> {
                 if m.cmd || m.ctrl || m.alt || m.logo {
                     return false;
                 }
-                let delta = match ev.key {
-                    Key::Left => -1,
-                    Key::Right => 1,
-                    _ => return false,
-                };
+                let Some(delta) = arrow_step(&ev.key, rtl) else { return false };
                 // The lightbox takes every bare arrow, so none moves the page's focus behind it.
-                if let Some(to) = stepped(index, total, if rtl { -delta } else { delta }) {
+                if let Some(to) = stepped(index, total, delta) {
                     go(s, to);
                 }
                 true
@@ -249,22 +262,9 @@ impl<S: 'static> BoundLightbox<S> {
         }
         let mut root = preview.build(zoom, t.k, k.window, k.reduced_motion).role("dialog").label(k.alt.clone());
         if total > 1 {
-            let previous = self.nav(
-                t,
-                "previous",
-                if rtl { &icons::CHEVRON_RIGHT } else { &icons::CHEVRON_LEFT },
-                orcflow_i18n::t!("content.image.previous"),
-                stepped(index, total, -1),
-                rtl,
-            );
-            let next = self.nav(
-                t,
-                "next",
-                if rtl { &icons::CHEVRON_LEFT } else { &icons::CHEVRON_RIGHT },
-                orcflow_i18n::t!("content.image.next"),
-                stepped(index, total, 1),
-                !rtl,
-            );
+            let [(back, back_end), (on, on_end)] = nav_sides(rtl);
+            let previous = self.nav(t, "previous", back, orcflow_i18n::t!("content.image.previous"), stepped(index, total, -1), back_end);
+            let next = self.nav(t, "next", on, orcflow_i18n::t!("content.image.next"), stepped(index, total, 1), on_end);
             root = root.child(previous).child(next).child(self.counter(t));
         }
         layer.push(scrim);
@@ -395,6 +395,19 @@ mod tests {
         assert!(!info(&last, "lb-next").focusable, "nothing after the last");
         click(&mut last, "lb-next");
         assert!(last.state.log.is_empty());
+    }
+
+    #[test]
+    fn content_lightbox_arrows_and_buttons_mirror_under_right_to_left_text() {
+        assert_eq!((arrow_step(&Key::Right, false), arrow_step(&Key::Left, false)), (Some(1), Some(-1)), "left to right: Right goes on");
+        assert_eq!((arrow_step(&Key::Right, true), arrow_step(&Key::Left, true)), (Some(-1), Some(1)), "right to left: Left goes on");
+        assert_eq!(arrow_step(&Key::Up, false), None, "only Left and Right step");
+        let [ltr_previous, ltr_next] = nav_sides(false);
+        assert!(std::ptr::eq(ltr_previous.0, &icons::CHEVRON_LEFT) && !ltr_previous.1, "previous at the left, pointing left");
+        assert!(std::ptr::eq(ltr_next.0, &icons::CHEVRON_RIGHT) && ltr_next.1, "next at the right, pointing right");
+        let [rtl_previous, rtl_next] = nav_sides(true);
+        assert!(std::ptr::eq(rtl_previous.0, &icons::CHEVRON_RIGHT) && rtl_previous.1, "previous at the right, pointing right");
+        assert!(std::ptr::eq(rtl_next.0, &icons::CHEVRON_LEFT) && !rtl_next.1, "next at the left, pointing left");
     }
 
     #[test]

@@ -26,7 +26,8 @@
 //! - **Line numbers**: `.line_numbers(true)` puts a faint tabular number before each line; they
 //!   are not selected or copied, and a wrapped line keeps its number on its first row. A final
 //!   newline ends the last line and does not make another.
-//! - **Accessibility**: the whole is a `group` named by its language, or "Code" without one;
+//! - **Accessibility**: the whole is a `group` named by its language, or `content.code.name`
+//!   ("Code") without one;
 //!   the code is a `code` element reading as the text; the Wrap button is a `button` named "Wrap
 //!   lines" that reads as pressed while the block wraps; Copy reads "Copy" or "Copied".
 //!
@@ -43,8 +44,6 @@ use crate::focus::FocusExt;
 use crate::foundations::{RADIUS, SPACE, TextRole, Theme, motion};
 use crate::icons;
 
-/// What the group is named without a language.
-pub const DEFAULT_NAME: &str = "Code";
 /// The code's inset from the card's sides and bottom.
 const PAD: f32 = SPACE.md;
 /// The bar's inset: its buttons ([`RADIUS`]`.sm`) sit [`SPACE`]`.xs` in from the card's `lg`
@@ -120,7 +119,7 @@ impl CodeBlock {
     }
 
     pub fn build(self, t: Theme) -> El {
-        let name = self.language.clone().unwrap_or_else(|| DEFAULT_NAME.to_owned());
+        let name = self.language.clone().unwrap_or_else(|| orcflow_i18n::t!("content.code.name").to_owned());
         let spans = highlight(t, self.language.as_deref(), &self.code);
         let shown = self.code.strip_suffix('\n').unwrap_or(&self.code);
         let code = if self.line_numbers { numbered(t, &self.key, shown, &spans, self.wrap) } else { plain(t, &self.key, shown, spans, self.wrap) };
@@ -292,6 +291,30 @@ mod tests {
         rt.elements().iter().any(|e| e.key.as_deref() == Some(key))
     }
 
+    /// The plain path hands the highlighter's spans over unclipped: they must stop before the
+    /// last newline, which the block does not show, even when a token is left open there.
+    #[test]
+    fn content_code_block_spans_stop_at_the_shown_text() {
+        for src in ["let s = \"open\n", "/* open\n", "// note\n", "x = \"a\n\n", RUST] {
+            let shown = src.strip_suffix('\n').unwrap_or(src).len();
+            for t in both() {
+                assert!(highlight(t, Some("rust"), src).iter().all(|s| s.end as usize <= shown), "{src:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn content_code_block_copy_puts_the_code_on_the_clipboard() {
+        for (view, code) in [(rust as fn(Theme<'static>) -> El, RUST), (unnamed, "ls -la")] {
+            let mut rt = mount(both()[0], view);
+            let board = rune::clipboard::memory();
+            rt.use_clipboard(&board);
+            click(&mut rt, "cb-copy");
+            rt.frame(0.0);
+            assert_eq!(board.text().as_deref().map(String::as_str), Some(code), "with and without an on_copy");
+        }
+    }
+
     #[test]
     fn content_code_block_is_a_group_named_by_its_language_or_code() {
         for t in both() {
@@ -301,7 +324,7 @@ mod tests {
             assert_eq!(info(&rt, "cb-lang").text.as_deref(), Some("rust"));
             let rt = mount(t, unnamed);
             let g = a11y(&rt, "cb").unwrap_or_default();
-            assert_eq!(g["name"].as_str(), Some(DEFAULT_NAME), "{g}");
+            assert_eq!(g["name"].as_str(), Some("Code"), "{g}");
             assert!(!has(&rt, "cb-lang") && has(&rt, "cb-spacer"));
         }
     }

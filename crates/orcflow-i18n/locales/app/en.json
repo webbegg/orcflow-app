@@ -2,6 +2,7 @@
   "common.dismiss": "Dismiss",
   "content.code.copied": "Copied",
   "content.code.copy": "Copy",
+  "content.code.name": "Code",
   "content.code.wrap": "Wrap lines",
   "content.diff.added": "Added",
   "content.diff.deleted": "Deleted",
