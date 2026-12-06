@@ -30,8 +30,9 @@
 //!
 //! Keyed `<key>`; a day `<key>-day-<n>` (n the day number) with `-heading-<n>`; an entry
 //! `<key>-entry-<id>` with `-icon`, `-title`, `-detail` and `-action` after it
-//! (`<key>-entry-<id>-action`), so no id the app picks can take a day's key. Ids are the app's;
-//! an id given twice keeps its first entry.
+//! (`<key>-entry-<id>-action`), so no id the app picks can take a day's or a heading's key. Ids
+//! are the app's; an id given twice keeps its first entry. As with every keyed part, an id that
+//! ends in a part's name (`a-action` beside `a`) can meet another entry's part: keep ids plain.
 
 use std::collections::BTreeMap;
 

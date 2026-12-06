@@ -21,7 +21,8 @@
 //!   `status` once asked). Icons and texts are hidden.
 //!
 //! Keyed `<key>`; rows `<key>-row-<id>` with their control `<key>-row-<id>-control`, so no id
-//! takes the card's keys: `<key>-list`, its rules `<key>-rule-<i>`.
+//! takes the card's keys: `<key>-list`, its rules `<key>-rule-<i>`. An id given twice keeps its
+//! first row; as with every keyed part, an id ending `-control` can meet another row's control.
 
 use std::rc::Rc;
 
@@ -136,14 +137,16 @@ impl PermissionStep {
         self
     }
 
+    /// The next row, unless one with its id is already in.
     pub fn row(mut self, row: PermissionRow) -> Self {
-        self.rows.push(row);
+        if self.rows.iter().all(|r| r.id != row.id) {
+            self.rows.push(row);
+        }
         self
     }
 
-    pub fn rows(mut self, rows: impl IntoIterator<Item = PermissionRow>) -> Self {
-        self.rows.extend(rows);
-        self
+    pub fn rows(self, rows: impl IntoIterator<Item = PermissionRow>) -> Self {
+        rows.into_iter().fold(self, Self::row)
     }
 
     /// What pressing a row's control runs, given the row's `id`.
@@ -268,6 +271,19 @@ mod tests {
             assert_eq!(rt.elements().iter().filter(|e| e.key.as_deref() == Some(key)).count(), 1, "{key} once");
         }
         assert_eq!(info(&rt, "perms-list").role, "list");
+    }
+
+    #[test]
+    fn blocks_permission_step_a_repeated_row_id_keeps_its_first_row() {
+        fn twice(t: Theme<'static>) -> El {
+            PermissionStep::new("perms", "Allow")
+                .row(PermissionRow::new("mic", &icons::WAVEFORM, "First", "a", Permission::Allow))
+                .rows([PermissionRow::new("mic", &icons::WAVEFORM, "Second", "b", Permission::Allowed)])
+                .build(t)
+        }
+        let rt = mount(both()[0], twice);
+        assert_eq!(rt.elements().iter().filter(|e| e.key.as_deref() == Some("perms-row-mic")).count(), 1);
+        assert_eq!(info(&rt, "perms-row-mic").label.as_deref(), Some("First"));
     }
 
     #[test]
