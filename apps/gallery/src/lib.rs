@@ -19,7 +19,7 @@ mod navigation;
 mod overlay;
 mod page;
 
-use orcflow_shell::{AppDef, Config, Scene, View, views};
+use orcflow_shell::{AppDef, Config, Scene, View, ViewGroup, views};
 
 /// Gallery.
 pub static DEF: AppDef = AppDef {
@@ -36,39 +36,50 @@ pub static DEF: AppDef = AppDef {
     tray_text: None,
 };
 
-/// One view per page, in the order the sidebar lists them; the first is open at launch.
+/// The library's sections, as the sidebar groups its pages (`docs/ui-library.md`).
+static FOUNDATIONS: ViewGroup = ViewGroup { id: "foundations", title: || "Foundations" };
+static ELEMENTS: ViewGroup = ViewGroup { id: "elements", title: || "Elements" };
+static FORMS: ViewGroup = ViewGroup { id: "forms", title: || "Forms" };
+static FEEDBACK: ViewGroup = ViewGroup { id: "feedback", title: || "Feedback" };
+static OVERLAY: ViewGroup = ViewGroup { id: "overlay", title: || "Overlay" };
+static LAYOUT: ViewGroup = ViewGroup { id: "layout", title: || "Layout" };
+static NAVIGATION: ViewGroup = ViewGroup { id: "navigation", title: || "Navigation" };
+static DATA: ViewGroup = ViewGroup { id: "data", title: || "Data" };
+
+/// One view per page, in the order the sidebar lists them under their sections; the first is
+/// open at launch.
 pub const VIEWS: &[View] = &[
-    View { id: "colors", title: || "Colours", render: foundations::colors },
-    View { id: "type", title: || "Typography", render: foundations::typography },
-    View { id: "space", title: || "Spacing & radius", render: foundations::space },
-    View { id: "elevation", title: || "Elevation", render: foundations::elevation },
-    View { id: "motion", title: || "Motion", render: foundations::motion },
-    View { id: "buttons", title: || "Buttons & links", render: elements::buttons::page_view },
-    View { id: "status", title: || "Tags & status", render: elements::status::page_view },
-    View { id: "keys", title: || "Keys", render: elements::keys::page_view },
-    View { id: "identity", title: || "Avatars & chips", render: elements::identity::page_view },
-    View { id: "inputs", title: || "Inputs", render: forms::inputs::page_view },
-    View { id: "choices", title: || "Choices", render: forms::choices::page_view },
-    View { id: "pickers", title: || "Pickers", render: forms::pickers::page_view },
-    View { id: "values", title: || "Search & values", render: forms::values::page_view },
-    View { id: "settings", title: || "Settings rows", render: forms::settings::page_view },
-    View { id: "cards", title: || "Cards & drops", render: forms::cards::page_view },
-    View { id: "notices", title: || "Alerts & empty states", render: feedback::notices::page_view },
-    View { id: "progress", title: || "Progress & loading", render: feedback::progress::page_view },
-    View { id: "toasts", title: || "Toasts & states", render: feedback::toasts::page_view },
-    View { id: "dialogs", title: || "Dialogs & confirms", render: overlay::dialogs::page_view },
-    View { id: "menus", title: || "Menus & popovers", render: overlay::menus::page_view },
-    View { id: "command-palette", title: || "Command palette", render: overlay::palette::page_view },
-    View { id: "pages", title: || "Pages & sections", render: layout::pages::page_view },
-    View { id: "panes", title: || "Panes & docks", render: layout::panes::page_view },
-    View { id: "details", title: || "Lists & details", render: layout::details::page_view },
-    View { id: "tabs", title: || "Tabs & crumbs", render: navigation::tabs::page_view },
-    View { id: "sidebar-nav", title: || "Sidebar nav", render: navigation::sidebar::page_view },
-    View { id: "search-keys", title: || "Search & keys", render: navigation::search::page_view },
-    View { id: "steps", title: || "Steps & pages", render: navigation::steps::page_view },
-    View { id: "lists", title: || "Lists", render: data::lists::page_view },
-    View { id: "records", title: || "Records", render: data::records::page_view },
-    View { id: "tables", title: || "Tables & trees", render: data::tables::page_view },
+    View { id: "colors", title: || "Colours", render: foundations::colors, group: Some(&FOUNDATIONS) },
+    View { id: "type", title: || "Typography", render: foundations::typography, group: Some(&FOUNDATIONS) },
+    View { id: "space", title: || "Spacing & radius", render: foundations::space, group: Some(&FOUNDATIONS) },
+    View { id: "elevation", title: || "Elevation", render: foundations::elevation, group: Some(&FOUNDATIONS) },
+    View { id: "motion", title: || "Motion", render: foundations::motion, group: Some(&FOUNDATIONS) },
+    View { id: "buttons", title: || "Buttons & links", render: elements::buttons::page_view, group: Some(&ELEMENTS) },
+    View { id: "status", title: || "Tags & status", render: elements::status::page_view, group: Some(&ELEMENTS) },
+    View { id: "keys", title: || "Keys", render: elements::keys::page_view, group: Some(&ELEMENTS) },
+    View { id: "identity", title: || "Avatars & chips", render: elements::identity::page_view, group: Some(&ELEMENTS) },
+    View { id: "inputs", title: || "Inputs", render: forms::inputs::page_view, group: Some(&FORMS) },
+    View { id: "choices", title: || "Choices", render: forms::choices::page_view, group: Some(&FORMS) },
+    View { id: "pickers", title: || "Pickers", render: forms::pickers::page_view, group: Some(&FORMS) },
+    View { id: "values", title: || "Search & values", render: forms::values::page_view, group: Some(&FORMS) },
+    View { id: "settings", title: || "Settings rows", render: forms::settings::page_view, group: Some(&FORMS) },
+    View { id: "cards", title: || "Cards & drops", render: forms::cards::page_view, group: Some(&FORMS) },
+    View { id: "notices", title: || "Alerts & empty states", render: feedback::notices::page_view, group: Some(&FEEDBACK) },
+    View { id: "progress", title: || "Progress & loading", render: feedback::progress::page_view, group: Some(&FEEDBACK) },
+    View { id: "toasts", title: || "Toasts & states", render: feedback::toasts::page_view, group: Some(&FEEDBACK) },
+    View { id: "dialogs", title: || "Dialogs & confirms", render: overlay::dialogs::page_view, group: Some(&OVERLAY) },
+    View { id: "menus", title: || "Menus & popovers", render: overlay::menus::page_view, group: Some(&OVERLAY) },
+    View { id: "command-palette", title: || "Command palette", render: overlay::palette::page_view, group: Some(&OVERLAY) },
+    View { id: "pages", title: || "Pages & sections", render: layout::pages::page_view, group: Some(&LAYOUT) },
+    View { id: "panes", title: || "Panes & docks", render: layout::panes::page_view, group: Some(&LAYOUT) },
+    View { id: "details", title: || "Lists & details", render: layout::details::page_view, group: Some(&LAYOUT) },
+    View { id: "tabs", title: || "Tabs & crumbs", render: navigation::tabs::page_view, group: Some(&NAVIGATION) },
+    View { id: "sidebar-nav", title: || "Sidebar nav", render: navigation::sidebar::page_view, group: Some(&NAVIGATION) },
+    View { id: "search-keys", title: || "Search & keys", render: navigation::search::page_view, group: Some(&NAVIGATION) },
+    View { id: "steps", title: || "Steps & pages", render: navigation::steps::page_view, group: Some(&NAVIGATION) },
+    View { id: "lists", title: || "Lists", render: data::lists::page_view, group: Some(&DATA) },
+    View { id: "records", title: || "Records", render: data::records::page_view, group: Some(&DATA) },
+    View { id: "tables", title: || "Tables & trees", render: data::tables::page_view, group: Some(&DATA) },
 ];
 
 /// A scene per page but the first, which the start draws.

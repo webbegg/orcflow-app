@@ -155,9 +155,19 @@ impl AppDef {
             );
         }
         let mut views = Vec::new();
+        // The groups met so far, and the group of the view before.
+        let (mut groups, mut before): (Vec<&str>, Option<&str>) = (Vec::new(), None);
         for v in self.views {
             assert!(!views.contains(&v.id), "view id {:?} is taken: give {}'s view another", v.id, self.name());
             views.push(v.id);
+            let group = v.group.map(|g| g.id);
+            if let Some(id) = group
+                && before != group
+            {
+                assert!(!groups.contains(&id), "view group {id:?} is split: list {}'s views in it one after another", self.name());
+                groups.push(id);
+            }
+            before = group;
         }
         let mut pages: Vec<&str> = crate::settings::Page::ALL.iter().map(|p| p.id()).collect();
         for p in self.settings_pages {
@@ -176,4 +186,17 @@ pub struct View {
     pub title: fn() -> &'static str,
     /// Draws it; open selects' lists go into the last argument, as settings pages do.
     pub render: fn(&App, &Pal, &mut Cx<App>, &mut Vec<El>) -> El,
+    /// The group the sidebar lists it under, or `None` for no heading. A group's views come
+    /// one after another in [`AppDef::views`] ([`AppDef::check`] says so when they don't).
+    pub group: Option<&'static ViewGroup>,
+}
+
+/// A heading the sidebar gathers views under, which folds them away: the views that name it
+/// in [`View::group`]. Its sidebar section is keyed `sidebar-group-<id>`, its heading's button
+/// `sidebar-group-<id>-toggle`. Folded or open is the window's, not saved; opening a view in a
+/// folded group opens the group.
+pub struct ViewGroup {
+    pub id: &'static str,
+    /// Its heading in the sidebar.
+    pub title: fn() -> &'static str,
 }

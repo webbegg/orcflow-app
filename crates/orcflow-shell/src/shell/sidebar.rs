@@ -64,7 +64,9 @@ pub fn sidebar(s: &App, p: &Pal) -> El {
 }
 
 /// The app's main views, one row each (`sidebar-view-<id>`), the open one selected and scrolled
-/// into sight however it was opened; a row opens its view. None without views.
+/// into sight however it was opened; a row opens its view. A run of views in a group sits
+/// under the group's folding heading (`sidebar-group-<id>`); the views before the first group
+/// are the section `sidebar-views`, any between groups `sidebar-views-<n>`. None without views.
 fn views(s: &App, p: &Pal) -> Option<El> {
     let views = s.def.views;
     if views.is_empty() {
@@ -77,8 +79,27 @@ fn views(s: &App, p: &Pal) -> Option<El> {
             .selected(open == Some(id) && !crate::windows::over_panel(s))
             .on_select(move |s: &mut App, _: &mut Tx| crate::views::open(s, id))
     };
-    let list = NavSection::new("sidebar-views").items(views.iter().map(row_of));
-    Some(SidebarNav::new("sidebar-nav").section(list).reveal(true).build(Theme::new(p, 1.0)))
+    let mut nav = SidebarNav::new("sidebar-nav");
+    let mut plain = 0;
+    for run in views.chunk_by(|a, b| a.group.map(|g| g.id) == b.group.map(|g| g.id)) {
+        let rows = run.iter().map(row_of);
+        let section = match run.first().and_then(|v| v.group) {
+            Some(group) => {
+                let id = group.id;
+                NavSection::new(format!("sidebar-group-{id}"))
+                    .heading((group.title)())
+                    .collapsible(!s.sidebar_folded.contains(&id), move |s: &mut App, _: &mut Tx| crate::views::toggle_group(s, id))
+                    .items(rows)
+            }
+            None => {
+                plain += 1;
+                let key = if plain == 1 { "sidebar-views".to_owned() } else { format!("sidebar-views-{plain}") };
+                NavSection::new(key).items(rows)
+            }
+        };
+        nav = nav.section(section);
+    }
+    Some(nav.reveal(true).build(Theme::new(p, 1.0)))
 }
 
 /// The 8 pt draggable edge right of the sidebar, invisible at rest, below the titlebar row; a

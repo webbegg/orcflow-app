@@ -20,7 +20,7 @@ fn den(_: &App, _: &Pal, _: &mut Cx<App>, _: &mut Vec<El>) -> El {
 
 /// Quokka with a den view, and its settings in a window labelled `prefs`.
 static TWO: AppDef = AppDef {
-    views: &[View { id: "den", title: || "Den", render: den }],
+    views: &[View { id: "den", title: || "Den", render: den, group: None }],
     config: Config::new(
         r#"{"format": 1, "id": "quokka-two", "name": "Quokka", "windows": [
             {"label": "main", "layout": "shell", "title": "Quokka", "width": 1280, "height": 800},
@@ -31,7 +31,7 @@ static TWO: AppDef = AppDef {
 
 /// Quokka with a settings window whose title is far wider than the window.
 static LONG: AppDef = AppDef {
-    views: &[View { id: "den", title: || "Den", render: den }],
+    views: &[View { id: "den", title: || "Den", render: den, group: None }],
     config: Config::new(
         r#"{"format": 1, "id": "quokka-long", "name": "Quokka", "windows": [
             {"label": "main", "layout": "shell", "title": "Quokka", "width": 1280, "height": 800},

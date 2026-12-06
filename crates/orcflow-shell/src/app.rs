@@ -50,6 +50,8 @@ pub struct App {
     pub view: Tracked<Option<&'static str>>,
     pub sidebar_open: Tracked<bool>,
     pub sidebar_w: Tracked<f32>,
+    /// The view groups folded in the sidebar, by id ([`crate::ViewGroup`]); none at launch.
+    pub sidebar_folded: Tracked<Vec<&'static str>>,
     /// The sidebar edge's drag gesture; not drawn, so not tracked.
     pub sidebar_drag: Resize,
     /// Seconds since start on the app's clock, as the last poll saw them ([`crate::tick`]).
@@ -108,6 +110,7 @@ impl App {
             view: def.views.first().map(|v| v.id).into(),
             sidebar_open: true.into(),
             sidebar_w: SIDEBAR_W.into(),
+            sidebar_folded: Vec::new().into(),
             sidebar_drag: Resize::Idle,
             clock: 0.0,
             plugins: crate::plugins::Plugins::new(def, Vec::new(), None),

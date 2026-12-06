@@ -28,7 +28,8 @@ fn greeting(_: &App, p: &Pal, _: &mut Cx<App>, _: &mut Vec<El>) -> El {
     rune::memo("greeting", 0, || text(format!("speaking {}", LOCALE.lock().unwrap())).key("greeting").color(p.text))
 }
 
-static LOCALED: AppDef = AppDef { views: &[View { id: "greeting", title: || "Greeting", render: greeting }], set_locale: Some(set_locale), ..BASE };
+static LOCALED: AppDef =
+    AppDef { views: &[View { id: "greeting", title: || "Greeting", render: greeting, group: None }], set_locale: Some(set_locale), ..BASE };
 
 #[test]
 fn the_language_setting_reaches_the_apps_catalog_and_redraws_its_text() {
