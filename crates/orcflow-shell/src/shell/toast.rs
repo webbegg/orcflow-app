@@ -21,7 +21,7 @@ use orcflow_ui::foundations::{SPACE, Theme, Tone};
 use orcflow_ui::palette::pal;
 use rune::{Cx, El, Tx, col};
 
-use crate::App;
+use crate::{App, AppDef};
 
 pub const ID: &str = "toasts";
 /// How long a toast stays by default.
@@ -84,6 +84,8 @@ pub struct Notice {
     pub title: String,
     pub body: String,
     pub action: Option<Action>,
+    /// The id of the plugin that asked for it; none for the app's own.
+    pub plugin: Option<String>,
 }
 
 impl Notice {
@@ -106,6 +108,14 @@ impl Notice {
     #[must_use]
     pub fn action(mut self, label: impl Into<String>, command: impl Into<String>) -> Self {
         self.action = Some(Action { label: label.into(), command: command.into(), plugins_only: false });
+        self
+    }
+
+    /// Asked for by plugin `id`: the system's notification says whose it is
+    /// ([`system_notification`]).
+    #[must_use]
+    pub fn plugin(mut self, id: impl Into<String>) -> Self {
+        self.plugin = Some(id.into());
         self
     }
 
@@ -173,9 +183,35 @@ pub fn route(open_windows: usize, headless: bool) -> Route {
 
 /// The system notification for toast `id` of app `app_id` in run `run` ([`run_token`]): an id of
 /// its own, so neither a later toast nor a later run's (toast ids start over) replaces it, its
-/// title and its body.
-pub fn system_notification(app_id: &str, run: &str, id: u64, n: &Notice) -> rune_notify::Notification {
-    rune_notify::Notification::new(format!("{app_id}-{run}-{id}"), n.title.clone()).body(n.body.clone())
+/// title and its body. A plugin's says whose it is, `<plugin>: <title>`, by the plugin's
+/// `name` (its id when none is known): the system shows it as the app's.
+pub fn system_notification(app_id: &str, run: &str, id: u64, n: &Notice, plugin_name: Option<&str>) -> rune_notify::Notification {
+    let title = match plugin_name.or(n.plugin.as_deref()) {
+        Some(from) => format!("{from}: {}", n.title),
+        None => n.title.clone(),
+    };
+    rune_notify::Notification::new(format!("{app_id}-{run}-{id}"), title).body(n.body.clone())
+}
+
+/// How long a plugin's label on a system notification may be, in characters.
+pub const PLUGIN_LABEL_MAX: usize = 32;
+
+/// What a plugin's post is labelled with: its manifest `name` on one line, cut to
+/// [`PLUGIN_LABEL_MAX`], or its `id` when the name is empty or would pass for the app's own
+/// (`app_name`, or one starting with it).
+pub fn plugin_label(app_name: &str, id: &str, name: &str) -> String {
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    let passes = name.to_lowercase().starts_with(&app_name.trim().to_lowercase());
+    let label = if name.is_empty() || passes { id.to_owned() } else { name };
+    if label.chars().count() <= PLUGIN_LABEL_MAX {
+        return label;
+    }
+    label.chars().take(PLUGIN_LABEL_MAX - 1).chain(std::iter::once('…')).collect()
+}
+
+/// Who the app's notifications come from: its id and name (Linux shows the name as the sender).
+pub fn identity(def: &AppDef) -> rune_notify::Identity {
+    rune_notify::Identity::new(def.id(), def.name())
 }
 
 /// This run's part of a notification's id: when it started, in milliseconds, in hex.
@@ -198,9 +234,68 @@ pub fn post_queue() -> (Posts, std::sync::mpsc::Receiver<rune_notify::Notificati
     std::sync::mpsc::sync_channel(POST_QUEUE)
 }
 
-/// Queues `n` on `posts`; false when the queue is full (or its thread is gone).
-pub fn enqueue(posts: &Posts, n: rune_notify::Notification) -> bool {
-    posts.try_send(n).is_ok()
+/// What became of a post handed to the queue.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Queued {
+    Taken,
+    /// Dropped: [`POST_QUEUE`] posts already wait.
+    Full,
+    /// Dropped: the notifications thread is gone.
+    Gone,
+}
+
+/// Queues `n` on `posts`.
+pub fn enqueue(posts: &Posts, n: rune_notify::Notification) -> Queued {
+    match posts.try_send(n) {
+        Ok(()) => Queued::Taken,
+        Err(std::sync::mpsc::TrySendError::Full(_)) => Queued::Full,
+        Err(std::sync::mpsc::TrySendError::Disconnected(_)) => Queued::Gone,
+    }
+}
+
+/// The causes of dropped posts already logged: each is said once, as a burst would say it for
+/// every toast.
+#[derive(Debug, Default)]
+pub struct Drops {
+    full: bool,
+    gone: bool,
+}
+
+impl Drops {
+    /// What to log about `queued`, the first time its cause comes up.
+    pub fn note(&mut self, queued: Queued) -> Option<&'static str> {
+        let (said, why) = match queued {
+            Queued::Taken => return None,
+            Queued::Full => (&mut self.full, "notification: dropped a post: the queue is full (a burst of toasts); each stays in the app's history"),
+            Queued::Gone => (&mut self.gone, "notification: dropped a post: the notifications thread is gone; each toast stays in the app's history"),
+        };
+        (!std::mem::replace(said, true)).then_some(why)
+    }
+}
+
+/// How one post went.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Posted {
+    Shown,
+    /// The system took none ([`rune_notify::post`] said no).
+    Refused,
+    /// It panicked, with this message; caught, so the thread goes on.
+    Panicked(String),
+}
+
+/// Runs one `post`, catching a panic so the notifications thread outlives it.
+pub fn post_caught(post: impl FnOnce() -> bool) -> Posted {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(post)) {
+        Ok(true) => Posted::Shown,
+        Ok(false) => Posted::Refused,
+        Err(payload) => Posted::Panicked(
+            payload
+                .downcast_ref::<&str>()
+                .map(|s| (*s).to_owned())
+                .or_else(|| payload.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "a panic".into()),
+        ),
+    }
 }
 
 /// Whether a post reaches the system's notifications: not in a test or with the `testing`
@@ -223,22 +318,37 @@ pub fn take_posted() -> Vec<rune_notify::Notification> {
 
 /// Posts `n`: in a test, to `take_posted`.
 #[cfg(any(test, feature = "testing"))]
-fn post(n: rune_notify::Notification) {
+fn post(n: rune_notify::Notification, _: impl FnOnce() -> rune_notify::Identity) {
     POSTED.with(|p| p.borrow_mut().push(n));
 }
 
 /// Posts `n` on the app's one notifications thread, off the UI thread (Linux's first post
 /// connects to the session bus, which can take seconds), through a queue [`POST_QUEUE`] long.
+/// The first call gives the process the app's `identity` on Linux, where the server names the
+/// sender from it (elsewhere it would write the registry, or does nothing).
 #[cfg(not(any(test, feature = "testing")))]
-fn post(n: rune_notify::Notification) {
+fn post(n: rune_notify::Notification, identity: impl FnOnce() -> rune_notify::Identity) {
     static POSTS: std::sync::OnceLock<Option<Posts>> = std::sync::OnceLock::new();
+    static DROPS: std::sync::Mutex<Drops> = std::sync::Mutex::new(Drops { full: false, gone: false });
     let posts = POSTS.get_or_init(|| {
+        // `cfg!`, not `#[cfg]`: the branch type-checks on every OS a build runs on.
+        if cfg!(target_os = "linux")
+            && let Err(e) = rune_notify::register(&identity())
+        {
+            crate::log::warn(format_args!("notification: no identity: {e}"));
+        }
         let (posts, queued) = post_queue();
         let thread = std::thread::Builder::new().name("notifications".into()).spawn(move || {
             // Said once: a run the system takes none from would say it for every toast.
-            let mut said = false;
+            let (mut said, mut panicked) = (false, false);
             for n in queued {
-                if !rune_notify::post(&n) && !std::mem::replace(&mut said, true) {
+                let posted = post_caught(|| rune_notify::post(&n));
+                if let Posted::Panicked(why) = &posted
+                    && !std::mem::replace(&mut panicked, true)
+                {
+                    crate::log::warn(format_args!("notification: posting panicked ({why}); carrying on"));
+                }
+                if posted == Posted::Refused && !std::mem::replace(&mut said, true) {
                     let why = if cfg!(target_os = "macos") {
                         "a run outside a .app bundle"
                     } else if cfg!(target_os = "windows") {
@@ -252,8 +362,9 @@ fn post(n: rune_notify::Notification) {
         });
         thread.inspect_err(|e| crate::log::warn(format_args!("notification: no thread to post from: {e}"))).ok().map(|_| posts)
     });
-    if let Some(posts) = posts {
-        enqueue(posts, n);
+    let queued = posts.as_ref().map_or(Queued::Gone, |posts| enqueue(posts, n));
+    if let Some(why) = DROPS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).note(queued) {
+        crate::log::warn(why);
     }
 }
 
@@ -262,14 +373,17 @@ fn post(n: rune_notify::Notification) {
 /// ([`App::system_notices`]).
 pub fn show(s: &mut App, notice: Notice) -> u64 {
     let route = route(crate::dock::open_windows(s), !s.system_notices);
-    let app_id = s.def.id();
+    let def = s.def;
+    let app_id = def.id();
+    let plugin_name =
+        notice.plugin.as_deref().map(|id| plugin_label(def.name(), id, s.plugins.get(id).map_or("", |p| p.plugin.manifest.name.as_str())));
     let t = s.kernel.slots.get_mut(&TOASTS);
     let id = t.next_id;
     t.next_id += 1;
     t.history.insert(0, Past { id, kind: notice.kind, title: notice.title.clone(), body: notice.body.clone() });
     t.history.truncate(HISTORY);
     if route == Route::System {
-        post(system_notification(app_id, run_token(), id, &notice));
+        post(system_notification(app_id, run_token(), id, &notice, plugin_name.as_deref()), || identity(def));
     }
     t.items.push(Toast { id, notice, until: None });
     let overflow = t.items.len().saturating_sub(MAX);

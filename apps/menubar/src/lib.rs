@@ -14,7 +14,8 @@
 //!   [`t!`], following the Language setting through [`set_locale`]; its tray menu names them
 //!   by `titleKey` and [`tray_text`] looks them up;
 //! - one feature, [`Menubar`]: its state in a kernel slot ([`STATE`]) and the command the tray
-//!   runs, `menubar.pause`;
+//!   runs, `menubar.pause`, which says what it did in a toast (in the system's notifications
+//!   while the window is closed);
 //! - one Settings page, [`settings_page`], with the switch that command flips;
 //! - headless tests in `tests/`.
 
@@ -22,6 +23,7 @@
 
 use orcflow_kernel::{CommandEntry, CommandTitle, Feature, KernelBuilder, Slot};
 use orcflow_shell::settings::{self, Page, widgets};
+use orcflow_shell::shell::toast::{self, Notice};
 use orcflow_shell::tray::TrayState;
 use orcflow_shell::{App, AppDef, Config, Scene, SearchRow, SettingsPage};
 use orcflow_ui::palette::Pal;
@@ -128,6 +130,15 @@ pub fn pause(s: &mut App) {
     st.paused = !st.paused;
 }
 
+/// [`pause`], and a toast that says which it is now: run from the tray (or the palette, or a
+/// link) with the window closed, the system's notifications show it. The Settings switch
+/// calls [`pause`] alone, as it shows the state itself.
+pub fn pause_and_say(s: &mut App) {
+    pause(s);
+    let said = if s.kernel.slots.get(&STATE).paused { t!("toast.paused") } else { t!("toast.resumed") };
+    toast::show(s, Notice::new(said));
+}
+
 /// Menubar's feature: its state and the command its tray menu runs.
 pub struct Menubar;
 
@@ -138,7 +149,7 @@ impl Feature<App> for Menubar {
 
     fn register(&self, b: &mut KernelBuilder<App>) {
         b.register_slot(&STATE);
-        b.add_command(CommandEntry::new("menubar.pause", CommandTitle::Fn(|| "Pause or resume"), 30, |s: &mut App, _| pause(s)));
+        b.add_command(CommandEntry::new("menubar.pause", CommandTitle::Fn(|| "Pause or resume"), 30, |s: &mut App, _| pause_and_say(s)));
     }
 }
 
