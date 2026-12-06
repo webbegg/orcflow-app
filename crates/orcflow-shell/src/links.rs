@@ -83,6 +83,24 @@ pub fn on_open_url(s: &mut App, url: &str, tx: &mut Tx) {
     }
 }
 
+/// What a run sets up for links before it starts ([`setup`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Setup {
+    /// The schemes whose launch arguments are links (`rune::url_schemes`): this build's, or none
+    /// when the app's id is no URL scheme.
+    pub schemes: Vec<String>,
+    /// The scheme to register with the system ([`register`]), when asked.
+    pub register: Option<String>,
+}
+
+/// App `id`'s link setup in a `debug` build or not, `headless` or not, with `opt_in` the value
+/// of [`REGISTER_ENV`].
+pub fn setup(id: &str, debug: bool, headless: bool, opt_in: Option<&OsStr>) -> Setup {
+    let scheme = scheme(id, debug);
+    let register = scheme.clone().filter(|_| registers(opt_in, headless));
+    Setup { schemes: scheme.into_iter().collect(), register }
+}
+
 /// Whether a run registers its scheme with the system: only when asked (`opt_in`, the value
 /// of [`REGISTER_ENV`], is `1`) and never `headless`.
 pub fn registers(opt_in: Option<&OsStr>, headless: bool) -> bool {

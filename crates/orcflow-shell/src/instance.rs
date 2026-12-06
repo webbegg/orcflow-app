@@ -1,6 +1,6 @@
 //! The key a running app claims so a second launch hands over to it (`rune::single_instance`).
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 /// App `id`'s single-instance key: its data folder's name ([`orcflow_settings::app_dir_name`]:
 /// `<id>-dev` in a `debug` build, so `cargo run` runs beside the installed app), and with
@@ -17,26 +17,27 @@ pub fn key(id: &str, debug: bool, data_root: Option<&Path>) -> String {
     }
 }
 
-/// Where `path` is: its nearest folder that exists, canonicalized (absolute, links followed),
-/// and the rest of it after that, so a folder has one answer before it is made and after. As
+/// Where `path` is: the longest start of it that exists, canonicalized (absolute, links
+/// followed), and the rest of it after that, its `.` and `..` taken as written (as
+/// `create_dir_all` makes them), so a folder has one answer before it is made and after. As
 /// given when nothing of it resolves.
 fn resolved(path: &Path) -> PathBuf {
     let Ok(abs) = std::path::absolute(path) else { return path.to_owned() };
-    let mut rest = Vec::new();
-    let mut at = abs.as_path();
-    loop {
-        if let Ok(real) = std::fs::canonicalize(at) {
-            return rest.iter().rev().fold(real, |p, part| p.join(part));
-        }
-        match (at.parent(), at.file_name()) {
-            (Some(parent), Some(part)) => {
-                rest.push(part.to_owned());
-                at = parent;
+    let parts: Vec<Component> = abs.components().collect();
+    for there in (1..=parts.len()).rev() {
+        let Ok(mut real) = std::fs::canonicalize(parts[..there].iter().collect::<PathBuf>()) else { continue };
+        for part in &parts[there..] {
+            match part {
+                Component::ParentDir => {
+                    real.pop();
+                }
+                Component::Normal(name) => real.push(name),
+                Component::CurDir | Component::RootDir | Component::Prefix(_) => {}
             }
-            // `..` or `.` in what doesn't exist yet: the path as written, made absolute.
-            _ => return abs,
         }
+        return real;
     }
+    abs
 }
 
 /// This process's key: [`key`] with `$ORCFLOW_DATA_DIR` when it is set and not empty.

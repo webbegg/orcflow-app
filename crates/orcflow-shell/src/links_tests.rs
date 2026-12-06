@@ -5,7 +5,7 @@
 
 use std::ffi::OsStr;
 
-use crate::links::{action, on_open_url, registers, scheme};
+use crate::links::{Setup, action, on_open_url, registers, scheme, setup};
 use crate::testing::*;
 use crate::tray::Action;
 use crate::{App, AppDef, Config};
@@ -155,6 +155,19 @@ fn app_link_refused_changes_nothing() {
     }
     assert!(!rt.state.main_open && rt.state.settings_window.is_none(), "no window opened");
     assert_eq!(*rt.state.sidebar_open, open, "no command ran");
+}
+
+/// What `run` sets up before the app starts: this build's scheme as the only one whose
+/// arguments are links, and a registration only when asked and not headless.
+#[test]
+fn app_link_setup_names_the_scheme_and_registers_only_when_asked() {
+    let one = OsStr::new("1");
+    let dev = Setup { schemes: vec!["quokka-dev".into()], register: None };
+    assert_eq!(setup("quokka", true, false, None), dev, "a debug build: its own scheme, not registered");
+    assert_eq!(setup("quokka", false, false, None).schemes, ["quokka"], "a release build: the app's");
+    assert_eq!(setup("quokka", true, false, Some(one)), Setup { register: Some("quokka-dev".into()), ..dev.clone() }, "asked");
+    assert_eq!(setup("quokka", true, true, Some(one)), dev, "headless: never registered");
+    assert_eq!(setup("two words", true, false, Some(one)), Setup { schemes: vec![], register: None }, "no scheme: no links at all");
 }
 
 #[test]
