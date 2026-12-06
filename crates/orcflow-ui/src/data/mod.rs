@@ -13,8 +13,11 @@
 //! `crate::elements::testing`.
 
 pub mod activity_feed;
+pub mod charts;
+pub mod daily_bars;
 pub mod description_list;
 pub mod group_heading;
+pub mod heatmap;
 pub mod list_item;
 pub mod list_row;
 pub mod selection_bar;

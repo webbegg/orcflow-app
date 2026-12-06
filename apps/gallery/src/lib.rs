@@ -9,6 +9,7 @@
 
 #![forbid(unsafe_code)]
 
+mod content;
 mod data;
 mod elements;
 mod feedback;
@@ -27,7 +28,7 @@ pub static DEF: AppDef = AppDef {
     version: env!("CARGO_PKG_VERSION"),
     scenes: SCENES,
     bundled: Vec::new,
-    features: &[&data::tables::Tables],
+    features: &[&data::tables::Tables, &content::diffs::Diffs, &content::media::Media],
     views: VIEWS,
     settings_pages: &[],
     set_locale: None,
@@ -45,6 +46,7 @@ static OVERLAY: ViewGroup = ViewGroup { id: "overlay", title: || "Overlay" };
 static LAYOUT: ViewGroup = ViewGroup { id: "layout", title: || "Layout" };
 static NAVIGATION: ViewGroup = ViewGroup { id: "navigation", title: || "Navigation" };
 static DATA: ViewGroup = ViewGroup { id: "data", title: || "Data" };
+static CONTENT: ViewGroup = ViewGroup { id: "content", title: || "Content" };
 
 /// One view per page, in the order the sidebar lists them under their sections; the first is
 /// open at launch.
@@ -80,6 +82,10 @@ pub const VIEWS: &[View] = &[
     View { id: "lists", title: || "Lists", render: data::lists::page_view, group: Some(&DATA) },
     View { id: "records", title: || "Records", render: data::records::page_view, group: Some(&DATA) },
     View { id: "tables", title: || "Tables & trees", render: data::tables::page_view, group: Some(&DATA) },
+    View::new("charts", || "Charts", data::charts::page_view).group(&DATA),
+    View::new("prose", || "Prose & code", content::prose::page_view).group(&CONTENT),
+    View::new("diffs", || "Diffs", content::diffs::page_view).group(&CONTENT),
+    View::new("media", || "Images", content::media::page_view).group(&CONTENT),
 ];
 
 /// A scene per page but the first, which the start draws.
@@ -114,4 +120,12 @@ pub const SCENES: &[Scene] = &[
     ("lists", |s| views::open(s, "lists")),
     ("records", |s| views::open(s, "records")),
     ("tables", |s| views::open(s, "tables")),
+    ("charts", |s| views::open(s, "charts")),
+    ("prose", |s| views::open(s, "prose")),
+    ("diffs", |s| views::open(s, "diffs")),
+    ("media", |s| views::open(s, "media")),
+    ("lightbox", |s| {
+        views::open(s, "media");
+        content::media::open_lightbox(s);
+    }),
 ];
