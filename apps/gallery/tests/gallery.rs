@@ -96,11 +96,13 @@ fn gallery_sidebar_unfolding_the_open_views_group_keeps_its_heading_in_sight() {
             .is_some_and(|e| e.rect[1] >= side[1] && e.rect[1] + e.rect[3] <= side[1] + side[3])
     };
     assert!(inside(&rt, toggle) && inside(&rt, "sidebar-view-cards"));
-    for _ in 0..2 {
+    for open in [false, true] {
         click(&mut rt, toggle);
         for _ in 0..120 {
             rt.frame(1.0 / 60.0);
         }
+        let built = rt.elements().into_iter().any(|e| e.key.as_deref() == Some("sidebar-view-cards") && !e.exiting);
+        assert_eq!(built, open, "Forms folded, then open again");
         assert!(inside(&rt, toggle), "the heading pressed stays in sight");
     }
     assert!(inside(&rt, "sidebar-view-cards"), "unfolded, the open view's row shows");

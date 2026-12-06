@@ -162,8 +162,10 @@ impl AppDef {
             views.push(v.id);
             let group = v.group.map(|g| g.id);
             if let Some(g) = v.group {
+                // Compared by what they show, not by address: a `const` group may be copied at
+                // each use.
                 if let Some(met) = groups.iter().find(|m| m.id == g.id) {
-                    assert!(std::ptr::eq(*met, g), "two view groups are named {:?}: give {}'s another id", g.id, self.name());
+                    assert!((met.title)() == (g.title)(), "two view groups are named {:?}: give {}'s another id", g.id, self.name());
                 }
                 if before != group {
                     assert!(
@@ -218,8 +220,8 @@ impl View {
 /// A heading the sidebar gathers views under, which folds them away: the views that name it
 /// in [`View::group`]. Its sidebar section is keyed `sidebar-group-<id>`, its heading's button
 /// `sidebar-group-<id>-toggle`. Folded or open is the window's, not saved; opening a view in a
-/// folded group opens the group. Declare each group once, as a `static`: [`AppDef::check`]
-/// refuses two groups with one id, and a group with an empty title.
+/// folded group opens the group. Declare each group once: [`AppDef::check`] refuses two groups
+/// with one id and different titles, and a group with an empty title.
 pub struct ViewGroup {
     /// Names it in the sidebar's keys and in [`App::sidebar_folded`](crate::App::sidebar_folded).
     pub id: &'static str,
