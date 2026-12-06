@@ -11,9 +11,13 @@
 
 #![forbid(unsafe_code)]
 
+pub mod dashboard;
 pub mod features;
 pub mod feed;
+pub mod list_detail;
 pub mod onboarding;
+pub mod palette;
+pub mod settings;
 
 use orcflow_ui::foundations::SPACE;
 
