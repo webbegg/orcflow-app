@@ -1,2 +1,6 @@
 /target
 __pycache__/
+# Worktrees an agent makes for a branch (git worktree add .worktrees/<name>).
+/.worktrees/
+# An agent tool's local skill registry and cache.
+/.atl/
