@@ -106,6 +106,33 @@ fn instance_key_dotdot_after_a_missing_folder_keeps_its_key() {
     assert_eq!(key("app", false, Some(&parent.join("x"))), before, "where it is");
 }
 
+/// `.` after a missing folder, and `..` that would climb past the root, are taken as written:
+/// the same key as the plain path.
+#[test]
+fn instance_key_dot_and_dotdot_past_the_root() {
+    let parent = temp_dir("dots");
+    let plain = key("app", false, Some(&parent.join("a").join("b")));
+    assert_eq!(key("app", false, Some(&parent.join("a").join(".").join("b"))), plain, "`.`");
+    let root = std::path::absolute("/").unwrap();
+    let deep: PathBuf = root.join("..").join("..").join(parent.strip_prefix(&root).unwrap()).join("a").join("b");
+    assert_eq!(key("app", false, Some(&deep)), plain, "`..` stops at the root");
+}
+
+/// A link to the data folder's parent, then `..` after a missing folder: the link is followed,
+/// the rest taken as written, before and after the folder is made.
+#[cfg(unix)]
+#[test]
+fn instance_key_a_link_then_dotdot_after_a_missing_folder() {
+    let parent = temp_dir("link");
+    std::fs::create_dir_all(parent.join("real")).unwrap();
+    std::os::unix::fs::symlink(parent.join("real"), parent.join("alias")).unwrap();
+    let odd = parent.join("alias").join("missing").join("..").join("x");
+    let before = key("app", false, Some(&odd));
+    assert_eq!(before, key("app", false, Some(&parent.join("real").join("x"))), "through the link");
+    std::fs::create_dir_all(&odd).unwrap();
+    assert_eq!(key("app", false, Some(&odd)), before, "after it is made");
+}
+
 /// The tests leave no folders behind.
 #[test]
 fn instance_key_temp_folders_go() {
