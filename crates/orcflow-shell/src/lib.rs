@@ -245,8 +245,8 @@ pub fn run(def: &'static AppDef) {
     }
     // Only arguments on the app's own scheme are links ([`links`]); named before a second launch
     // hands its link over.
-    let scheme = links::scheme(def.id(), cfg!(debug_assertions));
-    rune::url_schemes(scheme.iter());
+    let linked = links::setup(def.id(), cfg!(debug_assertions), headless, std::env::var_os(links::REGISTER_ENV).as_deref());
+    rune::url_schemes(&linked.schemes);
     // Keyed by the data folder ([`instance::key`]), so a debug build (`-dev`) or a run on its own
     // `ORCFLOW_DATA_DIR` runs beside the installed app, as it has its own data. A second launch
     // has handed over to the running app: done.
@@ -282,9 +282,7 @@ pub fn run(def: &'static AppDef) {
         app = app.on_placement(placement::on_placement);
     }
     // Registering the scheme with the system is asked for, never assumed ([`links::register`]).
-    if let Some(scheme) = &scheme
-        && links::registers(std::env::var_os(links::REGISTER_ENV).as_deref(), headless)
-    {
+    if let Some(scheme) = &linked.register {
         links::register(&app.handle(), def.id(), scheme);
     }
     // First of the updates: the hooks open windows and set the Dock icon through it.
