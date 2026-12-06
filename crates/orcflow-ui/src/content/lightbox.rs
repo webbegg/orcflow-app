@@ -128,7 +128,6 @@ pub struct BoundLightbox<S> {
     close: Option<Rc<dyn Fn(&mut S, &mut Tx)>>,
 }
 
-/// Where a step of `delta` from `index` of `total` lands, or `None` at an end.
 /// What a bare arrow `key` steps by: Right goes on and Left back, mirrored under right-to-left
 /// text; `None` for any other key.
 fn arrow_step(key: &Key, rtl: bool) -> Option<i32> {
@@ -146,6 +145,7 @@ fn nav_sides(rtl: bool) -> [(&'static rune::Icon, bool); 2] {
     if rtl { [(&icons::CHEVRON_RIGHT, true), (&icons::CHEVRON_LEFT, false)] } else { [(&icons::CHEVRON_LEFT, false), (&icons::CHEVRON_RIGHT, true)] }
 }
 
+/// Where a step of `delta` from `index` of `total` lands, or `None` at an end.
 fn stepped(index: usize, total: usize, delta: i32) -> Option<usize> {
     let to = if delta < 0 { index.checked_sub(1)? } else { index + 1 };
     (to < total).then_some(to)
