@@ -9,6 +9,7 @@
 
 #![forbid(unsafe_code)]
 
+mod data;
 mod elements;
 mod feedback;
 mod forms;
@@ -26,7 +27,7 @@ pub static DEF: AppDef = AppDef {
     version: env!("CARGO_PKG_VERSION"),
     scenes: SCENES,
     bundled: Vec::new,
-    features: &[],
+    features: &[&data::tables::Tables],
     views: VIEWS,
     settings_pages: &[],
     set_locale: None,
@@ -65,6 +66,9 @@ pub const VIEWS: &[View] = &[
     View { id: "sidebar-nav", title: || "Sidebar nav", render: navigation::sidebar::page_view },
     View { id: "search-keys", title: || "Search & keys", render: navigation::search::page_view },
     View { id: "steps", title: || "Steps & pages", render: navigation::steps::page_view },
+    View { id: "lists", title: || "Lists", render: data::lists::page_view },
+    View { id: "records", title: || "Records", render: data::records::page_view },
+    View { id: "tables", title: || "Tables & trees", render: data::tables::page_view },
 ];
 
 /// A scene per page but the first, which the start draws.
@@ -96,4 +100,7 @@ pub const SCENES: &[Scene] = &[
     ("sidebar-nav", |s| views::open(s, "sidebar-nav")),
     ("search-keys", |s| views::open(s, "search-keys")),
     ("steps", |s| views::open(s, "steps")),
+    ("lists", |s| views::open(s, "lists")),
+    ("records", |s| views::open(s, "records")),
+    ("tables", |s| views::open(s, "tables")),
 ];
