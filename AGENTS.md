@@ -14,7 +14,7 @@ settings, toasts, tray and the plugin host.
 | `crates/orcflow-settings` | The settings model, its JSON form, the debounced file store |
 | `crates/orcflow-plugin` | Plugin manifest, folders by tier, the `Life` machine (no VM) |
 | `crates/orcflow-ui` | Design system: palette, themes, tokens, widgets |
-| `crates/orcflow-blocks` | Page-level blocks on `orcflow-ui`: onboarding, feature store, what's new, state pages |
+| `crates/orcflow-blocks` | Page-level blocks on `orcflow-ui`: onboarding, feature store, what's new, state pages, and app screens (dashboard, settings page, list & detail, preview palette) |
 | `crates/orcflow-i18n` | UI strings with compile-time checked keys |
 | `crates/orcflow-window-list` | The OS's list of windows (macOS) |
 | `apps/desktop` | Orcflow itself |

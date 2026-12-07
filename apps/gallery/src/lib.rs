@@ -29,7 +29,16 @@ pub static DEF: AppDef = AppDef {
     version: env!("CARGO_PKG_VERSION"),
     scenes: SCENES,
     bundled: Vec::new,
-    features: &[&data::tables::Tables, &content::diffs::Diffs, &content::media::Media, &blocks::onboarding::Onboarding],
+    features: &[
+        &data::tables::Tables,
+        &content::diffs::Diffs,
+        &content::media::Media,
+        &blocks::onboarding::Onboarding,
+        &blocks::dashboard::Dashboard,
+        &blocks::settings_page::SettingsPageDemo,
+        &blocks::list_detail::ListDetail,
+        &blocks::preview_palette::PreviewPaletteDemo,
+    ],
     views: VIEWS,
     settings_pages: &[],
     set_locale: None,
@@ -91,6 +100,10 @@ pub const VIEWS: &[View] = &[
     View::new("onboarding", || "Onboarding", blocks::onboarding::page_view).group(&BLOCKS),
     View::new("features", || "Feature store", blocks::features::page_view).group(&BLOCKS),
     View::new("whats-new", || "What's new & states", blocks::whats_new::page_view).group(&BLOCKS),
+    View::new("dashboard", || "Dashboard", blocks::dashboard::page_view).group(&BLOCKS),
+    View::new("settings-page", || "Settings page", blocks::settings_page::page_view).group(&BLOCKS),
+    View::new("list-detail", || "List & detail", blocks::list_detail::page_view).group(&BLOCKS),
+    View::new("preview-palette", || "Preview palette", blocks::preview_palette::page_view).group(&BLOCKS),
 ];
 
 /// A scene per page but the first, which the start draws.
@@ -144,4 +157,12 @@ pub const SCENES: &[Scene] = &[
     }),
     ("features", |s| views::open(s, "features")),
     ("whats-new", |s| views::open(s, "whats-new")),
+    ("dashboard", |s| views::open(s, "dashboard")),
+    ("settings-page", |s| views::open(s, "settings-page")),
+    ("list-detail", |s| views::open(s, "list-detail")),
+    ("preview-palette", |s| views::open(s, "preview-palette")),
+    ("preview-palette-open", |s| {
+        views::open(s, "preview-palette");
+        blocks::preview_palette::open_palette(s);
+    }),
 ];
