@@ -38,7 +38,10 @@
 //!   row highlighted (unless it already holds an answer, then that row), and Enter, Space and
 //!   the primary modifier with Enter choose nothing until the user has moved to a row (Up or
 //!   Down), pressed one or typed its digit; Enter goes on from no row only with what the
-//!   question already has. The same holds on the next question, which opens with none.
+//!   question already has. The same holds on the next question, which opens with none. What
+//!   this does not catch: a digit or an arrow typed for the composer is a choice here, so
+//!   "step 1" then Enter, typed as the dock arrives, answers row 1. An app that asks something
+//!   with consequences confirms it after the answer.
 //! - **Keys**: the table in the [module doc](super), from [`keys::route`].
 //!   Focus lands on the options when the dock appears (without a ring: the highlight shows
 //!   the place, when there is one; ask again with

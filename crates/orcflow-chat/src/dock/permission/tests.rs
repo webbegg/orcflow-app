@@ -37,6 +37,8 @@ struct Demo {
     args: Option<String>,
     patterns: Vec<String>,
     log: Vec<&'static str>,
+    /// Escapes that reached the window around the dock (the app's own Escape: a Stop, a close).
+    bubbled: usize,
 }
 
 /// What an app's callback does: note the answer and, if it claims on press, claim.
@@ -54,7 +56,13 @@ fn view(s: &Demo, _: &mut Cx<Demo>) -> El {
         .on_deny(|s: &mut Demo, _: &mut Tx| answered(s, "deny"))
         .on_always(|s: &mut Demo, _: &mut Tx| answered(s, "always"))
         .on_once(|s: &mut Demo, _: &mut Tx| answered(s, "once"));
-    col().items_start().child(dock.build_in(s.t, s.rtl))
+    col()
+        .items_start()
+        .on_key(|s: &mut Demo, ev: &KeyEvent, _: &mut Tx| {
+            s.bubbled += usize::from(ev.key == Key::Escape);
+            false
+        })
+        .child(dock.build_in(s.t, s.rtl))
 }
 
 fn demo(t: Theme<'static>) -> Demo {
@@ -67,6 +75,7 @@ fn demo(t: Theme<'static>) -> Demo {
         args: Some("rm -rf build".to_owned()),
         patterns: vec!["build/**".to_owned()],
         log: Vec::new(),
+        bubbled: 0,
     }
 }
 
@@ -516,6 +525,7 @@ fn chat_dock_permission_a_held_key_answers_nothing_the_first_press_answers_once(
     rt.repeat_key(held(Key::Escape));
     rt.frame(0.0);
     assert!(rt.state.log.is_empty(), "a held Escape is not a Deny: {:?}", rt.state.log);
+    assert_eq!(rt.state.bubbled, 0, "nor the app's Escape: the dock takes it");
     // A held Enter on a focused answer.
     press(&mut rt, Key::Tab);
     assert!(info(&rt, "pd-once").focused);

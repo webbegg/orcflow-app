@@ -314,14 +314,17 @@ impl PermissionDock {
         self.focus_on_mount::<S>();
         self.escape = Some(Rc::new(move |face: El, gate: &Gate| {
             let (f, gate) = (Rc::clone(&key), gate.clone());
-            // Unclaimed, as the face is built only so: `key_decision` is the rule. A key of the
-            // build that has answered is taken and does nothing (it is not the app's Escape).
+            // Unclaimed, as the face is built only so: `key_decision` is the rule. An Escape is
+            // always the dock's: its repeats, and one in a build that has answered, are taken
+            // and do nothing, so none reaches the app's own Escape (a Stop, a close).
             face.on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| match key_decision(&ev.key, false) {
-                Some(_) if !tx.key_repeat() => {
-                    gate.answer(s, tx, &*f);
+                Some(_) => {
+                    if !tx.key_repeat() {
+                        gate.answer(s, tx, &*f);
+                    }
                     true
                 }
-                _ => false,
+                None => false,
             })
         }));
         self
