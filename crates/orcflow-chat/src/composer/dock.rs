@@ -22,7 +22,13 @@
 //!   padding included), then scrolling inside. Enter submits; Shift+Enter breaks the line; the
 //!   Enter that ends an input method's composition never submits; a held Enter does not repeat
 //!   a submit; and a blank text (only whitespace) does not submit. The app holds the
-//!   `TextEdit`: pass it in, say where it lives with `on_edit`.
+//!   `TextEdit`: pass it in, say where it lives with `on_edit`. Whether the text is blank is
+//!   decided when Enter (or the Send button) is pressed, from the app's state through that
+//!   `on_edit` accessor, not from what the view was built with; without `on_edit` it is the
+//!   text the view was built with.
+//! - **Busy**: Enter submits while a reply runs too (it is not Stop): `on_submit` is the app's
+//!   to queue the message or steer the reply, as it chooses. An app that wants Enter to do
+//!   nothing while busy checks its own flag in `on_submit`.
 //! - **Submit**: [`SubmitButton`] at the trailing end of the toolbar: Send while idle (disabled
 //!   while the text is blank), Stop while [`busy`](Composer::busy). Attachments alone do not
 //!   enable Send: the app that sends files without words does so from its own button.
@@ -39,6 +45,7 @@
 //! Keyed `<key>` (the dock); `<key>-box`, `<key>-chips`, `<key>-text` (rune-kit's text area,
 //! its editor `input` inside), `<key>-toolbar`, `<key>-room` and `<key>-submit`.
 
+use std::any::Any;
 use std::rc::Rc;
 
 use orcflow_i18n::t;
@@ -85,17 +92,33 @@ pub fn is_blank(edit: &TextEdit) -> bool {
     edit.text.trim().is_empty()
 }
 
-/// What the field's hooks know when they are applied: whether the text is blank (the view is
-/// built again after every key, so this is the text the next Enter finds) and whether a reply
-/// is running.
-#[derive(Clone, Copy)]
+/// Where the app keeps the text, as `on_edit` was given it.
+type EditOf<S> = Rc<dyn for<'a> Fn(&'a mut S) -> &'a mut TextEdit>;
+
+/// What the hooks know when they are applied: whether the text is blank as built, whether a
+/// reply is running, and where the app keeps the text (an [`EditOf`] of the app's state type,
+/// erased because the builder is not generic over it).
+#[derive(Clone)]
 struct Context {
     blank: bool,
     busy: bool,
+    edit_of: Option<Rc<dyn Any>>,
+}
+
+impl Context {
+    /// Whether the text is blank *now*, read from the app's state when asked: through `on_edit`
+    /// when it was set for this state type, else the text as built.
+    fn blank_now<S: 'static>(&self) -> Rc<dyn Fn(&mut S) -> bool> {
+        let built = self.blank;
+        match self.edit_of.clone().and_then(|any| any.downcast::<EditOf<S>>().ok()) {
+            Some(edit_of) => Rc::new(move |s: &mut S| is_blank((*edit_of)(s))),
+            None => Rc::new(move |_| built),
+        }
+    }
 }
 
 type FieldHook = Box<dyn FnOnce(TextArea, &Context) -> TextArea>;
-type ButtonHook = Box<dyn FnOnce(SubmitButton) -> SubmitButton>;
+type ButtonHook = Box<dyn FnOnce(SubmitButton, &Context) -> SubmitButton>;
 type ChipsHook = Box<dyn FnOnce(AttachmentChips) -> AttachmentChips>;
 
 /// `Composer::new("chat", &s.draft).on_edit(..).on_submit(..).busy(s.running).on_stop(..).build(t)`.
@@ -109,6 +132,7 @@ pub struct Composer {
     leading: Vec<El>,
     trailing: Vec<El>,
     attachments: Vec<Attachment>,
+    edit_of: Option<Rc<dyn Any>>,
     field: Vec<FieldHook>,
     button: Vec<ButtonHook>,
     chips: Vec<ChipsHook>,
@@ -126,6 +150,7 @@ impl Composer {
             leading: Vec::new(),
             trailing: Vec::new(),
             attachments: Vec::new(),
+            edit_of: None,
             field: Vec::new(),
             button: Vec::new(),
             chips: Vec::new(),
@@ -144,7 +169,9 @@ impl Composer {
         self
     }
 
-    /// Whether a reply is running: Stop takes Send's place, and Escape in the field stops.
+    /// Whether a reply is running: Stop takes Send's place, and Escape in the field stops. Enter
+    /// still calls `on_submit` (a message to queue or to steer the reply with); Stop is the
+    /// button and Escape.
     pub fn busy(mut self, on: bool) -> Self {
         self.busy = on;
         self
@@ -176,20 +203,30 @@ impl Composer {
 
     /// Where the text lives in the app's state: typing, the caret and the selection edit it.
     pub fn on_edit<S: 'static>(mut self, f: impl for<'a> Fn(&'a mut S) -> &'a mut TextEdit + 'static) -> Self {
-        self.field.push(Box::new(move |area, _| area.on_edit(rune::edit_access(f))));
+        let f: EditOf<S> = Rc::new(f);
+        self.edit_of = Some(Rc::new(f.clone()));
+        self.field.push(Box::new(move |area, _| area.on_edit(rune::edit_access(move |s: &mut S| (*f)(s)))));
         self
     }
 
     /// Send: Enter pressed with something typed, or the Send button. Enter never submits blank
-    /// text, a held key's repeats or the end of an input method's composition.
+    /// text (read from the app's state when pressed, through [`on_edit`](Self::on_edit)), a
+    /// held key's repeats or the end of an input method's composition.
     pub fn on_submit<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         let f = Rc::new(f);
         let send = f.clone();
-        self.button.push(Box::new(move |b| b.on_send(move |s: &mut S, tx: &mut Tx| send(s, tx))));
+        self.button.push(Box::new(move |b, cx| {
+            let blank = cx.blank_now::<S>();
+            b.on_send(move |s: &mut S, tx: &mut Tx| {
+                if !blank(s) {
+                    send(s, tx);
+                }
+            })
+        }));
         self.field.push(Box::new(move |area, cx| {
-            let blank = cx.blank;
+            let blank = cx.blank_now::<S>();
             area.on_submit(move |s: &mut S, tx: &mut Tx| {
-                if !tx.key_repeat() && !blank {
+                if !tx.key_repeat() && !blank(s) {
                     f(s, tx);
                 }
             })
@@ -201,7 +238,7 @@ impl Composer {
     pub fn on_stop<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         let f = Rc::new(f);
         let button = f.clone();
-        self.button.push(Box::new(move |b| b.on_stop(move |s: &mut S, tx: &mut Tx| button(s, tx))));
+        self.button.push(Box::new(move |b, _| b.on_stop(move |s: &mut S, tx: &mut Tx| button(s, tx))));
         self.field.push(Box::new(move |area, cx| {
             if !cx.busy {
                 return area;
@@ -229,7 +266,7 @@ impl Composer {
         let rtl = orcflow_i18n::direction() == orcflow_i18n::Direction::Rtl;
         let key = self.key;
         let blank = is_blank(&self.edit);
-        let cx = Context { blank, busy: self.busy };
+        let cx = Context { blank, busy: self.busy, edit_of: self.edit_of };
 
         // The text: borderless, one line to the cap, the cap counting its padding.
         let pad = t.k.metrics.text_area.unwrap_or_else(|| TextAreaMetrics::kit(t.k)).padding;
@@ -248,7 +285,7 @@ impl Composer {
 
         let mut submit = SubmitButton::new(part(&key, "submit")).busy(self.busy).enabled(!blank).reduced_motion(self.reduced);
         for hook in self.button {
-            submit = hook(submit);
+            submit = hook(submit, &cx);
         }
         let mut trailing = self.trailing;
         trailing.push(submit.build(t));

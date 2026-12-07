@@ -6,7 +6,12 @@
 //! with a [`TurnTail`] under it, spaced by [`gap_before`]) over a [`Composer`]. Sending puts the
 //! message at the end and the gallery answers it with an echo at once, so the timeline follows
 //! its end; scroll up and [`JumpToLatest`] leads back. Copy under a reply marks it copied (an
-//! app would put the text on the clipboard too). The state sits in a kernel slot
+//! app would put the text on the clipboard too). The mark stays until the next message is sent
+//! (or another reply is copied), not the 1.5 s `TurnTail` suggests: Rune's `Tx` has no delayed
+//! callback, only `wake_after`/`wake_at`, which wake the app's poll hook, so timing it out takes
+//! a kernel system registered by a feature in `lib.rs`; a page that fills its state lazily has
+//! none. An app with that hook clears `copied` after [`SHOW_SECS`](orcflow_ui::feedback::copied::SHOW_SECS).
+//! The state sits in a kernel slot
 //! (`CONVERSATION`) the first keystroke, press or scroll report fills: until then the page
 //! draws its start transcript, so it needs no feature in `lib.rs`. At rest (its golden) the
 //! timeline shows the end of the start transcript over an empty composer.
@@ -92,6 +97,7 @@ fn send(s: &mut App, tx: &mut Tx) {
         return;
     }
     st.edit.clear();
+    st.copied = None;
     st.messages.push((Who::Assistant, echo(&text)));
     let reply = st.messages.len() - 1;
     st.messages.insert(reply, (Who::User, text));
@@ -227,6 +233,10 @@ mod tests {
         r[1] < view[1] + view[3] && r[1] + r[3] > view[1]
     }
 
+    fn label(rt: &Runtime<App>, key: &str) -> Option<String> {
+        rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).and_then(|e| e.label)
+    }
+
     fn sent(rt: &mut Runtime<App>, text: &str) {
         click(rt, "conversation-composer-text");
         type_text(rt, text);
@@ -282,6 +292,22 @@ mod tests {
             panic!("both bubbles of the run show")
         };
         let gap = second[1] - (first[1] + first[3]);
-        assert!(gap < orcflow_ui::foundations::SPACE.md, "a run sits close: {gap}");
+        assert_eq!(gap, gap_before(Some(Part::User), Part::User), "a run's gap is the rhythm's, paid once");
+        assert_eq!(gap, orcflow_chat::turn::rhythm::RUN);
+    }
+
+    #[test]
+    fn gallery_chat_conversation_copied_stays_until_the_next_message_is_sent() {
+        let mut rt = opened(true);
+        click(&mut rt, "conversation-4-tail-copy");
+        settle(&mut rt);
+        assert_eq!(label(&rt, "conversation-4-tail-copy").as_deref(), Some("Copied"));
+        click(&mut rt, "conversation-1-tail-copy");
+        settle(&mut rt);
+        assert_eq!(label(&rt, "conversation-4-tail-copy").as_deref(), Some("Copy"), "copying another moves the mark");
+        assert_eq!(label(&rt, "conversation-1-tail-copy").as_deref(), Some("Copied"));
+        sent(&mut rt, "hello");
+        assert_eq!(rt.state.kernel.slots.try_get(&CONVERSATION).and_then(|st| st.copied), None, "sending clears it");
+        assert_eq!(label(&rt, "conversation-1-tail-copy").as_deref(), Some("Copy"));
     }
 }

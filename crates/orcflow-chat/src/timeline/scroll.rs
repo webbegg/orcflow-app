@@ -25,7 +25,9 @@
 //!   are added below or grow.
 //! - **Events** ([`on_event`](Timeline::on_event)): the scroll reports whether it shows its end
 //!   ([`Event::AtEnd`]) and whether it stands more than a screen up, and at least [`FAR_MIN`]
-//!   points ([`Event::Far`]). The app steps its [`Follow`](super::follow::Follow) with them.
+//!   points ([`Event::Far`]). The app steps its [`Follow`](super::follow::Follow) with them. A
+//!   row that opens and shuts holds itself where it shows from its own press handler
+//!   ([`disclose`](super::follow::disclose)), not from these events.
 //! - **Back to the end**: [`jump_to_end`] glides there (it jumps under Reduce Motion), and the
 //!   viewport follows again once it lands.
 //! - **Empty**: with no rows, the [`empty`](Timeline::empty) element is centred in the area.
@@ -120,6 +122,10 @@ impl Timeline {
 
     /// What the scroll reports: whether it shows its end, and whether it stands far from it.
     /// Each is sent when it changes, never per frame; the app steps its follow state.
+    ///
+    /// Only those two: the handler has no `Tx`. A disclosure ([`Event::Disclosure`]) is the
+    /// press handler of the row the app drew, which calls [`disclose`](super::follow::disclose)
+    /// to step it and hold the row with `Tx::keep_on_screen`.
     pub fn on_event<S: 'static>(mut self, f: impl Fn(&mut S, Event) + 'static) -> Self {
         let f = Rc::new(f);
         let at_end = f.clone();

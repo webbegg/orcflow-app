@@ -33,6 +33,7 @@
   "chat.tail.thinking": "Thinking",
   "chat.tail.working": "Working",
   "chat.you": "You",
+  "chat.you_pending": "You, not yet sent",
   "blocks.state.retry": "Try again",
   "common.dismiss": "Dismiss",
   "content.code.copied": "Copied",

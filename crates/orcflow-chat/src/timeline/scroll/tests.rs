@@ -60,7 +60,7 @@ fn mount(rows: usize) -> Runtime<Demo> {
 }
 
 /// Frames until nothing moves.
-fn settle(rt: &mut Runtime<Demo>) {
+fn settle<S: 'static>(rt: &mut Runtime<S>) {
     rt.frame(0.0);
     for _ in 0..600 {
         if !rt.frame(FRAME) {
@@ -260,4 +260,105 @@ fn chat_timeline_the_wheel_reaches_the_rows_through_the_lane_the_jump_sits_in() 
     rt.wheel(r[0] + r[2] / 2.0, r[1] + r[3] - OVER_LIFT, A_LITTLE);
     settle(&mut rt);
     assert_ne!(top(&rt, "row20"), before, "a wheel at the bottom edge still scrolls");
+}
+
+/// Rows with one that opens: `DISC` holds a sticky header and, open, a body below it. Its
+/// header press asks for the hold with `follow::disclose` when `keep` is set, and not at all
+/// otherwise (the same press without the helper, to show what the hold changes).
+struct Disc {
+    t: Theme<'static>,
+    open: bool,
+    keep: bool,
+    follow: Follow,
+}
+
+const DISC: usize = 12;
+const BODY_H: f32 = 600.0;
+/// A wheel turn that leaves the view's top inside the open body, the header stuck there.
+const INTO_BODY: f32 = 700.0;
+
+fn disc_view(s: &Disc, _: &mut Cx<Disc>) -> El {
+    let rows = (0..ROWS)
+        .map(|i| {
+            if i != DISC {
+                return el().key(format!("row{i}")).w_full().h(ROW_H);
+            }
+            let header = el().key("hdr").w_full().h(ROW_H).sticky_top(0.0).on_press_tx(|s: &mut Disc, tx: &mut Tx| {
+                s.open = !s.open;
+                if s.keep {
+                    follow::disclose(tx, &mut s.follow, s.open, "disc", "hdr");
+                }
+            });
+            let mut row = col().key("disc").w_full().child(header);
+            if s.open {
+                row = row.child(el().key("body").w_full().h(BODY_H));
+            }
+            row
+        })
+        .collect();
+    let timeline = Timeline::new("tl", rows).following(s.follow.following()).on_event(|s: &mut Disc, ev| {
+        s.follow = follow::step(std::mem::take(&mut s.follow), ev).0;
+    });
+    col().w_full().h_full().child(timeline.build(s.t))
+}
+
+/// A timeline scrolled `up` from its end with row `DISC` open or shut.
+fn mount_disc(open: bool, keep: bool, up: f32) -> Runtime<Disc> {
+    let mut rt = Runtime::new(Disc { t: both()[0], open, keep, follow: Follow::Following }, disc_view, WINDOW, Env::new(true, 2.0));
+    settle(&mut rt);
+    let r = info(&rt, "tl-scroll").rect;
+    rt.wheel(r[0] + r[2] / 2.0, r[1] + r[3] / 4.0, up);
+    settle(&mut rt);
+    rt
+}
+
+/// Presses the header, then frames until it rests; the header's top edge each frame.
+fn press_header(rt: &mut Runtime<Disc>) -> Vec<f32> {
+    orcflow_ui::elements::testing::click(rt, "hdr");
+    (0..120)
+        .map(|_| {
+            rt.frame(FRAME);
+            info(rt, "hdr").rect[1]
+        })
+        .collect()
+}
+
+#[test]
+fn chat_timeline_a_disclosure_shutting_off_the_end_keeps_its_header_where_it_showed() {
+    let mut rt = mount_disc(true, true, INTO_BODY);
+    let shown = info(&rt, "hdr").rect[1];
+    assert_eq!(shown, 0.0, "the view's top is inside the body: the header is stuck at the top edge");
+    let rows = press_header(&mut rt);
+    assert!(!rt.state.open);
+    for (frame, y) in rows.iter().enumerate() {
+        assert!((y - shown).abs() <= 1.0, "frame {frame}: the header moved from {shown} to {y}");
+    }
+    let row_below = info(&rt, "row13").rect[1] - info(&rt, "hdr").rect[1];
+    assert!((row_below - ROW_H).abs() <= 1.0, "and the row below it closes up under it: {row_below}");
+    assert_eq!(rt.state.follow, Follow::Anchored { key: "hdr".to_owned(), far: false }, "holding the header");
+}
+
+#[test]
+fn chat_timeline_without_the_hold_a_shutting_disclosure_takes_its_header_out_of_view() {
+    // The reason `follow::disclose` exists: the same press, the same timeline, no hold.
+    let mut rt = mount_disc(true, false, INTO_BODY);
+    let shown = info(&rt, "hdr").rect[1];
+    let rows = press_header(&mut rt);
+    let last = rows.last().copied().unwrap_or_default();
+    assert!(last < shown - ROW_H, "the body shuts under the view and the header scrolls away: {shown} then {last}");
+    assert_eq!(rt.state.follow, Follow::Detached { far: false }, "and nothing was stepped");
+}
+
+#[test]
+fn chat_timeline_a_disclosure_opening_off_the_end_holds_the_opened_row() {
+    let mut rt = mount_disc(false, true, MID_UP);
+    let shown = info(&rt, "hdr").rect[1];
+    assert!(shown > 0.0 && shown < WINDOW.1, "the header shows: {shown}");
+    let rows = press_header(&mut rt);
+    assert!(rt.state.open);
+    for (frame, y) in rows.iter().enumerate() {
+        assert!((y - shown).abs() <= 1.0, "frame {frame}: the header moved from {shown} to {y}");
+    }
+    assert_eq!(rt.state.follow, Follow::Anchored { key: "disc".to_owned(), far: true }, "holding the opened row");
+    assert!(info(&rt, "body").rect[1] > info(&rt, "hdr").rect[1], "the body grew in below it");
 }

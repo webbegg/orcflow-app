@@ -7,11 +7,15 @@
 //! prompt folded to eight lines whose Read more / Show less is live. The app holds `open`, as
 //! `UserBubble` asks: here that is one flag in a kernel slot (`MESSAGES`) that the first press
 //! fills, so until then the page draws the fold shut and needs no feature in `lib.rs`.
+//!
+//! The room between parts is the rhythm's: each section stacks its parts with [`stack`], which puts
+//! [`gap_before`] above every part (a bubble brings no room of its own, so a run's gap is paid once).
 
 use orcflow_chat::message::{Reply, UserBubble};
+use orcflow_chat::turn::{Part, gap_before};
 use orcflow_kernel::Slot;
 use orcflow_shell::App;
-use orcflow_ui::foundations::{SPACE, Theme};
+use orcflow_ui::foundations::Theme;
 use orcflow_ui::palette::Pal;
 use rune::{Cx, El, Tx, col};
 
@@ -54,30 +58,42 @@ fn set_open(s: &mut App, open: bool, _: &mut Tx) {
     s.kernel.slots.get_or_default(&MESSAGES).open = open;
 }
 
+/// `parts` in a column keyed `key`, each spaced from the one above by the rhythm.
+fn stack(key: &str, parts: Vec<(Part, El)>) -> El {
+    let mut prev = None;
+    let mut column = col().key(key).w_full();
+    for (part, el) in parts {
+        column = column.child(el.mt(gap_before(prev, part)));
+        prev = Some(part);
+    }
+    column
+}
+
 fn exchange(t: Theme) -> El {
-    col()
-        .key("messages-exchange")
-        .w_full()
-        .gap(SPACE.lg)
-        .child(UserBubble::new("messages-ask", ASK).build(t))
-        .child(Reply::new("messages-answer", ANSWER).build(t))
+    stack(
+        "messages-exchange",
+        vec![(Part::User, UserBubble::new("messages-ask", ASK).build(t)), (Part::Reply, Reply::new("messages-answer", ANSWER).build(t))],
+    )
 }
 
 fn run(t: Theme) -> El {
-    col()
-        .key("messages-run")
-        .w_full()
-        .child(UserBubble::new("messages-first", FIRST).joins(false, true).build(t))
-        .child(UserBubble::new("messages-second", SECOND).joins(true, false).build(t))
+    stack(
+        "messages-run",
+        vec![
+            (Part::User, UserBubble::new("messages-first", FIRST).joins(false, true).build(t)),
+            (Part::User, UserBubble::new("messages-second", SECOND).joins(true, false).build(t)),
+        ],
+    )
 }
 
 fn queued(t: Theme) -> El {
-    col()
-        .key("messages-queue")
-        .w_full()
-        .gap(SPACE.sm)
-        .child(UserBubble::new("messages-sent", ASK).build(t))
-        .child(UserBubble::new("messages-pending", QUEUED).pending(true).build(t))
+    stack(
+        "messages-queue",
+        vec![
+            (Part::User, UserBubble::new("messages-sent", ASK).joins(false, true).build(t)),
+            (Part::User, UserBubble::new("messages-pending", QUEUED).joins(true, false).pending(true).build(t)),
+        ],
+    )
 }
 
 fn folded(t: Theme, open: bool) -> El {
@@ -105,6 +121,7 @@ pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El
 mod tests {
     use super::*;
     use orcflow_chat::message::FOLD_OVER;
+    use orcflow_chat::turn::rhythm::RUN;
     use orcflow_shell::testing::{click, runtime_for, shown};
     use orcflow_shell::views;
     use rune::Runtime;
@@ -174,10 +191,23 @@ mod tests {
         }
         let (ask, answer) = (rect(&rt, "messages-ask-bubble"), rect(&rt, "messages-answer"));
         assert!(ask[1] + ask[3] <= answer[1], "the reply comes under the prompt");
-        let (first, second) = (rect(&rt, "messages-first-bubble"), rect(&rt, "messages-second-bubble"));
-        assert!(first[1] + first[3] < second[1], "a run's prompts are apart by their gap");
-        assert_eq!(label(&rt, "messages-pending-bubble").as_deref(), Some(&*format!("You: {QUEUED}")));
+        assert_eq!(label(&rt, "messages-pending-bubble").as_deref(), Some(&*format!("You, not yet sent: {QUEUED}")));
         assert!(rt.state.kernel.slots.try_get(&MESSAGES).is_none(), "no slot until the first press");
+    }
+
+    /// The room between two bubbles, from the one above's bottom to the next one's top.
+    fn between(rt: &Runtime<App>, above: &str, below: &str) -> f32 {
+        let (a, b) = (rect(rt, &format!("{above}-bubble")), rect(rt, &format!("{below}-bubble")));
+        b[1] - (a[1] + a[3])
+    }
+
+    #[test]
+    fn gallery_chat_messages_spaces_its_parts_by_the_rhythm_once() {
+        let rt = opened();
+        assert_eq!(between(&rt, "messages-first", "messages-second"), RUN, "a run's gap is the rhythm's, paid once");
+        assert_eq!(between(&rt, "messages-sent", "messages-pending"), RUN);
+        let (ask, answer) = (rect(&rt, "messages-ask-bubble"), rect(&rt, "messages-answer"));
+        assert_eq!(answer[1] - (ask[1] + ask[3]), gap_before(Some(Part::User), Part::Reply), "a reply stands off from a prompt by a block");
     }
 
     #[test]

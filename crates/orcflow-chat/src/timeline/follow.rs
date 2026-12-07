@@ -13,18 +13,32 @@
 //! button shows ([`Follow::far`]); following, it can't.
 //!
 //! The timeline reports whether it shows its end ([`Event::AtEnd`]) and whether it stands far
-//! up ([`Event::Far`]); a disclosure opening or shutting is [`Event::Disclosure`], which the
-//! app sends from its own handler. [`step`] returns the next state and, for a disclosure, the
-//! hold to make. The app keeps the [`Follow`] and calls `step` on every event:
+//! up ([`Event::Far`]) through [`Timeline::on_event`](super::scroll::Timeline::on_event); the
+//! app keeps the [`Follow`] and calls [`step`] on each:
 //!
 //! ```ignore
 //! Timeline::new("chat", rows)
 //!     .following(state.follow.following())
-//!     .on_event(|s: &mut App, ev| {
-//!         let (next, _) = follow::step(std::mem::take(&mut s.follow), ev);
-//!         s.follow = next;
-//!     })
+//!     .on_event(|s: &mut App, ev| s.follow = follow::step(std::mem::take(&mut s.follow), ev).0)
 //! ```
+//!
+//! A disclosure is not the timeline's to report: it is a press on a row the app drew, and only
+//! that handler has the `Tx` the hold needs (the timeline's `on_event` has none). So the row's
+//! own press handler calls [`disclose`], which steps [`Event::Disclosure`] and applies the
+//! [`Effect::Keep`] with `Tx::keep_on_screen`, in the same transaction as the change that opens
+//! or shuts the row:
+//!
+//! ```ignore
+//! header.on_press_tx(|s: &mut App, tx: &mut Tx| {
+//!     s.open = !s.open;
+//!     follow::disclose(tx, &mut s.follow, s.open, "call-3", "call-3-header");
+//! })
+//! ```
+//!
+//! Nothing in P7a draws a disclosure (tool-call rows are P7b's); the path is here, and tested
+//! with a real timeline, for them and for an app's own.
+
+use rune::Tx;
 
 /// Where a timeline holds.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -92,6 +106,22 @@ pub fn step(state: Follow, event: Event) -> (Follow, Option<Effect>) {
             (Follow::Anchored { key: key.clone(), far: state.far() }, Some(Effect::Keep(key)))
         }
     }
+}
+
+/// Applies what a step asked for in the transaction of the handler that caused it.
+pub fn apply(tx: &mut Tx, effect: Option<Effect>) {
+    if let Some(Effect::Keep(key)) = effect {
+        tx.keep_on_screen(key);
+    }
+}
+
+/// A disclosure's press handler's one call: steps [`Event::Disclosure`] on `follow` and holds
+/// what the step says (`row` when `opening`, else `header`) where it shows across the commit.
+/// Following, it holds nothing. Call it in the handler that opens or shuts the row.
+pub fn disclose(tx: &mut Tx, follow: &mut Follow, opening: bool, row: &str, header: &str) {
+    let (next, effect) = step(std::mem::take(follow), Event::Disclosure { opening, row, header });
+    *follow = next;
+    apply(tx, effect);
 }
 
 #[cfg(test)]

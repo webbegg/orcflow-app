@@ -19,15 +19,27 @@
 //! - **Direction**: the bubble sits at the end of its line, the right in a left-to-right locale
 //!   and the left in a right-to-left one ([`flow`]); its lines each read their own way.
 //! - **Runs**: [`joins`](UserBubble::joins) tells a bubble that another prompt sits above or below
-//!   it: the corners that meet tighten to [`RADIUS`]`.sm` ([`corners`]) and a bubble under another
-//!   brings [`RUN_GAP`] of room above itself.
+//!   it: the corners that meet tighten to [`RADIUS`]`.sm` ([`corners`]). The bubble brings no room
+//!   of its own: the gap between parts is the rhythm's ([`gap_before`](crate::turn::gap_before),
+//!   [`RUN`](crate::turn::rhythm::RUN) between prompts), which the app puts on each part.
 //! - **Fold**: with [`on_fold`](UserBubble::on_fold) set, a prompt of more than
 //!   [`FOLD_OVER`](super::fold::FOLD_OVER) lines at the bubble's width shows
 //!   [`FOLD_SHOW`](super::fold::FOLD_SHOW) of them under a fade, and a Read more / Show less
 //!   toggle. The app holds `open`; the words are laid out whole, so selecting copies them all.
-//! - **Accessibility**: the bubble is a `group` named "You: " and its words; the words
+//!   The lines are counted at the width the bubble's line was laid out at (the first build,
+//!   before any layout, at the widest a bubble gets). When that width differs from what the
+//!   build counted at, Rune builds the view again in the same frame, so a prompt that folds
+//!   only at a narrow width is never drawn whole in the first frame, and a window that crosses
+//!   the threshold refolds in the frame that lays out its new width (both pinned in tests).
+//!   When the prompt no longer folds the toggle goes, whatever `open` says. The count is
+//!   remembered per bubble and skipped for a prompt too short to pass the limit
+//!   ([`fold::cannot_fold`]), so a rebuild does not measure it again.
+//! - **Accessibility**: the bubble is a `group` named "You: " and its words, or "You, not yet
+//!   sent: " while [`pending`](UserBubble::pending), so the two states read apart; the words
 //!   themselves are hidden from the tree (the name holds them), and the toggle is a `button`
-//!   that reads expanded or collapsed.
+//!   that reads expanded or collapsed. The name holds the whole prompt even while it is folded:
+//!   assistive technology reads every word (the fold is a visual shortcut) and copy gets all of
+//!   them.
 //!
 //! Parts, keyed `<key>`, `<key>-bubble`, `<key>-attachments`, `<key>-text`, `<key>-fold` and
 //! `<key>-toggle`. The bubble reads the width of its own line (`<key>`) from the last frame to
@@ -43,8 +55,6 @@ use super::fold::{self, OnFold};
 pub const BUBBLE_MAX: f32 = 570.0;
 /// The share of its column a bubble takes at most.
 pub const LANE: f32 = 0.82;
-/// The room a bubble brings above itself when another prompt sits just above it.
-pub const RUN_GAP: f32 = SPACE.xs;
 
 /// The padding inside the bubble, sideways and up and down.
 const PAD_X: f32 = SPACE.md;
@@ -95,8 +105,8 @@ impl UserBubble {
     }
 
     /// Another prompt sits `above` and/or `below` this one in its run: the corners between them
-    /// tighten, and one under another keeps [`RUN_GAP`] from it. Prompts with attachments or no
-    /// words start a run of their own: the app says so by passing `false`.
+    /// tighten (the room between them is the app's, from the rhythm). Prompts with attachments
+    /// or no words start a run of their own: the app says so by passing `false`.
     pub fn joins(mut self, above: bool, below: bool) -> Self {
         (self.above, self.below) = (above, below);
         self
@@ -138,8 +148,9 @@ impl UserBubble {
         let font = t.font(TextRole::Body);
         let (ink, fill) = if pending { (t.muted(), t.k.c.layer_01) } else { (t.text(), t.k.c.layer_02) };
         let column = rune::memo::layout_with(&key, |r| r[2]).unwrap_or(BUBBLE_MAX / LANE);
-        let folds = on_fold.is_some() && fold::folds(fold::lines(&body, text_width(column), font));
-        let name = format!("{}: {body}", t!("chat.you"));
+        let folds = on_fold.is_some() && fold::folds(fold::lines_cached(&key, &body, text_width(column), font));
+        let who = if pending { t!("chat.you_pending") } else { t!("chat.you") };
+        let name = format!("{who}: {body}");
 
         let mut face = col()
             .key(format!("{key}-bubble"))
@@ -163,8 +174,7 @@ impl UserBubble {
         }
 
         let lane = row().key(format!("{key}-lane")).w_frac(LANE).max_w(BUBBLE_MAX).justify_end().child(face);
-        let line = row().key(key).w_full().justify_end().dir(flow(rtl)).child(lane);
-        if above { line.mt(RUN_GAP) } else { line }
+        row().key(key).w_full().justify_end().dir(flow(rtl)).child(lane)
     }
 }
 

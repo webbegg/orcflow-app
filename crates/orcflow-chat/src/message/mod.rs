@@ -4,6 +4,6 @@ pub mod bubble;
 pub mod fold;
 pub mod reply;
 
-pub use bubble::{BUBBLE_MAX, LANE, RUN_GAP, UserBubble};
+pub use bubble::{BUBBLE_MAX, LANE, UserBubble};
 pub use fold::{FOLD_OVER, FOLD_SHOW};
 pub use reply::Reply;

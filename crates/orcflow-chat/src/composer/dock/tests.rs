@@ -179,6 +179,55 @@ fn chat_composer_enter_follows_keys_that_land_in_the_same_frame() {
     assert!(rt.state.edit.text.is_empty() && rt.state.log.is_empty(), "emptied in the same frame, so blank: {:?}", rt.state.log);
 }
 
+// Rune queues events and the frame that follows runs them, so the tree an Enter finds is the
+// one built before any of them. These tests change the app's text with no frame before the Enter.
+
+#[test]
+fn chat_composer_enter_reads_the_text_it_finds_not_the_text_the_view_was_built_with() {
+    let mut rt = mount(both()[0], "");
+    focus(&mut rt);
+    rt.update(|s, _| s.edit.text.push_str("typed"));
+    rt.key(KeyEvent { key: Key::Enter, mods: Mods::default() });
+    rt.frame(0.0);
+    assert_eq!(rt.state.log, ["submit typed"], "text that landed since the last build still submits");
+    let mut rt = mount(both()[0], "");
+    focus(&mut rt);
+    rt.paste("pasted".to_owned());
+    rt.key(KeyEvent { key: Key::Enter, mods: Mods::default() });
+    rt.frame(0.0);
+    assert_eq!(rt.state.log, ["submit pasted"], "a paste then Enter in one frame submits the paste");
+}
+
+#[test]
+fn chat_composer_enter_after_the_text_went_blank_in_the_same_frame_submits_nothing() {
+    let mut rt = mount(both()[0], "hello");
+    focus(&mut rt);
+    rt.update(|s, _| s.edit.text.clear());
+    rt.key(KeyEvent { key: Key::Enter, mods: Mods::default() });
+    rt.frame(0.0);
+    assert!(rt.state.log.is_empty(), "{:?}", rt.state.log);
+}
+
+#[test]
+fn chat_composer_the_send_button_reads_the_text_it_finds_when_pressed() {
+    let mut rt = mount(both()[0], "hi");
+    rt.update(|s, _| s.edit = TextEdit::new(""));
+    click(&mut rt, "c-submit");
+    assert!(rt.state.log.is_empty(), "the text went blank before the press: {:?}", rt.state.log);
+}
+
+#[test]
+fn chat_composer_enter_while_busy_still_submits_for_the_app_to_queue_or_steer() {
+    let mut rt = mount_with(Demo { busy: true, ..demo(both()[0], "next") });
+    focus(&mut rt);
+    press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.log, ["submit next"], "Enter is not Stop; blank text still submits nothing");
+    let mut rt = mount_with(Demo { busy: true, ..demo(both()[0], "") });
+    focus(&mut rt);
+    press(&mut rt, Key::Enter);
+    assert!(rt.state.log.is_empty(), "{:?}", rt.state.log);
+}
+
 #[test]
 fn chat_composer_the_enter_of_an_input_method_composition_never_submits() {
     let mut rt = mount(both()[0], "x");
