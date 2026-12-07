@@ -67,10 +67,19 @@ pub fn cannot_fold(len: usize, hard: usize, width: f32, font: TextStyle) -> bool
     2.0 * len as f32 * widest + hard as f32 * width <= FOLD_OVER as f32 * width
 }
 
+/// The line breaks besides `\n` a layout may honour (a lone carriage return, the vertical tab
+/// and form feed, NEL, and the Unicode line and paragraph separators). The bound counts hard
+/// lines by `\n` alone, so a text holding any of these is always measured.
+const OTHER_BREAKS: [char; 6] = ['\r', '\u{0B}', '\u{0C}', '\u{85}', '\u{2028}', '\u{2029}'];
+
+fn other_breaks(text: &str) -> bool {
+    text.contains(OTHER_BREAKS)
+}
+
 fn count(key: Option<&str>, text: &str, width: f32, font: TextStyle) -> usize {
     let text = text.trim_end();
     let hard = text.split('\n').count();
-    if hard > FOLD_OVER || cannot_fold(text.len(), hard, width, font) {
+    if hard > FOLD_OVER || (!other_breaks(text) && cannot_fold(text.len(), hard, width, font)) {
         return hard;
     }
     let Some(key) = key else { return wrapped(text, hard, width, font) };
@@ -196,6 +205,18 @@ mod tests {
         assert!(!cannot_fold(1, FOLD_OVER, 300.0, body(t)), "twelve hard lines and a word may wrap past twelve");
         let _ = lines(&soft(), 300.0, body(t));
         assert_eq!(measured(), before + 1);
+    }
+
+    #[test]
+    fn chat_message_fold_a_text_with_breaks_besides_newline_is_always_measured() {
+        // The bound counts hard lines by `\n`; any other break a layout may honour means measuring.
+        let t = both()[0];
+        for brk in OTHER_BREAKS {
+            let text = format!("a{brk}").repeat(FOLD_OVER + 2);
+            let before = measured();
+            assert_eq!(lines(&text, 546.0, body(t)), wrapped(text.trim_end(), 1, 546.0, body(t)), "{brk:?}: what the layout says");
+            assert_eq!(measured(), before + 2, "{brk:?}: measured, not bounded");
+        }
     }
 
     #[test]

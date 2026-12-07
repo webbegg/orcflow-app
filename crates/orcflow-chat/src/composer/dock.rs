@@ -107,10 +107,13 @@ struct Context {
 
 impl Context {
     /// Whether the text is blank *now*, read from the app's state when asked: through `on_edit`
-    /// when it was set for this state type, else the text as built.
+    /// when it was set for this state type, else the text as built (also when `on_edit` was
+    /// given a different state type than the submit hook, which a debug build asserts).
     fn blank_now<S: 'static>(&self) -> Rc<dyn Fn(&mut S) -> bool> {
         let built = self.blank;
-        match self.edit_of.clone().and_then(|any| any.downcast::<EditOf<S>>().ok()) {
+        let edit_of = self.edit_of.clone().map(|any| any.downcast::<EditOf<S>>());
+        debug_assert!(!matches!(edit_of, Some(Err(_))), "on_edit and on_submit/on_stop take one state type");
+        match edit_of.and_then(Result::ok) {
             Some(edit_of) => Rc::new(move |s: &mut S| is_blank((*edit_of)(s))),
             None => Rc::new(move |_| built),
         }
