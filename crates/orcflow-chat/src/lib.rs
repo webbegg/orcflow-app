@@ -5,6 +5,8 @@
 //! rhythm between parts; [`composer`] where the user writes, with its Send and Stop button.
 //! What a turn did (P7b): [`tool`] a tool call's row, [`card`] the console and changed files it
 //! opens to, [`activity`] a turn's steps folded into one line, [`reveal`] a streaming reply's pace.
+//! The input side (P7c): [`suggest`] the `@` mention and `/` command lists over the composer,
+//! [`dock`] a permission request or a question taking the composer's place.
 //!
 //! Each piece is a builder keyed in `new` that ends in `.build(t: Theme) -> El`, like every
 //! component: stateless (the transcript, what is open and where the timeline holds belong to
@@ -19,8 +21,10 @@ use rune::Direction;
 pub mod activity;
 pub mod card;
 pub mod composer;
+pub mod dock;
 pub mod message;
 pub mod reveal;
+pub mod suggest;
 pub mod timeline;
 pub mod tool;
 pub mod turn;

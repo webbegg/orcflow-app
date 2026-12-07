@@ -11,5 +11,5 @@ pub mod dock;
 pub mod submit;
 
 pub use chips::{Attachment, AttachmentChips};
-pub use dock::{COMPOSER_MAX_H, Composer, toolbar_order};
+pub use dock::{COMPOSER_MAX_H, Composer, DOCK_INSET, toolbar_order};
 pub use submit::SubmitButton;
