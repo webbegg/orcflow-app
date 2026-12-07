@@ -12,7 +12,9 @@
 //! - [`Item`] is a row's data and [`filter`] ranks the app's items by the query.
 //! - [`Debounce`] times the app's own search ([`MENTION_DEBOUNCE`] after the last keystroke) and
 //!   drops a stale answer; [`searchable`], [`word`] and [`stale`] are its query rules.
-//! - [`route`] turns a key into what the open list does with it, [`step`] moves the highlight.
+//! - [`route`] turns a key into what the open list does with it, [`step`] moves the highlight;
+//!   [`Menu`] is the state an app keeps for its list (the highlight, closed by Escape) and
+//!   steers it from the field's keys with them.
 //! - [`Suggestions`] draws the list, anchored above the composer's box.
 //!
 //! ```ignore
@@ -26,12 +28,14 @@
 
 mod debounce;
 mod filter;
+mod menu;
 mod route;
 mod trigger;
 mod view;
 
 pub use debounce::{Debounce, MENTION_DEBOUNCE, searchable, stale, word};
 pub use filter::{Item, filter};
+pub use menu::Menu;
 pub use route::{Nav, route, step};
 pub use trigger::{Kind, Trigger, apply, apply_edit, parse_slash, trigger};
 pub use view::{SUGGEST_GAP, SUGGEST_MAX_H, SUGGEST_ROW_H, SUGGEST_ROWS, SUGGEST_W, Suggestions, list_width, row_label};

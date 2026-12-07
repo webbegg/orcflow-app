@@ -16,6 +16,10 @@
 //! 1.5 s `TurnTail` suggests: Rune's `Tx` has no delayed callback, only `wake_after`/`wake_at`,
 //! which wake the app's poll hook.
 //!
+//! **Commands and mentions**: a `/` at the start of the draft opens the Suggestions page's
+//! commands and an `@` its files ([`Suggestions`] over the composer, steered from the field by a
+//! [`Menu`]); sending `/clear` empties the transcript instead of answering it.
+//!
 //! **Time**: the steps and the chunks run on the app's frame clock, from a kernel system
 //! (`conversation-pace`, registered by [`Conversation`], one of the app's `features`) that the
 //! shell's poll hook runs each frame, as the Streaming page's does (`streaming-pace`). That one
@@ -32,7 +36,8 @@
 //!
 //! Keys: the timeline `conversation` (its parts `conversation-<i>`, a turn's group
 //! `conversation-<i>-activity` over its steps `conversation-<i>-activity-step-<j>`, its tail
-//! `conversation-<i>-tail`), the jump `conversation-jump`, the composer `conversation-composer`.
+//! `conversation-<i>-tail`), the jump `conversation-jump`, the composer `conversation-composer`,
+//! its list `conversation-suggest` (rows `conversation-suggest-option-<id>`).
 
 use std::cell::Cell;
 use std::collections::BTreeSet;
@@ -41,6 +46,7 @@ use std::time::Duration;
 use orcflow_chat::activity::{ActivityGroup, Kind, Step};
 use orcflow_chat::composer::Composer;
 use orcflow_chat::message::{Reply, UserBubble};
+use orcflow_chat::suggest::{Menu, Suggestions, parse_slash};
 use orcflow_chat::timeline::{Follow, JumpToLatest, Timeline, jump_to_end, step};
 use orcflow_chat::tool::{Phase, ToolCall};
 use orcflow_chat::turn::{Part, Tail, TurnTail, gap_before};
@@ -49,7 +55,9 @@ use orcflow_shell::App;
 use orcflow_shell::tick::{stage, wake_in};
 use orcflow_ui::foundations::{RADIUS, SPACE, TextRole, Theme};
 use orcflow_ui::palette::Pal;
-use rune::{Cx, El, TextEdit, Tx, col};
+use rune::{Cx, El, KeyEvent, TextEdit, Tx, col};
+
+use super::suggestions::kept;
 
 use crate::page::{page, section};
 use turn::{Next, Stage, Turn};
@@ -93,6 +101,8 @@ pub enum Who {
 pub struct ConversationState {
     messages: Vec<(Who, String)>,
     edit: TextEdit,
+    /// The composer's suggestion list: its highlight, closed by hand.
+    menu: Menu,
     follow: Follow,
     copied: Option<usize>,
     /// The turn under way, if one is: its reply's text is streaming in.
@@ -111,6 +121,7 @@ impl Default for ConversationState {
         Self {
             messages: START.iter().map(|(who, text)| (*who, (*text).to_owned())).collect(),
             edit: TextEdit::new(""),
+            menu: Menu::default(),
             follow: Follow::default(),
             copied: None,
             turn: None,
@@ -190,7 +201,17 @@ fn send(s: &mut App, tx: &mut Tx) {
         return;
     }
     st.edit.clear();
+    st.menu.reset();
     st.copied = None;
+    if parse_slash(&text).is_some_and(|(name, _)| name == CLEAR) {
+        st.messages.clear();
+        st.activity.clear();
+        st.group_open.clear();
+        st.read_open.clear();
+        st.turn = None;
+        st.follow = Follow::Following;
+        return;
+    }
     st.messages.push((Who::Assistant, echo(&text)));
     st.messages.insert(st.messages.len() - 1, (Who::User, text));
     let reply = st.messages.len() - 1;
@@ -199,6 +220,16 @@ fn send(s: &mut App, tx: &mut Tx) {
     st.follow = Follow::Following;
     jump_to_end(tx, "conversation");
     tx.wake_after(Duration::ZERO);
+}
+
+/// The command that empties the transcript.
+const CLEAR: &str = "clear";
+
+/// The composer's keys: while a list is open they steer it; the rest are the field's.
+fn keys(s: &mut App, ev: &KeyEvent, _: &mut Tx) -> bool {
+    let st = state(s);
+    let rows = st.menu.open(&st.edit).map(|trigger| kept(&trigger)).unwrap_or_default();
+    st.menu.key(ev, &mut st.edit, &rows)
 }
 
 /// What the turn that answered the reply at `i` has done: its stage, `Done` for a settled one.
@@ -291,7 +322,26 @@ fn rows(t: Theme, st: &ConversationState, reduced: bool) -> Vec<El> {
     rows
 }
 
-fn demo(t: Theme, st: &ConversationState, reduced: bool) -> El {
+/// The composer's list, onto `layer`, while a trigger at the caret holds it open.
+fn suggestions(t: Theme, st: &ConversationState, layer: &mut Vec<El>) {
+    let Some(trigger) = st.menu.open(&st.edit) else { return };
+    let rows = kept(&trigger);
+    Suggestions::new("conversation-suggest", "conversation-composer")
+        .kind(trigger.kind)
+        .items(&rows)
+        .active(st.menu.active(rows.len()))
+        .on_pick(|s: &mut App, id: &str, tx: &mut Tx| {
+            let st = state(s);
+            let rows = st.menu.open(&st.edit).map(|trigger| kept(&trigger)).unwrap_or_default();
+            st.menu.pick(&mut st.edit, &rows, id);
+            tx.focus("conversation-composer-text", true);
+        })
+        .on_active(|s: &mut App, i| state(s).menu.set_active(i))
+        .on_close(|s: &mut App| state(s).menu.close())
+        .build(t, layer);
+}
+
+fn demo(t: Theme, st: &ConversationState, reduced: bool, layer: &mut Vec<El>) -> El {
     let jump = JumpToLatest::new("conversation-jump")
         .shown(st.follow.far())
         .on_press_tx(|s: &mut App, tx: &mut Tx| {
@@ -308,8 +358,13 @@ fn demo(t: Theme, st: &ConversationState, reduced: bool) -> El {
             st.follow = step(std::mem::take(&mut st.follow), ev).0;
         })
         .build(t);
-    let composer =
-        Composer::new("conversation-composer", &st.edit).on_edit(|s: &mut App| &mut state(s).edit).on_submit(send).reduced_motion(reduced).build(t);
+    let composer = Composer::new("conversation-composer", &st.edit)
+        .on_edit(|s: &mut App| &mut state(s).edit)
+        .on_submit(send)
+        .on_key(keys)
+        .reduced_motion(reduced)
+        .build(t);
+    suggestions(t, st, layer);
     col()
         .key("conversation-frame")
         .w_full()
@@ -322,7 +377,7 @@ fn demo(t: Theme, st: &ConversationState, reduced: bool) -> El {
         .child(composer)
 }
 
-pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El {
+pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
     let t = Theme::of(p, cx);
     let start;
     let st = match s.kernel.slots.try_get(&CONVERSATION) {
@@ -342,7 +397,7 @@ pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El
             t,
             "section-conversation",
             "Write below and press Enter; scroll up to read and the way back shows",
-            demo(t, st, cx.is_reduced_motion()),
+            demo(t, st, cx.is_reduced_motion(), layer),
         )],
     )
 }

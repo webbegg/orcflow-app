@@ -21,14 +21,14 @@
 //! `suggest-searching`, the sent list `suggest-sent` with rows `suggest-sent-<n>`.
 
 use orcflow_chat::composer::Composer;
-use orcflow_chat::suggest::{Item, Kind, Nav, Suggestions, Trigger, apply_edit, filter, route, step};
+use orcflow_chat::suggest::{Item, Kind, Menu, Suggestions, Trigger, filter};
 use orcflow_kernel::Slot;
 use orcflow_shell::App;
 use orcflow_ui::elements::{Button, ButtonVariant};
 use orcflow_ui::foundations::{RADIUS, SPACE, TextRole, Theme};
 use orcflow_ui::icons;
 use orcflow_ui::palette::Pal;
-use rune::{Cx, El, Key, KeyEvent, TextEdit, Tx, col, row};
+use rune::{Cx, El, KeyEvent, TextEdit, Tx, col, row};
 
 use crate::page::{page, section};
 
@@ -66,49 +66,43 @@ fn files() -> Vec<Item> {
     .collect()
 }
 
-/// The page's state: the draft, the highlight, whether the list was closed by hand, whether the
-/// file search is said to run, and what was sent.
+/// The page's state: the draft, the list's [`Menu`] (its highlight, closed by hand), whether
+/// the file search is said to run, and what was sent.
 pub struct SuggestState {
     edit: TextEdit,
-    active: usize,
-    dismissed: bool,
+    menu: Menu,
     searching: bool,
     sent: Vec<String>,
 }
 
 impl Default for SuggestState {
     fn default() -> Self {
-        Self { edit: TextEdit::new(START), active: 0, dismissed: false, searching: false, sent: Vec::new() }
+        Self { edit: TextEdit::new(START), menu: Menu::default(), searching: false, sent: Vec::new() }
     }
+}
+
+/// The items `trigger`'s query keeps: files for a mention, commands for a command.
+pub fn kept(trigger: &Trigger) -> Vec<Item> {
+    let pool = match trigger.kind {
+        Kind::Mention => files(),
+        Kind::Command => commands(),
+    };
+    filter(&pool, &trigger.query).into_iter().cloned().collect()
 }
 
 impl SuggestState {
     /// The trigger at the caret and the items its query keeps, while the list is open.
     fn list(&self) -> Option<(Trigger, Vec<Item>)> {
-        if self.dismissed {
-            return None;
-        }
-        let trigger = Trigger::of(&self.edit)?;
-        let pool = match trigger.kind {
-            Kind::Mention => files(),
-            Kind::Command => commands(),
-        };
-        let kept = filter(&pool, &trigger.query).into_iter().cloned().collect();
-        Some((trigger, kept))
-    }
-
-    /// The highlighted row of `len`: the highlight held to the rows there are.
-    fn at(&self, len: usize) -> Option<usize> {
-        len.checked_sub(1).map(|last| self.active.min(last))
+        self.menu.open(&self.edit).map(|trigger| {
+            let kept = kept(&trigger);
+            (trigger, kept)
+        })
     }
 
     /// The item `id` of the open list written into the draft.
     fn pick(&mut self, id: &str) {
-        let Some((trigger, kept)) = self.list() else { return };
-        if let Some(item) = kept.iter().find(|item| item.id == id) {
-            apply_edit(&mut self.edit, &trigger, item);
-            self.active = 0;
-        }
+        let kept = self.list().map(|(_, kept)| kept).unwrap_or_default();
+        self.menu.pick(&mut self.edit, &kept, id);
     }
 }
 
@@ -119,47 +113,12 @@ fn state(s: &mut App) -> &mut SuggestState {
     s.kernel.slots.get_or_default(&SUGGEST)
 }
 
-/// Whether `ev` changes the text: after it the list opens again if it was closed by hand, and
-/// the highlight starts at the first row.
-fn edits(ev: &KeyEvent) -> bool {
-    matches!(ev.key, Key::Text(_) | Key::Backspace | Key::Delete)
-}
-
-/// The field's keys: while a list is open the arrows, Enter, Tab and Escape steer it (`route`);
-/// everything else is the field's.
+/// The field's keys: while a list is open the arrows, Enter, Tab and Escape steer it (the
+/// [`Menu`]); everything else is the field's.
 fn keys(s: &mut App, ev: &KeyEvent, _: &mut Tx) -> bool {
     let st = state(s);
-    let Some((trigger, kept)) = st.list() else {
-        if edits(ev) {
-            st.dismissed = false;
-            st.active = 0;
-        }
-        return false;
-    };
-    match route(ev, st.edit.is_composing()) {
-        Some(Nav::Move(delta)) => {
-            st.active = step(st.at(kept.len()), kept.len(), delta).unwrap_or(0);
-            !kept.is_empty()
-        }
-        Some(Nav::Pick) => match st.at(kept.len()) {
-            Some(at) => {
-                apply_edit(&mut st.edit, &trigger, &kept[at]);
-                st.active = 0;
-                true
-            }
-            None => false,
-        },
-        Some(Nav::Close) => {
-            st.dismissed = true;
-            true
-        }
-        None => {
-            if edits(ev) {
-                st.active = 0;
-            }
-            false
-        }
-    }
+    let kept = st.list().map(|(_, kept)| kept).unwrap_or_default();
+    st.menu.key(ev, &mut st.edit, &kept)
 }
 
 /// Send: the trimmed text goes to the Sent list and the field empties (keeping its focus).
@@ -169,8 +128,7 @@ fn send(s: &mut App, _: &mut Tx) {
     if !text.is_empty() {
         st.sent.push(text);
         st.edit.clear();
-        st.dismissed = false;
-        st.active = 0;
+        st.menu.reset();
     }
 }
 
@@ -219,14 +177,14 @@ fn live(t: Theme, st: &SuggestState, reduced: bool, layer: &mut Vec<El>) -> El {
         Suggestions::new(LIST, COMPOSER)
             .kind(trigger.kind)
             .items(&kept)
-            .active(st.at(kept.len()))
+            .active(st.menu.active(kept.len()))
             .searching(st.searching && trigger.kind == Kind::Mention)
             .on_pick(|s: &mut App, id: &str, tx: &mut Tx| {
                 state(s).pick(id);
                 tx.focus(format!("{COMPOSER}-text"), true);
             })
-            .on_active(|s: &mut App, i| state(s).active = i)
-            .on_close(|s: &mut App| state(s).dismissed = true)
+            .on_active(|s: &mut App, i| state(s).menu.set_active(i))
+            .on_close(|s: &mut App| state(s).menu.close())
             .build(t, layer);
     }
     col().key("suggest-live").w_full().h(DEMO_H).justify_end().child(composer)
@@ -266,7 +224,7 @@ mod tests {
     use crate::DEF;
     use orcflow_shell::testing::{click, press, runtime_for, shown, type_text};
     use orcflow_shell::views;
-    use rune::{Ime, Mods, Runtime};
+    use rune::{Ime, Key, Mods, Runtime};
 
     /// Enough frames for the list to open and the rows to lay out.
     const SETTLE: usize = 90;
@@ -287,6 +245,18 @@ mod tests {
 
     fn state_of(rt: &Runtime<App>) -> &SuggestState {
         rt.state.kernel.slots.try_get(&SUGGEST).expect("the first press filled the slot")
+    }
+
+    /// The highlighted row of the open list (0 when none is open).
+    fn active(rt: &Runtime<App>) -> usize {
+        let st = state_of(rt);
+        st.list().and_then(|(_, kept)| st.menu.active(kept.len())).unwrap_or(0)
+    }
+
+    /// Whether a list would be open at the caret but was closed by hand.
+    fn dismissed(rt: &Runtime<App>) -> bool {
+        let st = state_of(rt);
+        Trigger::of(&st.edit).is_some() && st.menu.open(&st.edit).is_none()
     }
 
     fn key(rt: &mut Runtime<App>, key: Key) {
@@ -319,8 +289,7 @@ mod tests {
         rt.update(|s, _| {
             let st = state(s);
             st.edit.clear();
-            st.dismissed = false;
-            st.active = 0;
+            st.menu.reset();
         });
         settle(rt);
     }
@@ -369,11 +338,11 @@ mod tests {
         let mut rt = opened();
         click(&mut rt, "suggest-composer-text");
         settle(&mut rt);
-        assert!(state_of(&rt).dismissed, "the press landed outside the list");
+        assert!(dismissed(&rt), "the press landed outside the list");
         assert!(!shown(&rt, &option("clear")));
         click(&mut rt, "suggest-composer-text");
         typed(&mut rt, "c");
-        assert!(!state_of(&rt).dismissed && shown(&rt, &option("clear")), "a character opens it again");
+        assert!(!dismissed(&rt) && shown(&rt, &option("clear")), "a character opens it again");
     }
 
     #[test]
@@ -382,12 +351,12 @@ mod tests {
         fresh(&mut rt);
         typed(&mut rt, "/");
         key(&mut rt, Key::Down);
-        assert_eq!(state_of(&rt).active, 1);
+        assert_eq!(active(&rt), 1);
         key(&mut rt, Key::Up);
         key(&mut rt, Key::Up);
-        assert_eq!(state_of(&rt).active, 3, "up from the first loops to the last");
+        assert_eq!(active(&rt), 3, "up from the first loops to the last");
         key(&mut rt, Key::Down);
-        assert_eq!(state_of(&rt).active, 0, "and down from the last to the first");
+        assert_eq!(active(&rt), 0, "and down from the last to the first");
         typed(&mut rt, "com");
         assert!(shown(&rt, &option("compact")) && !shown(&rt, &option("clear")) && !shown(&rt, &option("review")));
         assert_eq!(state_of(&rt).edit.text, "/com");
@@ -425,7 +394,7 @@ mod tests {
         typed(&mut rt, "/c");
         assert!(shown(&rt, &option("clear")));
         key(&mut rt, Key::Escape);
-        assert!(state_of(&rt).dismissed && !shown(&rt, &option("clear")));
+        assert!(dismissed(&rt) && !shown(&rt, &option("clear")));
         assert_eq!(state_of(&rt).edit.text, "/c", "the text is as it was");
         assert!(field_focused(&rt), "and the field keeps its focus");
         typed(&mut rt, "l");
@@ -466,7 +435,7 @@ mod tests {
         let r = rt.elements().into_iter().find(|e| e.key.as_deref() == Some(&option("model"))).expect("the model row").rect;
         rt.pointer_move(r[0] + 4.0, r[1] + r[3] / 2.0);
         settle(&mut rt);
-        assert_eq!(state_of(&rt).active, 3);
+        assert_eq!(active(&rt), 3);
     }
 
     #[test]
@@ -484,7 +453,7 @@ mod tests {
         let mut rt = opened();
         click(&mut rt, "suggest-searching");
         settle(&mut rt);
-        assert!(!state_of(&rt).searching && state_of(&rt).dismissed, "the first press only closed the open list");
+        assert!(!state_of(&rt).searching && dismissed(&rt), "the first press only closed the open list");
         click(&mut rt, "suggest-searching");
         settle(&mut rt);
         assert!(state_of(&rt).searching);
@@ -508,7 +477,7 @@ mod tests {
         settle(&mut rt);
         assert!(state_of(&rt).edit.is_composing());
         key(&mut rt, Key::Down);
-        assert_eq!(state_of(&rt).active, 0, "Down is the input method's");
+        assert_eq!(active(&rt), 0, "Down is the input method's");
         assert_eq!(state_of(&rt).edit.text, "/");
     }
 
