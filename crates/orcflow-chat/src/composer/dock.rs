@@ -35,6 +35,11 @@
 //! - **Escape**: while busy, Escape in the focused field runs `on_stop`, as the Stop button
 //!   does. It is the field's key, so it stops nothing while focus is elsewhere, and an input
 //!   method's Escape cancels its composition instead. Not busy, Escape is left alone.
+//! - **Keys**: [`on_key`](Composer::on_key) is the app's own handler for the field's keys (a
+//!   suggestions list steering with the arrows, say). It runs first, before Enter submits and
+//!   Escape stops, and a `true` return takes the key: nothing after it sees the key and the text
+//!   does not edit. The Enter and Escape of an input method's composition are the input
+//!   method's and never reach it. It sees only the focused field's keys.
 //! - **Toolbar**: [`leading`](Composer::leading) items at the start, [`trailing`](Composer::trailing)
 //!   items and the submit button at the end; under right-to-left text the whole row mirrors
 //!   ([`toolbar_order`]).
@@ -46,11 +51,12 @@
 //! its editor `input` inside), `<key>-toolbar`, `<key>-room` and `<key>-submit`.
 
 use std::any::Any;
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use orcflow_i18n::t;
 use orcflow_ui::foundations::{Elevation, METRICS, RADIUS, SPACE, Theme};
-use rune::{El, Key, TextEdit, Tx, col, el, row};
+use rune::{El, Key, KeyEvent, TextEdit, Tx, col, el, row};
 use rune_kit::{TextArea, TextAreaMetrics};
 
 use super::chips::{Attachment, AttachmentChips, in_reading_order};
@@ -103,6 +109,46 @@ struct Context {
     blank: bool,
     busy: bool,
     edit_of: Option<Rc<dyn Any>>,
+    /// The field's key handlers once a hook has set them (a [`KeyChain`] of the app's state type,
+    /// erased): the field has one key slot, so the hooks that want it share one chain.
+    keys: Rc<RefCell<Option<Rc<dyn Any>>>>,
+}
+
+/// Where a key handler stands in the chain: the app's own first, then the composer's Escape.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Rank {
+    App,
+    Stop,
+}
+
+type KeyFn<S> = Rc<dyn Fn(&mut S, &KeyEvent, &mut Tx) -> bool>;
+
+/// The handlers a field's keys go to, in rank order: the first to return `true` takes the key.
+struct KeyChain<S>(RefCell<Vec<(Rank, KeyFn<S>)>>);
+
+impl<S: 'static> KeyChain<S> {
+    fn run(&self, s: &mut S, ev: &KeyEvent, tx: &mut Tx) -> bool {
+        self.0.borrow().iter().any(|(_, f)| f(s, ev, tx))
+    }
+}
+
+/// `f` among `area`'s key handlers at `rank`: the first one makes the chain and sets it as the
+/// field's handler, the rest join it (equal ranks in the order they were added).
+fn add_key<S: 'static>(area: TextArea, cx: &Context, rank: Rank, f: KeyFn<S>) -> TextArea {
+    let mut slot = cx.keys.borrow_mut();
+    if let Some(chain) = slot.clone() {
+        let chain = chain.downcast::<KeyChain<S>>().ok();
+        debug_assert!(chain.is_some(), "on_key, on_stop and on_edit take one state type");
+        if let Some(chain) = chain {
+            let mut all = chain.0.borrow_mut();
+            all.push((rank, f));
+            all.sort_by_key(|(r, _)| *r);
+        }
+        return area;
+    }
+    let chain = Rc::new(KeyChain(RefCell::new(vec![(rank, f)])));
+    *slot = Some(chain.clone());
+    area.on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| chain.run(s, ev, tx))
 }
 
 impl Context {
@@ -246,16 +292,26 @@ impl Composer {
             if !cx.busy {
                 return area;
             }
-            area.on_key(move |s: &mut S, ev: &rune::KeyEvent, tx: &mut Tx| {
+            let stop = move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
                 let bare = ev.mods == rune::Mods::default();
-                if bare && ev.key == Key::Escape {
+                let escape = bare && ev.key == Key::Escape;
+                if escape {
                     f(s, tx);
-                    true
-                } else {
-                    false
                 }
-            })
+                escape
+            };
+            add_key(area, cx, Rank::Stop, Rc::new(stop))
         }));
+        self
+    }
+
+    /// The app's handler for the field's keys, run before Enter submits and Escape stops: return
+    /// `true` to take a key (the text does not see it, nothing submits or stops), `false` to let
+    /// it go on. A suggestions list steers with it: see `suggest::route`. An input method's
+    /// composition never reaches it for Enter and Escape.
+    pub fn on_key<S: 'static>(mut self, f: impl Fn(&mut S, &KeyEvent, &mut Tx) -> bool + 'static) -> Self {
+        let f: KeyFn<S> = Rc::new(f);
+        self.field.push(Box::new(move |area, cx| add_key(area, cx, Rank::App, f)));
         self
     }
 
@@ -269,7 +325,7 @@ impl Composer {
         let rtl = orcflow_i18n::direction() == orcflow_i18n::Direction::Rtl;
         let key = self.key;
         let blank = is_blank(&self.edit);
-        let cx = Context { blank, busy: self.busy, edit_of: self.edit_of };
+        let cx = Context { blank, busy: self.busy, edit_of: self.edit_of, keys: Rc::default() };
 
         // The text: borderless, one line to the cap, the cap counting its padding.
         let pad = t.k.metrics.text_area.unwrap_or_else(|| TextAreaMetrics::kit(t.k)).padding;

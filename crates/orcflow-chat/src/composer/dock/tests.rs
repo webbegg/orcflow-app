@@ -10,10 +10,18 @@ struct Demo {
     reduced: bool,
     files: Vec<Attachment>,
     log: Vec<String>,
+    /// The keys the app's `on_key` handler takes, and the keys it was offered.
+    take: Vec<Key>,
+    seen: Vec<Key>,
 }
 
 fn demo(t: Theme<'static>, text: &str) -> Demo {
-    Demo { t, edit: TextEdit::new(text), busy: false, reduced: false, files: Vec::new(), log: Vec::new() }
+    Demo { t, edit: TextEdit::new(text), busy: false, reduced: false, files: Vec::new(), log: Vec::new(), take: Vec::new(), seen: Vec::new() }
+}
+
+fn keys(s: &mut Demo, ev: &KeyEvent, _: &mut Tx) -> bool {
+    s.seen.push(ev.key.clone());
+    s.take.contains(&ev.key)
 }
 
 fn view(s: &Demo, _: &mut Cx<Demo>) -> El {
@@ -23,6 +31,7 @@ fn view(s: &Demo, _: &mut Cx<Demo>) -> El {
         .busy(s.busy)
         .reduced_motion(s.reduced)
         .on_stop(|s: &mut Demo, _: &mut Tx| s.log.push("stop".to_owned()))
+        .on_key(keys)
         .attachments(s.files.clone())
         .on_remove(|s: &mut Demo, id: &str, _: &mut Tx| {
             s.log.push(format!("remove {id}"));
@@ -430,4 +439,80 @@ fn chat_composer_the_glyph_swap_rests_at_once_under_reduce_motion() {
     rt.frame(0.0);
     assert!(has(&rt, "c-submit-stop-glyph") && !has(&rt, "c-submit-send-glyph"), "the square is in and the arrow gone at once");
     assert_eq!(info(&rt, "c-submit-stop-glyph").scale, 1.0);
+}
+
+#[test]
+fn chat_composer_on_key_sees_the_fields_keys_and_untaken_ones_go_on_to_the_text_and_to_submit() {
+    let mut rt = mount(both()[0], "");
+    focus(&mut rt);
+    type_text(&mut rt, "hi");
+    press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.edit.text, "hi", "nothing taken: typing edits as before");
+    assert_eq!(rt.state.log, ["submit hi"], "an untaken Enter still submits");
+    assert_eq!(rt.state.seen, [Key::Text("h".into()), Key::Text("i".into()), Key::Enter], "the handler is offered each key");
+}
+
+#[test]
+fn chat_composer_on_key_taking_enter_does_not_submit_or_break_the_line() {
+    for t in both() {
+        let mut rt = mount_with(Demo { take: vec![Key::Enter], ..demo(t, "hello") });
+        focus(&mut rt);
+        press(&mut rt, Key::Enter);
+        assert!(rt.state.log.is_empty(), "the app took Enter: {:?}", rt.state.log);
+        assert_eq!(rt.state.edit.text, "hello", "and it typed nothing");
+        assert_eq!(rt.state.seen, [Key::Enter]);
+        rt.state.take.clear();
+        press(&mut rt, Key::Enter);
+        assert_eq!(rt.state.log, ["submit hello"], "released, Enter submits again");
+    }
+}
+
+#[test]
+fn chat_composer_on_key_runs_before_stop_so_a_taken_escape_does_not_stop() {
+    let mut rt = mount_with(Demo { busy: true, take: vec![Key::Escape], ..demo(both()[0], "") });
+    focus(&mut rt);
+    press(&mut rt, Key::Escape);
+    assert!(rt.state.log.is_empty(), "the app took Escape: {:?}", rt.state.log);
+    assert!(inside(&rt, "c-text", "input").focused, "and the field keeps its focus");
+    rt.state.take.clear();
+    press(&mut rt, Key::Escape);
+    assert_eq!(rt.state.log, ["stop"], "not taken, Escape stops as before");
+}
+
+#[test]
+fn chat_composer_on_key_runs_first_whichever_order_it_and_on_stop_were_set() {
+    fn first(s: &Demo, _: &mut Cx<Demo>) -> El {
+        let composer = Composer::new("c", &s.edit)
+            .on_key(keys)
+            .on_edit(|s: &mut Demo| &mut s.edit)
+            .busy(true)
+            .on_stop(|s: &mut Demo, _: &mut Tx| s.log.push("stop".to_owned()));
+        col().key("window").w_full().child(composer.build(s.t))
+    }
+    let mut rt = Runtime::new(Demo { take: vec![Key::Escape], ..demo(both()[0], "") }, first, WIN, Env::new(false, 2.0));
+    rt.frame(0.0);
+    focus(&mut rt);
+    press(&mut rt, Key::Escape);
+    assert!(rt.state.log.is_empty(), "{:?}", rt.state.log);
+    assert_eq!(rt.state.seen, [Key::Escape]);
+}
+
+#[test]
+fn chat_composer_on_key_taking_a_character_keeps_it_out_of_the_text() {
+    let mut rt = mount_with(Demo { take: vec![Key::Text("x".into())], ..demo(both()[0], "") });
+    focus(&mut rt);
+    type_text(&mut rt, "axb");
+    assert_eq!(rt.state.edit.text, "ab");
+}
+
+#[test]
+fn chat_composer_on_key_never_sees_the_enter_or_escape_of_a_composition() {
+    let mut rt = mount_with(Demo { busy: true, take: vec![Key::Enter, Key::Escape], ..demo(both()[0], "x") });
+    focus(&mut rt);
+    rt.ime(Ime::Preedit("か".into(), Some((0, 3)), Vec::new()));
+    rt.frame(0.0);
+    press(&mut rt, Key::Enter);
+    press(&mut rt, Key::Escape);
+    assert!(rt.state.seen.is_empty(), "the input method owns them: {:?}", rt.state.seen);
+    assert!(rt.state.log.is_empty(), "{:?}", rt.state.log);
 }
