@@ -1,0 +1,18 @@
+[package]
+name = "orcflow-editor"
+description = "Orcflow's code surfaces on orcflow-ui: a virtualised read-only code view, find in it, an editable code editor and its status line"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+orcflow-i18n = { path = "../orcflow-i18n" }
+orcflow-ui = { path = "../orcflow-ui" }
+rune.workspace = true
+rune-kit.workspace = true
+
+[dev-dependencies]
+orcflow-ui = { path = "../orcflow-ui", features = ["testing"] }
+
+[lints]
+workspace = true

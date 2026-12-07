@@ -2399,11 +2399,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "orcflow-editor"
+version = "0.1.0"
+dependencies = [
+ "orcflow-i18n",
+ "orcflow-ui",
+ "rune",
+ "rune-kit",
+]
+
+[[package]]
 name = "orcflow-gallery"
 version = "0.1.0"
 dependencies = [
  "orcflow-blocks",
  "orcflow-chat",
+ "orcflow-editor",
  "orcflow-kernel",
  "orcflow-shell",
  "orcflow-ui",

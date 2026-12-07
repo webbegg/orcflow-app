@@ -13,6 +13,7 @@ mod blocks;
 mod chat;
 mod content;
 mod data;
+mod editor;
 mod elements;
 mod feedback;
 mod forms;
@@ -64,6 +65,7 @@ static CONTENT: ViewGroup = ViewGroup { id: "content", title: || "Content" };
 static BLOCKS: ViewGroup = ViewGroup { id: "blocks", title: || "Blocks" };
 static TYPE_MOTION: ViewGroup = ViewGroup { id: "type-motion", title: || "Typography & motion" };
 static CHAT: ViewGroup = ViewGroup { id: "chat", title: || "Chat" };
+static EDITOR: ViewGroup = ViewGroup { id: "editor", title: || "Editor" };
 
 /// One view per page, in the order the sidebar lists them under their sections; the first is
 /// open at launch.
@@ -125,6 +127,9 @@ pub const VIEWS: &[View] = &[
     View::new("chat-suggestions", || "Suggestions", chat::suggestions::page_view).group(&CHAT),
     View::new("chat-permission", || "Permission", chat::permission::page_view).group(&CHAT),
     View::new("chat-questions", || "Questions", chat::questions::page_view).group(&CHAT),
+    View::new("editor-code-view", || "Code view", editor::code_view::page_view).group(&EDITOR),
+    View::new("editor-find", || "Find", editor::find::page_view).group(&EDITOR),
+    View::new("editor-editor", || "Editor", editor::edit::page_view).group(&EDITOR),
 ];
 
 /// A scene per page but the first, which the start draws.
@@ -201,4 +206,7 @@ pub const SCENES: &[Scene] = &[
     ("chat-suggestions", |s| views::open(s, "chat-suggestions")),
     ("chat-permission", |s| views::open(s, "chat-permission")),
     ("chat-questions", |s| views::open(s, "chat-questions")),
+    ("editor-code-view", |s| views::open(s, "editor-code-view")),
+    ("editor-find", |s| views::open(s, "editor-find")),
+    ("editor-editor", |s| views::open(s, "editor-editor")),
 ];
