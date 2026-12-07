@@ -101,7 +101,7 @@ enum Part {
 }
 
 impl Console {
-    /// A console keyed `key` over `output`, the command's raw text (escapes and carriage returns
+    /// A console keyed `key` over `output`, what the command printed, raw (escapes and carriage returns
     /// are cleaned in the build). An `Rc<str>` the app keeps is shared, not copied; a `String` or
     /// `&str` is copied into one here.
     pub fn new(key: impl Into<String>, output: impl Into<Rc<str>>) -> Self {

@@ -245,6 +245,16 @@ fn chat_reveal_drip_a_clock_that_goes_backwards_never_takes_text_back() {
 }
 
 #[test]
+fn chat_reveal_drip_a_first_clock_that_is_not_a_number_still_paces_what_follows() {
+    for start in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let mut drip = Drip::new(start, 0, true);
+        let shown = drip.step(0.0, 4000, true);
+        let shown = shown.max(drip.step(0.016, 4000, true));
+        assert!(shown < 4000, "{start}: a burst after a bad first clock is paced, not shown whole ({shown})");
+    }
+}
+
+#[test]
 fn chat_reveal_drip_a_clock_that_is_not_a_number_never_takes_text_back() {
     let mut drip = Drip::new(0.0, 0, true);
     let clock = [0.0, 0.1, f64::NAN, 0.2, f64::NAN, f64::NAN, 0.3, -f64::NAN, 0.4];

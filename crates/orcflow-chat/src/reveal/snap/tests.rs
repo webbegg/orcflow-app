@@ -188,6 +188,16 @@ fn chat_reveal_snap_still_holds_a_bare_marker_after_a_closed_fence_with_a_spaced
 }
 
 #[test]
+fn chat_reveal_snap_reads_a_fence_opened_in_a_list_item_or_a_quote() {
+    for text in ["1. ```bash\n   echo -\n   ```\n- ", "- ```sh\n  ls\n  ```\n- ", "> ```py\n> x\n> ```\n- "] {
+        let shown = cut(text, 99);
+        assert!(shown.len() < text.len() && !shown.ends_with("- "), "{text:?}: the closer closes, so the bare marker after it is held: {shown:?}");
+    }
+    let open = "1. ```bash\n- ";
+    assert_eq!(cut(open, 99), open, "inside the item's fence a `- ` is code");
+}
+
+#[test]
 fn chat_reveal_snap_keeps_a_shorter_run_inside_a_longer_fence_as_code() {
     let inside = "````md\n```\n- ";
     assert_eq!(cut(inside, 99), inside, "a 3-backtick line in a 4-backtick fence is content");

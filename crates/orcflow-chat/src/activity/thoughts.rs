@@ -20,8 +20,9 @@
 //!   label does.
 //! - **Open**: the reasoning as [`Prose`], hung from the same rail and [`INSET`](super::group::INSET)
 //!   as a group's steps.
-//! - **Nothing to open**: a reasoning with no words (the model hid it) is a plain `group`
-//!   line with no arrow and no press.
+//! - **Nothing to open**: a reasoning with no words (the model hid it), or a `Thoughts` built
+//!   without [`on_toggle`](Thoughts::on_toggle), is a plain `group` line with no arrow and no
+//!   press.
 //! - **Accessibility**: as the group's: one `button` named by [`words`], expanded or
 //!   collapsed, busy while it runs.
 //!

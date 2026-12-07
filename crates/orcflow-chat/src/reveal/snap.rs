@@ -127,9 +127,39 @@ enum Edge {
     Content,
 }
 
+/// `line` past the container markers it starts with: quote markers (`>`) and list markers
+/// (`-`, `*`, `+`, `1.`, `1)`), each after at most [`INDENT_MAX`] spaces and followed by a
+/// space, so a fence opened in a list item or a quote (`1. ```bash`) is seen as one.
+fn in_container(mut line: &str) -> &str {
+    loop {
+        let indent = line.bytes().take_while(|&b| b == b' ').count();
+        if indent > INDENT_MAX {
+            return line;
+        }
+        let rest = &line[indent..];
+        let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+        let marker = match rest.as_bytes().first() {
+            Some(b'>') => 1,
+            Some(b'-' | b'*' | b'+') => 1,
+            _ if (1..=ORDINAL_MAX).contains(&digits) && matches!(rest.as_bytes().get(digits), Some(b'.' | b')')) => digits + 1,
+            _ => return line,
+        };
+        let after = &rest[marker..];
+        match after.strip_prefix(' ') {
+            Some(inner) => line = inner,
+            None if rest.starts_with('>') => line = after,
+            None => return line,
+        }
+    }
+}
+
+/// The most digits a list item's number has (CommonMark's limit).
+const ORDINAL_MAX: usize = 9;
+
 /// What `line` is when `open` is the fence open before it (see the module docs).
 fn edge(open: Option<Fence>, line: &str) -> Edge {
     let line = line.strip_suffix('\r').unwrap_or(line);
+    let line = in_container(line);
     let indent = line.bytes().take_while(|&b| b == b' ').count();
     let rest = &line[indent..];
     let Some(&mark) = rest.as_bytes().first() else { return Edge::Content };

@@ -91,6 +91,8 @@ impl Drip {
     /// A drip for a text first seen at `now` with `arrived` bytes. A live short one starts from
     /// nothing; a settled one, or one already past [`START_MAX`], starts whole.
     pub fn new(now: f64, arrived: usize, live: bool) -> Self {
+        // A clock that is not a number yet starts at zero, so the steps after it pace from there.
+        let now = if now.is_finite() { now } else { 0.0 };
         let start = if live && arrived <= START_MAX { 0 } else { arrived };
         Self {
             phase: if live { Phase::Streaming } else { Phase::Done },
