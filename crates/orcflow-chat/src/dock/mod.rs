@@ -7,3 +7,5 @@ pub mod permission;
 pub mod question;
 
 pub use frame::{DOCK_MAX_H, DockFrame};
+pub use permission::{Decision, PermissionDock};
+pub use question::{Answers, Choice, Question, QuestionDock, QuestionRow};

@@ -4,7 +4,7 @@
 //! one or the other). Its frame is the composer's own: the same inset from the sides and the
 //! bottom ([`DOCK_INSET`]), the same raised box with the composer's radius and fill, so the swap
 //! reads as the composer's face changing, not a new panel. It arrives by
-//! [`presence::soft`](orcflow_ui::motion::presence::soft) (a slight scale and a fade; a
+//! [`presence::soft`] (a slight scale and a fade; a
 //! crossfade in place under Reduce Motion), and the app keeps the composer's text, so swapping
 //! back loses nothing.
 //!
