@@ -95,6 +95,10 @@ impl<M: Clone + Default + 'static> Shelf<M> {
     /// Steps the memory of `key` in the window being built (new and default when unseen) and
     /// returns what `step` says.
     pub(super) fn update<R>(&mut self, key: &str, step: impl FnOnce(&mut M) -> R) -> R {
+        // `current_runtime_id` is `#[doc(hidden)]` at the pinned Rune: no public API names the
+        // window a view is built in. rune-kit's own sortable list keys its measures the same
+        // way (`rune-kit/src/sortable/measure.rs`). Until Rune makes it public, a Rune bump
+        // checks it still exists (it fails to compile, not silently, if it goes).
         self.update_at(rune::current_runtime_id(), rune::commit_generation(), key, step)
     }
 
