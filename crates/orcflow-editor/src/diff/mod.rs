@@ -18,3 +18,6 @@
 pub mod comments;
 pub mod toolbar;
 pub mod viewer;
+
+/// rune-kit's diff types an app wiring these pieces names, so it needs no rune-kit of its own.
+pub use rune_kit::diff::{Annotation, DiffMode, DiffState, FileDiff, LineRange, LineRef, Side};
