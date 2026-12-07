@@ -17,7 +17,7 @@ use std::cell::RefCell;
 use orcflow_kernel::{Feature, KernelBuilder, Slot};
 use orcflow_shell::App;
 use orcflow_shell::tick::stage;
-use orcflow_ui::content::image_gallery::ImageGallery;
+use orcflow_ui::content::image_gallery::{ImageGallery, picture_id};
 use orcflow_ui::content::lightbox::{ImageZoom, Lightbox};
 use orcflow_ui::foundations::{SPACE, TextRole, Theme};
 use orcflow_ui::palette::Pal;
@@ -216,7 +216,7 @@ pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El 
     for (art, pixels) in ARTS.iter().zip(&pictures) {
         gallery = gallery.image(art.id, art.aspect, drawn(pixels)).alt(art.alt);
     }
-    let gallery = gallery.on_open(|s: &mut App, i| open(s, i)).build(t);
+    let gallery = gallery.lightbox(st.viewing).on_open(|s: &mut App, i| open(s, i)).build(t);
     let hint = t.typeset(TextRole::Description, "Press a picture to open it. ← and → step, Escape closes, ⌘ + and ⌘ − zoom.").key("media-hint");
     let body = col().key("media-body").gap(SPACE.md).child(gallery).child(hint);
 
@@ -225,6 +225,7 @@ pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El 
         let natural = pixels.size();
         Lightbox::new(LIGHTBOX, [natural.0 as f32 * ART_SCALE, natural.1 as f32 * ART_SCALE], drawn(pixels).key(format!("{LIGHTBOX}-image")))
             .alt(art.alt)
+            .flies_from(picture_id(GALLERY, art.id))
             .at(i, ARTS.len())
             .window(dialog_window(cx, s.zoom()))
             .reduced_motion(cx.is_reduced_motion())

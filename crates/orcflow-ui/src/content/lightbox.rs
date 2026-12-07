@@ -33,8 +33,16 @@
 //!   With one image (or none) there are no buttons and no counter.
 //! - **Closing**: Escape (the first one fits a zoomed image back), the close button on the zoom
 //!   bar, and a press on the backdrop call `.on_close`. Without it only the app closes it.
+//! - **Flying from its thumbnail**: [`Lightbox::flies_from`] takes the flight id of the
+//!   thumbnail's picture ([`picture_id`](super::image_gallery::picture_id), with the gallery
+//!   built `.lightbox(viewing)`). The image then flies from it on [`FLY`](crate::foundations::motion::FLY)
+//!   when the lightbox opens, and back to it when it closes; the scrim fades alongside. With no
+//!   id, or when the thumbnail is not on screen (scrolled out of a list, in another view), nothing
+//!   is matched and the image grows in from [`DIALOG_FROM`](motion::DIALOG_FROM) as before.
+//!   Stepping to another image swaps in place; closing flies back to the one then shown.
 //! - **Reduce motion**: `reduced_motion(true)` makes zoom steps land at once (the kit's own); the
-//!   scrim and the image's entrance use motion tokens Rune shortens by itself.
+//!   scrim and the image's entrance use motion tokens Rune shortens by itself. Rune matches
+//!   nothing under it, so the image does not fly: it appears and leaves in place.
 //! - **Accessibility**: the preview is a `dialog` named by the alt text, holding the image (an
 //!   `image` with that name), the zoom bar's buttons, the previous and next buttons ("Previous
 //!   image", "Next image") and the counter (a `status`, "2 of 5"). Rune's modal traps focus in
@@ -53,6 +61,7 @@ pub use rune_kit::ImageZoom;
 
 use crate::foundations::{Elevation, RADIUS, SPACE, TextRole, Theme, motion};
 use crate::icons;
+use crate::motion::flight::Flight;
 use crate::overlay::modal::{DEFAULT_WINDOW, EXIT_RATIO};
 use crate::overlay::sheet::{SCRIM_IN, SCRIM_OUT};
 
@@ -78,13 +87,33 @@ pub struct Lightbox {
     total: usize,
     window: [f32; 2],
     reduced_motion: bool,
+    flies_from: Option<String>,
 }
 
 impl Lightbox {
     /// A lightbox keyed `key` over an image of `natural` pixels drawn by `image` (given its key
     /// by the caller; the lightbox sizes and places it and names it by the alt text).
     pub fn new(key: impl Into<String>, natural: [f32; 2], image: El) -> Self {
-        Self { key: key.into(), natural, image, alt: String::new(), index: 0, total: 1, window: DEFAULT_WINDOW, reduced_motion: false }
+        Self {
+            key: key.into(),
+            natural,
+            image,
+            alt: String::new(),
+            index: 0,
+            total: 1,
+            window: DEFAULT_WINDOW,
+            reduced_motion: false,
+            flies_from: None,
+        }
+    }
+
+    /// The image flies from (and back to) the thumbnail picture whose flight id is `id`:
+    /// [`picture_id`](super::image_gallery::picture_id) of the gallery and the image shown.
+    /// The gallery must be built with [`lightbox`](super::image_gallery::ImageGallery::lightbox),
+    /// and its picture may be on screen only while this one is not.
+    pub fn flies_from(mut self, id: impl Into<String>) -> Self {
+        self.flies_from = Some(id.into());
+        self
     }
 
     /// The image's alt text: it names the dialog and the image.
@@ -236,6 +265,11 @@ impl<S: 'static> BoundLightbox<S> {
         let rtl = orcflow_i18n::direction() == orcflow_i18n::Direction::Rtl;
         let go = self.go();
         let image = el_named(&k.image, &k.alt).transition(Transition::scale(motion::DIALOG_FROM).springs(springs));
+        // A flight replaces the scale-in when its thumbnail leaves as this mounts; with no match it stays.
+        let image = match &k.flies_from {
+            Some(id) => Flight::new(id.clone()).apply(image),
+            None => image,
+        };
         let lens = self.lens.clone();
         let mut preview = Preview::new(move |s: &mut S| lens(s), k.natural, image)
             .labels(
@@ -289,6 +323,7 @@ mod tests {
     use rune::{Cx, Env, Key, KeyEvent, Mods, Runtime};
 
     use super::*;
+    use crate::content::image_gallery::{ImageGallery, picture_id};
     use crate::elements::testing::{a11y, both, click, info};
 
     const WIN: [f32; 2] = [480.0, 360.0];
@@ -511,6 +546,148 @@ mod tests {
         assert_eq!(rt.state.viewing, None);
         let focused = rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key);
         assert_eq!(focused.as_deref(), Some("opener"), "focus returns to what opened it");
+    }
+
+    /// A page of a gallery (three squares) and the lightbox it opens, as an app wires them.
+    struct Fx {
+        t: Theme<'static>,
+        viewing: Option<usize>,
+        zoom: ImageZoom,
+        /// Whether the gallery and lightbox are wired to fly.
+        flies: bool,
+    }
+
+    const IDS: [&str; 3] = ["a", "b", "c"];
+    const FRAME: f64 = 1.0 / 60.0;
+    /// More frames than the flight and the scrim take.
+    const FRAMES: usize = 60;
+
+    fn page(s: &Fx, _: &mut Cx<Fx>) -> El {
+        let mut layer = Vec::new();
+        let mut gallery = ImageGallery::new("g").width(240.0).row_height(100.0);
+        for id in IDS {
+            gallery = gallery.image(id, 1.0, el().fill(s.t.p.accent)).alt(id);
+        }
+        if s.flies {
+            gallery = gallery.lightbox(s.viewing);
+        }
+        let gallery = gallery.on_open(|s: &mut Fx, i| s.viewing = Some(i)).build(s.t);
+        if let Some(i) = s.viewing {
+            let mut lightbox = Lightbox::new("lb", [800.0, 600.0], el().key("lb-image").fill(s.t.p.accent)).alt(IDS[i]).at(i, IDS.len()).window(WIN);
+            if s.flies {
+                lightbox = lightbox.flies_from(picture_id("g", IDS[i]));
+            }
+            lightbox.zoom(|s: &mut Fx| &mut s.zoom).on_close(|s: &mut Fx, _: &mut Tx| s.viewing = None).build(s.t, &s.zoom, &mut layer);
+        }
+        el().key("window").w_full().h_full().child(el().key("page").padding(20.0).child(gallery)).children(layer)
+    }
+
+    fn mount_fx(t: Theme<'static>, flies: bool, reduced: bool) -> Runtime<Fx> {
+        let mut rt = Runtime::new(Fx { t, viewing: None, zoom: ImageZoom::new(), flies }, page, (WIN[0], WIN[1]), Env::new(t.dark(), 2.0));
+        rt.set_system_reduced_motion(reduced);
+        rt.frame(0.0);
+        rt
+    }
+
+    /// The lightbox image's rect and scale after each frame; `None` once it is gone.
+    fn image_frames(rt: &mut Runtime<Fx>) -> Vec<Option<([f32; 4], f32)>> {
+        (0..FRAMES)
+            .map(|_| {
+                rt.frame(FRAME);
+                rt.elements().into_iter().find(|e| e.key.as_deref() == Some("lb-image") && !e.exiting).map(|e| (e.rect, e.scale))
+            })
+            .collect()
+    }
+
+    fn centre(r: [f32; 4]) -> [f32; 2] {
+        [r[0] + r[2] / 2.0, r[1] + r[3] / 2.0]
+    }
+
+    #[test]
+    fn content_lightbox_flies_out_of_its_thumbnail_and_rests_in_its_place() {
+        for t in both() {
+            let mut rt = mount_fx(t, true, false);
+            let thumb = info(&rt, "g-b-image").rect;
+            click(&mut rt, "g-b");
+            let frames = image_frames(&mut rt);
+            let first = frames[0].map(|f| f.0).unwrap_or_default();
+            let rest = frames.last().copied().flatten().map(|f| f.0).unwrap_or_default();
+            assert!(rest[2] > thumb[2] * 2.0, "the lightbox image is far larger than its thumbnail: {rest:?} vs {thumb:?}");
+            assert!(first[2] < rest[2] * 0.8, "it starts near the thumbnail's size: {first:?}");
+            assert!((centre(first)[0] - centre(thumb)[0]).abs() < (centre(rest)[0] - centre(thumb)[0]).abs(), "and nearer its place: {first:?}");
+            let widths: Vec<f32> = frames.iter().flatten().map(|f| f.0[2]).collect();
+            assert!(widths.iter().any(|&w| w > first[2] + 1.0 && w < rest[2] - 1.0), "mid-flight it is between the two: {widths:?}");
+            assert!(widths.windows(2).all(|w| w[1] >= w[0] - 1e-3), "it only grows: {widths:?}");
+            assert!(frames.last().copied().flatten().is_some_and(|f| f.1 == 1.0), "at rest it is at full size");
+        }
+    }
+
+    #[test]
+    fn content_lightbox_without_a_thumbnail_to_fly_from_it_scales_in_as_before() {
+        let mut rt = mount_fx(both()[0], false, false);
+        click(&mut rt, "g-b");
+        let frames = image_frames(&mut rt);
+        assert!(frames.iter().flatten().any(|f| f.1 < 1.0 && f.1 >= motion::DIALOG_FROM), "it grows from DIALOG_FROM: {frames:?}");
+        assert!(frames.last().copied().flatten().is_some_and(|f| f.1 == 1.0));
+    }
+
+    #[test]
+    fn content_lightbox_the_thumbnails_picture_is_held_while_it_is_open_and_returns() {
+        let mut rt = mount_fx(both()[1], true, false);
+        assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("g-b-image")));
+        click(&mut rt, "g-b");
+        image_frames(&mut rt);
+        let keys = |rt: &Runtime<Fx>| rt.elements().into_iter().filter(|e| !e.exiting).filter_map(|e| e.key).collect::<Vec<_>>();
+        let open = keys(&rt);
+        assert!(open.iter().any(|k| k == "g-b-image-held") && !open.iter().any(|k| k == "g-b-image"), "{open:?}");
+        assert!(open.iter().any(|k| k == "g-a-image") && open.iter().any(|k| k == "g-c-image"), "the others keep theirs");
+        press_close(&mut rt);
+        let closed = keys(&rt);
+        assert!(closed.iter().any(|k| k == "g-b-image") && !closed.iter().any(|k| k == "g-b-image-held"), "{closed:?}");
+    }
+
+    fn press_close(rt: &mut Runtime<Fx>) {
+        click(rt, "image-preview-close");
+        for _ in 0..FRAMES {
+            rt.frame(FRAME);
+        }
+        assert_eq!(rt.state.viewing, None);
+    }
+
+    #[test]
+    fn content_lightbox_flies_back_to_its_thumbnail_on_close() {
+        let mut rt = mount_fx(both()[0], true, false);
+        click(&mut rt, "g-b");
+        image_frames(&mut rt);
+        let thumb = info(&rt, "g-b-image-held").rect;
+        click(&mut rt, "image-preview-close");
+        let mut widths = Vec::new();
+        for _ in 0..FRAMES {
+            rt.frame(FRAME);
+            if let Some(e) = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("g-b-image") && !e.exiting) {
+                widths.push(e.rect[2]);
+            }
+        }
+        assert!(widths.first().is_some_and(|&w| w > thumb[2] * 1.5), "it starts at the lightbox's size: {widths:?}");
+        assert!(widths.iter().any(|&w| w > thumb[2] + 1.0 && w < thumb[2] * 1.5), "flies through the sizes between: {widths:?}");
+        assert!(widths.windows(2).all(|w| w[1] <= w[0] + 1e-3), "it only shrinks: {widths:?}");
+        assert_eq!(info(&rt, "g-b-image").rect, thumb, "to where its thumbnail rests");
+    }
+
+    #[test]
+    fn content_lightbox_does_not_fly_under_reduce_motion() {
+        for t in both() {
+            let mut rt = mount_fx(t, true, true);
+            let thumb = info(&rt, "g-b-image").rect;
+            click(&mut rt, "g-b");
+            let frames = image_frames(&mut rt);
+            let rests = frames.last().copied().flatten().map(|f| f.0);
+            assert!(frames.iter().flatten().all(|f| f.1 == 1.0), "no scale: {frames:?}");
+            assert!(frames.iter().flatten().all(|f| Some(f.0) == rests), "it is at its place from the first frame: {frames:?}");
+            assert_ne!(rests, Some(thumb), "in the lightbox, not the thumbnail");
+            press_close(&mut rt);
+            assert_eq!(info(&rt, "g-b-image").rect, thumb, "the thumbnail's picture is back where it was");
+        }
     }
 
     #[test]

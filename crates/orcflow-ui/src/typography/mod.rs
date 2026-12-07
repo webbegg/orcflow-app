@@ -10,3 +10,8 @@ pub mod drum;
 pub mod inline_swap;
 pub mod live_timer;
 pub mod rolling_number;
+
+pub use drum::Drum;
+pub use inline_swap::InlineSwap;
+pub use live_timer::{LiveTimer, clock_text};
+pub use rolling_number::RollingNumber;
