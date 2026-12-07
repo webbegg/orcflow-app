@@ -227,8 +227,24 @@ screenshot flights move OS windows and stay out (D9 in the feature doc).
 P5a shipped the first three, P5b the app screens. The shell's own settings screen stays on
 `MasterDetail` and `SidebarNav`: its search knows the shell's rows, shortcuts and plugins.
 The catalogue's CommandPalette is `overlay::CommandPalette` (P2b). Blocks are tested with `orcflow_ui::elements::testing`,
-public behind `orcflow-ui`'s `testing` feature. Later, as optional crates (P7, P8): **Chat** (composer, bubbles, tool cards, timeline) and **Editor** (code view,
+public behind `orcflow-ui`'s `testing` feature. Later, as an optional crate (P8): **Editor** (code view,
 diff, find bar).
+
+### Chat (P7, `orcflow-chat`, an optional crate)
+
+| Component | Source |
+| --- | --- |
+| `timeline`: `follow` (the pure machine: following, detached, anchored to a disclosure), Timeline (a keyed scroll of the app's rows that holds its end while following and keeps the rows above in place otherwise, reporting at-end and far), JumpToLatest (rises in when a screen up) | oc |
+| `message`: UserBubble (end-aligned; a run tightens its corners; pending is muted; a prompt over 12 lines folds to 8 under a fade, Read more / Show less), Reply (Prose at the reading width, no bubble) | oc |
+| `turn`: TurnTail (running: a Drum status word and a LiveTimer; done: Copy and a meta line on hover or focus; interrupted; one polite live region), `rhythm` (the gap before a part by who spoke and what it is) | oc |
+| `composer`: Composer (rune-kit's TextArea in a raised dock, growing to 180 pt then scrolling; Enter sends, never blank or mid-composition; Shift+Enter breaks the line; Escape stops while busy; toolbar slots; attachment chips), SubmitButton (Send and Stop, the glyph swapping by scale) | oc |
+
+Chat is its own crate on `orcflow-ui`, so an app with no chat never builds it. It is ported
+from opencode-rune's `session-view` with the session model cut: the pieces take plain data
+and callbacks, and the app holds the transcript, the composer's text and the `Follow` state.
+The pieces share one reading width (`orcflow_chat::READING_W`). P7a ships the conversation
+and the composer; P7b brings tool-call rows and activity groups, console and file-change
+cards, streaming reveal, mention and slash popovers, and question and permission docks.
 
 ## Phases
 
@@ -241,7 +257,7 @@ diff, find bar).
 | P4 | Data (P4a: lists and records), then charts and Content (P4b), as two PRs |
 | P5 | Blocks, in `orcflow-blocks`: onboarding and feature pages (P5a), then app screens (P5b), as two PRs |
 | P6 | Typography and motion: rolling numbers, timers, words in place, flights, presence |
-| P7 | Chat, an optional crate |
+| P7 | Chat, an optional crate: the conversation and composer (P7a), then tools, reveal, popovers and docks (P7b) |
 | P8 | Editor, an optional crate |
 
 Each phase is one PR, with its gallery pages and goldens.
