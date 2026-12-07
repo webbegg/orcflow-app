@@ -293,6 +293,49 @@ fn gallery_chat_conversation_a_run_of_bubbles_joins_and_the_echo_quotes_every_li
     assert_eq!(gap, orcflow_chat::turn::rhythm::RUN);
 }
 
+/// Clicks the field and types `text`, without sending.
+fn typed(rt: &mut Runtime<App>, text: &str) {
+    click(rt, "conversation-composer-text");
+    for ch in text.chars() {
+        type_text(rt, &ch.to_string());
+    }
+    settle(rt);
+}
+
+#[test]
+fn gallery_chat_conversation_a_slash_opens_the_commands_and_enter_picks_without_sending() {
+    let mut rt = opened(true);
+    let before = st(&rt).messages.len();
+    typed(&mut rt, "/cl");
+    assert!(shown(&rt, "conversation-suggest-option-clear"), "the commands open over the composer");
+    press(&mut rt, Key::Enter, Mods::default());
+    settle(&mut rt);
+    assert_eq!(st(&rt).edit.text, "/clear ", "Enter wrote the command");
+    assert_eq!(st(&rt).messages.len(), before, "and sent nothing");
+    assert!(!shown(&rt, "conversation-suggest-option-clear"), "a space after the name closes the list");
+}
+
+#[test]
+fn gallery_chat_conversation_sending_clear_empties_the_transcript_and_answers_nothing() {
+    let mut rt = opened(false);
+    typed(&mut rt, "/clear");
+    press(&mut rt, Key::Escape, Mods::default());
+    press(&mut rt, Key::Enter, Mods::default());
+    settle(&mut rt);
+    assert!(st(&rt).messages.is_empty() && st(&rt).turn.is_none(), "{:?}", st(&rt).messages.len());
+    assert_eq!(st(&rt).edit.text, "");
+}
+
+#[test]
+fn gallery_chat_conversation_an_at_sign_opens_files_to_mention() {
+    let mut rt = opened(true);
+    typed(&mut rt, "see @do");
+    assert!(shown(&rt, "conversation-suggest-option-crates/orcflow-chat/src/composer/dock.rs"));
+    press(&mut rt, Key::Tab, Mods::default());
+    settle(&mut rt);
+    assert_eq!(st(&rt).edit.text, "see @dock.rs ");
+}
+
 #[test]
 fn gallery_chat_conversation_copied_stays_until_the_next_message_is_sent() {
     let mut rt = opened(true);

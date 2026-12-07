@@ -242,6 +242,8 @@ diff, find bar).
 | `card`: Console (a command over its output, cleaned of ANSI escapes, one scroll capped at 240 pt that follows its end while it runs; Copy per section), FileChanges (a card of DiffFileHeader rows, each opening its diff beneath, fitted up to 240 pt), TurnDiff ("N changed files" with the sums, shut past five); pure `plain` and `log` (a long output's tail within a cap) | oc |
 | `activity`: ActivityGroup (a turn's steps folded into one line, "Edited 2 files · 3 reads, 1 command", shimmering while a step runs, opening to the steps beside a rail), Thoughts ("Thought for 4s" or the live heading, opening to the reasoning); pure `rules`, `label` and `heading` | oc |
 | `reveal`: Reveal (the app holds one per streaming part: `step` each frame, draw `shown` in a Reply with `.streaming(..)`); pure Drip (paces shown text to how fast it arrives, never back, drains in 80 ms, instant under Reduce Motion) and `snap` (never cuts inside a block marker, a fence or a half table row) | oc |
+| `suggest`: Suggestions (rune-kit's PopupList above the composer's box: Mentions or Commands, rows of an icon, the label, a muted detail and keys, an empty and a searching line), Menu (what the app keeps for its list: the highlight, closed by Escape; steers it from the composer's `on_key`); pure `trigger` (the `@word` or `/word` at the caret), `parse_slash`, `filter` (label prefix, word prefix, anywhere), `apply` (a pick as plain `@label ` or `/name `), `route` and `step` (the list's keys), Debounce (an app's search 0.1 s after the last keystroke, a late answer dropped) | oc |
+| `dock`: DockFrame (the composer's own box, a dialog, for what takes its place), PermissionDock (the tool, its request, arguments and patterns; Allow once, Allow always, and Deny where the composer's Send/Stop was; one answer per build; claimed waits; Escape denies; the dock, not an answer, takes focus and gets it back after an answer, so a stray Enter or click allows nothing), QuestionDock (options with number marks and no row highlighted until the user moves or picks, so a stray Enter answers nothing; one or many picks, a typed answer of one's own, Back and Next or Submit; keys 1-9, arrows, Space, Enter, Escape through the pure `Answers::apply`), QuestionRow (the answered questions folded into one line in the timeline) | oc |
 
 Chat is its own crate on `orcflow-ui`, so an app with no chat never builds it. It is ported
 from opencode-rune's `session-view` with the session model cut: the pieces take plain data
@@ -249,8 +251,9 @@ and callbacks, and the app holds the transcript, the composer's text and the `Fo
 The pieces share one reading width (`orcflow_chat::READING_W`). P7a ships the conversation
 and the composer; P7b what a turn did: tool-call rows and activity groups, console and
 file-change cards, and the streaming reveal (`Prose` and `Reply` hand the open inline markup
-of a stream to rune-kit's streaming Markdown). P7c brings the input side: mention and slash
-popovers, and the question and permission docks.
+of a stream to rune-kit's streaming Markdown); P7c the input side: `@` mention and `/` command
+lists over the composer (`Composer::on_key` lets them steer from the field), and the
+permission and question docks that take the composer's place.
 
 ## Phases
 

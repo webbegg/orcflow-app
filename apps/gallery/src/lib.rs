@@ -122,6 +122,9 @@ pub const VIEWS: &[View] = &[
     View::new("chat-cards", || "Console & files", chat::cards::page_view).group(&CHAT),
     View::new("chat-activity", || "Activity", chat::activity::page_view).group(&CHAT),
     View::new("chat-streaming", || "Streaming", chat::streaming::page_view).group(&CHAT),
+    View::new("chat-suggestions", || "Suggestions", chat::suggestions::page_view).group(&CHAT),
+    View::new("chat-permission", || "Permission", chat::permission::page_view).group(&CHAT),
+    View::new("chat-questions", || "Questions", chat::questions::page_view).group(&CHAT),
 ];
 
 /// A scene per page but the first, which the start draws.
@@ -195,4 +198,7 @@ pub const SCENES: &[Scene] = &[
     ("chat-cards", |s| views::open(s, "chat-cards")),
     ("chat-activity", |s| views::open(s, "chat-activity")),
     ("chat-streaming", |s| views::open(s, "chat-streaming")),
+    ("chat-suggestions", |s| views::open(s, "chat-suggestions")),
+    ("chat-permission", |s| views::open(s, "chat-permission")),
+    ("chat-questions", |s| views::open(s, "chat-questions")),
 ];
