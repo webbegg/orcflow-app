@@ -9,6 +9,7 @@
 use orcflow_i18n::t;
 
 use super::rules::{Kind, Step};
+use crate::one_or_other;
 
 /// Between the lead phrase and the counts after it.
 pub const LEAD_SEP: &str = " · ";
@@ -42,11 +43,11 @@ pub fn running(steps: &[Step]) -> bool {
     steps.iter().any(|step| step.running)
 }
 
-/// Picks the message for `n` of a kind from one/other keys, filling `{{n}}`.
+/// Picks the message for `n` of a kind from one/other keys, filling `{{n}}` (`one_or_other`).
 macro_rules! by_kind {
     ($kind:expr, $n:expr, { $($variant:ident => ($one:literal, $other:literal)),+ $(,)? }) => {
         match $kind {
-            $(Kind::$variant => if $n == 1 { t!($one, n = $n) } else { t!($other, n = $n) },)+
+            $(Kind::$variant => one_or_other($n, || t!($one, n = $n), || t!($other, n = $n)),)+
         }
     };
 }

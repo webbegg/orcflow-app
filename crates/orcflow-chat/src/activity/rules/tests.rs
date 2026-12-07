@@ -66,12 +66,45 @@ fn chat_activity_rules_an_edit_with_no_file_landed_is_a_plain_step() {
 #[test]
 fn chat_activity_rules_stopped_is_a_cancelled_command_or_an_aborted_turn() {
     assert!(stopped(true, CANCELLED));
+    for message in STOPS {
+        assert!(stopped(true, message), "{message:?}");
+        assert!(!stopped(false, message), "{message:?}: a step that did not error was not stopped");
+    }
     assert!(stopped(true, "The operation was aborted"));
-    assert!(stopped(true, "Interrupted by the user"));
     assert!(stopped(true, "AbortError"));
     assert!(!stopped(true, "exit code 1"));
     assert!(!stopped(true, ""));
-    assert!(!stopped(false, CANCELLED), "a step that did not error was not stopped");
+}
+
+#[test]
+fn chat_activity_rules_a_stop_is_the_whole_message_trimmed_and_in_any_case() {
+    assert!(stopped(true, "  command CANCELLED \n"));
+    assert!(stopped(true, "ABORTERROR"));
+    assert!(stopped(true, "\tthe operation was ABORTED "));
+}
+
+#[test]
+fn chat_activity_rules_a_failure_that_merely_mentions_a_stop_is_still_a_failure() {
+    for message in [
+        "Connection aborted",
+        "ECONNABORTED",
+        "Interrupted system call",
+        "read ECONNRESET: connection aborted by peer",
+        "Command cancelled by policy: rm -rf is not allowed",
+        "The operation was aborted: timeout after 30s",
+    ] {
+        assert!(!stopped(true, message), "{message:?}");
+        assert!(failed(true, message), "{message:?} is a failure");
+        assert!(Step::of_tool("bash", true, message).failed, "{message:?}");
+    }
+}
+
+#[test]
+fn chat_activity_rules_the_app_can_say_a_step_was_stopped() {
+    let step = Step::new(Kind::Command).failed(true).running(true).stopped();
+    assert_eq!((step.failed, step.running), (false, false), "a stop is neither a failure nor still under way");
+    assert_eq!(step.kind, Kind::Command);
+    assert_eq!(crate::activity::label::failures(&[step]), 0);
 }
 
 #[test]

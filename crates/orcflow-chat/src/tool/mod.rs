@@ -12,6 +12,14 @@
 //!
 //! Every piece is stateless: the app holds `open` (and `copied`) and passes a callback that
 //! flips them. Parts are keyed `<key>-<part>`; each piece documents its own.
+//!
+//! Copy: [`ToolError`] puts its text on the clipboard itself, then calls back so the app can show
+//! the tick (as [`orcflow_ui::content::CodeBlock`] does; so does [`Console`](crate::card::Console)).
+//! The turn's tail ([`TurnTail`](crate::turn::TurnTail)) is the other way: it only reports the
+//! press and leaves the copy to the app.
+//!
+//! A subject, an argument and a gist are one line of at most [`LINE_MAX`](crate::card::plain::LINE_MAX)
+//! characters: text that long is cut on a character with a `…` before it reaches the shaper.
 
 mod badge;
 mod call;
@@ -26,7 +34,7 @@ pub use call::{Phase, ToolCall, matches_label};
 pub use error::{ToolError, clean_error, gist};
 
 use orcflow_ui::foundations::SPACE;
-use rune::{Direction, El};
+use rune::El;
 
 /// A tool call's trigger row: the tool's title, its subject and the rest on one line.
 pub const TRIGGER_H: f32 = 28.0;
@@ -40,19 +48,9 @@ const BODY_TOP: f32 = SPACE.xs;
 /// Between the parts of a trigger line: title, subject, arguments, count, tag, badge.
 const WORDS_GAP: f32 = SPACE.sm;
 
-/// The direction a tool's rows lay out in for a locale that runs right to left (`rtl`): the
-/// arrow then ends the line at the left and a body hangs from the right.
-pub const fn flow(rtl: bool) -> Direction {
-    if rtl { Direction::Rtl } else { Direction::Ltr }
-}
-
-fn rtl() -> bool {
-    orcflow_i18n::direction() == orcflow_i18n::Direction::Rtl
-}
-
 /// `body` inset [`BODY_INSET`] from the start of its line. Rune's left padding is the start
-/// side (the root's [`flow`] turns it to the right in a right-to-left locale), so one call serves
-/// both.
+/// side (the root's `flow` turns it to the right in a right-to-left locale), so one
+/// call serves both.
 fn inset(body: El) -> El {
     body.pl(BODY_INSET)
 }

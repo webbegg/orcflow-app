@@ -25,7 +25,11 @@
 //!   left-to-right locale and the right in a right-to-left one ([`inset_sides`], [`rail_sides`]).
 //! - **Accessibility**: one `button` named by the label that reads expanded or collapsed, and
 //!   busy while a step runs; the words, the shimmer's copies, the arrow and the rail are hidden
-//!   from the tree. The rows are the app's own.
+//!   from the tree. The rows are the app's own. A group with no steps and no words is named
+//!   "0 steps", never nothing.
+//! - **No `on_toggle`**: a group the app gave no press has nothing to open, as a
+//!   [`ToolCall`](crate::tool::ToolCall) without one: a still `group` row of the same label, no
+//!   arrow, no rail, no body, no focus stop.
 //!
 //! Parts, keyed `<key>`, `<key>-trigger`, `<key>-words`, `<key>-label`, `<key>-arrow`,
 //! `<key>-body`, `<key>-rail`, `<key>-rail-line` and `<key>-steps`. Stateless: `open` is the
@@ -43,8 +47,8 @@ use rune::{El, Tx, col, el, row, text};
 use rune_kit::Acts;
 
 use super::label;
-use super::rules::Step;
-use crate::message::bubble::flow;
+use super::rules::{Kind, Step};
+use crate::{flow, rtl};
 
 /// The trigger's height: a compact row's.
 pub const TRIGGER_H: f32 = COMPACT.row_h;
@@ -80,20 +84,23 @@ pub const fn line_sides(rtl: bool) -> [Option<f32>; 2] {
     if rtl { [None, Some(RAIL_AT)] } else { [Some(RAIL_AT), None] }
 }
 
-fn is_rtl() -> bool {
-    orcflow_i18n::direction() == orcflow_i18n::Direction::Rtl
-}
-
 /// What pressing a disclosure does, for the trigger and for the rail beside the steps: the
 /// app's one handler, attached to both.
 #[derive(Default)]
 pub(super) struct Toggle {
     trigger: Acts,
     rail: Acts,
+    set: bool,
 }
 
 impl Toggle {
+    /// Whether the app gave a press: without one there is nothing to open.
+    const fn is_set(&self) -> bool {
+        self.set
+    }
+
     pub(super) fn on<S: 'static>(&mut self, f: impl Fn(&mut S, &mut Tx) + 'static) {
+        self.set = true;
         let f = Rc::new(f);
         let rail = Rc::clone(&f);
         self.trigger.press_tx(move |s: &mut S, tx: &mut Tx| f(s, tx));
@@ -108,7 +115,8 @@ pub(super) struct Face {
     pub open: bool,
     /// The label shimmers and the trigger reads busy.
     pub running: bool,
-    /// There is something to open: a button with an arrow; else a plain line of words.
+    /// There is something to open: a button with an arrow; else a plain line of words. Only
+    /// with a press to open it ([`Toggle::on`]) too: a disclosure with none is a still line.
     pub expandable: bool,
     pub reduced: bool,
 }
@@ -117,6 +125,7 @@ pub(super) struct Face {
 /// and, while open, `content` hung from the rail.
 pub(super) fn disclosure(t: Theme, rtl: bool, face: Face, toggle: Toggle, content: El) -> El {
     let Face { key, label, open, running, expandable, reduced } = face;
+    let expandable = expandable && toggle.is_set();
     let part = |name: &str| format!("{key}-{name}");
     let reveal = if reduced { motion::INSTANT } else { motion::HOVER_REVEAL };
 
@@ -216,12 +225,14 @@ impl ActivityGroup {
     }
 
     pub fn build(self, t: Theme) -> El {
-        self.build_in(t, is_rtl())
+        self.build_in(t, rtl())
     }
 
     /// [`build`](Self::build) for a locale that runs right to left (`rtl`) or not.
     fn build_in(self, t: Theme, rtl: bool) -> El {
         let Self { key, label, rows, open, running, reduced, toggle } = self;
+        // A group is never nameless: with no steps and no words it counts none.
+        let label = if label.trim().is_empty() { label::lead_text(Kind::Other, 0) } else { label };
         let steps = col().key(format!("{key}-steps")).w_full().gap(STEP_GAP).children(rows);
         disclosure(t, rtl, Face { key, label, open, running, expandable: true, reduced }, toggle, steps)
     }

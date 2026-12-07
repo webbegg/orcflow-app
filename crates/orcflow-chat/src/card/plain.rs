@@ -109,6 +109,48 @@ pub fn clean(out: &str) -> Cow<'_, str> {
     Cow::Owned(stripped.replace("\r\n", "\n").replace('\r', "\n"))
 }
 
+/// The most characters a one-line subject, argument, command name or error gist keeps
+/// ([`one_line_max`], [`ellipsize`]): far past what a row shows before it fades, and a bound on
+/// what reaches the text shaper from an app's unbounded string.
+pub const LINE_MAX: usize = 512;
+
+/// [`one_line`] cut to `max` characters (at least one), the cut marked by a trailing `…` that
+/// counts in them. It reads no further than it needs: a megabyte of text costs `max` characters
+/// of work. The text a row is named by is cut the same way.
+pub fn one_line_max(s: &str, max: usize) -> String {
+    let max = max.max(1);
+    let mut out = String::new();
+    let mut chars = 0;
+    // One character past `max` tells the text goes on.
+    'words: for word in s.split_whitespace() {
+        let sep = (!out.is_empty()).then_some(' ');
+        for c in sep.into_iter().chain(word.chars()) {
+            if chars > max {
+                break 'words;
+            }
+            out.push(c);
+            chars += 1;
+        }
+    }
+    if chars > max {
+        out.truncate(out.char_indices().nth(max - 1).map_or(out.len(), |(at, _)| at));
+        out.truncate(out.trim_end().len());
+        out.push('…');
+    }
+    out
+}
+
+/// `s` cut to `max` characters (at least one) at a character boundary, the cut marked by a
+/// trailing `…` that counts in them. Borrowed when it fits.
+pub fn ellipsize(s: &str, max: usize) -> Cow<'_, str> {
+    let max = max.max(1);
+    if s.char_indices().nth(max).is_none() {
+        return Cow::Borrowed(s);
+    }
+    let at = s.char_indices().nth(max - 1).map_or(s.len(), |(at, _)| at);
+    Cow::Owned(format!("{}…", s[..at].trim_end()))
+}
+
 /// `s` on one line, its runs of whitespace one space each: a one-line title or subject must not
 /// hold a hard line break, which a truncating text keeps.
 pub fn one_line(s: &str) -> String {
@@ -212,5 +254,36 @@ mod tests {
         assert_eq!(one_line("\n \n"), "");
         assert_eq!(one_line(""), "");
         assert_eq!(one_line("echo  two  spaces"), "echo two spaces", "runs of spaces inside a line are one space too");
+    }
+
+    #[test]
+    fn chat_cards_plain_one_line_max_is_one_line_until_the_cap() {
+        assert_eq!(one_line_max("cargo   test\n -q", 100), "cargo test -q");
+        assert_eq!(one_line_max("abcde", 5), "abcde", "exactly the cap fits");
+        assert_eq!(one_line_max("abcdef", 5), "abcd…", "past it the cap holds, the ellipsis counted");
+        assert_eq!(one_line_max("ab cd ef", 5), "ab c…");
+        assert_eq!(one_line_max("ab cd ef", 4), "ab…", "no space is left before the ellipsis");
+        assert_eq!(one_line_max("   ", 5), "");
+        assert_eq!(one_line_max("abc", 0), "…", "a cap of nothing is clamped to one");
+    }
+
+    #[test]
+    fn chat_cards_plain_one_line_max_cuts_on_a_character_and_stops_reading_at_the_cap() {
+        let long = format!("{}\n{}", "日".repeat(3_000_000), "x");
+        let line = one_line_max(&long, 10);
+        assert_eq!(line.chars().count(), 10);
+        assert_eq!(line, format!("{}…", "日".repeat(9)));
+        let words = (0..1_000_000).map(|i| i.to_string()).collect::<Vec<_>>().join(" ");
+        assert!(one_line_max(&words, 40).chars().count() <= 40);
+    }
+
+    #[test]
+    fn chat_cards_plain_ellipsize_keeps_what_fits_and_cuts_the_rest_on_a_character() {
+        assert!(matches!(ellipsize("short", 10), Cow::Borrowed("short")), "nothing to cut, nothing copied");
+        assert_eq!(ellipsize("short", 5), "short");
+        assert_eq!(ellipsize("shorter", 5), "shor…");
+        assert_eq!(ellipsize("日本語です", 3), "日本…");
+        assert_eq!(ellipsize("abc  def", 5), "abc…", "a space before the cut goes too");
+        assert_eq!(ellipsize("", 3), "");
     }
 }

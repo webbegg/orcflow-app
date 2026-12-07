@@ -155,6 +155,10 @@ impl Drip {
                 self.cursor.floor() as usize
             }
             Phase::Draining { started, from } => {
+                // A clock that went back (or a drain begun on a bad reading) does not make the
+                // drain wait for the clock to catch up with `started`.
+                let started = started.min(now);
+                self.phase = Phase::Draining { started, from };
                 let done = ((now - started) / DRAIN).clamp(0.0, 1.0);
                 let at = from as f64 + (len.saturating_sub(from) as f64) * done;
                 self.cursor = at.max(self.cursor).min(end);

@@ -31,15 +31,26 @@
 //!   per file of its own: leave its header out (`.file_header(|_, _, _| el())`, the row is the
 //!   header) and give it no height. The card sizes the box: the diff's own height, up to
 //!   [`DIFF_H`], past which the diff scrolls inside it (see **Fit**).
-//! - **Fit**: the view fills what it is given, and its rows (`<view>/scroll/rows`) say how tall
-//!   they stand, so the box reads that from the last layout (the first frame already has it:
-//!   a layout read settles in its commit) and takes `min(rows − the view's header row, DIFF_H)`.
-//!   rune-kit lays a [`KIT_HEADER_H`] pt header row above a file's first line even when its
-//!   header is left out (an empty band, which the card's blank gap above the diff was); the box
-//!   draws the view that much higher and clips it, so the first line stands flush under the
-//!   row's hairline. The same clip hides the view's sticky header while it scrolls. Between
-//!   hunks the view's own separator rows stay (a gap line of its own, not blank space). Until
-//!   the rows are laid out, the box is [`DIFF_H`].
+//! - **Fit** (a workaround for rune-kit, upstream report pending): rune-kit's `DiffView` lays a
+//!   44 pt header row above each file's first line even when `file_header` returns nothing, an
+//!   empty band (it was the blank gap above the diff the card used to show), and it has no
+//!   public way to leave that row out or to ask the view how tall its lines are: its header
+//!   height is a private const, and what it draws is a layout it keeps under its own key. So
+//!   the card mirrors both: the view fills what it is given and its rows (`<view>/scroll/rows`,
+//!   the view's internal key) say how tall they stand, so the box reads that from the last
+//!   layout (the first frame already has it: a layout read settles in its commit) and takes
+//!   `min(rows − `[`KIT_HEADER_H`]`, DIFF_H)`. The box draws the view that much higher and clips
+//!   it, so the first line stands flush under the row's hairline. The same clip hides the
+//!   view's sticky header while it scrolls. Between hunks the view's own separator rows stay (a
+//!   gap line of its own, not blank space). Until the rows are laid out, the box is [`DIFF_H`].
+//!   If rune-kit renames the key or changes the header, the layout read finds nothing and the
+//!   box falls back to [`DIFF_H`]; a test (`a_short_diffs_box_is_its_own_height`) notices.
+//! - **One file per row**: only the first file's header row is hidden. A [`FileRow`]'s diff holds
+//!   one file (a card of several files has a row, and a `DiffState`, each); a `DiffState` with
+//!   several still fits whole (the box takes the rows up to [`DIFF_H`] and no line is cut off),
+//!   but the later files keep their empty header band between them. The element handed to
+//!   [`FileRow::diff`] carries no file count to check, so this is documented and tested (with a
+//!   two-file `DiffState`), not asserted.
 //! - **Toggle**: with [`on_toggle`](FileChanges::on_toggle) every header is a button with an
 //!   arrow that reads expanded or collapsed, and a press calls back with the file's index; the
 //!   app flips it in its open set. Without it the rows are plain headers: no arrow, no focus
@@ -66,7 +77,7 @@ use rune::memo::layout_size;
 use rune::{El, Tx, col, el};
 
 /// The tallest an open file's diff box stands: a longer diff scrolls inside it, a shorter one
-/// makes the box its own height ([`fit`]).
+/// makes the box its own height (`fit`).
 pub const DIFF_H: f32 = 240.0;
 /// The header row rune-kit's `DiffView` lays above each file's first line, empty or not
 /// (its `HEADER_H`, not public): 44 pt.
@@ -109,7 +120,8 @@ impl FileRow {
         self
     }
 
-    /// The row is open, showing this diff flush beneath its header.
+    /// The row is open, showing this diff flush beneath its header. The diff is of this one
+    /// file (see **One file per row** in the module docs).
     pub fn diff(mut self, diff: El) -> Self {
         self.diff = Some(diff);
         self

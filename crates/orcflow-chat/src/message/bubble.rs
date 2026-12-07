@@ -17,7 +17,7 @@
 //!   corners, [`SPACE`]`.md` by `.sm` inside.
 //! - **Width**: at most [`LANE`] of the column the bubble is in, and never past [`BUBBLE_MAX`].
 //! - **Direction**: the bubble sits at the end of its line, the right in a left-to-right locale
-//!   and the left in a right-to-left one ([`flow`]); its lines each read their own way.
+//!   and the left in a right-to-left one (the crate's `flow`); its lines each read their own way.
 //! - **Runs**: [`joins`](UserBubble::joins) tells a bubble that another prompt sits above or below
 //!   it: the corners that meet tighten to [`RADIUS`]`.sm` ([`corners`]). The bubble brings no room
 //!   of its own: the gap between parts is the rhythm's ([`gap_before`](crate::turn::gap_before),
@@ -47,9 +47,10 @@
 
 use orcflow_i18n::t;
 use orcflow_ui::foundations::{RADIUS, SPACE, TextRole, Theme};
-use rune::{Direction, El, Tx, col, row, text};
+use rune::{El, Tx, col, row, text};
 
 use super::fold::{self, OnFold};
+use crate::{flow, rtl};
 
 /// The bubble's widest: about 64 characters of body text (opencode's 570.5).
 pub const BUBBLE_MAX: f32 = 570.0;
@@ -61,12 +62,6 @@ const PAD_X: f32 = SPACE.md;
 const PAD_Y: f32 = SPACE.sm;
 /// The room between the attachments and the words.
 const INNER_GAP: f32 = SPACE.sm;
-
-/// The direction the bubble's line lays out in for a locale that runs right to left (`rtl`):
-/// the end of the line is then the left.
-pub const fn flow(rtl: bool) -> Direction {
-    if rtl { Direction::Rtl } else { Direction::Ltr }
-}
 
 /// The bubble's corners (leading top, trailing top, trailing bottom, leading bottom) for a
 /// bubble with another prompt `above` and `below` it: the trailing corners, which face the
@@ -80,10 +75,6 @@ pub const fn corners(above: bool, below: bool) -> [f32; 4] {
 /// [`BUBBLE_MAX`], less its padding.
 pub fn text_width(column: f32) -> f32 {
     ((column * LANE).min(BUBBLE_MAX) - 2.0 * PAD_X).max(0.0)
-}
-
-fn rtl() -> bool {
-    orcflow_i18n::direction() == orcflow_i18n::Direction::Rtl
 }
 
 /// `UserBubble::new("msg-3", "Please fix the build").build(t)`.

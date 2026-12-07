@@ -148,7 +148,8 @@ fn chat_activity_group_the_start_side_is_pure_and_mirrors_in_a_right_to_left_loc
 fn chat_activity_group_rtl_puts_the_inset_and_the_rail_on_the_right() {
     fn rtl_view(s: &Demo, _: &mut Cx<Demo>) -> El {
         let rows = (0..s.rows).map(|i| text(format!("Step {i}")).key(format!("row-{i}")).h(24.0)).collect();
-        col().items_start().w(420.0).child(ActivityGroup::of("g", &s.steps).rows(rows).open(true).build_in(s.t, true))
+        let group = ActivityGroup::of("g", &s.steps).rows(rows).open(true).on_toggle(|_: &mut Demo, _: &mut Tx| {});
+        col().items_start().w(420.0).child(group.build_in(s.t, true))
     }
     let t = both()[0];
     let state = Demo { t, steps: done(), open: true, rows: 2, log: Vec::new() };
@@ -307,6 +308,50 @@ fn chat_activity_group_an_empty_group_open_has_a_body_and_no_rows() {
     let state = Demo { t, steps: Vec::new(), open: true, rows: 0, log: Vec::new() };
     let mut rt = Runtime::new(state, view, (480.0, 360.0), Env::new(t.dark(), 2.0));
     rt.frame(0.0);
-    assert_eq!(info(&rt, "g-trigger").label.as_deref(), Some(""));
     assert!(has(&rt, "g-steps"));
+}
+
+#[test]
+fn chat_activity_group_with_no_steps_or_words_still_has_a_name() {
+    type View = fn(&Demo, &mut Cx<Demo>) -> El;
+    fn group_in(s: &Demo, group: ActivityGroup) -> El {
+        col().items_start().w(420.0).child(group.on_toggle(|_: &mut Demo, _: &mut Tx| {}).build_in(s.t, false))
+    }
+    let views: [(&str, View); 3] = [
+        ("no steps", |s, _| group_in(s, ActivityGroup::of("g", &s.steps))),
+        ("empty label", |s, _| group_in(s, ActivityGroup::new("g", ""))),
+        ("blank label", |s, _| group_in(s, ActivityGroup::new("g", "  "))),
+    ];
+    for t in both() {
+        for (what, view) in views {
+            let state = Demo { t, steps: Vec::new(), open: false, rows: 0, log: Vec::new() };
+            let mut rt = Runtime::new(state, view, (480.0, 360.0), Env::new(t.dark(), 2.0));
+            rt.frame(0.0);
+            assert_eq!(info(&rt, "g-trigger").label.as_deref(), Some("0 steps"), "{what}");
+            let name = a11y(&rt, "g-trigger").and_then(|n| n.get("name").cloned());
+            assert_eq!(name, Some("0 steps".into()), "{what}: a button is never nameless");
+        }
+    }
+}
+
+/// A group built without `on_toggle`.
+fn still_view(s: &Demo, _: &mut Cx<Demo>) -> El {
+    let rows = (0..s.rows).map(|i| text(format!("Step {i}")).key(format!("row-{i}")).h(24.0)).collect();
+    col().items_start().w(420.0).child(ActivityGroup::of("g", &s.steps).rows(rows).open(s.open).build_in(s.t, false))
+}
+
+#[test]
+fn chat_activity_group_without_on_toggle_is_a_still_group_row_with_no_arrow() {
+    for open in [false, true] {
+        let t = both()[0];
+        let state = Demo { t, steps: done(), open, rows: 3, log: Vec::new() };
+        let mut rt = Runtime::new(state, still_view, (480.0, 360.0), Env::new(t.dark(), 2.0));
+        rt.frame(0.0);
+        let row = info(&rt, "g-trigger");
+        assert_eq!((row.role, row.expanded, row.focusable), ("group", None, false), "open {open}");
+        assert_eq!(row.label.as_deref(), Some("Edited 2 files · 3 reads, 1 command"), "it is still named");
+        assert!(!has(&rt, "g-arrow") && !has(&rt, "g-body") && !has(&rt, "g-rail"), "no arrow, no body, no rail: nothing to open");
+        press(&mut rt, Key::Tab);
+        assert!(!info(&rt, "g-trigger").focused, "no focus stop");
+    }
 }

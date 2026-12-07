@@ -23,12 +23,16 @@
 //!   character, and it counts as one line cut.
 //! - **Long lines**: a line over [`Caps::line`] bytes gets a break every `line` bytes (at a
 //!   character boundary). Text that needs none is borrowed.
+//! - **Head**: [`head`] is the same bound for a text whose *start* is what it means, a command: at
+//!   most [`Caps::bytes`], its long lines broken, a `…` after what was cut.
 //! - Count lines as the text has them: run the output through [`clean`](super::plain::clean)
 //!   first, so a carriage return is the line break it stands for.
 
 use std::borrow::Cow;
 
 use orcflow_i18n::t;
+
+use crate::one_or_other;
 
 /// How much of an output shows: the caps [`tail_with`] holds it to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -121,15 +125,31 @@ fn break_long_lines(text: &str, max: usize) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
-/// "7 earlier lines not shown" for [`Shown::cut`], or `None` when nothing was cut.
-// TODO(parent): the plural form is picked by `n == 1` (English): orcflow-i18n has no `plural!`, and
-// `PluralKey` is not reachable from this crate. Move to the category once there is one.
-pub fn cut_text(cut: usize) -> Option<String> {
-    match cut {
-        0 => None,
-        1 => Some(t!("chat.card.cut.one", n = cut)),
-        _ => Some(t!("chat.card.cut.other", n = cut)),
+/// The start of `text` within [`CAPS`]: see [`head_with`].
+pub fn head(text: &str) -> Cow<'_, str> {
+    head_with(text, CAPS)
+}
+
+/// The start of `text` within `caps`, for a text whose start is what it means (a command): at
+/// most [`Caps::bytes`] of it, cut at a character with a `…` after it when there is more, and
+/// any line over [`Caps::line`] bytes broken as [`tail_with`] breaks them. [`Caps::lines`] does
+/// not apply: a command's lines are its own. Text that needs none of it is borrowed. The `…`
+/// and the breaks come on top of the byte cap.
+pub fn head_with(text: &str, caps: Caps) -> Cow<'_, str> {
+    let (bytes, line) = (caps.bytes.max(1), caps.line.max(LEAST_LINE));
+    if text.len() <= bytes {
+        return break_long_lines(text, line);
     }
+    let mut cut = break_long_lines(&text[..text.floor_char_boundary(bytes)], line).into_owned();
+    cut.push('…');
+    Cow::Owned(cut)
+}
+
+/// "7 earlier lines not shown" for [`Shown::cut`], or `None` when nothing was cut.
+///
+/// The plural form is picked by the crate's `one_or_other`: orcflow-i18n has no plural rules yet.
+pub fn cut_text(cut: usize) -> Option<String> {
+    (cut > 0).then(|| one_or_other(cut, || t!("chat.card.cut.one", n = cut), || t!("chat.card.cut.other", n = cut)))
 }
 
 #[cfg(test)]
@@ -234,6 +254,36 @@ mod tests {
         assert!(shown.text.lines().count() <= CAPS.lines);
         assert_eq!(shown.cut + shown.text.lines().count(), 50_000, "every line is shown or counted");
         assert!(shown.text.ends_with(&format!("row 49999 {}", "x".repeat(40))));
+    }
+
+    #[test]
+    fn chat_cards_log_a_head_is_a_short_text_as_it_is_and_a_long_one_cut_with_an_ellipsis() {
+        let caps = Caps { bytes: 20, lines: 3, line: 8 };
+        assert!(matches!(head_with("ls -la", caps), Cow::Borrowed("ls -la")), "nothing to change, nothing copied");
+        let text = "x".repeat(100);
+        let cut = head_with(&text, Caps { line: 1000, ..caps });
+        assert_eq!(cut, format!("{}…", "x".repeat(20)), "the start is what a command means");
+        let text = "é".repeat(50);
+        let utf8 = head_with(&text, Caps { line: 1000, ..caps });
+        assert_eq!(utf8, format!("{}…", "é".repeat(10)), "a cut never lands inside a character");
+    }
+
+    #[test]
+    fn chat_cards_log_a_head_breaks_its_long_lines() {
+        let caps = Caps { bytes: 1000, lines: 3, line: 8 };
+        let text = format!("short\n{}", "a".repeat(20));
+        let shown = head_with(&text, caps);
+        assert!(shown.split('\n').all(|l| l.len() <= 8), "{shown:?}");
+        assert_eq!(shown.replace('\n', ""), format!("short{}", "a".repeat(20)));
+    }
+
+    #[test]
+    fn chat_cards_log_the_default_head_holds_a_huge_command_to_a_small_text() {
+        let text = "y".repeat(5_000_000);
+        let shown = head(&text);
+        assert!(shown.len() <= CAPS.bytes + CAPS.bytes / CAPS.line + '…'.len_utf8() + 1, "{}", shown.len());
+        assert!(shown.split('\n').all(|l| l.len() <= CAPS.line + '…'.len_utf8()));
+        assert!(shown.ends_with('…'));
     }
 
     #[test]

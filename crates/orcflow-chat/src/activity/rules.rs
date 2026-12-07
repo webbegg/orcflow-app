@@ -62,17 +62,25 @@ pub fn kind(name: &str) -> Kind {
 
 /// What a command's cancelled run reports as its error.
 pub const CANCELLED: &str = "Command cancelled";
-/// A stop reported as an error carries one of these (case aside): the turn's abort or interrupt.
-const STOP_WORDS: [&str; 2] = ["abort", "interrupt"];
+/// The whole messages a step stopped by the user reports as its error, besides [`CANCELLED`]
+/// (compared trimmed and in any case): opencode's "aborted" and "interrupted", and the abort
+/// signal's own error name (`AbortError`) and message ("The operation was aborted").
+pub const STOPS: [&str; 4] = ["The operation was aborted", "AbortError", "aborted", "interrupted"];
 
 /// Whether the user stopped a step, by stopping the turn or cancelling its command: it
-/// `errored`, and its error `message` says so (opencode's `toolStopped`).
+/// `errored`, and its error `message` is the whole of [`CANCELLED`] or one of [`STOPS`] (trimmed,
+/// in any case).
+///
+/// opencode's `toolStopped` took any message that merely *contained* "abort" or "interrupt", which
+/// reads a real failure ("Connection aborted", "ECONNABORTED", "Interrupted system call") as a
+/// stop and hides it from the group's count. This fails closed: a message it does not know is a
+/// failure. An app that knows better says so with [`Step::stopped`].
 pub fn stopped(errored: bool, message: &str) -> bool {
     if !errored {
         return false;
     }
-    let lower = message.to_lowercase();
-    message == CANCELLED || STOP_WORDS.iter().any(|w| lower.contains(w))
+    let message = message.trim();
+    std::iter::once(CANCELLED).chain(STOPS).any(|stop| message.eq_ignore_ascii_case(stop))
 }
 
 /// Whether a step failed: it `errored` and the user did not stop it (opencode's `toolFailed`).
@@ -108,6 +116,14 @@ impl Step {
 
     pub const fn failed(mut self, failed: bool) -> Self {
         self.failed = failed;
+        self
+    }
+
+    /// The user stopped the step (the app knows: its own abort flag, say, rather than the words
+    /// of an error, see [`stopped`]): it did not fail, and it is no longer under way.
+    pub const fn stopped(mut self) -> Self {
+        self.failed = false;
+        self.running = false;
         self
     }
 

@@ -1,6 +1,6 @@
 use orcflow_ui::elements::testing::{Mounted, a11y, both, click, info, mount};
 use orcflow_ui::foundations::{RADIUS, SPACE, TextRole};
-use rune::{Direction, Key, KeyEvent, Mods, Runtime, Tx, el};
+use rune::{Key, KeyEvent, Mods, Runtime, Tx, el};
 
 use super::*;
 use crate::message::fold::{FOLD_OVER, FOLD_SHOW};
@@ -102,8 +102,6 @@ fn press(rt: &mut Runtime<Mounted>, key: Key) {
 
 #[test]
 fn chat_message_bubble_flows_with_the_locale_and_lands_at_the_end_of_its_line() {
-    assert_eq!(flow(false), Direction::Ltr);
-    assert_eq!(flow(true), Direction::Rtl);
     for t in both() {
         let rt = mounted(t, short);
         let (row, bubble) = (info(&rt, "b").rect, info(&rt, "b-bubble").rect);

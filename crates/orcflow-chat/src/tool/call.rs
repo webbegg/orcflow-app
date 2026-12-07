@@ -34,7 +34,11 @@
 //!   "Failed"; none once completed). The words inside it are hidden from the tree; a tag and a
 //!   badge keep their own names. A still row is a `group` with the same name.
 //! - **Direction**: rows lay out from the line's start, so the arrow ends it at the left in a
-//!   right-to-left locale, and the body hangs from the right ([`flow`](super::flow)).
+//!   right-to-left locale, and the body hangs from the right (the crate's `flow`).
+//! - **One line**: a subject and each argument are one line of at most [`LINE_MAX`] characters:
+//!   lines are joined and runs of whitespace are one space each (`grep "a  b"` reads
+//!   `grep "a b"`, in the row and in the button's name), and what is longer is cut on a
+//!   character, a `…` in place of the rest, before it reaches the text shaper.
 //! - **Reduce Motion**: the arrow's reveal lands at once when the view says
 //!   [`reduced_motion`](ToolCall::reduced_motion) (its turn is a spring, which Rune shortens
 //!   itself); the shimmer rests.
@@ -54,8 +58,9 @@ use orcflow_ui::foundations::{RADIUS, SPACE, TextRole, Theme, Tone, motion};
 use orcflow_ui::style::{align_baseline, hover_reveal};
 use rune::{Direction, El, Tx, col, el, row, text};
 
-use super::{BODY_TOP, RepeatBadge, TRIGGER_H, WORDS_GAP, flow, inset};
-use crate::card::plain::one_line;
+use super::{BODY_TOP, RepeatBadge, TRIGGER_H, WORDS_GAP, inset};
+use crate::card::plain::{LINE_MAX, one_line_max};
+use crate::{flow, one_or_other, rtl};
 
 /// The room the arrow takes at the end of the row: its glyph with space around.
 const ARROW_BOX: f32 = SPACE.xl;
@@ -94,7 +99,7 @@ impl Phase {
 
 /// "1 match", "12 matches": what a search found, as the count after a call's subject says it.
 pub fn matches_label(n: usize) -> String {
-    if n == 1 { t!("chat.tool.matches.one", n = n) } else { t!("chat.tool.matches.other", n = n) }
+    one_or_other(n, || t!("chat.tool.matches.one", n = n), || t!("chat.tool.matches.other", n = n))
 }
 
 /// What pressing the trigger does, given whether the call is open now.
@@ -137,8 +142,12 @@ impl ToolCall {
         }
     }
 
-    /// What the call worked on: a path, a pattern, a command. Shown bright, on one line (its
-    /// lines are joined), fading where the row runs out.
+    /// What the call worked on: a path, a pattern, a command. Shown bright, on one line, fading
+    /// where the row runs out. Its lines are joined and its runs of whitespace are one space each
+    /// (`grep "a  b"` reads `grep "a b"`, in the row and in the button's name), and it keeps at
+    /// most [`LINE_MAX`] characters, the cut marked by a `…`.
+    ///
+    /// [`LINE_MAX`]: crate::card::plain::LINE_MAX
     pub fn subject(mut self, subject: impl Into<String>) -> Self {
         self.subject = Some(subject.into());
         self
@@ -150,7 +159,9 @@ impl ToolCall {
         self
     }
 
-    /// Arguments after the subject, each `key=value`, bright, on one line each.
+    /// Arguments after the subject, each `key=value`, bright, on one line each: as the
+    /// [subject](Self::subject), whitespace runs collapse to one space and each keeps at most
+    /// [`LINE_MAX`](crate::card::plain::LINE_MAX) characters.
     pub fn args(mut self, args: impl IntoIterator<Item = String>) -> Self {
         self.args = args.into_iter().collect();
         self
@@ -209,7 +220,7 @@ impl ToolCall {
     }
 
     pub fn build(self, t: Theme) -> El {
-        self.build_in(t, super::rtl())
+        self.build_in(t, rtl())
     }
 
     /// [`build`](Self::build) for a locale that runs right to left (`rtl`) or not.
@@ -219,7 +230,7 @@ impl ToolCall {
         let reveal = if reduced { motion::INSTANT } else { motion::HOVER_REVEAL };
         let font = t.font(TextRole::Row);
         let numbers = t.tabular(font);
-        let subject = subject.map(|s| one_line(&s)).filter(|s| !s.is_empty());
+        let subject = subject.map(|s| one_line_max(&s, LINE_MAX)).filter(|s| !s.is_empty());
         let name = match &subject {
             Some(subject) => format!("{title} {subject}"),
             None => title.clone(),
@@ -237,7 +248,7 @@ impl ToolCall {
             words = words.child((if code { align_baseline(words_of, font, face) } else { words_of }).a11y_hidden());
         }
         for (i, arg) in args.into_iter().enumerate() {
-            let arg = one_line(&arg);
+            let arg = one_line_max(&arg, LINE_MAX);
             if !arg.is_empty() {
                 words = words.child(
                     text(arg).key(part(&format!("arg-{i}"))).dir(Direction::Auto).font(numbers).color(t.text()).truncate_fade().shrink().min_w(0.0),

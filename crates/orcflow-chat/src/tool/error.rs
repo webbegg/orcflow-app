@@ -18,13 +18,23 @@
 //! - **Shut**: a 24 pt trigger ([`ERROR_H`](super::ERROR_H)): the warning mark, the tool's
 //!   name muted, its subject bright and fading where the row runs out, the error's first line
 //!   ([`gist`]) in the danger ink, an optional `×N` [`RepeatBadge`], and the arrow, always shown.
-//! - **Open**: the error whole, in the danger ink and selectable, [`BODY_INSET`](super::BODY_INSET)
+//! - **Open**: the error, in the danger ink and selectable, [`BODY_INSET`](super::BODY_INSET)
 //!   in from the start, and Copy (`feedback::CopiedTick`, "Copy error"; shown on hover or focus)
 //!   at the line's end. The gist leaves the trigger: it is the error's first line now. The
-//!   error is shown [`clean`](clean_error)ed: a leading "Error:" and the edges dropped.
-//! - **Copy** puts that same text on the clipboard, then calls [`on_copy`](ToolError::on_copy),
-//!   where the app sets [`copied`](ToolError::copied) and clears it after about a second and a
-//!   half (`feedback::copied::SHOW_SECS`). With no callback Copy still copies.
+//!   error is shown [`clean`](clean_error)ed: a leading "Error:" and the edges dropped. It stands
+//!   in a scroll at most [`CONSOLE_MAX_H`] tall, as a console's output does, and a long one shows
+//!   its tail ([`log::tail`]: within a line, a byte and a line-length cap) under a faint line that
+//!   says how many earlier lines are not shown (`chat.card.cut.*`): a megabyte of stack trace
+//!   never reaches the text shaper, or makes a tall row.
+//! - **Cap**: the subject and the gist are one line of at most [`LINE_MAX`] characters (cut on a
+//!   character with a `…`), in the row and in the trigger's name.
+//! - **Copy** puts the whole cleaned error on the clipboard (not just the tail that shows), then
+//!   calls [`on_copy`](ToolError::on_copy), where the app sets [`copied`](ToolError::copied) and
+//!   clears it after about a second and a half (`feedback::copied::SHOW_SECS`). With no callback
+//!   Copy still copies. The card puts the text on the clipboard itself (as
+//!   [`CodeBlock`](orcflow_ui::content::CodeBlock) does; the turn's tail,
+//!   [`TurnTail`](crate::turn::TurnTail), leaves it to the app) and the callback only tells the
+//!   app. It copies from the error the card was given, when pressed, not on every build.
 //! - **Accessibility**: the trigger is one `button` named "Failed: Read src/main.rs" (the word, the name, the subject), reading
 //!   expanded or collapsed and described by the gist; its words are hidden from the tree. Copy
 //!   is a `button` named Copy error, then Copied. A card with no `on_toggle` is a still row (a
@@ -34,11 +44,14 @@
 //!   lands at once under [`reduced_motion`](ToolError::reduced_motion).
 //!
 //! Keyed `<key>`; parts `<key>-trigger`, `<key>-words`, `<key>-mark`, `<key>-name`,
-//! `<key>-subject`, `<key>-gist`, `<key>-repeat`, `<key>-arrow`, `<key>-body`, `<key>-error`
-//! and `<key>-copy`. Stateless: `open` and `copied` are the app's. Cut from opencode: the
+//! `<key>-subject`, `<key>-gist`, `<key>-repeat`, `<key>-arrow`, `<key>-body`, `<key>-scroll`
+//! (the capped viewport), `<key>-cut` (the cut line), `<key>-error` and `<key>-copy`. Stateless: `open` and `copied` are the app's. Cut from opencode: the
 //! subject moved into the body when the row cuts it, the "Failed" tag (the name says it), the
 //! gist's capitalisation and tool-name trimming, per-tool names and subjects, and its plugin
 //! row actions.
+
+use std::borrow::Cow;
+use std::rc::Rc;
 
 use orcflow_i18n::t;
 use orcflow_ui::elements::DisclosureArrow;
@@ -46,11 +59,14 @@ use orcflow_ui::feedback::CopiedTick;
 use orcflow_ui::focus::FocusExt;
 use orcflow_ui::foundations::{RADIUS, SPACE, TextRole, Theme, Tone, motion};
 use orcflow_ui::icons;
+use orcflow_ui::scroller::{Bar, scroller};
 use orcflow_ui::style::hover_reveal;
 use rune::{Direction, El, Tx, col, icon, row, text};
 
-use super::{BODY_TOP, ERROR_H, RepeatBadge, WORDS_GAP, flow, inset};
-use crate::card::plain::one_line;
+use super::{BODY_TOP, ERROR_H, RepeatBadge, WORDS_GAP, inset};
+use crate::card::plain::{LINE_MAX, ellipsize, one_line_max};
+use crate::card::{CONSOLE_MAX_H, log};
+use crate::{flow, rtl};
 
 /// The warning mark's size.
 const MARK: f32 = SPACE.lg;
@@ -58,13 +74,16 @@ const MARK: f32 = SPACE.lg;
 const ARROW: f32 = 14.0;
 /// The line of the open error's text.
 const ERROR_LINE: f32 = 20.0;
+/// Between the cut line and the error.
+const CUT_GAP: f32 = SPACE.xs;
 /// What a leading error carries that the card does not repeat.
 const PREFIX: &str = "Error:";
 
 /// What pressing the trigger does, given whether the card is open now.
 type OnToggle = Box<dyn FnOnce(El, bool) -> El>;
-/// Wires Copy to the app's callback; gets the text the card puts on the clipboard.
-type OnCopy = Box<dyn FnOnce(CopiedTick, String) -> CopiedTick>;
+/// Wires Copy to the app's callback; gets the error the card was given, of which a press puts
+/// the [cleaned](clean_error) text on the clipboard.
+type OnCopy = Box<dyn FnOnce(CopiedTick, Rc<String>) -> CopiedTick>;
 
 /// The error as the card shows it and copies it: a leading "Error:" dropped, and the blank
 /// edges. Lines inside it stay as they are (a stack trace keeps its indent).
@@ -110,7 +129,10 @@ impl ToolError {
         }
     }
 
-    /// What the call worked on, shown bright after the name, on one line.
+    /// What the call worked on, shown bright after the name, on one line: its lines are joined
+    /// and its runs of whitespace are one space each (`grep "a  b"` reads `grep "a b"`, in the
+    /// row and in the button's name), and it keeps at most [`LINE_MAX`] characters, the cut
+    /// marked by a `…`.
     pub fn subject(mut self, subject: impl Into<String>) -> Self {
         self.subject = Some(subject.into());
         self
@@ -153,7 +175,7 @@ impl ToolError {
     pub fn on_copy<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         self.on_copy = Some(Box::new(move |tick, text| {
             tick.on_copy(move |s: &mut S, tx: &mut Tx| {
-                tx.copy(text.clone());
+                tx.copy(clean_error(&text));
                 f(s, tx);
             })
         }));
@@ -168,7 +190,7 @@ impl ToolError {
     }
 
     pub fn build(self, t: Theme) -> El {
-        self.build_in(t, super::rtl())
+        self.build_in(t, rtl())
     }
 
     /// [`build`](Self::build) for a locale that runs right to left (`rtl`) or not.
@@ -181,9 +203,13 @@ impl ToolError {
         let font = t.font(TextRole::Row);
         let danger = t.tone(Tone::Danger);
         let failed = t!("chat.tool.failed");
+        let error = Rc::new(error);
         let cleaned = clean_error(&error);
-        let first = Some(gist(cleaned)).filter(|g| !g.is_empty()).unwrap_or(failed);
-        let subject = subject.map(|s| one_line(&s)).filter(|s| !s.is_empty());
+        let first: Cow<str> = match gist(cleaned) {
+            "" => Cow::Borrowed(failed),
+            line => ellipsize(line, LINE_MAX),
+        };
+        let subject = subject.map(|s| one_line_max(&s, LINE_MAX)).filter(|s| !s.is_empty());
         let label = match &subject {
             Some(subject) => format!("{failed}: {name} {subject}"),
             None => format!("{failed}: {name}"),
@@ -205,7 +231,7 @@ impl ToolError {
         }
         if !opens {
             words = words.child(
-                text(first).key(part("gist")).dir(Direction::Auto).font(font).color(danger.fg).truncate_fade().shrink().min_w(0.0).a11y_hidden(),
+                text(&*first).key(part("gist")).dir(Direction::Auto).font(font).color(danger.fg).truncate_fade().shrink().min_w(0.0).a11y_hidden(),
             );
         }
         if repeat > 1 {
@@ -213,7 +239,7 @@ impl ToolError {
         }
 
         let trigger =
-            row().key(part("trigger")).w_full().h(ERROR_H).gap(WORDS_GAP).center_y().radius(RADIUS.sm).label(label).description(first).child(words);
+            row().key(part("trigger")).w_full().h(ERROR_H).gap(WORDS_GAP).center_y().radius(RADIUS.sm).label(label).description(&*first).child(words);
         let trigger = match on_toggle {
             Some(on_toggle) => {
                 let arrow = DisclosureArrow::new(open).size(ARROW).color(t.faint()).build(t).key(part("arrow"));
@@ -225,24 +251,29 @@ impl ToolError {
 
         let body = opens.then(|| {
             let shown = if cleaned.is_empty() { failed } else { cleaned };
-            let message = text(shown.to_owned())
-                .key(part("error"))
-                .font(font.lh(ERROR_LINE))
-                .color(danger.fg)
-                .wrap_anywhere()
-                .selectable(true)
-                .grow(1.0)
-                .shrink()
-                .min_w(0.0);
+            // Only the tail of a long error is drawn, in a scroll capped as a console's is.
+            let tail = log::tail(shown);
+            let message = text(tail.text.into_owned()).key(part("error")).font(font.lh(ERROR_LINE)).color(danger.fg).wrap_anywhere().selectable(true);
+            let cut = log::cut_text(tail.cut).map(|line| t.typeset(TextRole::Meta, line).key(part("cut")).color(t.faint()));
+            let viewport = col().w_full().max_h(CONSOLE_MAX_H).shrink().min_h(0.0).focusable(true).tab_index(-1).no_focus_ring();
+            let words = col().w_full().gap(CUT_GAP).children(cut).child(message);
+            let scroll = scroller(part("scroll")).bar(Bar::ScrollView).build::<()>(t.p, viewport, words);
             let tick = CopiedTick::new(part("copy"), copied).labels(t!("chat.tool.copy_error"), t!("chat.tool.copied"));
+            // Copy has the whole error, from the one the card holds, when it is pressed.
             let copy = match on_copy {
-                Some(wire) => wire(tick, cleaned.to_owned()).build(t),
+                Some(wire) => wire(tick, Rc::clone(&error)).build(t),
                 None => {
-                    let text = cleaned.to_owned();
-                    tick.build(t).on_press_tx_any(move |tx| tx.copy(text.clone()))
+                    let text = Rc::clone(&error);
+                    tick.build(t).on_press_tx_any(move |tx| tx.copy(clean_error(&text)))
                 }
             };
-            let line = row().key(part("body")).w_full().pt(BODY_TOP).gap(SPACE.sm).child(message).child(hover_reveal(copy).self_start());
+            let line = row()
+                .key(part("body"))
+                .w_full()
+                .pt(BODY_TOP)
+                .gap(SPACE.sm)
+                .child(col().grow(1.0).shrink().min_w(0.0).child(scroll))
+                .child(hover_reveal(copy).self_start());
             inset(line)
         });
         // The group is the whole card: Copy shows while the pointer or focus is in it.

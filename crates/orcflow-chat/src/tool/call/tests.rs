@@ -1,4 +1,5 @@
 use super::*;
+use crate::card::plain::LINE_MAX;
 use crate::tool::testing::{away, has, over, press, settle, tab};
 use crate::tool::{BODY_INSET, TRIGGER_H};
 use orcflow_ui::elements::testing::{a11y, both, click, info, inside};
@@ -197,6 +198,30 @@ fn chat_tool_call_the_subject_is_one_line_and_fades_where_it_overflows() {
         assert!(right(&rt, "tc-arrow") <= 480.0 + 0.01, "the arrow stays in the window");
         assert!(has(&rt, "tc-tag"), "and so does the tag");
     }
+}
+
+#[test]
+fn chat_tool_call_one_line_collapses_runs_of_whitespace_in_the_subject_and_args() {
+    let rt = mount_with(both()[0], Phase::Completed, |c| c.subject("grep  \"a  b\"\n src").args(["path=a\t\tb".to_owned()]));
+    assert_eq!(info(&rt, "tc-subject").text.as_deref(), Some("grep \"a b\" src"));
+    assert_eq!(info(&rt, "tc-arg-0").text.as_deref(), Some("path=a b"));
+}
+
+#[test]
+fn chat_tool_call_a_huge_subject_and_args_are_capped_before_the_shaper() {
+    let rt = mount_with(both()[0], Phase::Completed, |c| {
+        c.subject("a/very/long/path/".repeat(100_000)).args(["k=".to_owned() + &"v".repeat(2_000_000), "x".repeat(900)])
+    });
+    for key in ["tc-subject", "tc-arg-0", "tc-arg-1"] {
+        let text = info(&rt, key).text.unwrap_or_default();
+        assert!(text.chars().count() <= LINE_MAX, "{key}: {}", text.chars().count());
+        assert!(text.ends_with('…'), "{key}: says it goes on");
+    }
+    let name = info(&rt, "tc-trigger").label.unwrap_or_default();
+    assert!(name.chars().count() <= "Read ".len() + LINE_MAX, "the name is capped too: {}", name.chars().count());
+    assert_eq!(info(&rt, "tc-trigger").rect[3], TRIGGER_H);
+    let rt = mount_with(both()[0], Phase::Completed, |c| c.subject("s".repeat(LINE_MAX)));
+    assert_eq!(info(&rt, "tc-subject").text.map(|t| t.chars().count()), Some(LINE_MAX), "exactly the cap is kept whole");
 }
 
 #[test]

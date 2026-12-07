@@ -325,6 +325,60 @@ fn chat_cards_console_copy_by_keyboard() {
 }
 
 #[test]
+fn chat_cards_console_a_multi_megabyte_output_builds_and_copy_still_copies_all_of_it() {
+    let output = lines(400_000);
+    assert!(output.len() > 3_000_000, "{}", output.len());
+    let mut rt = mount(both()[0], Some("cat big.log"), &output);
+    let shown = info(&rt, "c-output-text").text.unwrap_or_default();
+    assert!(shown.len() <= CAPS.bytes + CAPS.bytes / CAPS.line + 1, "only the tail is drawn: {}", shown.len());
+    assert!(shown.ends_with("line 400000"));
+    let board = rune::clipboard::memory();
+    rt.use_clipboard(&board);
+    press_on(&mut rt, "c-output-copy");
+    let copied = board.text().unwrap_or_default();
+    assert_eq!(copied.len(), output.len(), "all of it, not the tail");
+    assert!(copied.as_str() == output, "and as it was");
+}
+
+#[test]
+fn chat_cards_console_holds_its_output_for_copy_without_copying_it_per_build() {
+    use std::rc::Rc;
+    let t = both()[0];
+    let output: Rc<str> = lines(50_000).into();
+    for command in [None, Some("ls")] {
+        let mut console = Console::new("c", Rc::clone(&output));
+        if let Some(command) = command {
+            console = console.command(command);
+        }
+        let built = console.build(t);
+        assert_eq!(Rc::strong_count(&output), 2, "the built card shares the app's text for Copy: no copy of it was made");
+        drop(built);
+        assert_eq!(Rc::strong_count(&output), 1, "and lets go of it with the card");
+    }
+    // Text that has to be cleaned is copied, once, as the clean text.
+    let dirty: Rc<str> = "a\r\nb".into();
+    let built = Console::new("c", Rc::clone(&dirty)).build(t);
+    assert_eq!(Rc::strong_count(&dirty), 1, "the card holds the cleaned text, not the raw");
+    drop(built);
+}
+
+#[test]
+fn chat_cards_console_a_huge_command_is_capped_like_the_output_and_copy_still_has_all_of_it() {
+    let command = format!("echo {}", "z".repeat(300_000));
+    let mut rt = mount(both()[0], Some(&command), "ok");
+    let shown = info(&rt, "c-command-text").text.unwrap_or_default();
+    assert!(shown.len() <= CAPS.bytes + CAPS.bytes / CAPS.line + 4, "{}", shown.len());
+    assert!(shown.split('\n').all(|l| l.len() <= CAPS.line + 3), "no line reaches the shaper whole");
+    assert!(shown.ends_with('…') && shown.starts_with("echo zzz"), "its start, and a mark that it goes on");
+    let name = a11y(&rt, "c").and_then(|n| n.get("name").and_then(|n| n.as_str().map(str::to_owned))).unwrap_or_default();
+    assert!(name.chars().count() <= "Console: ".len() + plain::LINE_MAX, "the name is capped: {}", name.chars().count());
+    let board = rune::clipboard::memory();
+    rt.use_clipboard(&board);
+    press_on(&mut rt, "c-command-copy");
+    assert_eq!(board.text().unwrap_or_default().as_str(), command, "Copy has the whole command");
+}
+
+#[test]
 fn chat_cards_console_under_reduce_motion_copy_shows_at_once() {
     let frames = |reduced: bool| {
         let mut rt = mount(both()[0], Some("ls"), "a");

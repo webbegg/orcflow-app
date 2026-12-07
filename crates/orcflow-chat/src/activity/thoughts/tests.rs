@@ -217,3 +217,18 @@ fn chat_activity_thoughts_a_running_thought_rests_under_reduce_motion() {
     rt.set_system_reduced_motion(true);
     assert!(settle(&mut rt) < 600);
 }
+
+#[test]
+fn chat_activity_thoughts_without_on_toggle_is_a_still_line_with_no_arrow() {
+    fn still(s: &Demo, _: &mut Cx<Demo>) -> El {
+        col().items_start().w(420.0).child(Thoughts::new("th", s.reasoning.clone()).took(duration(4)).open(true).build_in(s.t, false))
+    }
+    let t = both()[0];
+    let state = Demo { t, reasoning: REASONING.into(), running: false, took: None, open: true, log: Vec::new() };
+    let mut rt = Runtime::new(state, still, (480.0, 360.0), Env::new(t.dark(), 2.0));
+    rt.frame(0.0);
+    let trigger = info(&rt, "th-trigger");
+    assert_eq!((trigger.role, trigger.expanded, trigger.focusable), ("group", None, false));
+    assert_eq!(trigger.label.as_deref(), Some("Thought for 4s"));
+    assert!(!has(&rt, "th-arrow") && !has(&rt, "th-body"), "nothing to open it with");
+}

@@ -230,9 +230,14 @@ fn chat_cards_files_an_open_file_draws_the_librarys_diff_view_without_a_second_h
 
 /// A diff of `lines` lines, every one changed: `2 * lines` rows once the old lines are counted.
 fn changed(lines: usize) -> FileDiff {
+    changed_at("src/big.rs", lines)
+}
+
+/// [`changed`], of the file at `path`.
+fn changed_at(path: &str, lines: usize) -> FileDiff {
     let old: String = (0..lines).map(|i| format!("let old_{i} = {i};\n")).collect();
     let new: String = (0..lines).map(|i| format!("let new_{i} = {i};\n")).collect();
-    FileDiff::from_texts("src/big.rs", &old, &new)
+    FileDiff::from_texts(path, &old, &new)
 }
 
 /// The vertical extent `[top, bottom]` of the diff lines drawn inside the box keyed `key`.
@@ -264,6 +269,24 @@ fn chat_cards_files_a_short_diffs_box_is_its_own_height() {
         let view = info(&rt, "dv0").rect;
         assert_eq!((view[1], view[3]), (body[1] - KIT_HEADER_H, body[3] + KIT_HEADER_H), "the view's empty header row stands above the box");
         assert!(info(&rt, "c-rule-1").rect[1] == body[1] + body[3], "the next row follows the box");
+    }
+}
+
+#[test]
+fn chat_cards_files_a_diff_holding_two_files_keeps_the_later_files_header_band_and_loses_no_line() {
+    for t in both() {
+        let one = info(&open_diff(t, 2), "c-diff-0").rect[3];
+        let mut state = Demo { real: true, ..demo(t) };
+        state.diffs[0] = DiffState::new(vec![changed_at("src/a.rs", 2), changed_at("src/b.rs", 2)]);
+        let mut rt = mount_demo(state);
+        click(&mut rt, "c-file-0");
+        settle(&mut rt);
+        let body = info(&rt, "c-diff-0").rect;
+        // Only the first file's header row is hidden above the box; the second's stands between the
+        // files as the empty band rune-kit lays there (a row's diff is meant to hold one file).
+        assert_eq!(body[3], 2.0 * one + KIT_HEADER_H, "two files' lines and one band");
+        let [top, bottom] = lines_in(&rt, "c-diff-0").expect("its lines are drawn");
+        assert_eq!((top, bottom), (body[1], body[1] + body[3]), "no line is cut off, top or bottom");
     }
 }
 

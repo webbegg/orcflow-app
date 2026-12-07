@@ -1,4 +1,7 @@
 use super::*;
+use crate::card::CONSOLE_MAX_H;
+use crate::card::log::CAPS;
+use crate::card::plain::LINE_MAX;
 use crate::tool::testing::{away, has, over, press, settle, tab};
 use crate::tool::{BODY_INSET, ERROR_H};
 use orcflow_ui::elements::testing::{a11y, both, click, info, inside};
@@ -248,10 +251,68 @@ fn chat_tool_error_a_long_error_fades_in_the_trigger_and_wraps_in_the_body() {
     assert!(error.rect[3] > 20.0, "onto more lines");
 }
 
+/// `Error:` and a log of 400 000 lines: over 3 MB.
+fn big() -> String {
+    format!("Error: {}", (1..=400_000).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n"))
+}
+
+#[test]
+fn chat_tool_error_an_open_error_sits_in_a_scroll_capped_like_the_console() {
+    for t in both() {
+        let rt = mount(t, true);
+        assert!(has(&rt, "te-scroll"), "the body scrolls");
+        assert!(info(&rt, "te-scroll").rect[3] <= CONSOLE_MAX_H);
+        assert!(!has(&rt, "te-cut"), "a short error is shown whole, with nothing said of cuts");
+        assert_eq!(info(&rt, "te-error").text.as_deref(), Some(CLEAN));
+    }
+}
+
+#[test]
+fn chat_tool_error_an_open_huge_error_shows_its_tail_says_what_it_cut_and_copy_has_all_of_it() {
+    let t = both()[0];
+    let mut rt = mount_with(t, true, |c| c.error(big()));
+    let all = clean_error(&big()).to_owned();
+    assert!(all.len() > 3_000_000);
+    let shown = info(&rt, "te-error").text.unwrap_or_default();
+    assert!(shown.len() <= CAPS.bytes + CAPS.bytes / CAPS.line + 1, "only the tail reaches the shaper: {}", shown.len());
+    assert!(shown.ends_with("line 400000"));
+    let cut = info(&rt, "te-cut");
+    let n = 400_000 - shown.lines().count();
+    assert_eq!(cut.text, Some(format!("{n} earlier lines not shown")), "it says how much it left off");
+    assert_eq!(cut.text_color, Some(t.faint()));
+    assert!(info(&rt, "te-scroll").rect[3] <= CONSOLE_MAX_H, "a tall error is not a tall row");
+    assert!(info(&rt, "te").rect[3] <= ERROR_H + CONSOLE_MAX_H + 24.0);
+    let board = rune::clipboard::memory();
+    rt.use_clipboard(&board);
+    click(&mut rt, "te-copy");
+    let copied = board.text().unwrap_or_default();
+    assert_eq!(copied.len(), all.len(), "Copy has the whole error, not its tail");
+    assert!(copied.as_str() == all);
+}
+
+#[test]
+fn chat_tool_error_a_huge_subject_and_gist_are_capped_before_the_shaper() {
+    let rt = mount_with(both()[0], false, |c| c.subject("s/".repeat(500_000)).error(format!("Error: {}", "e".repeat(1_000_000))));
+    for key in ["te-subject", "te-gist"] {
+        let text = info(&rt, key).text.unwrap_or_default();
+        assert!(text.chars().count() <= LINE_MAX, "{key}: {}", text.chars().count());
+        assert!(text.ends_with('…'), "{key}: says it goes on");
+    }
+    let name = info(&rt, "te-trigger").label.unwrap_or_default();
+    assert!(name.chars().count() < LINE_MAX + 30, "the name is capped too: {}", name.chars().count());
+    assert_eq!(info(&rt, "te-trigger").rect[3], ERROR_H);
+}
+
+#[test]
+fn chat_tool_error_a_short_subject_is_one_line_with_its_spaces_collapsed() {
+    let rt = mount_with(both()[0], false, |c| c.subject("grep  \"a  b\"\n src"));
+    assert_eq!(info(&rt, "te-subject").text.as_deref(), Some("grep \"a b\" src"));
+}
+
 #[test]
 fn chat_tool_error_every_part_is_keyed_under_the_card() {
     let rt = mount_with(both()[0], true, |c| c.repeat(2));
-    for part in ["trigger", "words", "mark", "name", "subject", "repeat", "arrow", "body", "error", "copy"] {
+    for part in ["trigger", "words", "mark", "name", "subject", "repeat", "arrow", "body", "scroll", "error", "copy"] {
         assert!(has(&rt, &format!("te-{part}")), "te-{part}");
     }
     assert!(has(&rt, "te"));

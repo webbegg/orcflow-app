@@ -127,7 +127,7 @@ impl Thoughts {
     }
 
     pub fn build(self, t: Theme) -> El {
-        self.build_in(t, orcflow_i18n::direction() == orcflow_i18n::Direction::Rtl)
+        self.build_in(t, crate::rtl())
     }
 
     /// [`build`](Self::build) for a locale that runs right to left (`rtl`) or not.

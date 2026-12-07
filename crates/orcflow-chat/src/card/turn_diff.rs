@@ -36,6 +36,7 @@ use orcflow_ui::foundations::{SPACE, TextRole, Theme};
 use rune::{El, Tx, col, row, spacer};
 
 use super::files::{FileChanges, FileRow, Press, toggle_press};
+use crate::one_or_other;
 
 /// How many files show until the app asks for all of them.
 pub const FILES_SHOWN: usize = 5;
@@ -64,11 +65,10 @@ impl TurnDiff {
         total > FILES_SHOWN
     }
 
-    /// "7 changed files", "1 changed file".
-    // TODO(parent): picked by `n == 1` (English): orcflow-i18n has no `plural!`; use the locale's
-    // plural category once it has one.
+    /// "7 changed files", "1 changed file" (the form is picked by the crate's `one_or_other`:
+    /// orcflow-i18n has no plural rules yet).
     pub fn title(total: usize) -> String {
-        if total == 1 { t!("chat.card.files_count.one", n = total) } else { t!("chat.card.files_count.other", n = total) }
+        one_or_other(total, || t!("chat.card.files_count.one", n = total), || t!("chat.card.files_count.other", n = total))
     }
 
     pub fn new(key: impl Into<String>, files: Vec<FileRow>) -> Self {

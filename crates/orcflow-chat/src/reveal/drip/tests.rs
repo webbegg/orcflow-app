@@ -200,6 +200,121 @@ fn chat_reveal_drip_a_second_step_at_the_same_time_does_not_go_back() {
     assert!(b >= a, "{a} then {b}");
 }
 
+/// Steps `drip` through `clock` while the text grows by `chunk` bytes a step (live, or ended at
+/// the last step when `end`), asserting each answer: never past what arrived, never below the one
+/// before, and the rate a number.
+fn walk(drip: &mut Drip, clock: &[f64], chunk: usize, end: bool) -> Vec<usize> {
+    let mut arrived = 0;
+    let mut shown = Vec::new();
+    for (i, &now) in clock.iter().enumerate() {
+        arrived += chunk;
+        let live = !(end && i + 1 == clock.len());
+        let at = drip.step(now, arrived, live);
+        drip.commit(at);
+        let before = shown.last().copied().unwrap_or(0);
+        assert!(at <= arrived, "step {i} at {now}: {at} of {arrived}");
+        assert!(at >= before, "step {i} at {now}: {at} after {before}");
+        assert!(drip.rate().is_finite() && drip.rate() > 0.0, "step {i} at {now}: rate {}", drip.rate());
+        shown.push(at);
+    }
+    shown
+}
+
+/// The stream is over and a sane clock reads `at`: all of `arrived` shows within a few frames.
+fn finish(drip: &mut Drip, at: f64, arrived: usize) {
+    let mut shown = 0;
+    for i in 0..8 {
+        shown = drip.step(at + i as f64 * DT, arrived, false);
+        drip.commit(shown);
+    }
+    assert_eq!(shown, arrived, "the rest drains once the clock is sane");
+    assert!(!drip.busy());
+}
+
+#[test]
+fn chat_reveal_drip_a_clock_that_goes_backwards_never_takes_text_back() {
+    let mut drip = Drip::new(10.0, 0, true);
+    let clock = [10.0, 10.1, 10.2, 5.0, 4.0, 4.5, 3.0, 0.0, -2.0, -1.0, 10.3, 10.4, 10.5];
+    let shown = walk(&mut drip, &clock, 90, false);
+    assert!(shown.last().copied().unwrap_or(0) > 0, "{shown:?}: it still lets text through");
+    finish(&mut drip, 11.0, clock.len() * 90);
+    // The stream ends, and then the clock is behind: the drain is not waiting for it to catch up.
+    let mut drip = Drip::new(10.0, 0, true);
+    walk(&mut drip, &[10.0, 10.1, 10.2], 400, true);
+    finish(&mut drip, 5.0, 1200);
+}
+
+#[test]
+fn chat_reveal_drip_a_clock_that_is_not_a_number_never_takes_text_back() {
+    let mut drip = Drip::new(0.0, 0, true);
+    let clock = [0.0, 0.1, f64::NAN, 0.2, f64::NAN, f64::NAN, 0.3, -f64::NAN, 0.4];
+    let shown = walk(&mut drip, &clock, 120, false);
+    assert!(shown.last().copied().unwrap_or(0) > 0, "{shown:?}");
+    finish(&mut drip, 1.0, clock.len() * 120);
+    // It can start on one,
+    let mut drip = Drip::new(f64::NAN, 0, true);
+    walk(&mut drip, &[f64::NAN, f64::NAN, 0.0, 0.1], 50, false);
+    finish(&mut drip, 1.0, 200);
+    // and the end of the stream can come on one.
+    let mut drip = Drip::new(0.0, 0, true);
+    walk(&mut drip, &[0.0, 0.1, f64::NAN], 700, true);
+    finish(&mut drip, 1.0, 2100);
+}
+
+#[test]
+fn chat_reveal_drip_an_infinite_clock_never_takes_text_back() {
+    let mut drip = Drip::new(0.0, 0, true);
+    let clock = [0.0, 0.1, f64::INFINITY, 0.2, f64::NEG_INFINITY, 0.3, f64::INFINITY, f64::INFINITY, 0.4];
+    walk(&mut drip, &clock, 120, false);
+    finish(&mut drip, 1.0, clock.len() * 120);
+    let mut drip = Drip::new(0.0, 0, true);
+    walk(&mut drip, &[0.0, 0.1, 0.2, f64::INFINITY], 300, true);
+    finish(&mut drip, 1.0, 1200);
+    let mut drip = Drip::new(f64::INFINITY, 0, true);
+    walk(&mut drip, &[f64::INFINITY, 0.0, 0.1], 50, false);
+    finish(&mut drip, 1.0, 150);
+}
+
+#[test]
+fn chat_reveal_drip_a_huge_finite_clock_never_takes_text_back() {
+    for huge in [1.0e9, 1.0e18, 1.0e300, f64::MAX, f64::MIN, -f64::MAX, f64::MIN_POSITIVE] {
+        let mut drip = Drip::new(0.0, 0, true);
+        let clock = [0.0, 0.1, huge, huge, 0.2, huge, 0.3, 0.4];
+        let shown = walk(&mut drip, &clock, 150, false);
+        assert!(shown.last().copied().unwrap_or(0) > 0, "{huge}: {shown:?}");
+        // The clock comes back to a sane time and the drip carries on from there.
+        let arrived = clock.len() * 150;
+        let mut last = shown.last().copied().unwrap_or(0);
+        for i in 0..600 {
+            let at = drip.step(0.5 + i as f64 * DT, arrived, true);
+            drip.commit(at);
+            assert!(at >= last && at <= arrived, "{huge}: {at} after {last} of {arrived}");
+            last = at;
+        }
+        assert_eq!(last, arrived, "{huge}: it still reaches what arrived");
+        // The stream ends on a huge clock: the drain does not wait for a sane one to reach it.
+        let mut drip = Drip::new(0.0, 0, true);
+        walk(&mut drip, &[0.0, 0.1, huge], 500, true);
+        finish(&mut drip, 0.5, 1500);
+    }
+}
+
+#[test]
+fn chat_reveal_drip_a_huge_dt_after_a_long_pause_counts_for_no_more_than_dt_max() {
+    let mut results = Vec::new();
+    for pause in [DT_MAX, 1.0, 3600.0, 1.0e9, 1.0e300] {
+        let mut drip = Drip::new(0.0, 0, true);
+        drip.step(0.0, 100_000, true);
+        let first = drip.step(DT, 100_000, true);
+        drip.commit(first);
+        let after = drip.step(DT + pause, 100_000, true);
+        assert!(after >= first && after <= 100_000, "{pause}: {first} then {after}");
+        assert!(drip.rate().is_finite(), "{pause}: {}", drip.rate());
+        results.push((after, drip.rate()));
+    }
+    assert!(results.windows(2).all(|w| w[0] == w[1]), "every pause past DT_MAX is the same frame: {results:?}");
+}
+
 #[test]
 fn chat_reveal_drip_a_long_pause_between_frames_stays_within_what_arrived() {
     let mut drip = Drip::new(0.0, 0, true);
