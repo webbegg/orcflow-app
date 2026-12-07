@@ -3,6 +3,8 @@
 //! end and the button back to it; [`message`] the user's bubble and the assistant's reply;
 //! [`turn`] what sits under a turn (its status while it runs, Copy once it is done) and the
 //! rhythm between parts; [`composer`] where the user writes, with its Send and Stop button.
+//! What a turn did (P7b): [`tool`] a tool call's row, [`card`] the console and changed files it
+//! opens to, [`activity`] a turn's steps folded into one line, [`reveal`] a streaming reply's pace.
 //!
 //! Each piece is a builder keyed in `new` that ends in `.build(t: Theme) -> El`, like every
 //! component: stateless (the transcript, what is open and where the timeline holds belong to
@@ -12,9 +14,13 @@
 
 #![forbid(unsafe_code)]
 
+pub mod activity;
+pub mod card;
 pub mod composer;
 pub mod message;
+pub mod reveal;
 pub mod timeline;
+pub mod tool;
 pub mod turn;
 
 /// The widest a conversation's column reads: the timeline holds its rows to it (centred, with

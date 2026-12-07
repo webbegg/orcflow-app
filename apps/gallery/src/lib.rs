@@ -116,6 +116,10 @@ pub const VIEWS: &[View] = &[
     View::new("chat-turns", || "Turns", chat::turns::page_view).group(&CHAT),
     View::new("chat-composer", || "Composer", chat::composer::page_view).group(&CHAT),
     View::new("chat-conversation", || "Conversation", chat::conversation::page_view).group(&CHAT),
+    View::new("chat-tool-calls", || "Tool calls", chat::tool_calls::page_view).group(&CHAT),
+    View::new("chat-cards", || "Console & files", chat::cards::page_view).group(&CHAT),
+    View::new("chat-activity", || "Activity", chat::activity::page_view).group(&CHAT),
+    View::new("chat-streaming", || "Streaming", chat::streaming::page_view).group(&CHAT),
 ];
 
 /// A scene per page but the first, which the start draws.
@@ -185,4 +189,8 @@ pub const SCENES: &[Scene] = &[
     ("chat-turns", |s| views::open(s, "chat-turns")),
     ("chat-composer", |s| views::open(s, "chat-composer")),
     ("chat-conversation", |s| views::open(s, "chat-conversation")),
+    ("chat-tool-calls", |s| views::open(s, "chat-tool-calls")),
+    ("chat-cards", |s| views::open(s, "chat-cards")),
+    ("chat-activity", |s| views::open(s, "chat-activity")),
+    ("chat-streaming", |s| views::open(s, "chat-streaming")),
 ];
