@@ -1,0 +1,46 @@
+//! What the view's pointer and keys do to the app's doc: the handlers its rows carry, as plain
+//! functions on the doc and the transaction (the view wires them to the app's state).
+
+use rune::{Drag, KeyEvent, Phase, Tx};
+
+use super::{band_key, row_key};
+use crate::doc::band::band_of;
+use crate::doc::{CodeDoc, Outcome};
+
+/// The gesture on line `n`'s number: press (Shift extends), drag over the numbers, release, and
+/// cancel (Escape, the pointer lost) which puts back what was selected before.
+pub fn gutter_drag(doc: &mut CodeDoc, n: u32, d: &Drag, tx: &mut Tx) {
+    tx.instant();
+    match d.phase {
+        Phase::Down => doc.press(n, tx.mods().shift),
+        Phase::Move => doc.drag_by(n, d.y),
+        Phase::Up if d.cancelled() => doc.cancel(),
+        Phase::Up => doc.release(),
+    }
+}
+
+/// A key on line `n`'s row, which has the focus: the doc's line keys. A move brings the new
+/// line's row into view (its band first, so it is built) and gives it the focus; Escape clears
+/// the selected lines; the primary modifier with C copies them. Whether the key was taken.
+pub fn line_key(doc: &mut CodeDoc, view: &str, n: u32, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    // The focus is on this row, so it is where the keys start from.
+    doc.set_cursor(n);
+    match doc.key(ev) {
+        None => false,
+        Some(Outcome::Moved(to)) => {
+            tx.instant();
+            tx.scroll_into_view(band_key(view, band_of(to as usize)));
+            tx.scroll_into_view(row_key(view, to));
+            tx.focus_when_shown(row_key(view, to), false);
+            true
+        }
+        Some(Outcome::Cleared) => {
+            tx.instant();
+            true
+        }
+        Some(Outcome::Copy(text)) => {
+            tx.copy(text);
+            true
+        }
+    }
+}
