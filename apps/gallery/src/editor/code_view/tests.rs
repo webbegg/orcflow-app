@@ -1,6 +1,6 @@
 use super::*;
 use crate::DEF;
-use orcflow_shell::testing::{click, press, primary, runtime_for, shown};
+use orcflow_shell::testing::{click, press, primary, runtime_for, shown, type_text};
 use orcflow_shell::views;
 use rune::{ElementInfo, Key, Mods, Runtime};
 
@@ -55,14 +55,11 @@ fn gallery_editor_code_view_the_sample_is_a_rust_file_of_about_150_lines() {
     let lines = SAMPLE.lines().count();
     assert!((140..=180).contains(&lines), "{lines} lines");
     assert!(SAMPLE.contains("pub fn backoff") && SAMPLE.contains("#[cfg(test)]"), "a real-looking file");
-    assert_eq!(
-        line_of(SAMPLE, SELECTED_FROM).map(|n| SAMPLE.lines().nth(n as usize - 1).unwrap_or("")),
-        Some("pub fn backoff(attempt: u32) -> Duration {")
-    );
+    assert_eq!(line_of(SAMPLE, SELECTED_FROM).map(|n| SAMPLE.lines().nth(n as usize - 1).unwrap_or("")), Some("use std::collections::VecDeque;"));
 }
 
 #[test]
-fn gallery_editor_code_view_starts_with_the_function_selected_and_the_states_small() {
+fn gallery_editor_code_view_starts_with_the_imports_selected_and_the_states_small() {
     let rt = opened();
     for key in [
         "code-view-wrap",
@@ -78,9 +75,10 @@ fn gallery_editor_code_view_starts_with_the_function_selected_and_the_states_sma
     ] {
         assert!(shown(&rt, key), "{key} on the page");
     }
-    let from = line_of(SAMPLE, SELECTED_FROM).expect("the function is in the file");
-    assert_eq!(selection(&rt), Some((from, from + SELECTED_LINES - 1)));
-    assert_eq!(said(&rt), format!("Lines {from} to {} selected (4)", from + 3));
+    let from = line_of(SAMPLE, SELECTED_FROM).expect("the imports are in the file");
+    let to = from + SELECTED_LINES - 1;
+    assert_eq!(selection(&rt), Some((from, to)));
+    assert_eq!(said(&rt), format!("Lines {from} to {to} selected ({SELECTED_LINES})"));
     assert!(rt.state.kernel.slots.try_get(&CODE_VIEW).is_none(), "no slot until the first press");
 }
 
@@ -88,13 +86,10 @@ fn gallery_editor_code_view_starts_with_the_function_selected_and_the_states_sma
 fn gallery_editor_code_view_the_starting_selection_is_filled_and_the_rest_is_on_the_ground() {
     let rt = opened();
     let look = CodeLook::new(Theme::new(orcflow_ui::palette::pal(true), 1.0));
-    let from = line_of(SAMPLE, SELECTED_FROM).expect("the function");
-    if shown(&rt, &format!("code-view-line-{from}")) {
-        assert_eq!(fill(&rt, from), look.selected);
-        assert_eq!(fill(&rt, 1), look.ground);
-    } else {
-        assert_eq!(fill(&rt, 1), look.ground, "the top of the file is on the ground");
-    }
+    let from = line_of(SAMPLE, SELECTED_FROM).expect("the imports");
+    assert!(shown(&rt, &format!("code-view-line-{from}")), "the selection is in sight as the page opens");
+    assert_eq!(fill(&rt, from), look.selected);
+    assert_eq!(fill(&rt, 1), look.ground);
 }
 
 #[test]
@@ -144,6 +139,60 @@ fn gallery_editor_code_view_the_line_keys_move_extend_and_clear() {
     assert!(of(&rt, "code-view-line-6").focused, "a plain move takes the focus to the next line");
     key(&mut rt, Key::Escape, Mods::default());
     assert_eq!(said(&rt), "No lines selected");
+}
+
+/// The text fields holding focus inside the element keyed `within`.
+fn field_focused_in(rt: &Runtime<App>, within: &str) -> bool {
+    let at = of(rt, within).path;
+    rt.elements().into_iter().any(|e| e.key.as_deref() == Some("input") && e.focused && e.path.starts_with(&at))
+}
+
+fn page_state(rt: &Runtime<App>) -> &CodeViewPage {
+    rt.state.kernel.slots.try_get(&CODE_VIEW).expect("a key filled the slot")
+}
+
+#[test]
+fn gallery_editor_code_view_finds_in_the_file_and_scrolls_to_the_active_match() {
+    let mut rt = opened();
+    click(&mut rt, "code-view-gutter-1");
+    assert!(!shown(&rt, FIND_BAR), "no bar until asked for");
+    key(&mut rt, Key::Command('f'), primary());
+    assert!(shown(&rt, FIND_BAR), "the primary modifier with F opens the bar");
+    assert!(field_focused_in(&rt, FIND_BAR), "its field takes focus");
+    for ch in "#[test]".chars() {
+        type_text(&mut rt, &ch.to_string());
+    }
+    settle(&mut rt);
+    let lines: Vec<u32> = SAMPLE.lines().enumerate().filter(|(_, l)| l.contains("#[test]")).map(|(i, _)| i as u32 + 1).collect();
+    assert!(lines.len() >= 2, "the sample has tests to find: {lines:?}");
+    let st = page_state(&rt);
+    assert_eq!(st.find.total(), lines.len(), "every match in the file");
+    assert_eq!(st.doc.cursor(), lines[0], "typing scrolls to the first match's line");
+    assert!(shown(&rt, &format!("code-view-line-{}", lines[0])), "and it is built");
+    key(&mut rt, Key::Enter, Mods::default());
+    assert_eq!(page_state(&rt).doc.cursor(), lines[1], "Enter steps to the next match's line");
+    key(&mut rt, Key::Enter, shift());
+    assert_eq!(page_state(&rt).doc.cursor(), lines[0], "Shift+Enter steps back");
+    key(&mut rt, Key::Escape, Mods::default());
+    assert!(!shown(&rt, FIND_BAR), "Escape closes the bar");
+    assert!(of(&rt, &format!("code-view-line-{}", lines[0])).focused, "focus is back on the view's line");
+}
+
+#[test]
+fn gallery_editor_code_view_the_primary_modifier_with_f_again_takes_focus_back_to_the_bar() {
+    let mut rt = opened();
+    click(&mut rt, "code-view-gutter-1");
+    key(&mut rt, Key::Command('f'), primary());
+    type_text(&mut rt, "fn");
+    settle(&mut rt);
+    // Typing scrolled the view to the first match: press a number in sight, the match's line.
+    let line = page_state(&rt).doc.cursor();
+    click(&mut rt, &format!("code-view-gutter-{line}"));
+    settle(&mut rt);
+    assert!(of(&rt, &format!("code-view-line-{line}")).focused, "a press on a number in the view took focus");
+    key(&mut rt, Key::Command('f'), primary());
+    assert!(shown(&rt, FIND_BAR) && field_focused_in(&rt, FIND_BAR), "the open bar takes focus back");
+    assert_eq!(page_state(&rt).query.text, "fn", "with what it held");
 }
 
 #[test]

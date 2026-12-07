@@ -77,6 +77,14 @@ impl Lines {
         let (a, b) = self.range(n)?;
         Some(&self.text[a..b])
     }
+
+    /// The line (1-based) byte `byte` of the text is on: a line ending belongs to the line it
+    /// ends, and a byte past the end is on the last line. What a find match's start is turned
+    /// into to scroll the view to it.
+    pub fn line_of(&self, byte: usize) -> u32 {
+        let after = self.spans.partition_point(|&(start, _)| start <= byte);
+        after.max(1) as u32
+    }
 }
 
 /// How many digits the numbers of a file of `lines` lines need: its last number's, and at least

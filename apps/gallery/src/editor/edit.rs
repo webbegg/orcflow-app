@@ -82,8 +82,7 @@ fn main() {
 /// The read-only snippet.
 const SNIPPET: &str = "fn greet(name: &str) -> String {
     format!(\"Hello, {name}!\")
-}
-";
+}";
 
 /// The page's state: the file being edited and the snippet.
 pub struct EditState {

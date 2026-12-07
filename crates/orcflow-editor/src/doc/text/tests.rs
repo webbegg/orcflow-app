@@ -38,6 +38,18 @@ fn editor_doc_lines_know_their_byte_ranges_in_the_text() {
 }
 
 #[test]
+fn editor_doc_lines_name_the_line_a_byte_is_on_and_clamp_past_the_end() {
+    let lines = Lines::new("ab\r\ncd\n\nef");
+    // a b \r \n c d \n \n e f
+    // 0 1 2  3  4 5 6  7  8 9
+    for (byte, line) in [(0, 1), (1, 1), (2, 1), (3, 1), (4, 2), (6, 2), (7, 3), (8, 4), (9, 4), (10, 4), (99, 4)] {
+        assert_eq!(lines.line_of(byte), line, "byte {byte}");
+    }
+    assert_eq!(Lines::new("").line_of(0), 1);
+    assert_eq!(Lines::new("x\n").line_of(2), 2, "after a final newline is the empty last line");
+}
+
+#[test]
 fn editor_doc_digits_hold_the_last_number_and_never_fewer_than_three() {
     for (lines, want) in [(0, 3), (1, 3), (9, 3), (99, 3), (999, 3), (1_000, 4), (9_999, 4), (10_000, 5), (100_000, 6)] {
         assert_eq!(digits(lines), want, "{lines} lines");
