@@ -36,11 +36,13 @@
 //!   the Tab order, no callback) and a muted, shimmering "Waiting" takes the footer's start.
 //!   [`decide`] is that rule as a pure function.
 //! - **Keys**: Escape while focus is anywhere in the dock is Deny ([`key_decision`]), unless
-//!   claimed. Focus goes to **Allow once** when the dock appears (the face asks for it as it
-//!   mounts, through `Tx::focus_when_shown`, with the ring: the keyboard decides from there), so
-//!   Enter or Space answers at once and Tab and Shift+Tab walk the three buttons in reading
-//!   order. A dock that mounts claimed takes no focus. An app that moves focus away and wants it
-//!   back (a claim the server refused) asks again with [`PermissionDock::focus_once`].
+//!   claimed. Focus goes to the dock's **face**, not to an answer, when the dock appears (the
+//!   face asks for it as it mounts, through `Tx::focus_when_shown`): the dock replaces the
+//!   composer, so the Enter or Space the user was typing there must not answer a request they
+//!   have not read (a focused Allow once would approve it). From the face, Tab enters at Deny
+//!   and Tab and Shift+Tab walk the three buttons in reading order; Enter or Space presses the
+//!   one focused. A dock that mounts claimed takes no focus. An app that moves focus away and
+//!   wants it back (a claim the server refused) asks again with [`PermissionDock::focus`].
 //! - **Accessibility**: [`DockFrame`] is the `dialog`, named "Permission required". Inside it a
 //!   `group` is named by [`description`] (the tool, then the request), and its words are hidden
 //!   from the tree so nothing is read twice; the arguments and patterns are read as they are.
@@ -183,7 +185,8 @@ pub struct PermissionDock {
     patterns: Vec<String>,
     claimed: bool,
     /// The callbacks, each as its element's hook: a press on Deny, Allow always and Allow once,
-    /// Escape on the face (Deny's too), and the focus Allow once takes as the dock mounts.
+    /// Escape on the face (Deny's too), and the focus the face takes as the dock mounts (set
+    /// with any callback, which names the app's state type).
     presses: [Option<Apply>; 3],
     escape: Option<Apply>,
     focus: Option<Apply>,
@@ -205,16 +208,24 @@ impl PermissionDock {
         }
     }
 
-    /// The key of the Allow once button of the dock keyed `key`: what focus goes to as it appears.
-    pub fn once_key(key: &str) -> String {
-        format!("{key}-{}", Decision::Once.part())
+    /// Has the face ask for focus as it mounts, for an app whose state is `S`.
+    fn focus_on_mount<S: 'static>(&mut self) {
+        let at = Self::face_key(&self.key);
+        self.focus = Some(Rc::new(move |face: El| {
+            let at = at.clone();
+            face.on_mount(move |_: &mut S, tx: &mut Tx| tx.focus_when_shown(at.clone(), false))
+        }));
     }
 
-    /// Asks for focus on Allow once of the dock keyed `key`, once it shows, with the keyboard
-    /// ring: for an app that took focus away (a claim the server refused). The dock asks for it
-    /// itself as it mounts.
-    pub fn focus_once(tx: &mut Tx, key: &str) {
-        tx.focus_when_shown(Self::once_key(key), true);
+    /// The key of the face of the dock keyed `key`: what focus goes to as it appears.
+    pub fn face_key(key: &str) -> String {
+        format!("{key}-face")
+    }
+
+    /// Asks for focus on the face of the dock keyed `key`, once it shows: for an app that took
+    /// focus away (a claim the server refused). The dock asks for it itself as it mounts.
+    pub fn focus(tx: &mut Tx, key: &str) {
+        tx.focus_when_shown(Self::face_key(key), false);
     }
 
     /// What the request is, as the tool says it ("Run `rm -rf build`"): muted, under the tool.
@@ -248,6 +259,7 @@ impl PermissionDock {
         let f = Rc::new(f);
         let key = Rc::clone(&f);
         self.presses[0] = Some(pressing(f));
+        self.focus_on_mount::<S>();
         self.escape = Some(Rc::new(move |face: El| {
             let f = Rc::clone(&key);
             // Unclaimed, as the face is built only so: `key_decision` is the rule.
@@ -265,18 +277,14 @@ impl PermissionDock {
     /// Allow always: its button.
     pub fn on_always<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         self.presses[1] = Some(pressing(Rc::new(f)));
+        self.focus_on_mount::<S>();
         self
     }
 
-    /// Allow once: its button. The dock's focus goes to it as the dock appears, so this is what
-    /// Enter does at once.
+    /// Allow once: its button.
     pub fn on_once<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         self.presses[2] = Some(pressing(Rc::new(f)));
-        let at = Self::once_key(&self.key);
-        self.focus = Some(Rc::new(move |face: El| {
-            let at = at.clone();
-            face.on_mount(move |_: &mut S, tx: &mut Tx| tx.focus_when_shown(at.clone(), true))
-        }));
+        self.focus_on_mount::<S>();
         self
     }
 
@@ -352,6 +360,7 @@ impl PermissionDock {
             .child(footer);
         // A dock that waits has nothing to answer: no Escape, no focus.
         if !claimed {
+            face = face.focusable(true).tab_index(-1).no_focus_ring();
             for hook in escape.iter().chain(focus.iter()) {
                 face = hook(face);
             }

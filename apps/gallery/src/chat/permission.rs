@@ -3,8 +3,9 @@
 //! A tool asks before it acts, in the composer's place: a [`PermissionDock`] with its tool, the
 //! request, its arguments and the patterns it asks for, then Deny, Allow always and Allow once.
 //! Two docks stacked. The first is live: press a button, or Escape, and the line under it says
-//! what was decided, with a Reset that asks again (Allow once has focus as the dock appears, so
-//! Enter answers at once). The second is claimed, as it stands while the app waits on the server
+//! what was decided, with a Reset that asks again (the dock has focus as it appears, so Escape
+//! denies at once, and Tab enters its buttons; an Enter answers nothing until one has focus).
+//! The second is claimed, as it stands while the app waits on the server
 //! after a press: its three buttons are off and "Waiting" shimmers where the footer starts.
 //!
 //! The decision sits in a kernel slot (`PERMISSION`) that the first press fills: until then the
@@ -66,7 +67,7 @@ fn live(t: Theme, decided: Option<Decision>) -> El {
         .variant(ButtonVariant::Neutral)
         .on_press_tx(|s: &mut App, tx: &mut Tx| {
             with_state(s, |n| *n = PermissionState::default());
-            PermissionDock::focus_once(tx, "permission-live");
+            PermissionDock::focus(tx, "permission-live");
         })
         .build(t.k)
         .key("permission-reset");
@@ -94,7 +95,7 @@ pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El
         "Permission",
         "A tool asks before it acts, in the composer's place.",
         vec![
-            section(t, "section-live", "Live: Escape is Deny, and Allow once has focus", live(t, decided)),
+            section(t, "section-live", "Live: the dock has focus; Escape is Deny, Tab reaches the answers", live(t, decided)),
             section(t, "section-claimed", "Claimed: a press waits on the server, so the buttons are off", claimed(t)),
         ],
     )
@@ -169,7 +170,7 @@ mod tests {
         click(&mut rt, "permission-reset");
         settle(&mut rt);
         assert_eq!(result(&rt), "Nothing decided yet: press a button, or Escape.");
-        assert!(of(&rt, "permission-live-once").focused, "Reset puts focus back on Allow once");
+        assert!(of(&rt, "permission-live-face").focused, "Reset puts focus back on the dock");
     }
 
     #[test]
@@ -186,11 +187,16 @@ mod tests {
     }
 
     #[test]
-    fn gallery_chat_permission_allow_once_has_focus_so_enter_allows_and_escape_denies() {
+    fn gallery_chat_permission_the_dock_has_focus_so_enter_answers_nothing_and_escape_denies() {
         let mut rt = opened();
-        assert!(of(&rt, "permission-live-once").focused, "Allow once has focus as the dock appears");
+        assert!(of(&rt, "permission-live-face").focused, "the dock has focus as it appears");
         press(&mut rt, Key::Enter);
-        assert_eq!(result(&rt), "Allowed once.");
+        assert_eq!(result(&rt), "Nothing decided yet: press a button, or Escape.", "a stray Enter allows nothing");
+        for _ in 0..3 {
+            press(&mut rt, Key::Tab);
+        }
+        press(&mut rt, Key::Enter);
+        assert_eq!(result(&rt), "Allowed once.", "Tab reaches Allow once, and Enter presses it");
         press(&mut rt, Key::Escape);
         assert_eq!(result(&rt), "Denied.", "Escape in the dock is Deny");
     }

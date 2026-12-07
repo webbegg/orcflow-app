@@ -267,14 +267,18 @@ fn chat_dock_permission_under_right_to_left_text_the_buttons_and_the_mark_mirror
 }
 
 #[test]
-fn chat_dock_permission_focus_goes_to_allow_once_when_the_dock_appears() {
+fn chat_dock_permission_focus_goes_to_the_dock_not_an_answer_so_a_stray_enter_allows_nothing() {
     for t in both() {
         let mut rt = mount(t);
-        assert!(info(&rt, "pd-once").focused, "Allow once has focus");
-        assert!(!info(&rt, "pd-deny").focused && !info(&rt, "pd-always").focused);
-        assert_eq!(PermissionDock::once_key("pd"), "pd-once", "the key an app that moves focus itself asks for");
+        assert!(info(&rt, "pd-face").focused, "the dock has focus as it appears");
+        assert!(["pd-deny", "pd-always", "pd-once"].iter().all(|k| !info(&rt, k).focused), "no answer has it");
+        assert_eq!(PermissionDock::face_key("pd"), "pd-face", "the key an app that moves focus itself asks for");
+        // The Enter that sent the message, still held or typed as the dock replaced the composer.
         press(&mut rt, Key::Enter);
-        assert_eq!(rt.state.log, ["once"], "Enter on the focused button answers it");
+        press(&mut rt, Key::Text(" ".into()));
+        assert!(rt.state.log.is_empty(), "a key meant for the composer answers nothing: {:?}", rt.state.log);
+        press(&mut rt, Key::Tab);
+        assert!(info(&rt, "pd-deny").focused, "Tab enters at the first answer, Deny");
     }
 }
 
@@ -290,6 +294,9 @@ fn chat_dock_permission_a_claimed_dock_takes_no_focus() {
 #[test]
 fn chat_dock_permission_tab_walks_deny_allow_always_allow_once_and_wraps_within_the_dock() {
     let mut rt = mount(both()[0]);
+    for _ in 0..3 {
+        press(&mut rt, Key::Tab);
+    }
     assert!(info(&rt, "pd-once").focused);
     back(&mut rt);
     assert!(info(&rt, "pd-always").focused, "Shift+Tab from Allow once is Allow always");
@@ -305,8 +312,8 @@ fn chat_dock_permission_tab_walks_deny_allow_always_allow_once_and_wraps_within_
 fn chat_dock_permission_escape_in_the_dock_is_deny() {
     let mut rt = mount(both()[0]);
     press(&mut rt, Key::Escape);
-    assert_eq!(rt.state.log, ["deny"], "Escape on the focused Allow once denies");
-    back(&mut rt);
+    assert_eq!(rt.state.log, ["deny"], "Escape in the focused dock denies");
+    press(&mut rt, Key::Tab);
     press(&mut rt, Key::Escape);
     assert_eq!(rt.state.log, ["deny", "deny"], "from any button in the dock");
 }
