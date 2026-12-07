@@ -157,6 +157,12 @@ fn editor_view_a_huge_line_is_drawn_cut_with_an_ellipsis_and_coloured_only_as_dr
     let band = doc.band(0).expect("a band");
     assert!(band.line(1).iter().all(|(r, _)| r.end <= DRAW_MAX), "colour stops where drawing does");
     assert!(!band.line(2).is_empty(), "the line after a huge one is still coloured");
+    let name = info(&rt, "v-line-1").label.unwrap_or_default();
+    assert!(name.len() < 1_024, "the row's name is capped, not the whole line: {} bytes", name.len());
+    let mut whole = CodeDoc::with_text("big.rs", &huge);
+    whole.set_selection(Some(LineRange::line(1)));
+    assert_eq!(whole.selected_text().map(|s| s.len()), huge.lines().next().map(str::len), "copy is the whole line");
+    assert!(whole.columns() <= DRAW_MAX + 2, "the view is as wide as what is drawn");
 }
 
 #[test]
@@ -280,9 +286,11 @@ fn editor_view_keep_cursor_in_moves_it_only_off_screen_to_the_first_line_in_sigh
     assert!(!keep_cursor_in(&mut doc, 0..2), "line 1 is in band 0, in sight");
     assert!(!keep_cursor_in(&mut doc, 3..3), "nothing in sight: left alone");
     assert!(keep_cursor_in(&mut doc, 3..5));
-    assert_eq!(doc.cursor(), 3 * BAND_LINES as u32 + 1, "the first line of the first band in sight");
+    assert_eq!(doc.cursor(), 4 * BAND_LINES as u32 + 1, "two bands in sight: the second's first line, inside the view");
     assert_eq!(doc.selection(), Some(LineRange::line(3)), "the selection stays");
-    assert!(!keep_cursor_in(&mut doc, 2..5), "now in sight");
+    assert!(!keep_cursor_in(&mut doc, 4..5), "now in sight");
+    assert!(keep_cursor_in(&mut doc, 6..7));
+    assert_eq!(doc.cursor(), 6 * BAND_LINES as u32 + 1, "one band in sight: its first line");
 }
 
 #[test]

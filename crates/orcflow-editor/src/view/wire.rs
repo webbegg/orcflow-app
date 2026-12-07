@@ -22,14 +22,18 @@ pub fn gutter_drag(doc: &mut CodeDoc, n: u32, d: &Drag, tx: &mut Tx) {
 }
 
 /// Keeps the cursor line, the view's one Tab stop, on a band on screen (`bands`, the visible
-/// band indices Rune reports): scrolled away from it, the cursor moves to the first line of the
-/// first band in sight, so Tab still reaches the view (a row that is not built takes no focus).
-/// The selected lines stay. Whether the cursor moved (the view then runs again).
+/// band indices Rune reports): scrolled away from it, the cursor moves to a line in sight, so Tab
+/// still reaches the view (a row that is not built takes no focus). With two bands or more in
+/// sight that is the second's first line, whose top is then inside the view (the band above it
+/// ends in sight); with one, its first line, which may sit above the view, so Tab scrolls up to
+/// it (less than a band). The selected lines stay. Whether the cursor moved (the view then runs
+/// again).
 pub fn keep_cursor_in(doc: &mut CodeDoc, bands: Range<usize>) -> bool {
     if bands.is_empty() || bands.contains(&band_of(doc.cursor() as usize)) {
         return false;
     }
-    let first = band_lines(bands.start, doc.line_count()).start;
+    let band = if bands.len() > 1 { bands.start + 1 } else { bands.start };
+    let first = band_lines(band, doc.line_count()).start;
     let moved = first as u32 != doc.cursor() && first <= doc.line_count();
     if moved {
         doc.set_cursor(first as u32);
