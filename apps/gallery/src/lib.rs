@@ -170,4 +170,7 @@ pub const SCENES: &[Scene] = &[
         views::open(s, "preview-palette");
         blocks::preview_palette::open_palette(s);
     }),
+    ("numbers", |s| views::open(s, "numbers")),
+    ("words", |s| views::open(s, "words")),
+    ("flights", |s| views::open(s, "flights")),
 ];

@@ -91,7 +91,12 @@ fn drums(t: Theme, status: &str) -> El {
         "words-drums",
         vec![stage(t, "words-plain", "A status word, in a row", plain), stage(t, "words-title", "In the accent, after a heading", heading)],
     );
-    col().key("words-drum-demo").gap(SPACE.lg).child(pieces).child(next(t, "words-next-status", "Next status", next_status))
+    col().key("words-drum-demo").gap(SPACE.lg).child(pieces).child(row().key("words-drum-controls").child(next(
+        t,
+        "words-next-status",
+        "Next status",
+        next_status,
+    )))
 }
 
 fn swaps(t: Theme, action: &str) -> El {
@@ -108,7 +113,12 @@ fn swaps(t: Theme, action: &str) -> El {
         "words-swaps",
         vec![stage(t, "words-inline", "A word in a line", plain), stage(t, "words-quiet", "Quiet, in a tone, with a word after it", quiet)],
     );
-    col().key("words-swap-demo").gap(SPACE.lg).child(pieces).child(next(t, "words-next-action", "Next action", next_action))
+    col().key("words-swap-demo").gap(SPACE.lg).child(pieces).child(row().key("words-swap-controls").child(next(
+        t,
+        "words-next-action",
+        "Next action",
+        next_action,
+    )))
 }
 
 pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El {

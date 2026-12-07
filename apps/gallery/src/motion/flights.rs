@@ -86,7 +86,8 @@ fn places(t: Theme, on_shelf: bool) -> El {
     let boxes =
         tiles("flights-places", vec![panel(t, "flights-tray", "Tray", BOX_W, BOX_H, tray), panel(t, "flights-shelf", "Shelf", BOX_W, BOX_H, shelf)]);
     let label = if on_shelf { "Move to tray" } else { "Move to shelf" };
-    col().key("flights-place-demo").gap(SPACE.lg).child(boxes).child(control(t, "flights-move", label, move_chip))
+    let controls = row().key("flights-place-controls").child(control(t, "flights-move", label, move_chip));
+    col().key("flights-place-demo").gap(SPACE.lg).child(boxes).child(controls)
 }
 
 /// A card that comes and goes on `preset`.
@@ -101,9 +102,10 @@ fn card(t: Theme, key: &str, title: &str, line: &str, preset: Transition) -> El 
         .transition(preset)
         .child(
             col()
+                .w_full()
                 .gap(SPACE.xxs)
                 .child(t.typeset(TextRole::Row, title).key(format!("{key}-title")))
-                .child(t.typeset(TextRole::Description, line).key(format!("{key}-line"))),
+                .child(t.typeset(TextRole::Description, line).wrap().w_full().key(format!("{key}-line"))),
         )
 }
 
@@ -119,7 +121,8 @@ fn presences(t: Theme, hidden: bool) -> El {
         ));
     }
     let label = if hidden { "Show the cards" } else { "Hide the cards" };
-    col().key("flights-presence-demo").gap(SPACE.lg).child(cards).child(control(t, "flights-toggle", label, show_or_hide))
+    let controls = row().key("flights-presence-controls").child(control(t, "flights-toggle", label, show_or_hide));
+    col().key("flights-presence-demo").gap(SPACE.lg).child(cards).child(controls)
 }
 
 pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El {
@@ -132,7 +135,7 @@ pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El
         "One element, two places: it flies between them instead of vanishing and reappearing.",
         vec![
             section(t, "section-flight", "Flight: the chip leaves one box as it mounts in the other", places(t, on_shelf)),
-            section(t, "section-presence", "presence: how an element arrives and leaves; exits are quicker", presences(t, hidden)),
+            section(t, "section-presence", "Presence: how an element arrives and leaves; exits are quicker", presences(t, hidden)),
         ],
     )
 }
