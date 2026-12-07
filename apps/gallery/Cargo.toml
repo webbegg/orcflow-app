@@ -12,6 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 orcflow-blocks = { path = "../../crates/orcflow-blocks" }
+orcflow-chat = { path = "../../crates/orcflow-chat" }
 orcflow-kernel = { path = "../../crates/orcflow-kernel" }
 orcflow-shell = { path = "../../crates/orcflow-shell" }
 orcflow-ui = { path = "../../crates/orcflow-ui" }

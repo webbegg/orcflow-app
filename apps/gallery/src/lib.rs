@@ -10,6 +10,7 @@
 #![forbid(unsafe_code)]
 
 mod blocks;
+mod chat;
 mod content;
 mod data;
 mod elements;
@@ -60,6 +61,7 @@ static DATA: ViewGroup = ViewGroup { id: "data", title: || "Data" };
 static CONTENT: ViewGroup = ViewGroup { id: "content", title: || "Content" };
 static BLOCKS: ViewGroup = ViewGroup { id: "blocks", title: || "Blocks" };
 static TYPE_MOTION: ViewGroup = ViewGroup { id: "type-motion", title: || "Typography & motion" };
+static CHAT: ViewGroup = ViewGroup { id: "chat", title: || "Chat" };
 
 /// One view per page, in the order the sidebar lists them under their sections; the first is
 /// open at launch.
@@ -109,6 +111,11 @@ pub const VIEWS: &[View] = &[
     View::new("numbers", || "Numbers & timers", motion::numbers::page_view).group(&TYPE_MOTION),
     View::new("words", || "Words", motion::words::page_view).group(&TYPE_MOTION),
     View::new("flights", || "Flights", motion::flights::page_view).group(&TYPE_MOTION),
+    View::new("chat-timeline", || "Timeline", chat::timeline::page_view).group(&CHAT),
+    View::new("chat-messages", || "Messages", chat::messages::page_view).group(&CHAT),
+    View::new("chat-turns", || "Turns", chat::turns::page_view).group(&CHAT),
+    View::new("chat-composer", || "Composer", chat::composer::page_view).group(&CHAT),
+    View::new("chat-conversation", || "Conversation", chat::conversation::page_view).group(&CHAT),
 ];
 
 /// A scene per page but the first, which the start draws.
