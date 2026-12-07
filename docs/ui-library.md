@@ -227,8 +227,7 @@ screenshot flights move OS windows and stay out (D9 in the feature doc).
 P5a shipped the first three, P5b the app screens. The shell's own settings screen stays on
 `MasterDetail` and `SidebarNav`: its search knows the shell's rows, shortcuts and plugins.
 The catalogue's CommandPalette is `overlay::CommandPalette` (P2b). Blocks are tested with `orcflow_ui::elements::testing`,
-public behind `orcflow-ui`'s `testing` feature. Later, as an optional crate (P8): **Editor** (code view,
-diff, find bar).
+public behind `orcflow-ui`'s `testing` feature.
 
 ### Chat (P7, `orcflow-chat`, an optional crate)
 
@@ -255,6 +254,24 @@ of a stream to rune-kit's streaming Markdown); P7c the input side: `@` mention a
 lists over the composer (`Composer::on_key` lets them steer from the field), and the
 permission and question docks that take the composer's place.
 
+### Editor (P8, `orcflow-editor`, an optional crate)
+
+| Component | Source |
+| --- | --- |
+| `look`: CodeLook (a code surface's tokens: 24 pt rows in the code face, the syntax colours, the code ground, faint numbers, the hover and selected rows, a find match's wash toward the warning hue and the active match's stronger one) | oc |
+| `doc`: CodeDoc (what the app holds for one viewed file: Loading, Text, Binary, Missing or Failed; its lines, highlighted in 128-line bands; the line selection made on the numbers; the keyboard's line; the line keys: arrows, Page Up/Down, Home/End, Shift extends, Escape clears, the primary modifier with C copies; `scroll_to_line`); pure `Lines` (line starts, `line_of` a byte), `digits`, `visual_columns`, `expand_tabs` | oc |
+| `view`: CodeView (a virtualised, read-only file: only the bands on screen are built; a number gutter that holds to the leading edge over code scrolling sideways; syntax colours and the find matches it is given; one focus stop, the keyboard's line; each row a list item named "Line N: code"; one quiet line in place of code that is loading, binary, missing or failed) | oc |
+| `find`: Find (the query, its folded matches capped at 10,000, the active one stepping with wrap and kept nearest as the text changes; `opens` for the primary modifier with F, `route` for the bar's keys), FindBar (a floating 32 pt bar: a field, "3 of 12" or "No results", Previous, Next, Close; Enter and Shift+Enter step, Escape closes; its field takes focus as it opens) | oc |
+| `editor`: Editor (rune-kit's CodeEditor on our code face, syntax colours and scroll bar: line numbers, active line, matching brackets, read-only, wrap, find matches), StatusLine ("Ln 12, Col 4 · Rust · Spaces: 4 · LF"; pure `caret_position` in characters, `line_ending`) | rune-kit |
+
+Code is its own crate on `orcflow-ui`, so an app that shows no code never builds it. The
+read-only view is ported from opencode-rune's `opencode-code-view` with its session model cut
+(no line comments, no worker threads): rune-kit's CodeEditor edits, highlights and matches
+brackets but builds every line, so a long file to read gets the virtualised view, and an
+editing surface wraps rune-kit's. Find is pure and the app's: it hands a view or an editor its
+matches as byte ranges. P8a ships code; P8b the diff viewer over rune-kit's DiffView (unified
+and split, hunk keys, fold rows, line comments).
+
 ## Phases
 
 | Phase | Delivers |
@@ -267,6 +284,6 @@ permission and question docks that take the composer's place.
 | P5 | Blocks, in `orcflow-blocks`: onboarding and feature pages (P5a), then app screens (P5b), as two PRs |
 | P6 | Typography and motion: rolling numbers, timers, words in place, flights, presence |
 | P7 | Chat, an optional crate: the conversation and composer (P7a), what a turn did: tools, activity, cards, the streaming reveal (P7b), then popovers and docks (P7c) |
-| P8 | Editor, an optional crate |
+| P8 | Editor, an optional crate: code to read and to edit, with find (P8a), then diffs (P8b) |
 
 Each phase is one PR, with its gallery pages and goldens.
