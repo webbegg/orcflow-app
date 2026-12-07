@@ -2,3 +2,6 @@
 
 pub mod rhythm;
 pub mod tail;
+
+pub use rhythm::{Part, gap_before};
+pub use tail::{Tail, TurnTail};
