@@ -1,6 +1,6 @@
 [package]
 name = "orcflow-chat"
-description = "Orcflow's chat on orcflow-ui: a timeline that follows its end, bubbles and replies, a turn's tail, the composer"
+description = "Orcflow's chat on orcflow-ui: a timeline that follows its end, bubbles and replies, a turn's tail, the composer, tool calls, activity, console and file cards, a streaming reveal"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

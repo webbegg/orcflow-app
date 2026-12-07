@@ -238,13 +238,19 @@ diff, find bar).
 | `message`: UserBubble (end-aligned; a run tightens its corners; pending is muted; a prompt over 12 lines folds to 8 under a fade, Read more / Show less), Reply (Prose at the reading width, no bubble) | oc |
 | `turn`: TurnTail (running: a Drum status word and a LiveTimer; done: Copy and a meta line on hover or focus; interrupted; one polite live region), `rhythm` (the gap before a part by who spoke and what it is) | oc |
 | `composer`: Composer (rune-kit's TextArea in a raised dock, growing to 180 pt then scrolling; Enter sends, never blank or mid-composition; Shift+Enter breaks the line; Escape stops while busy; toolbar slots; attachment chips), SubmitButton (Send and Stop, the glyph swapping by scale) | oc |
+| `tool`: ToolCall (a 28 pt row: the title shimmering while it runs, subject, arguments, a count, a tag, a `×N` badge; the arrow on hover or focus; opens to the app's body), ToolError (a failed call's first line in danger ink, opening to the whole error and Copy), RepeatBadge | oc |
+| `card`: Console (a command over its output, cleaned of ANSI escapes, one scroll capped at 240 pt that follows its end while it runs; Copy per section), FileChanges (a card of DiffFileHeader rows, each opening its diff beneath, fitted up to 240 pt), TurnDiff ("N changed files" with the sums, shut past five); pure `plain` and `log` (a long output's tail within a cap) | oc |
+| `activity`: ActivityGroup (a turn's steps folded into one line, "Edited 2 files · 3 reads, 1 command", shimmering while a step runs, opening to the steps beside a rail), Thoughts ("Thought for 4s" or the live heading, opening to the reasoning); pure `rules`, `label` and `heading` | oc |
+| `reveal`: Reveal (the app holds one per streaming part: `step` each frame, draw `shown` in a Reply with `.streaming(..)`); pure Drip (paces shown text to how fast it arrives, never back, drains in 80 ms, instant under Reduce Motion) and `snap` (never cuts inside a block marker, a fence or a half table row) | oc |
 
 Chat is its own crate on `orcflow-ui`, so an app with no chat never builds it. It is ported
 from opencode-rune's `session-view` with the session model cut: the pieces take plain data
 and callbacks, and the app holds the transcript, the composer's text and the `Follow` state.
 The pieces share one reading width (`orcflow_chat::READING_W`). P7a ships the conversation
-and the composer; P7b brings tool-call rows and activity groups, console and file-change
-cards, streaming reveal, mention and slash popovers, and question and permission docks.
+and the composer; P7b what a turn did: tool-call rows and activity groups, console and
+file-change cards, and the streaming reveal (`Prose` and `Reply` hand the open inline markup
+of a stream to rune-kit's streaming Markdown). P7c brings the input side: mention and slash
+popovers, and the question and permission docks.
 
 ## Phases
 
@@ -257,7 +263,7 @@ cards, streaming reveal, mention and slash popovers, and question and permission
 | P4 | Data (P4a: lists and records), then charts and Content (P4b), as two PRs |
 | P5 | Blocks, in `orcflow-blocks`: onboarding and feature pages (P5a), then app screens (P5b), as two PRs |
 | P6 | Typography and motion: rolling numbers, timers, words in place, flights, presence |
-| P7 | Chat, an optional crate: the conversation and composer (P7a), then tools, reveal, popovers and docks (P7b) |
+| P7 | Chat, an optional crate: the conversation and composer (P7a), what a turn did: tools, activity, cards, the streaming reveal (P7b), then popovers and docks (P7c) |
 | P8 | Editor, an optional crate |
 
 Each phase is one PR, with its gallery pages and goldens.
