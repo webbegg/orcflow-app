@@ -143,8 +143,10 @@ fn editor_diff_comments_lines_label_names_one_line_or_a_range_on_either_side() {
         (LineRange::line(0, old(3)), "old line 3"),
         (range(0, old(3), old(9)), "old lines 3 to 9"),
         (range(0, old(9), old(3)), "old lines 3 to 9"),
-        (range(0, old(3), new(5)), "lines 3 to 5"),
-        (range(0, new(5), old(3)), "old lines 5 to 3"),
+        // Across the sides (unified), the line it is anchored under: numbers of two sides make
+        // no range.
+        (range(0, old(3), new(5)), "line 5"),
+        (range(0, new(5), old(3)), "old line 3"),
         (range(0, new(1), new(1000)), "lines 1 to 1000"),
     ];
     for (given, want) in cases {
@@ -360,7 +362,7 @@ fn editor_diff_comments_composer_is_a_named_group_of_a_field_and_two_buttons() {
         assert_eq!((band.role, band.label.as_deref()), ("group", Some("New comment on lines 12 to 15")));
         assert!(a11y(&rt, "c").is_some());
         let field = inside(&rt, "c-field", "input");
-        assert_eq!(field.label.as_deref(), Some("Comment"), "the field is named, not left to a placeholder");
+        assert_eq!(field.label.as_deref(), Some("Write a comment"), "the field is named, not left to a placeholder, and not as its button is");
         for (key, name) in [("c-cancel", "Cancel"), ("c-save", "Comment")] {
             let b = info(&rt, key);
             assert_eq!((b.role, b.label.as_deref()), ("button", Some(name)), "{key}");

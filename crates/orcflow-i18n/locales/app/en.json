@@ -164,7 +164,7 @@
   "editor.diff.comment.cancel": "Cancel",
   "editor.diff.comment.composer": "New comment on {{lines}}",
   "editor.diff.comment.delete": "Delete comment",
-  "editor.diff.comment.field": "Comment",
+  "editor.diff.comment.field": "Write a comment",
   "editor.diff.comment.label": "Comment on {{lines}}",
   "editor.diff.comment.line": "line {{n}}",
   "editor.diff.comment.lines": "lines {{from}} to {{to}}",

@@ -7,7 +7,7 @@
 //! earlier comment goes. The one open draft is shown under [`DRAFT_ID`].
 
 use orcflow_i18n::t;
-use rune_kit::diff::{Annotation, LineRange, LineRef, Side};
+use rune_kit::diff::{Annotation, DiffState, LineRange, LineRef, Side};
 
 /// The id the draft's annotation carries: the viewer's `annotation` callback shows the composer
 /// for it, and a card for any other id. Comment ids are `c<n>`, so it never collides with one.
@@ -81,7 +81,14 @@ impl Comments {
         self.items.is_empty()
     }
 
+    /// Hands `diff` these comments' annotations (the draft's too): call it after every change
+    /// here, or the viewer shows what was.
+    pub fn annotate(&self, diff: &mut DiffState) {
+        diff.set_annotations(self.annotations());
+    }
+
     /// Opens a draft on `range`, replacing the one already open (there is one composer at a time).
+    /// The composer's text is the app's: keep it to move what is being written to the new lines.
     pub fn open(&mut self, range: LineRange) {
         self.draft = Some(Draft { range });
     }
@@ -123,9 +130,12 @@ pub fn anchor(range: LineRange) -> LineRef {
 }
 
 /// The lines a range covers in words: "line 12", "lines 12 to 15", and "old line 12", "old
-/// lines 12 to 15" on the old side. A range across both sides is named for the side it ends on.
+/// lines 12 to 15" on the old side. A range across both sides is named for the line it shows
+/// under (its [`anchor`]): the two sides' numbers make no range.
 pub fn lines_label(range: LineRange) -> String {
     let LineRange { start, end, .. } = ordered(range);
+    // Across the sides the two numbers count different files: name the line it sits under.
+    let start = if start.side == end.side { start } else { end };
     match (end.side, start == end) {
         (Side::New, true) => t!("editor.diff.comment.line", n = end.line),
         (Side::New, false) => t!("editor.diff.comment.lines", from = start.line, to = end.line),

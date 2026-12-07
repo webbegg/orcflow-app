@@ -30,10 +30,10 @@
 //!
 //! The whole viewer is one Tab stop: a `group` named `t!("editor.diff.view.label")` ("Changes")
 //! around the list, keyed `<key>`, focusable, with the library's focus ring inside its edge.
-//! Keys on it (and on anything inside it that passes them on) go to [`DiffState::key`]: `j` and
-//! `k` move between hunks, `]` and `[` between files, Escape clears the line selection and the
-//! primary modifier with C copies the selected lines. The key returns `false` for what rune-kit
-//! does not take, so those keys bubble to the app's own handlers. The header rows, the fold
+//! Keys on it go to [`DiffState::key`]: `j` and `k` move between hunks, `]` and `[` between
+//! files, Escape clears the line selection and the primary modifier with C copies the selected
+//! lines. A key a control inside passes on (a file's header, a comment's button) only copies:
+//! the rest are not the diff's to move by. What is not taken bubbles to the app's own handlers. The header rows, the fold
 //! rows' buttons and the "+" keep their own stops, as rune-kit makes them.
 //!
 //! Keyed `<key>` (the stop), `<key>-rows` (rune-kit's view: its list is `<key>-rows/rows`, its
@@ -118,7 +118,7 @@ impl<S: 'static> DiffViewer<S> {
     /// The viewer over the app's state `s`, in `t`'s tokens.
     pub fn build(self, s: &S, t: Theme) -> El {
         let Self { key, get, get_mut, setters } = self;
-        let (read, write, keys) = (get, get_mut.clone(), get_mut);
+        let (read, write, keys, stop) = (get, get_mut.clone(), get_mut, key.clone());
         let mut view = diff_view(t, key.clone(), move |s: &S| read(s), move |s: &mut S| write(s))
             // `diff_view` keys the headers by the key it is given; the view takes another.
             .key(format!("{key}-{ROWS}"))
@@ -138,19 +138,28 @@ impl<S: 'static> DiffViewer<S> {
             .label(t!("editor.diff.view.label"))
             .focusable(true)
             .focus_inset(t.p)
-            .on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| stop_key(keys(s), ev, tx))
+            .on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
+                // A key a control inside passed on (a header, a comment's button) is not the
+                // diff's to move by: the app hears it.
+                let on_stop = tx.focused() == Some(stop.as_str());
+                stop_key(keys(s), on_stop, ev, tx)
+            })
             .child(view.build(s, t.k))
     }
 }
 
-/// A key on the focus stop: [`DiffState::key`], and while focus is in the viewer (which that
-/// refuses, built for a window's handler with nothing focused) its keys through the state's
-/// public moves. Whether the key was taken.
+/// A key in the viewer: [`DiffState::key`] (which takes only the primary modifier with C while
+/// anything has focus, built for a window's handler with nothing focused), and while the stop
+/// itself has the focus (`on_stop`) the diff's other keys through the state's public moves.
+/// Whether the key was taken.
 // Interim until rune-kit's `DiffState::key` takes keys while its own view has focus:
 // https://github.com/anomalyco/rune/issues/4302. Remove this and call `key` alone then.
-fn stop_key(diff: &mut DiffState, ev: &KeyEvent, tx: &mut Tx) -> bool {
+fn stop_key(diff: &mut DiffState, on_stop: bool, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if diff.key(ev, tx) {
         return true;
+    }
+    if !on_stop {
+        return false;
     }
     let plain = !ev.mods.cmd && !ev.mods.ctrl && !ev.mods.alt && !ev.mods.logo;
     match &ev.key {

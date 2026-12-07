@@ -12,31 +12,45 @@
 //! let viewer = DiffViewer::new("diff", |s: &App| &s.diff, |s: &mut App| &mut s.diff)
 //!     // "+" on a line (or a selected range) opens the composer under it.
 //!     .on_comment(|s: &mut App, range: LineRange, _: &mut Tx| {
-//!         s.draft = TextEdit::default();
+//!         if s.comments.draft().is_none() {
+//!             s.draft = TextEdit::default(); // an open draft keeps its text, moved here
+//!         }
 //!         s.comments.open(range);
+//!         s.comments.annotate(&mut s.diff);
 //!     })
 //!     // Every annotation: the draft's composer, or a saved comment's card.
 //!     .annotation(move |s: &App, a: &Annotation| {
 //!         if let Some(draft) = s.comments.draft().filter(|_| is_draft(&a.id)) {
 //!             CommentComposer::new("composer", draft.range, &s.draft)
 //!                 .on_edit(|s: &mut App| &mut s.draft)
-//!                 .on_save(|s: &mut App, _: &mut Tx| {
+//!                 .on_save(|s: &mut App, tx: &mut Tx| {
 //!                     if let Some(draft) = s.comments.draft() {
 //!                         s.comments.add(draft.range, &s.draft.text);
 //!                     }
 //!                     s.comments.close();
+//!                     s.comments.annotate(&mut s.diff);
+//!                     tx.focus_when_shown("diff", false); // back to the viewer's stop
 //!                 })
-//!                 .on_cancel(|s: &mut App, _: &mut Tx| s.comments.close())
+//!                 .on_cancel(|s: &mut App, tx: &mut Tx| {
+//!                     s.comments.close();
+//!                     s.comments.annotate(&mut s.diff);
+//!                     tx.focus_when_shown("diff", false);
+//!                 })
 //!                 .build(t)
 //!         } else if let Some(comment) = s.comments.get(&a.id) {
 //!             CommentCard::new(format!("comment-{}", a.id), comment)
-//!                 .on_delete(|s: &mut App, id: &str, _: &mut Tx| { s.comments.remove(id); })
+//!                 .on_delete(|s: &mut App, id: &str, tx: &mut Tx| {
+//!                     s.comments.remove(id);
+//!                     s.comments.annotate(&mut s.diff);
+//!                     tx.focus_when_shown("diff", false);
+//!                 })
 //!                 .build(t)
 //!         } else {
 //!             el() // an annotation the app no longer has
 //!         }
 //!     });
-//! // And the viewer is given `s.comments.annotations()` to show them under their lines.
+//! // After every change to the comments, `annotate` hands the diff their annotations (the
+//! // viewer shows what the diff holds), and focus goes back to the viewer's stop.
 //! ```
 //!
 //! Both widgets sit on one ground, [`CodeLook::comment`](crate::look::CodeLook): the code ground

@@ -218,11 +218,8 @@ fn editor_diff_viewer_a_key_it_does_not_take_bubbles_to_the_window() {
     assert_eq!(rt.state.bubbled, [Key::Text("x".into()), Key::Command('c')], "x is not the diff's, and Cmd-C has no selection to copy");
 }
 
-/// Upstream (rune-kit `DiffState::key`): it declines every key but Cmd-C while any element has
-/// the focus (`tx.focused().is_some()`), because it is written for a window's `on_key` with
-/// nothing focused. A focus stop is an element with the focus, so `j`, `k`, `]`, `[` and Escape
-/// reach the window unhandled. This pins that; when rune-kit lets a focused container use them
-/// this test fails, and the keys are tested as they move.
+/// With the stop focused, the diff's keys drive it (through `stop_key` until rune-kit's
+/// `DiffState::key` takes them itself: anomalyco/rune#4302).
 #[test]
 fn editor_diff_viewer_with_the_stop_focused_hunk_file_and_escape_keys_drive_the_diff() {
     let mut rt = demo(both()[0]);
@@ -247,6 +244,49 @@ fn editor_diff_viewer_with_the_stop_focused_hunk_file_and_escape_keys_drive_the_
     assert!(rt.state.bubbled.is_empty(), "j goes to the next hunk: {:?}", rt.state.bubbled);
     press(&mut rt, Key::Escape);
     assert_eq!(rt.state.bubbled, [Key::Escape], "with nothing selected, Escape is the app's");
+}
+
+/// Upstream pin (anomalyco/rune#4302): rune-kit's `DiffState::key` declines `]` while an element
+/// has the focus. When this fails rune-kit takes the keys itself: drop `stop_key`'s fallback and
+/// call `DiffState::key` alone.
+#[test]
+fn editor_diff_viewer_upstream_diff_state_key_still_declines_while_focused() {
+    struct Bare {
+        diff: DiffState,
+        took: Option<bool>,
+    }
+    let view = |_: &Bare, _: &mut Cx<Bare>| {
+        rune::el().key("stop").size(10.0, 10.0).focusable(true).on_key(|s: &mut Bare, ev: &KeyEvent, tx: &mut Tx| {
+            let took = s.diff.key(ev, tx);
+            s.took = Some(took);
+            took
+        })
+    };
+    let mut rt = Runtime::new(Bare { diff: DiffState::new(files()), took: None }, view, WIN, Env::new(true, 2.0));
+    rt.frame(0.0);
+    rt.key(KeyEvent { key: Key::Tab, mods: Mods::default() });
+    rt.frame(0.0);
+    rt.key(KeyEvent { key: Key::Text("]".into()), mods: Mods::default() });
+    rt.frame(0.0);
+    assert_eq!(rt.state.took, Some(false), "rune-kit still declines: keep stop_key's fallback");
+}
+
+#[test]
+fn editor_diff_viewer_keys_from_a_control_inside_the_diff_are_left_to_it_and_the_app() {
+    let mut rt = demo(both()[0]);
+    rt.state.diff.set_selection(Some(first_line()));
+    press(&mut rt, Key::Tab);
+    press(&mut rt, Key::Tab);
+    assert!(info(&rt, "diff-file-0").focused, "the second Tab is on the first file's header");
+    rt.state.bubbled.clear();
+    typed(&mut rt, "]");
+    for _ in 0..DIFF_REST {
+        rt.frame(0.0);
+    }
+    assert_eq!(rt.state.diff.visible_file(), 0, "] typed on a button inside does not move the diff");
+    press(&mut rt, Key::Escape);
+    assert_eq!(rt.state.diff.selection(), Some(first_line()), "nor does Escape clear its selection");
+    assert_eq!(rt.state.bubbled, [Key::Text("]".into()), Key::Escape], "both are the app's");
 }
 
 /// The elements keyed `key`, in tree order.

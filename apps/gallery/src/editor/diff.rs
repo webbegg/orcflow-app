@@ -30,6 +30,8 @@ use crate::page::{page, section};
 /// The demo's width, and the diff's height under its toolbar.
 const DEMO_W: f32 = 720.0;
 const DIFF_H: f32 = 520.0;
+/// The viewer's key: its focus stop.
+const VIEW: &str = "diff-view";
 /// The line of the modified file the starting comment is on.
 const COMMENTED_LINE: u32 = 12;
 /// The starting comment.
@@ -102,7 +104,7 @@ impl Default for DiffPage {
 impl DiffPage {
     /// Hands the diff the comments' annotations, after any change to them.
     fn sync(&mut self) {
-        self.diff.set_annotations(self.comments.annotations());
+        self.comments.annotate(&mut self.diff);
     }
 }
 
@@ -148,33 +150,41 @@ fn toolbar(t: Theme, st: &DiffPage) -> El {
         .build(t)
 }
 
+/// Focus goes back to the diff's stop once the composer or a card it was in has gone.
+fn back_to_diff(tx: &mut Tx) {
+    tx.focus_when_shown(VIEW, false);
+}
+
 /// What the diff shows under an annotated line: the draft's composer, or a saved comment.
 fn annotation(t: Theme, s: &App, a: &Annotation) -> El {
     let st = state(s);
     if let Some(draft) = st.comments.draft().filter(|_| is_draft(&a.id)) {
         return CommentComposer::new("diff-composer", draft.range, &st.draft)
             .on_edit(|s: &mut App| &mut state_mut(s).draft)
-            .on_save(|s: &mut App, _: &mut Tx| {
+            .on_save(|s: &mut App, tx: &mut Tx| {
                 let st = state_mut(s);
                 if let Some(draft) = st.comments.draft() {
                     st.comments.add(draft.range, &st.draft.text);
                 }
                 st.comments.close();
                 st.sync();
+                back_to_diff(tx);
             })
-            .on_cancel(|s: &mut App, _: &mut Tx| {
+            .on_cancel(|s: &mut App, tx: &mut Tx| {
                 let st = state_mut(s);
                 st.comments.close();
                 st.sync();
+                back_to_diff(tx);
             })
             .build(t);
     }
     match st.comments.get(&a.id) {
         Some(comment) => CommentCard::new(format!("diff-comment-{}", a.id), comment)
-            .on_delete(|s: &mut App, id: &str, _: &mut Tx| {
+            .on_delete(|s: &mut App, id: &str, tx: &mut Tx| {
                 let st = state_mut(s);
                 st.comments.remove(id);
                 st.sync();
+                back_to_diff(tx);
             })
             .build(t),
         None => el(),
@@ -184,10 +194,13 @@ fn annotation(t: Theme, s: &App, a: &Annotation) -> El {
 fn review(s: &App, t: Theme) -> El {
     // The annotation closure outlives `t`: it keeps the palette by value (a `Pal` is `Copy`).
     let (p, k, hair, density) = (*t.p, t.k, t.hair, t.density);
-    let viewer = DiffViewer::new("diff-view", |s: &App| &state(s).diff, |s: &mut App| &mut state_mut(s).diff)
+    let viewer = DiffViewer::new(VIEW, |s: &App| &state(s).diff, |s: &mut App| &mut state_mut(s).diff)
         .on_comment(|s: &mut App, range: LineRange, _: &mut Tx| {
             let st = state_mut(s);
-            st.draft = TextEdit::default();
+            // A draft already open keeps what was typed in it, moved to the new lines.
+            if st.comments.draft().is_none() {
+                st.draft = TextEdit::default();
+            }
             st.comments.open(range);
             st.sync();
         })

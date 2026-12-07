@@ -72,16 +72,48 @@ fn gallery_editor_diff_next_file_steps_to_the_next_and_wraps() {
     assert_eq!(state(&rt.state).visible, 2, "Previous from the first wraps to the last");
 }
 
+/// Presses the `n`th "+" (hovering its line first, which shows it).
+fn comment_on(rt: &mut Runtime<App>, n: usize) {
+    let plus = all(rt, "plus")[n].clone();
+    let (x, y) = (plus.rect[0] + plus.rect[2] / 2.0, plus.rect[1] + plus.rect[3] / 2.0);
+    rt.pointer_move(x - plus.rect[2], y);
+    settle(rt);
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    settle(rt);
+}
+
+/// The diff holds the comments' annotations: what the viewer shows is what was saved.
+fn in_sync(rt: &Runtime<App>) -> bool {
+    let st = state(&rt.state);
+    st.diff.annotations() == st.comments.annotations().as_slice()
+}
+
+fn diff_focused(rt: &Runtime<App>) -> bool {
+    of(rt, "diff-view").focused
+}
+
+#[test]
+fn gallery_editor_diff_plus_on_other_lines_moves_the_open_draft_and_keeps_its_text() {
+    let mut rt = opened(true);
+    comment_on(&mut rt, 0);
+    type_text(&mut rt, "half a thought");
+    settle(&mut rt);
+    comment_on(&mut rt, 2);
+    assert_eq!(state(&rt.state).draft.text, "half a thought", "the text moves with the draft");
+    assert!(in_sync(&rt));
+    press(&mut rt, Key::Escape, rune::Mods::default());
+    settle(&mut rt);
+    assert!(!shown(&rt, "diff-composer") && in_sync(&rt), "Escape cancels");
+    assert!(diff_focused(&rt), "and focus is back on the diff");
+}
+
 #[test]
 fn gallery_editor_diff_plus_opens_a_composer_and_saving_adds_a_card() {
     let mut rt = opened(true);
-    let plus = all(&rt, "plus")[0].clone();
-    let (x, y) = (plus.rect[0] + plus.rect[2] / 2.0, plus.rect[1] + plus.rect[3] / 2.0);
-    rt.pointer_move(x - plus.rect[2], y);
-    settle(&mut rt);
-    rt.pointer_down(x, y);
-    rt.pointer_up(x, y);
-    settle(&mut rt);
+    assert!(in_sync(&rt), "the starting comment is in the diff");
+    comment_on(&mut rt, 0);
+    assert!(in_sync(&rt), "and the draft");
     assert!(shown(&rt, "diff-composer"), "the composer opens under the line");
     let field = of(&rt, "diff-composer-field").path;
     let focused = rt.elements().into_iter().find(|e| e.focused).map(|e| e.path);
@@ -90,10 +122,13 @@ fn gallery_editor_diff_plus_opens_a_composer_and_saving_adds_a_card() {
     press(&mut rt, Key::Enter, primary());
     settle(&mut rt);
     assert!(!shown(&rt, "diff-composer"), "saving closes it");
+    assert!(diff_focused(&rt), "and gives focus back to the diff");
+    assert!(in_sync(&rt));
     assert_eq!(state(&rt.state).comments.len(), 2);
     assert!(shown(&rt, "diff-comment-c2") && has_text(&rt, "Why four?"));
     click(&mut rt, "diff-comment-c2-delete");
     settle(&mut rt);
     assert_eq!(state(&rt.state).comments.len(), 1, "Delete removes it");
+    assert!(in_sync(&rt) && diff_focused(&rt));
     assert!(!shown(&rt, "diff-comment-c2"));
 }
