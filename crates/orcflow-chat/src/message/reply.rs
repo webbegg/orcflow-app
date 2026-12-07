@@ -12,6 +12,9 @@
 //! - **Look**: [`Prose`]'s: body text, code in cards, lists, quotes and tables, selectable. No
 //!   fill and no padding: the words stand on the page, at the start of the line (the left in a
 //!   left-to-right locale, the right in a right-to-left one: it follows the window's direction).
+//! - **Streaming**: `.streaming(true)` for a reply still arriving (see [`Prose::streaming`]): an
+//!   open `**bold`, code span or link draws as what it is about to become, never with its
+//!   literal markers. Off (the default) the text is drawn as written.
 //! - **Width**: at most [`READING_W`], less when the column is narrower; code and tables scroll
 //!   sideways inside it.
 //! - **Accessibility**: [`Prose`]'s own: headings, lists, quotes, code frames and tables are
@@ -32,12 +35,20 @@ pub struct Reply {
     key: String,
     markdown: String,
     on_link: Option<OnLink>,
+    streaming: bool,
 }
 
 impl Reply {
     /// A reply keyed `key` holding the Markdown `markdown`.
     pub fn new(key: impl Into<String>, markdown: impl Into<String>) -> Self {
-        Self { key: key.into(), markdown: markdown.into(), on_link: None }
+        Self { key: key.into(), markdown: markdown.into(), on_link: None, streaming: false }
+    }
+
+    /// The reply is still arriving: its open tail draws as what it is about to become, never
+    /// with its literal markers ([`Prose::streaming`]). Off by default.
+    pub fn streaming(mut self, on: bool) -> Self {
+        self.streaming = on;
+        self
     }
 
     /// A link was pressed: `f` gets its url (links are plain styled text without one).
@@ -47,7 +58,7 @@ impl Reply {
     }
 
     pub fn build(self, t: Theme) -> El {
-        let mut prose = Prose::new(format!("{}-prose", self.key), self.markdown).width(READING_W);
+        let mut prose = Prose::new(format!("{}-prose", self.key), self.markdown).width(READING_W).streaming(self.streaming);
         if let Some(attach) = self.on_link {
             prose = attach(prose);
         }
@@ -95,6 +106,26 @@ mod tests {
         assert_eq!(prose[0], line[0], "start-aligned");
         assert!(prose[2] <= READING_W.min(line[2]), "{prose:?} in {line:?}");
         assert!(a11y(&rt, "b0").is_some(), "its blocks are read as what they are");
+    }
+
+    /// The words the reply draws, with the kit's bidi marks left out.
+    fn words(rt: &rune::Runtime<Mounted>) -> String {
+        rt.elements().into_iter().filter_map(|e| e.text).collect::<Vec<_>>().join("|").replace(['\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}'], "")
+    }
+
+    #[test]
+    fn chat_message_reply_streaming_passes_through_to_the_prose() {
+        fn arriving(t: Theme<'static>) -> El {
+            Reply::new("r", "Here is **the pla").streaming(true).build(t)
+        }
+        fn written(t: Theme<'static>) -> El {
+            Reply::new("r", "Here is **the pla").build(t)
+        }
+        let t = both()[0];
+        let open = words(&mount(t, arriving));
+        assert!(open.contains("the pla") && !open.contains('*'), "no literal stars while it arrives: {open:?}");
+        let plain = words(&mount(t, written));
+        assert!(plain.contains("**the pla"), "as written when not streaming: {plain:?}");
     }
 
     #[test]

@@ -19,6 +19,11 @@
 //!   the text.
 //! - **Width**: `.width(w)` is the text column's width (at most that wide), so wide code and
 //!   tables scroll sideways inside it; without it the column is what the parent gives.
+//! - **Streaming**: `.streaming(true)` is for text still arriving (a reply being written):
+//!   rune-kit draws the open tail as what it is about to become (an emphasis, strong, strike or
+//!   code span or a link still open is styled, never with its literal markers) and leaves out a
+//!   run of markers at the very end and a trailing `|` line until it is a table. Off (the
+//!   default) the text is drawn as written, so an unclosed `**` shows as two stars.
 //! - **Accessibility**: the kit's: a heading is a `heading` of its level, a list a `list`, a
 //!   quote a `blockquote`, a code frame a `code`, a table a `table`; a link is a link.
 //!
@@ -111,12 +116,13 @@ pub struct Prose {
     src: String,
     width: Option<f32>,
     on_link: Option<Link>,
+    streaming: bool,
 }
 
 impl Prose {
     /// The Markdown `src`, keyed `key`.
     pub fn new(key: impl Into<String>, src: impl Into<String>) -> Self {
-        Self { key: key.into(), src: src.into(), width: None, on_link: None }
+        Self { key: key.into(), src: src.into(), width: None, on_link: None, streaming: false }
     }
 
     /// The text column's width in points: wide code and tables scroll sideways within it.
@@ -131,13 +137,21 @@ impl Prose {
         self
     }
 
+    /// The Markdown is still arriving (a reply being written): the open tail draws as what it is
+    /// about to become, never with its literal markers (see the module docs). Off by default: the
+    /// text is drawn as written.
+    pub fn streaming(mut self, on: bool) -> Self {
+        self.streaming = on;
+        self
+    }
+
     pub fn build(self, t: Theme) -> El {
         let mut style = prose_style(t);
         let width = self.width.filter(|w| w.is_finite() && *w > 0.0);
         if let Some(width) = width {
             style = style.text_width(width);
         }
-        let mut md = Markdown::new(self.src).scroll_wide(true).selectable(true);
+        let mut md = Markdown::new(self.src).scroll_wide(true).selectable(true).streaming(self.streaming);
         if let Some(attach) = self.on_link {
             md = attach(md);
         }
@@ -211,6 +225,28 @@ mod tests {
         assert!(info(&rt, "doc").rect[2] <= 360.0 + 0.5, "{:?}", info(&rt, "doc").rect);
         let rt = mount(both()[0], bad);
         assert!(has(&rt, "doc"));
+    }
+
+    /// Every drawn text of the mounted prose, joined.
+    fn drawn(rt: &rune::Runtime<Mounted>) -> String {
+        // The kit isolates word runs with bidi marks: leave them out.
+        rt.elements().into_iter().filter_map(|e| e.text).collect::<Vec<_>>().join("|").replace(['\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}'], "")
+    }
+
+    #[test]
+    fn content_prose_streaming_draws_an_open_emphasis_without_its_stars_and_not_streaming_as_written() {
+        fn streaming(t: Theme<'static>) -> El {
+            Prose::new("doc", "Here is **the pla").streaming(true).build(t)
+        }
+        fn whole(t: Theme<'static>) -> El {
+            Prose::new("doc", "Here is **the pla").build(t)
+        }
+        for t in both() {
+            let open = drawn(&mount(t, streaming));
+            assert!(open.contains("the pla") && !open.contains('*'), "no literal stars while it arrives: {open:?}");
+            let written = drawn(&mount(t, whole));
+            assert!(written.contains("**the pla"), "as written when not streaming: {written:?}");
+        }
     }
 
     #[test]
