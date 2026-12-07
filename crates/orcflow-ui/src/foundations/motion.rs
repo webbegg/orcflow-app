@@ -46,9 +46,11 @@ pub const SWAP_IN: Spring = Spring::new(0.2, 0.0);
 pub const SWAP_OUT: Spring = Spring::new(0.14, 0.0);
 /// How long the pointer rests on something before its preview or peek opens.
 pub const HOVER_INTENT: f32 = 0.08;
+/// One element flying between two places (a shared-element flight, hex's `FLY`).
+pub const FLY: Spring = Spring::new(0.42, 0.0);
 
 /// Every token, named, for the gallery and docs: `(name, what moves, seconds)`.
-pub const TOKENS: [(&str, &str, f32); 8] = [
+pub const TOKENS: [(&str, &str, f32); 9] = [
     ("INSTANT", "Hover and press fills, menus opening", 0.0),
     ("HOVER_REVEAL", "What hover or focus reveals, fading in", 0.15),
     ("CONTROL", "A switch's thumb, a checkbox's mark", 0.2),
@@ -57,4 +59,5 @@ pub const TOKENS: [(&str, &str, f32); 8] = [
     ("SWAP_IN", "A glyph or word arriving in place", 0.2),
     ("SWAP_OUT", "The glyph or word it replaces leaving", 0.14),
     ("HOVER_INTENT", "Rest before a preview or peek opens", 0.08),
+    ("FLY", "One element flying between two places", 0.42),
 ];

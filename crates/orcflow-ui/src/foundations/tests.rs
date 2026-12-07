@@ -1,4 +1,4 @@
-use super::motion::{CONTROL, HOVER_INTENT, HOVER_REVEAL, INSTANT, OVERLAY, PANEL, SWAP_IN, SWAP_OUT, TOKENS};
+use super::motion::{CONTROL, FLY, HOVER_INTENT, HOVER_REVEAL, INSTANT, OVERLAY, PANEL, SWAP_IN, SWAP_OUT, TOKENS};
 use super::radius::{concentric, inner};
 use super::space::COMPACT;
 use super::text::SIZES;
@@ -38,13 +38,13 @@ fn foundations_motion_springs_are_the_kits_and_listed() {
 fn foundations_motion_tokens_list_every_constant_at_its_duration() {
     use rune::{Anim, Curve, Easing, Spring};
     let listed = |name: &str| TOKENS.iter().find(|(n, _, _)| *n == name).map(|t| t.2).unwrap_or_else(|| panic!("{name} not listed"));
-    for (name, spring) in [("CONTROL", CONTROL), ("OVERLAY", OVERLAY), ("PANEL", PANEL), ("SWAP_IN", SWAP_IN), ("SWAP_OUT", SWAP_OUT)] {
+    for (name, spring) in [("CONTROL", CONTROL), ("OVERLAY", OVERLAY), ("PANEL", PANEL), ("SWAP_IN", SWAP_IN), ("SWAP_OUT", SWAP_OUT), ("FLY", FLY)] {
         assert_eq!(Spring::new(listed(name), 0.0), spring, "{name}");
     }
     assert_eq!((listed("INSTANT"), INSTANT), (0.0, Anim::INSTANT));
     assert_eq!(Anim::new(Curve::tween(listed("HOVER_REVEAL"), Easing::EASE)), HOVER_REVEAL);
     assert_eq!(listed("HOVER_INTENT"), HOVER_INTENT);
-    assert_eq!(TOKENS.len(), 8, "a new token is tested here too");
+    assert_eq!(TOKENS.len(), 9, "a new token is tested here too");
 }
 
 #[test]
