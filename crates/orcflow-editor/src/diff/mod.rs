@@ -1,0 +1,20 @@
+//! Diffs (S19, D24): rune-kit's public `DiffView` and `DiffState` on our tokens, with what an
+//! app reviewing changes puts around them.
+//!
+//! - [`viewer`]: `DiffViewer`, the diff itself: `orcflow-ui`'s `diff_view` (our file headers)
+//!   with the `LineInfo` fold rows, every label in the app's language, our scroll bar and one
+//!   focus stop whose keys go to `DiffState::key`.
+//! - [`toolbar`]: `DiffToolbar`, the row above it: unified or split, wrap, which file is in
+//!   sight with Previous and Next, and collapse or expand every file.
+//! - [`comments`]: what an app keeps of line comments (`Comments`), and the card and composer
+//!   the viewer shows under a line.
+//!
+//! The app holds the `DiffState` (and the comments); the pieces only draw it and say what was
+//! pressed. Code reads left to right whatever the locale; the toolbar follows the locale.
+//!
+//! Not here yet, waiting on rune-kit (D24): find in a diff (no hook paints a match in a row),
+//! arrow keys (rune-kit has j and k, and no public row cursor), and the rows' own look.
+
+pub mod comments;
+pub mod toolbar;
+pub mod viewer;

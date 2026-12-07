@@ -2,7 +2,8 @@
 //! app that shows no code never builds it. [`look`] holds a code surface's tokens; [`doc`] what
 //! an app keeps for one viewed file and [`view`] the virtualised, read-only view of it; [`find`]
 //! finding text in it, with its bar; [`editor`] an editable file on rune-kit's `CodeEditor`, with
-//! a status line.
+//! a status line; [`diff`] what changed, on rune-kit's `DiffView`, with its toolbar and line
+//! comments.
 //!
 //! Each piece is a builder keyed in `new` that ends in `.build(t: Theme) -> El`, like every
 //! component: stateless (the file, its selection and the query belong to the app), named for
@@ -13,6 +14,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod diff;
 pub mod doc;
 pub mod editor;
 pub mod find;
