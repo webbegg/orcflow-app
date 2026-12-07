@@ -30,14 +30,23 @@
 //! and the image's id, so two galleries on a page never clash, and an image keeps its key when
 //! the rows re-flow around it.
 //!
+//! - **Flying to the lightbox**: [`lightbox`](ImageGallery::lightbox) opts the gallery in, with
+//!   the image the lightbox shows now (if any). Every picture then carries the flight id
+//!   [`picture_id`]`(key, id)` (its own key), and the open one is drawn under a key of its own,
+//!   `<key>-<id>-image-held`, with no id: the picture leaves the tree as the lightbox's image
+//!   mounts with that id (see [`Lightbox::flies_from`](super::lightbox::Lightbox::flies_from)),
+//!   which is what Rune matches, and comes back as it unmounts. The still frame is the same
+//!   (the held picture draws what the other did). Without the call nothing is matched.
+//!
 //! The lightbox that opens from it is [`Lightbox`](super::lightbox::Lightbox).
 
 use std::rc::Rc;
 
-use rune::{El, col, el, row};
+use rune::{El, Transition, col, el, row};
 
 use crate::focus::FocusExt;
 use crate::foundations::{RADIUS, SPACE, Theme};
+use crate::motion::flight::Flight;
 
 /// Between thumbnails, across and down.
 pub const GAP: f32 = SPACE.xs;
@@ -51,6 +60,12 @@ pub const DEFAULT_ROW_HEIGHT: f32 = 120.0;
 pub const ASPECT_RANGE: [f32; 2] = [0.05, 20.0];
 /// The thumbnails' corner radius.
 const THUMB_RADIUS: f32 = RADIUS.lg;
+
+/// The flight id of the picture of image `id` in the gallery keyed `gallery`: what
+/// [`ImageGallery::lightbox`] gives its picture and what the lightbox's image takes to fly from it.
+pub fn picture_id(gallery: &str, id: &str) -> String {
+    format!("{gallery}-{id}-image")
+}
 
 /// An aspect as the layout reads it: finite, and inside [`ASPECT_RANGE`]; anything else (zero,
 /// negative, NaN) is a square.
@@ -154,11 +169,21 @@ pub struct ImageGallery {
     name: Option<String>,
     pictures: Vec<Picture>,
     open: Option<Open>,
+    /// `Some(shown)` when its pictures fly to a lightbox: the index it shows now.
+    flies: Option<Option<usize>>,
 }
 
 impl ImageGallery {
     pub fn new(key: impl Into<String>) -> Self {
-        Self { key: key.into(), width: DEFAULT_WIDTH, row_height: DEFAULT_ROW_HEIGHT, name: None, pictures: Vec::new(), open: None }
+        Self { key: key.into(), width: DEFAULT_WIDTH, row_height: DEFAULT_ROW_HEIGHT, name: None, pictures: Vec::new(), open: None, flies: None }
+    }
+
+    /// The pictures fly to and from a [`Lightbox`](super::lightbox::Lightbox) that shows image
+    /// `shown` (an index in the order added) now, or none: pass what the app's `viewing` holds.
+    /// The lightbox takes [`picture_id`] with `flies_from`. Without this nothing is matched.
+    pub fn lightbox(mut self, shown: Option<usize>) -> Self {
+        self.flies = Some(shown);
+        self
     }
 
     /// The block's width in points (default [`DEFAULT_WIDTH`]): rows fill it.
@@ -218,7 +243,7 @@ impl ImageGallery {
             let mut line = row().key(format!("{key}-row-{r}")).gap(GAP);
             for (i, [w, h]) in tiles {
                 if let Some(p) = pictures.get_mut(i).and_then(Option::take) {
-                    line = line.child(thumb(t, &key, p, [w, h], i, self.open.as_ref()));
+                    line = line.child(thumb(t, &key, p, [w, h], i, self.open.as_ref(), self.flies.map(|shown| shown == Some(i))));
                 }
             }
             block = block.child(line);
@@ -228,10 +253,18 @@ impl ImageGallery {
 }
 
 /// One thumbnail: the picture clipped to its corners under a hover and pressed fill.
-fn thumb(t: Theme, gallery: &str, p: Picture, [w, h]: [f32; 2], index: usize, open: Option<&Open>) -> El {
+///
+/// `flies` is `Some(held)` when the gallery flies its pictures: `held` is the one the lightbox shows.
+fn thumb(t: Theme, gallery: &str, p: Picture, [w, h]: [f32; 2], index: usize, open: Option<&Open>, flies: Option<bool>) -> El {
     let c = &t.k.c;
     let key = format!("{gallery}-{}", p.id);
-    let image = p.image.key(format!("{key}-image")).absolute(0.0, 0.0).w_full().h_full().a11y_hidden();
+    let image = p.image.absolute(0.0, 0.0).w_full().h_full().a11y_hidden();
+    let image = match flies {
+        // Nothing to match: another key, so the one that flies leaves, and no transition to show.
+        Some(true) => image.key(format!("{key}-image-held")).transition(Transition::none()),
+        Some(false) => Flight::new(picture_id(gallery, &p.id)).apply(image.key(picture_id(gallery, &p.id)).transition(Transition::none())),
+        None => image.key(picture_id(gallery, &p.id)),
+    };
     // The fills sit over the picture, which draws over its box's own fill and hover.
     let shade = el()
         .key(format!("{key}-shade"))

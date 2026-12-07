@@ -3,8 +3,9 @@
 //! made of, [`forms`] the controls they take input with, [`feedback`] what says how things
 //! are going, [`overlay`] what a view raises above itself, [`layout`] how a window and its
 //! pages are laid out, [`navigation`] how people move between an app's places, [`data`]
-//! the lists, records and charts they show, and [`content`] the prose, code, diffs and images
-//! they read and look at (see `docs/ui-library.md`).
+//! the lists, records and charts they show, [`content`] the prose, code, diffs and images
+//! they read and look at, [`typography`] text that changes in place, and [`motion`] what flies
+//! between places and how things arrive and leave (see `docs/ui-library.md`).
 //!
 //! Also here: palettes and themes (`palette`, `themes`),
 //! typography and layout tokens (`style`), dialog sizing (`dialog`), the keyboard focus ring
@@ -25,12 +26,14 @@ pub mod focus;
 pub mod forms;
 pub mod foundations;
 pub mod layout;
+pub mod motion;
 pub mod navigation;
 pub mod overlay;
 pub mod palette;
 pub mod scroller;
 pub mod style;
 pub mod themes;
+pub mod typography;
 pub mod widgets;
 
 /// The icon set: OpenCode's, as the kit draws them (16 pt on a 20 pt grid).

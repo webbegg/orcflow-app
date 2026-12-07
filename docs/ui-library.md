@@ -194,10 +194,23 @@ focus ring (oc) · icon set (hex).
 | DiffStat, DiffFileHeader, `diff_view` | kit, oc |
 | ImageGallery (justified rows), Lightbox | kit, oc |
 
-### Typography and motion (P6)
+### Typography and motion (P6, `orcflow_ui::typography`, `orcflow_ui::motion`)
 
-RollingNumber (kit, oc) · Drum and InlineSwap (oc) · LiveTimer (hex) · presence helpers
-(hex) · shared-element flights (hex, oc) · Roll, a line of text replaced in place (hex).
+| Component | Source |
+| --- | --- |
+| RollingNumber (digits roll to a new value; rune-kit's RollingText on our tokens, tabular digits, trailing) | kit, oc |
+| LiveTimer (an app-held `LiveText`, so a tick rebuilds nothing; the widest digits reserved), `clock_text` | hex |
+| Drum (a status word rises into place), InlineSwap (a word glides in width and dissolves; on a prefix change only the suffix) | oc |
+| Flight (one matched id and the `FLY` token on both ends of a shared-element flight); the Lightbox flies from its thumbnail | hex, oc |
+| `presence`: `fade` and `soft` enter/exit Transitions, exits quicker than enters | hex |
+
+hex's Roll (old words leave before new ones arrive; a burst shows only the last) is how Drum
+and InlineSwap behave, not a type of its own. Under Reduce Motion Rune matches nothing and
+jumps scale and travel, keeping a short crossfade: a flight or a `soft` card fades in place, a
+Drum lands at once, InlineSwap's width lands at once while its words crossfade, and a
+RollingNumber's changing digits land at once (pass `cx.is_reduced_motion()` to its
+`reduced_motion` so digits that enter land at once too). hex's
+screenshot flights move OS windows and stay out (D9 in the feature doc).
 
 ### Blocks (P5, `orcflow-blocks`)
 
@@ -214,7 +227,7 @@ RollingNumber (kit, oc) · Drum and InlineSwap (oc) · LiveTimer (hex) · presen
 P5a shipped the first three, P5b the app screens. The shell's own settings screen stays on
 `MasterDetail` and `SidebarNav`: its search knows the shell's rows, shortcuts and plugins.
 The catalogue's CommandPalette is `overlay::CommandPalette` (P2b). Blocks are tested with `orcflow_ui::elements::testing`,
-public behind `orcflow-ui`'s `testing` feature. Later, as optional crates: **Chat** (composer, bubbles, tool cards, timeline) and **Editor** (code view,
+public behind `orcflow-ui`'s `testing` feature. Later, as optional crates (P7, P8): **Chat** (composer, bubbles, tool cards, timeline) and **Editor** (code view,
 diff, find bar).
 
 ## Phases
@@ -227,6 +240,8 @@ diff, find bar).
 | P3 | Layout and Navigation; the shell's sidebar and settings move onto them |
 | P4 | Data (P4a: lists and records), then charts and Content (P4b), as two PRs |
 | P5 | Blocks, in `orcflow-blocks`: onboarding and feature pages (P5a), then app screens (P5b), as two PRs |
-| P6 | Motion extras; Chat and Editor as optional crates |
+| P6 | Typography and motion: rolling numbers, timers, words in place, flights, presence |
+| P7 | Chat, an optional crate |
+| P8 | Editor, an optional crate |
 
 Each phase is one PR, with its gallery pages and goldens.

@@ -17,6 +17,7 @@ mod feedback;
 mod forms;
 mod foundations;
 mod layout;
+mod motion;
 mod navigation;
 mod overlay;
 mod page;
@@ -58,6 +59,7 @@ static NAVIGATION: ViewGroup = ViewGroup { id: "navigation", title: || "Navigati
 static DATA: ViewGroup = ViewGroup { id: "data", title: || "Data" };
 static CONTENT: ViewGroup = ViewGroup { id: "content", title: || "Content" };
 static BLOCKS: ViewGroup = ViewGroup { id: "blocks", title: || "Blocks" };
+static TYPE_MOTION: ViewGroup = ViewGroup { id: "type-motion", title: || "Typography & motion" };
 
 /// One view per page, in the order the sidebar lists them under their sections; the first is
 /// open at launch.
@@ -104,6 +106,9 @@ pub const VIEWS: &[View] = &[
     View::new("settings-page", || "Settings page", blocks::settings_page::page_view).group(&BLOCKS),
     View::new("list-detail", || "List & detail", blocks::list_detail::page_view).group(&BLOCKS),
     View::new("preview-palette", || "Preview palette", blocks::preview_palette::page_view).group(&BLOCKS),
+    View::new("numbers", || "Numbers & timers", motion::numbers::page_view).group(&TYPE_MOTION),
+    View::new("words", || "Words", motion::words::page_view).group(&TYPE_MOTION),
+    View::new("flights", || "Flights", motion::flights::page_view).group(&TYPE_MOTION),
 ];
 
 /// A scene per page but the first, which the start draws.
@@ -165,4 +170,7 @@ pub const SCENES: &[Scene] = &[
         views::open(s, "preview-palette");
         blocks::preview_palette::open_palette(s);
     }),
+    ("numbers", |s| views::open(s, "numbers")),
+    ("words", |s| views::open(s, "words")),
+    ("flights", |s| views::open(s, "flights")),
 ];
