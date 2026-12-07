@@ -2,39 +2,70 @@
 //!
 //! All of it together: write a message and the gallery answers.
 //!
-//! A [`Timeline`] of the transcript (the user's [`UserBubble`]s, the assistant's [`Reply`]s each
-//! with a [`TurnTail`] under it, spaced by [`gap_before`]) over a [`Composer`]. Sending puts the
-//! message at the end and the gallery answers it with an echo at once, so the timeline follows
-//! its end; scroll up and [`JumpToLatest`] leads back. Copy under a reply marks it copied (an
-//! app would put the text on the clipboard too). The mark stays until the next message is sent
-//! (or another reply is copied), not the 1.5 s `TurnTail` suggests: Rune's `Tx` has no delayed
-//! callback, only `wake_after`/`wake_at`, which wake the app's poll hook, so timing it out takes
-//! a kernel system registered by a feature in `lib.rs`; a page that fills its state lazily has
-//! none. An app with that hook clears `copied` after [`SHOW_SECS`](orcflow_ui::feedback::copied::SHOW_SECS).
-//! The state sits in a kernel slot
-//! (`CONVERSATION`) the first keystroke, press or scroll report fills: until then the page
-//! draws its start transcript, so it needs no feature in `lib.rs`. At rest (its golden) the
-//! timeline shows the end of the start transcript over an empty composer.
+//! A [`Timeline`] of the transcript (the user's [`UserBubble`]s, the assistant's turns spaced by
+//! [`gap_before`]) over a [`Composer`]. A turn is an [`ActivityGroup`] of what it did (its step
+//! rows are [`ToolCall`]s: a read that opens to a few lines, and a search), then the [`Reply`]
+//! and a [`TurnTail`] under it. Sending puts the message at the end and the gallery answers it:
+//! the group runs (its label shimmers, shut: the app holds it open, so press it to see the
+//! rows), the steps finish one after another, and the echo streams in through a [`Reveal`](orcflow_chat::reveal::Reveal) with
+//! [`Reply::streaming`] on, so an open `**bold` never shows its stars, while the tail says
+//! Working. When the last word is down the tail seals into Copy and its meta, and the group
+//! stops shimmering. The timeline follows its end all the while; scroll up and [`JumpToLatest`]
+//! leads back. Copy under a reply marks it copied (an app would put the text on the clipboard
+//! too). The mark stays until the next message is sent (or another reply is copied), not the
+//! 1.5 s `TurnTail` suggests: Rune's `Tx` has no delayed callback, only `wake_after`/`wake_at`,
+//! which wake the app's poll hook.
 //!
-//! Keys: the timeline `conversation` (its parts `conversation-<i>`, a reply's tail
+//! **Time**: the steps and the chunks run on the app's frame clock, from a kernel system
+//! (`conversation-pace`, registered by [`Conversation`], one of the app's `features`) that the
+//! shell's poll hook runs each frame, as the Streaming page's does (`streaming-pace`). That one
+//! is bound to its page's fixed answer and state, so this page has its own: the machine they
+//! share in kind is [`turn::Turn`]. The system asks for the next frame while the reveal is
+//! catching up or draining, wakes at the next step's end or chunk's time otherwise, and asks
+//! for nothing once the turn is done. The reveal's Reduce Motion is the view's: the page
+//! records it each time it draws (the system has no `Cx`).
+//!
+//! The state sits in a kernel slot (`CONVERSATION`) the feature registers (or the first
+//! keystroke, press or scroll report fills): until then the page draws its start transcript.
+//! At rest (its golden) the timeline shows the end of the start transcript over an empty
+//! composer; the last reply there wears a shut group of what it did.
+//!
+//! Keys: the timeline `conversation` (its parts `conversation-<i>`, a turn's group
+//! `conversation-<i>-activity` over its steps `conversation-<i>-activity-step-<j>`, its tail
 //! `conversation-<i>-tail`), the jump `conversation-jump`, the composer `conversation-composer`.
 
+use std::cell::Cell;
+use std::collections::BTreeSet;
+use std::time::Duration;
+
+use orcflow_chat::activity::{ActivityGroup, Kind, Step};
 use orcflow_chat::composer::Composer;
 use orcflow_chat::message::{Reply, UserBubble};
 use orcflow_chat::timeline::{Follow, JumpToLatest, Timeline, jump_to_end, step};
+use orcflow_chat::tool::{Phase, ToolCall};
 use orcflow_chat::turn::{Part, Tail, TurnTail, gap_before};
-use orcflow_kernel::Slot;
+use orcflow_kernel::{Feature, KernelBuilder, Slot};
 use orcflow_shell::App;
-use orcflow_ui::foundations::{RADIUS, Theme};
+use orcflow_shell::tick::{stage, wake_in};
+use orcflow_ui::foundations::{RADIUS, SPACE, TextRole, Theme};
 use orcflow_ui::palette::Pal;
 use rune::{Cx, El, TextEdit, Tx, col};
 
 use crate::page::{page, section};
+use turn::{Next, Stage, Turn};
+
+mod turn;
 
 /// The conversation's height in the page: the timeline takes what the composer leaves.
 const DEMO_H: f32 = 520.0;
 /// The faint line under every reply: who answered and how long it took.
 const META: &str = "Gallery echo · instant";
+/// What every turn's steps did: the file read, the lines it opens to, the pattern searched for
+/// and how many places it was found.
+const READ_SUBJECT: &str = "crates/orcflow-chat/src/timeline/follow.rs";
+const LISTING: [&str; 3] = ["pub enum Follow {", "    Following,", "    Detached { far: bool },"];
+const SEARCH_SUBJECT: &str = "Follow";
+const MATCHES: usize = 3;
 
 /// The start transcript: a question, its answer, a run of two follow-ups and their answer.
 const START: [(Who, &str); 5] = [
@@ -47,6 +78,8 @@ const START: [(Who, &str); 5] = [
     (Who::User, "Say, two screens up."),
     (Who::Assistant, "Then what you read stays where it is while the answer grows below, and the button at the bottom takes you back to it."),
 ];
+/// The start transcript's replies that show what they did, shut.
+const START_ACTIVITY: [usize; 1] = [4];
 
 /// Who wrote a message.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -55,13 +88,22 @@ pub enum Who {
     Assistant,
 }
 
-/// The page's state: the transcript, the composer's text, where the timeline holds and which
-/// reply was copied.
+/// The page's state: the transcript, the composer's text, where the timeline holds, which reply
+/// was copied, the turn being answered, and which folds are open.
 pub struct ConversationState {
     messages: Vec<(Who, String)>,
     edit: TextEdit,
     follow: Follow,
     copied: Option<usize>,
+    /// The turn under way, if one is: its reply's text is streaming in.
+    turn: Option<Turn>,
+    /// The replies that show what they did, and which of those hold their group open and their
+    /// read step open.
+    activity: BTreeSet<usize>,
+    group_open: BTreeSet<usize>,
+    read_open: BTreeSet<usize>,
+    /// The view's Reduce Motion, as of its last draw.
+    reduced: Cell<bool>,
 }
 
 impl Default for ConversationState {
@@ -71,25 +113,76 @@ impl Default for ConversationState {
             edit: TextEdit::new(""),
             follow: Follow::default(),
             copied: None,
+            turn: None,
+            activity: START_ACTIVITY.into_iter().collect(),
+            group_open: BTreeSet::new(),
+            read_open: BTreeSet::new(),
+            reduced: Cell::new(false),
         }
     }
 }
 
-/// The page's state, put in the kernel's slots by the first keystroke, press or report.
+/// The page's state, put in the kernel's slots by the feature (or the first keystroke, press or
+/// report).
 static CONVERSATION: Slot<ConversationState> = Slot::new();
+
+/// The page's feature: its state's slot, and the system that steps the turn on the frame clock.
+/// Listed in the gallery's `features`.
+pub struct Conversation;
+
+impl Feature<App> for Conversation {
+    fn id(&self) -> &'static str {
+        "gallery.conversation"
+    }
+
+    fn register(&self, b: &mut KernelBuilder<App>) {
+        b.register_slot(&CONVERSATION);
+        b.schedule(stage::REACT, "conversation-pace", poll);
+    }
+}
+
+/// Steps the turn to the frame clock while one runs; a done turn is forgotten, its reply
+/// settled as the transcript holds it.
+fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
+    if s.kernel.slots.try_untracked(&CONVERSATION).is_none_or(|st| st.turn.is_none()) {
+        return false;
+    }
+    let st = s.kernel.slots.get_mut(&CONVERSATION);
+    let ConversationState { messages, turn, reduced, .. } = st;
+    let Some(live) = turn.as_mut() else { return false };
+    let next = live.advance(now, messages.get(live.reply).map_or("", |(_, text)| text), reduced.get());
+    if live.stage() == Stage::Done {
+        *turn = None;
+    }
+    match next {
+        Next::Frame => tx.wake_after(Duration::ZERO),
+        Next::At(due) => wake_in(tx, now, due),
+        Next::Idle => {}
+    }
+    true
+}
 
 fn state(s: &mut App) -> &mut ConversationState {
     s.kernel.slots.get_or_default(&CONVERSATION)
 }
 
+/// Puts `n` in `set` or takes it out.
+fn hold(set: &mut BTreeSet<usize>, n: usize, on: bool) {
+    if on {
+        set.insert(n);
+    } else {
+        set.remove(&n);
+    }
+}
+
 /// The gallery's answer to `text`: it quotes it back.
 fn echo(text: &str) -> String {
     let quoted: Vec<String> = text.lines().map(|line| format!("> {line}")).collect();
-    format!("You wrote:\n\n{}\n\nThe gallery answers every message with an echo.", quoted.join("\n"))
+    format!("You wrote:\n\n{}\n\nThe gallery answers **every message** with an echo, read from what it *looked at*.", quoted.join("\n"))
 }
 
-/// Send: the trimmed text and its echo go to the end, the field empties and the timeline
-/// follows again.
+/// Send: the trimmed text goes to the end and the turn that answers it starts (its echo streams
+/// in on the frame clock), the field empties and the timeline follows again.
 fn send(s: &mut App, tx: &mut Tx) {
     let st = state(s);
     let text = st.edit.text.trim().to_owned();
@@ -99,43 +192,98 @@ fn send(s: &mut App, tx: &mut Tx) {
     st.edit.clear();
     st.copied = None;
     st.messages.push((Who::Assistant, echo(&text)));
+    st.messages.insert(st.messages.len() - 1, (Who::User, text));
     let reply = st.messages.len() - 1;
-    st.messages.insert(reply, (Who::User, text));
+    st.activity.insert(reply);
+    st.turn = Some(Turn::new(reply));
     st.follow = Follow::Following;
     jump_to_end(tx, "conversation");
+    tx.wake_after(Duration::ZERO);
 }
 
-/// The rhythm's part for a message.
-fn part(who: Who) -> Part {
-    match who {
-        Who::User => Part::User,
-        Who::Assistant => Part::Reply,
+/// What the turn that answered the reply at `i` has done: its stage, `Done` for a settled one.
+fn stage_of(st: &ConversationState, i: usize) -> Stage {
+    st.turn.as_ref().filter(|turn| turn.reply == i).map_or(Stage::Done, Turn::stage)
+}
+
+/// The lines the read step opens to.
+fn listing(t: Theme, key: &str) -> El {
+    col().key(format!("{key}-listing")).gap(SPACE.xxs).children(LISTING.map(|line| t.typeset(TextRole::Code, line)))
+}
+
+/// What the reply at `i` did: a read that opens to a few lines, then (once it starts) a search,
+/// under one group. The steps show as they begin.
+fn activity(t: Theme, st: &ConversationState, i: usize, reduced: bool) -> El {
+    let key = format!("conversation-{i}-activity");
+    let stage = stage_of(st, i);
+    let phase = |running: bool| if running { Phase::Running } else { Phase::Completed };
+    let (reading, searching) = (stage == Stage::Reading, stage == Stage::Searching);
+    let read = ToolCall::new(format!("{key}-step-0"), "Read")
+        .subject(READ_SUBJECT)
+        .phase(phase(reading))
+        .open(st.read_open.contains(&i))
+        .body(listing(t, &key))
+        .reduced_motion(reduced)
+        .on_toggle(move |s: &mut App, open, _: &mut Tx| hold(&mut state(s).read_open, i, open));
+    let mut steps = vec![Step::new(Kind::Read).running(reading)];
+    let mut rows = vec![read.build(t)];
+    if !reading {
+        let search = ToolCall::new(format!("{key}-step-1"), "Search").subject(SEARCH_SUBJECT).phase(phase(searching)).reduced_motion(reduced);
+        let search = if searching { search } else { search.count(MATCHES) };
+        steps.push(Step::new(Kind::Search).running(searching));
+        rows.push(search.build(t));
     }
+    ActivityGroup::of(key, &steps)
+        .rows(rows)
+        .open(st.group_open.contains(&i))
+        .reduced_motion(reduced)
+        .on_toggle(move |s: &mut App, _: &mut Tx| {
+            let st = state(s);
+            let open = !st.group_open.contains(&i);
+            hold(&mut st.group_open, i, open);
+        })
+        .build(t)
 }
 
-/// The transcript's rows: each message spaced from the part before it, a reply's tail under it.
+/// The transcript's rows: each message spaced from the part before it, a reply's group over it
+/// and its tail under it.
 fn rows(t: Theme, st: &ConversationState, reduced: bool) -> Vec<El> {
     let mut rows = Vec::new();
     let mut prev = None;
     for (i, (who, text)) in st.messages.iter().enumerate() {
-        let gap = gap_before(prev, part(*who));
         let key = format!("conversation-{i}");
         match who {
             Who::User => {
+                let gap = gap_before(prev, Part::User);
                 let above = i > 0 && st.messages[i - 1].0 == Who::User;
                 let below = st.messages.get(i + 1).is_some_and(|(next, _)| *next == Who::User);
                 rows.push(col().key(format!("{key}-row")).w_full().mt(gap).child(UserBubble::new(key, text.clone()).joins(above, below).build(t)));
                 prev = Some(Part::User);
             }
             Who::Assistant => {
-                rows.push(col().key(format!("{key}-row")).w_full().mt(gap).child(Reply::new(key.clone(), text.clone()).build(t)));
-                let tail = TurnTail::new(format!("{key}-tail"))
-                    .state(Tail::done().meta(META))
-                    .copied(st.copied == Some(i))
-                    .reduced_motion(reduced)
-                    .on_copy(move |s: &mut App, _: &mut Tx| state(s).copied = Some(i))
-                    .build(t);
-                rows.push(col().key(format!("{key}-tail-row")).w_full().mt(gap_before(Some(Part::Reply), Part::Tail)).child(tail));
+                if st.activity.contains(&i) {
+                    let gap = gap_before(prev, Part::Tool);
+                    rows.push(col().key(format!("{key}-activity-row")).w_full().mt(gap).child(activity(t, st, i, reduced)));
+                    prev = Some(Part::Tool);
+                }
+                // A turn under way shows what the reveal lets through of what has arrived, and
+                // no reply at all until a word has.
+                let live = st.turn.as_ref().filter(|turn| turn.reply == i);
+                let (shown, arriving) = live.map_or((text.as_str(), false), |turn| (turn.shown(text), turn.streaming()));
+                if !shown.is_empty() {
+                    let gap = gap_before(prev, Part::Reply);
+                    rows.push(col().key(format!("{key}-row")).w_full().mt(gap).child(Reply::new(key.clone(), shown).streaming(arriving).build(t)));
+                    prev = Some(Part::Reply);
+                }
+                let tail = match live {
+                    Some(_) => TurnTail::new(format!("{key}-tail")).state(Tail::working()),
+                    None => TurnTail::new(format!("{key}-tail"))
+                        .state(Tail::done().meta(META))
+                        .copied(st.copied == Some(i))
+                        .on_copy(move |s: &mut App, _: &mut Tx| state(s).copied = Some(i)),
+                };
+                let gap = gap_before(prev, Part::Tail);
+                rows.push(col().key(format!("{key}-tail-row")).w_full().mt(gap).child(tail.reduced_motion(reduced).build(t)));
                 prev = Some(Part::Tail);
             }
         }
@@ -184,6 +332,7 @@ pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El
             &start
         }
     };
+    st.reduced.set(cx.is_reduced_motion());
     page(
         t,
         "chat-conversation",
@@ -199,115 +348,4 @@ pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::DEF;
-    use orcflow_shell::testing::{click, press, runtime_for, shown, type_text};
-    use orcflow_shell::views;
-    use rune::{Key, Mods, Runtime};
-
-    /// Enough frames for the transcript to lay out and the timeline to land on its end.
-    const SETTLE: usize = 120;
-    const FRAME: f64 = 1.0 / 60.0;
-
-    fn settle(rt: &mut Runtime<App>) {
-        for _ in 0..SETTLE {
-            rt.frame(FRAME);
-        }
-    }
-
-    fn opened(dark: bool) -> Runtime<App> {
-        let mut rt = runtime_for(App::new(&DEF), dark);
-        rt.update(|s, _| views::open(s, "chat-conversation"));
-        settle(&mut rt);
-        rt
-    }
-
-    fn rect(rt: &Runtime<App>, key: &str) -> Option<[f32; 4]> {
-        rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).map(|e| e.rect)
-    }
-
-    /// Whether `key` shows inside the timeline's viewport.
-    fn in_view(rt: &Runtime<App>, key: &str) -> bool {
-        let (Some(view), Some(r)) = (rect(rt, "conversation"), rect(rt, key)) else { return false };
-        r[1] < view[1] + view[3] && r[1] + r[3] > view[1]
-    }
-
-    fn label(rt: &Runtime<App>, key: &str) -> Option<String> {
-        rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).and_then(|e| e.label)
-    }
-
-    fn sent(rt: &mut Runtime<App>, text: &str) {
-        click(rt, "conversation-composer-text");
-        type_text(rt, text);
-        press(rt, Key::Enter, Mods::default());
-        settle(rt);
-    }
-
-    #[test]
-    fn gallery_chat_conversation_rests_on_the_end_of_its_transcript() {
-        for dark in [true, false] {
-            let rt = opened(dark);
-            for key in ["conversation", "conversation-0", "conversation-1-tail", "conversation-composer", "conversation-composer-submit"] {
-                assert!(shown(&rt, key), "{key} on the page");
-            }
-            assert!(in_view(&rt, "conversation-4-tail"), "the last reply's tail shows: the timeline holds its end");
-            assert!(!shown(&rt, "conversation-jump-button"), "no way back while at the end");
-            assert!(rt.state.kernel.slots.try_get(&CONVERSATION).is_none_or(|st| st.messages.len() == START.len()));
-        }
-    }
-
-    #[test]
-    fn gallery_chat_conversation_sending_answers_at_the_end_and_follows_it() {
-        let mut rt = opened(true);
-        sent(&mut rt, "hello");
-        let st = rt.state.kernel.slots.try_get(&CONVERSATION).expect("sending filled the slot");
-        assert_eq!(st.messages.len(), START.len() + 2);
-        assert_eq!(st.messages[START.len()], (Who::User, "hello".to_owned()));
-        assert_eq!(st.messages[START.len() + 1].0, Who::Assistant);
-        assert!(st.edit.text.is_empty(), "the field emptied");
-        assert!(in_view(&rt, &format!("conversation-{}-tail", START.len() + 1)), "the echo's tail shows at the end");
-    }
-
-    #[test]
-    fn gallery_chat_conversation_a_blank_message_sends_nothing() {
-        let mut rt = opened(true);
-        sent(&mut rt, "   ");
-        assert!(rt.state.kernel.slots.try_get(&CONVERSATION).is_none_or(|st| st.messages.len() == START.len()));
-    }
-
-    #[test]
-    fn gallery_chat_conversation_copy_marks_its_reply_copied() {
-        let mut rt = opened(true);
-        click(&mut rt, "conversation-4-tail-copy");
-        settle(&mut rt);
-        assert_eq!(rt.state.kernel.slots.try_get(&CONVERSATION).and_then(|st| st.copied), Some(4));
-    }
-
-    #[test]
-    fn gallery_chat_conversation_a_run_of_bubbles_joins_and_the_echo_quotes_every_line() {
-        assert_eq!(echo("a\nb"), "You wrote:\n\n> a\n> b\n\nThe gallery answers every message with an echo.");
-        let rt = opened(true);
-        let (Some(first), Some(second)) = (rect(&rt, "conversation-2-bubble"), rect(&rt, "conversation-3-bubble")) else {
-            panic!("both bubbles of the run show")
-        };
-        let gap = second[1] - (first[1] + first[3]);
-        assert_eq!(gap, gap_before(Some(Part::User), Part::User), "a run's gap is the rhythm's, paid once");
-        assert_eq!(gap, orcflow_chat::turn::rhythm::RUN);
-    }
-
-    #[test]
-    fn gallery_chat_conversation_copied_stays_until_the_next_message_is_sent() {
-        let mut rt = opened(true);
-        click(&mut rt, "conversation-4-tail-copy");
-        settle(&mut rt);
-        assert_eq!(label(&rt, "conversation-4-tail-copy").as_deref(), Some("Copied"));
-        click(&mut rt, "conversation-1-tail-copy");
-        settle(&mut rt);
-        assert_eq!(label(&rt, "conversation-4-tail-copy").as_deref(), Some("Copy"), "copying another moves the mark");
-        assert_eq!(label(&rt, "conversation-1-tail-copy").as_deref(), Some("Copied"));
-        sent(&mut rt, "hello");
-        assert_eq!(rt.state.kernel.slots.try_get(&CONVERSATION).and_then(|st| st.copied), None, "sending clears it");
-        assert_eq!(label(&rt, "conversation-1-tail-copy").as_deref(), Some("Copy"));
-    }
-}
+mod tests;
