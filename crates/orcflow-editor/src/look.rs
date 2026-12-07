@@ -5,7 +5,8 @@
 //! The values follow opencode's code view (`opencode-code-view/src/lib.rs`, `CodeLook`): rows of
 //! 24 pt in the 13 pt mono face, numbers faint until their row is selected, a match washed toward
 //! the warning hue in Oklab (stronger for the active one, a little more in dark, where the wash
-//! reads weaker), a selected row in the diff's selection fill.
+//! reads weaker), a selected row in the diff's selection fill, and a line comment's ground a
+//! faint wash of the accent.
 
 use orcflow_ui::content::prose::syntax_theme;
 use orcflow_ui::foundations::{TextRole, Theme};
@@ -23,6 +24,9 @@ pub const ADVANCE: f32 = 0.6;
 const MATCH_WASH: [f32; 2] = [0.22, 0.28];
 /// How far the active match's leans: past the others', so it stands out among them.
 const ACTIVE_WASH: [f32; 2] = [0.38, 0.48];
+/// How far a line comment's ground leans toward the accent, in light and in dark: opencode's 6%
+/// over the code ground, a little more in dark, where the wash reads weaker.
+const COMMENT_WASH: [f32; 2] = [0.06, 0.08];
 
 /// A code surface's tokens for one theme.
 #[derive(Clone, Debug)]
@@ -50,6 +54,9 @@ pub struct CodeLook {
     /// A find match's ground, and the active match's.
     pub found: Color,
     pub found_active: Color,
+    /// The ground a line comment (its card, and the composer that makes one) sits on under a
+    /// diff row: the code ground with a faint wash of the accent.
+    pub comment: Color,
     /// A quiet message in place of code (loading, binary, missing).
     pub muted: Color,
 }
@@ -73,6 +80,7 @@ impl CodeLook {
             selection: t.p.timeline_selection,
             found: wash(MATCH_WASH),
             found_active: wash(ACTIVE_WASH),
+            comment: tint(ground, t.p.accent, COMMENT_WASH[dark]),
             muted: t.muted(),
         }
     }
@@ -109,6 +117,11 @@ mod tests {
             assert!(lean(l.found) > 0.0, "a match leans toward the warning hue");
             assert!(lean(l.found_active) > lean(l.found), "the active match leans further");
             assert_eq!(l.found.a, l.ground.a, "the wash keeps the ground's alpha");
+            let [g, a, c] = [l.ground.to_oklab(), t.p.accent.to_oklab(), l.comment.to_oklab()];
+            let d = |x: [f32; 4]| ((x[0] - a[0]).powi(2) + (x[1] - a[1]).powi(2) + (x[2] - a[2]).powi(2)).sqrt();
+            assert!(d(g) - d(c) > 0.0, "a comment's ground leans toward the accent");
+            assert!(d(c) > 0.8 * d(g), "and only a little");
+            assert_eq!(l.comment.a, l.ground.a);
         }
     }
 }
