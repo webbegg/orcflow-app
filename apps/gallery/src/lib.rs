@@ -35,6 +35,7 @@ pub static DEF: AppDef = AppDef {
     features: &[
         &data::tables::Tables,
         &content::diffs::Diffs,
+        &editor::diff::DiffDemo,
         &content::media::Media,
         &chat::streaming::Streaming,
         &chat::conversation::Conversation,
@@ -130,6 +131,7 @@ pub const VIEWS: &[View] = &[
     View::new("editor-code-view", || "Code view", editor::code_view::page_view).group(&EDITOR),
     View::new("editor-find", || "Find", editor::find::page_view).group(&EDITOR),
     View::new("editor-editor", || "Editor", editor::edit::page_view).group(&EDITOR),
+    View::new("editor-diff", || "Diff", editor::diff::page_view).group(&EDITOR),
 ];
 
 /// A scene per page but the first, which the start draws.
@@ -209,4 +211,5 @@ pub const SCENES: &[Scene] = &[
     ("editor-code-view", |s| views::open(s, "editor-code-view")),
     ("editor-find", |s| views::open(s, "editor-find")),
     ("editor-editor", |s| views::open(s, "editor-editor")),
+    ("editor-diff", |s| views::open(s, "editor-diff")),
 ];
