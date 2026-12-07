@@ -51,8 +51,7 @@ use rune::{El, ScrollFade, Tx, col};
 
 use super::follow::Event;
 
-/// The column the rows read in: wider windows leave margins on both sides.
-pub const READING_W: f32 = 720.0;
+use crate::READING_W;
 /// Room beside the rows when the window is narrower than [`READING_W`], and above and below.
 const SIDE: f32 = SPACE.lg;
 const PAD_Y: f32 = SPACE.lg;

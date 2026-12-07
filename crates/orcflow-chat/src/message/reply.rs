@@ -23,8 +23,7 @@ use orcflow_ui::content::Prose;
 use orcflow_ui::foundations::Theme;
 use rune::{El, col};
 
-/// The widest a reply reads: the text rail of a conversation (opencode's content column).
-pub const READING_W: f32 = 696.0;
+use crate::READING_W;
 
 type OnLink = Box<dyn FnOnce(Prose) -> Prose>;
 

@@ -15,4 +15,4 @@ pub mod scroll;
 
 pub use follow::{Effect, Event, Follow, step};
 pub use jump::JumpToLatest;
-pub use scroll::{FAR_MIN, READING_W, Timeline, jump_to_end, scroll_key};
+pub use scroll::{FAR_MIN, Timeline, jump_to_end, scroll_key};

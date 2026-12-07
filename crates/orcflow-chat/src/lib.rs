@@ -17,9 +17,7 @@ pub mod message;
 pub mod timeline;
 pub mod turn;
 
-/// Whether the current locale's text runs right to left: bubbles align to the end and the
-/// composer's toolbar mirrors by it.
-#[allow(dead_code)]
-fn rtl() -> bool {
-    orcflow_i18n::direction() == orcflow_i18n::Direction::Rtl
-}
+/// The widest a conversation's column reads: the timeline holds its rows to it (centred, with
+/// margins in a wider window) and a reply's prose to at most it, so a wide window never
+/// stretches a line of text.
+pub const READING_W: f32 = 720.0;

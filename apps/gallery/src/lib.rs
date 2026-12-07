@@ -180,4 +180,9 @@ pub const SCENES: &[Scene] = &[
     ("numbers", |s| views::open(s, "numbers")),
     ("words", |s| views::open(s, "words")),
     ("flights", |s| views::open(s, "flights")),
+    ("chat-timeline", |s| views::open(s, "chat-timeline")),
+    ("chat-messages", |s| views::open(s, "chat-messages")),
+    ("chat-turns", |s| views::open(s, "chat-turns")),
+    ("chat-composer", |s| views::open(s, "chat-composer")),
+    ("chat-conversation", |s| views::open(s, "chat-conversation")),
 ];

@@ -130,7 +130,7 @@ fn settled(t: Theme, state: &TurnsState, reduced: bool) -> El {
         .key("turns-settled")
         .gap(SPACE.lg)
         .child(captioned(t, "turns-done-box", "Done: Copy, and the meta on hover or focus", done))
-        .child(captioned(t, "turns-interrupted-box", "Interrupted", interrupted))
+        .child(captioned(t, "turns-interrupted-box", "Stopped before its end: it says so, muted", interrupted))
 }
 
 /// The parts the rhythm demo spaces, in the order a conversation reads them.
