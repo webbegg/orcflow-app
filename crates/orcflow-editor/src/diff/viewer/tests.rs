@@ -83,7 +83,7 @@ fn demo_of(t: Theme<'static>, files: Vec<FileDiff>, only_file: Option<usize>) ->
     rt
 }
 
-fn settle(rt: &mut Runtime<Demo>) -> usize {
+fn settle<S: 'static>(rt: &mut Runtime<S>) -> usize {
     (0..REST).position(|_| !rt.frame(FRAME)).expect("it comes to rest")
 }
 
@@ -253,22 +253,28 @@ fn editor_diff_viewer_with_the_stop_focused_hunk_file_and_escape_keys_drive_the_
 fn editor_diff_viewer_upstream_diff_state_key_still_declines_while_focused() {
     struct Bare {
         diff: DiffState,
-        took: Option<bool>,
     }
-    let view = |_: &Bare, _: &mut Cx<Bare>| {
-        rune::el().key("stop").size(10.0, 10.0).focusable(true).on_key(|s: &mut Bare, ev: &KeyEvent, tx: &mut Tx| {
-            let took = s.diff.key(ev, tx);
-            s.took = Some(took);
-            took
-        })
+    // rune-kit's own view (so the rows it moves between exist) and something to focus.
+    let view = |s: &Bare, _: &mut Cx<Bare>| {
+        let diff = DiffView::new(|s: &Bare| &s.diff, |s: &mut Bare| &mut s.diff).build(s, both()[0].k);
+        col().key("window").w_full().h_full().child(rune::el().key("stop").size(10.0, 10.0).focusable(true)).child(diff)
     };
-    let mut rt = Runtime::new(Bare { diff: DiffState::new(files()), took: None }, view, WIN, Env::new(true, 2.0));
-    rt.frame(0.0);
+    let mut rt = Runtime::new(Bare { diff: DiffState::new(files()) }, view, WIN, Env::new(true, 2.0));
+    settle(&mut rt);
+    // An update reads the focus as it runs, as a key handler reads it as the key arrived.
+    let key = |rt: &mut Runtime<Bare>, k: &str| {
+        let ev = KeyEvent { key: Key::Text(k.into()), mods: Mods::default() };
+        let mut took = false;
+        rt.update(|s, tx| took = s.diff.key(&ev, tx));
+        settle(rt);
+        took
+    };
+    assert!(key(&mut rt, "]"), "with nothing focused it takes ] (the control)");
+    assert_eq!(rt.state.diff.visible_file(), 1);
     rt.key(KeyEvent { key: Key::Tab, mods: Mods::default() });
-    rt.frame(0.0);
-    rt.key(KeyEvent { key: Key::Text("]".into()), mods: Mods::default() });
-    rt.frame(0.0);
-    assert_eq!(rt.state.took, Some(false), "rune-kit still declines: keep stop_key's fallback");
+    settle(&mut rt);
+    assert!(!key(&mut rt, "["), "with an element focused it declines [: keep stop_key's fallback");
+    assert_eq!(rt.state.diff.visible_file(), 1);
 }
 
 #[test]
