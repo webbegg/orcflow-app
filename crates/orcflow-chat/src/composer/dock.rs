@@ -295,7 +295,9 @@ impl Composer {
             let stop = move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
                 let bare = ev.mods == rune::Mods::default();
                 let escape = bare && ev.key == Key::Escape;
-                if escape {
+                // A held Escape is one Stop: its repeats are taken and do nothing, so the repeats
+                // of an Escape that closed a suggestion list (`on_key`) do not stop the reply.
+                if escape && !tx.key_repeat() {
                     f(s, tx);
                 }
                 escape

@@ -392,6 +392,19 @@ fn chat_composer_escape_while_busy_stops_from_the_focused_field_only() {
 }
 
 #[test]
+fn chat_composer_a_held_escape_stops_once() {
+    let mut rt = mount(both()[0], "");
+    rt.update(|s, _| s.busy = true);
+    rt.frame(0.0);
+    focus(&mut rt);
+    rt.repeat_key(KeyEvent { key: Key::Escape, mods: Mods::default() });
+    rt.frame(0.0);
+    assert!(rt.state.log.is_empty(), "a repeat is not a press of its own: {:?}", rt.state.log);
+    press(&mut rt, Key::Escape);
+    assert_eq!(rt.state.log, ["stop"]);
+}
+
+#[test]
 fn chat_composer_escape_during_composition_cancels_it_and_does_not_stop() {
     let mut rt = mount(both()[0], "");
     rt.update(|s, _| s.busy = true);

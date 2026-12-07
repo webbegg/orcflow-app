@@ -4,12 +4,16 @@
 //! request, its arguments and the patterns it asks for, then Deny, Allow always and Allow once.
 //! Two docks stacked. The first is live: press a button, or Escape, and the line under it says
 //! what was decided, with a Reset that asks again (the dock has focus as it appears, so Escape
-//! denies at once, and Tab enters its buttons; an Enter answers nothing until one has focus).
-//! The second is claimed, as it stands while the app waits on the server
-//! after a press: its three buttons are off and "Waiting" shimmers where the footer starts.
+//! denies at once, and Tab enters its buttons, Allow once first; an Enter answers nothing until
+//! one has focus). It is wired as an app should wire a dock: the press claims the request (the
+//! dock is built `claimed` from the press until Reset, which stands for the app having the next
+//! request), so a second press, an Enter or an Escape that follows answers nothing, and Reset
+//! puts focus back on the dock's face. The second dock shows the claimed state at rest, as it
+//! stands while the app waits on the server after a press: its three buttons are off and
+//! "Waiting" shimmers where the footer starts.
 //!
 //! The decision sits in a kernel slot (`PERMISSION`) that the first press fills: until then the
-//! page draws its start (nothing decided). Nothing ticks by itself but the claimed dock's
+//! page draws its start (nothing decided, nothing claimed). Nothing ticks by itself but the claimed dock's
 //! shimmer, which rests under Reduce motion, so a still of the page, its golden, is at rest.
 
 use orcflow_chat::dock::permission::{Decision, PermissionDock};
@@ -59,10 +63,16 @@ fn dock(key: &str) -> PermissionDock {
     PermissionDock::new(key, TOOL).message(MESSAGE).args(Some(ARGS.to_owned())).patterns(PATTERNS.iter().map(|p| (*p).to_owned()).collect())
 }
 
-/// The live dock, answered by a press, and the line and Reset under it.
+/// The live dock, answered by a press, and the line and Reset under it. An answer claims the
+/// request (`claimed` while one is held), as an app's does until it has the next request.
 fn live(t: Theme, decided: Option<Decision>) -> El {
     let answer = |decision: Decision| move |s: &mut App, _: &mut Tx| with_state(s, |n| n.decided = Some(decision));
-    let dock = dock("permission-live").on_deny(answer(Decision::Deny)).on_always(answer(Decision::Always)).on_once(answer(Decision::Once)).build(t);
+    let dock = dock("permission-live")
+        .claimed(decided.is_some())
+        .on_deny(answer(Decision::Deny))
+        .on_always(answer(Decision::Always))
+        .on_once(answer(Decision::Once))
+        .build(t);
     let reset = Button::new("Reset")
         .variant(ButtonVariant::Neutral)
         .on_press_tx(|s: &mut App, tx: &mut Tx| {
@@ -158,6 +168,26 @@ mod tests {
     }
 
     #[test]
+    fn gallery_chat_permission_an_answer_claims_the_live_dock_until_reset() {
+        let mut rt = opened();
+        click(&mut rt, "permission-live-once");
+        settle(&mut rt);
+        assert!(shown(&rt, "permission-live-waiting"), "the answer claimed the request: Waiting shows");
+        for key in ["deny", "always", "once"] {
+            assert!(!of(&rt, &format!("permission-live-{key}")).focusable, "{key} is off while claimed");
+        }
+        click(&mut rt, "permission-live-deny");
+        press(&mut rt, Key::Escape);
+        press(&mut rt, Key::Enter);
+        assert_eq!(result(&rt), "Allowed once.", "nothing more answers while claimed");
+        click(&mut rt, "permission-reset");
+        settle(&mut rt);
+        assert!(!shown(&rt, "permission-live-waiting"), "Reset frees it");
+        press(&mut rt, Key::Enter);
+        assert_eq!(result(&rt), "Nothing decided yet: press a button, or Escape.", "the Enter after Reset answers nothing");
+    }
+
+    #[test]
     fn gallery_chat_permission_each_button_says_what_was_decided_and_reset_asks_again() {
         let mut rt = opened();
         for (key, said) in
@@ -166,11 +196,11 @@ mod tests {
             click(&mut rt, key);
             settle(&mut rt);
             assert_eq!(result(&rt), said, "{key}");
+            click(&mut rt, "permission-reset");
+            settle(&mut rt);
+            assert_eq!(result(&rt), "Nothing decided yet: press a button, or Escape.");
+            assert!(of(&rt, "permission-live-face").focused, "Reset puts focus back on the dock");
         }
-        click(&mut rt, "permission-reset");
-        settle(&mut rt);
-        assert_eq!(result(&rt), "Nothing decided yet: press a button, or Escape.");
-        assert!(of(&rt, "permission-live-face").focused, "Reset puts focus back on the dock");
     }
 
     #[test]
@@ -192,11 +222,11 @@ mod tests {
         assert!(of(&rt, "permission-live-face").focused, "the dock has focus as it appears");
         press(&mut rt, Key::Enter);
         assert_eq!(result(&rt), "Nothing decided yet: press a button, or Escape.", "a stray Enter allows nothing");
-        for _ in 0..3 {
-            press(&mut rt, Key::Tab);
-        }
+        press(&mut rt, Key::Tab);
         press(&mut rt, Key::Enter);
-        assert_eq!(result(&rt), "Allowed once.", "Tab reaches Allow once, and Enter presses it");
+        assert_eq!(result(&rt), "Allowed once.", "Tab reaches Allow once first, and Enter presses it");
+        click(&mut rt, "permission-reset");
+        settle(&mut rt);
         press(&mut rt, Key::Escape);
         assert_eq!(result(&rt), "Denied.", "Escape in the dock is Deny");
     }

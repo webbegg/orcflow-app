@@ -1,6 +1,8 @@
 use super::*;
+use crate::card::log;
+use crate::card::plain::LINE_MAX;
 use crate::dock::DOCK_MAX_H;
-use crate::dock::question::{Choice, Question};
+use crate::dock::question::{Choice, OPTIONS_MAX, Question};
 use orcflow_ui::elements::testing::{a11y, both, click, info, inside, states};
 use rune::{Cx, Env, Ime, Key, KeyEvent, Mods, Runtime, col};
 
@@ -194,12 +196,12 @@ fn chat_dock_question_the_field_is_a_named_text_area_with_its_placeholder() {
 }
 
 #[test]
-fn chat_dock_question_at_rest_the_first_row_is_highlighted_and_nothing_is_picked() {
+fn chat_dock_question_at_rest_no_row_is_highlighted_and_nothing_is_picked() {
     for t in both() {
         let rt = mount(t);
-        assert!(lit(&rt, "ask-option-0-cursor"));
-        for key in ["ask-option-1-cursor", "ask-option-2-cursor", "ask-custom-cursor"] {
-            assert!(!lit(&rt, key), "{key}");
+        assert_eq!(rt.state.answers.focus(), None);
+        for key in ["ask-option-0-cursor", "ask-option-1-cursor", "ask-option-2-cursor", "ask-custom-cursor"] {
+            assert!(!lit(&rt, key), "{key}: no row is the default");
         }
         for i in 0..3 {
             assert!(!lit(&rt, &format!("ask-option-{i}-wash")) && !lit(&rt, &format!("ask-option-{i}-check")));
@@ -344,9 +346,10 @@ fn chat_dock_question_digits_and_arrows_and_space_drive_the_options() {
 fn chat_dock_question_enter_picks_and_goes_on_and_submits_on_the_last() {
     let mut rt = mount(both()[0]);
     press(&mut rt, Key::Down);
+    press(&mut rt, Key::Down);
     press(&mut rt, Key::Enter);
     assert_eq!((rt.state.answers.picked(0).to_vec(), rt.state.answers.at()), (vec![1], 1), "picked, and on to the next");
-    assert!(lit(&rt, "ask-option-0-cursor"), "the next question opens on its first row");
+    assert!(!lit(&rt, "ask-option-0-cursor"), "the next question opens with no row highlighted");
     press(&mut rt, Key::Enter);
     assert_eq!(rt.state.answers.at(), 1, "nothing marked: it stays");
     digit(&mut rt, "1");
@@ -400,16 +403,182 @@ fn chat_dock_question_enter_on_a_footer_button_presses_it_and_is_not_the_options
     assert_eq!(rt.state.answers.at(), 0);
 }
 
+/// Three single choices, each already holding its first option: an Enter that went on again
+/// would reach the next question, and on the last it would submit.
+fn three_picked() -> Vec<Question> {
+    ['A', 'B', 'C'].map(|c| Question::new(format!("Question {c}?"), vec![Choice::new("Yes"), Choice::new("No")])).to_vec()
+}
+
+fn mount_picked(t: Theme<'static>) -> Runtime<Demo> {
+    let mut rt = mount_with(demo(t, three_picked()));
+    rt.update(|s, _| {
+        for q in 0..3 {
+            s.answers.apply(&s.questions, Action::Go(q));
+            s.answers.apply(&s.questions, Action::Pick(0));
+        }
+        s.answers.apply(&s.questions, Action::Go(0));
+    });
+    settle(&mut rt);
+    rt
+}
+
+fn repeat(rt: &mut Runtime<Demo>, key: Key, mods: Mods) {
+    rt.repeat_key(KeyEvent { key, mods });
+    settle(rt);
+}
+
 #[test]
 fn chat_dock_question_a_held_enter_goes_on_once() {
-    let mut rt = mount(both()[0]);
-    digit(&mut rt, "1");
-    rt.key(KeyEvent { key: Key::Enter, mods: Mods::default() });
-    rt.repeat_key(KeyEvent { key: Key::Enter, mods: Mods::default() });
-    rt.repeat_key(KeyEvent { key: Key::Enter, mods: Mods::default() });
+    let mut rt = mount_picked(both()[0]);
+    press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.answers.at(), 1, "the first Enter goes on");
+    repeat(&mut rt, Key::Enter, Mods::default());
+    repeat(&mut rt, Key::Enter, Mods::default());
+    assert_eq!(rt.state.answers.at(), 1, "the repeats go no further, though the question holds a pick");
+    go_to(&mut rt, 2);
+    repeat(&mut rt, Key::Enter, Mods::default());
+    assert!(rt.state.log.is_empty(), "a held Enter on an answered last question submits nothing: {:?}", rt.state.log);
+    press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.log, [r#"submit ["Yes", "Yes", "Yes"]"#], "a fresh one does");
+}
+
+#[test]
+fn chat_dock_question_a_held_digit_or_arrow_acts_as_the_keys_do() {
+    let mut rt = mount_picked(both()[0]);
+    repeat(&mut rt, Key::Down, Mods::default());
+    assert!(lit(&rt, "ask-option-1-cursor"), "an arrow repeats");
+    repeat(&mut rt, Key::Text("2".into()), Mods::default());
+    assert_eq!(rt.state.answers.picked(0), [0], "a held digit picks nothing more");
+}
+
+#[test]
+fn chat_dock_question_a_held_escape_or_primary_enter_from_a_button_acts_once() {
+    let mut rt = mount_picked(both()[0]);
+    go_to(&mut rt, 2);
+    rt.update(|_, tx| tx.focus("ask-dismiss", true));
     settle(&mut rt);
-    assert_eq!(rt.state.answers.at(), 1, "the repeats go no further");
-    assert!(rt.state.log.is_empty());
+    repeat(&mut rt, Key::Escape, Mods::default());
+    repeat(&mut rt, Key::Enter, primary());
+    assert!(rt.state.log.is_empty(), "{:?}", rt.state.log);
+    press_with(&mut rt, Key::Enter, primary());
+    assert_eq!(rt.state.log, [r#"submit ["Yes", "Yes", "Yes"]"#]);
+    press(&mut rt, Key::Escape);
+    assert_eq!(rt.state.log.last().map(String::as_str), Some("dismiss"));
+}
+
+#[test]
+fn chat_dock_question_a_held_enter_in_the_field_submits_once() {
+    let mut rt = mount_with(demo(both()[0], vec![Question::new("Why?", Vec::new())]));
+    press(&mut rt, Key::Down);
+    press(&mut rt, Key::Text("a".into()));
+    assert_eq!(rt.state.answers.draft(0).text, "a");
+    repeat(&mut rt, Key::Enter, Mods::default());
+    assert!(rt.state.log.is_empty(), "{:?}", rt.state.log);
+    press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.log, [r#"submit ["a"]"#]);
+}
+
+/// The same single question as a verifier's probe asked: a destructive yes or no.
+fn delete_it() -> Vec<Question> {
+    vec![Question::new("Delete the folder build/?", vec![Choice::new("Yes, delete it"), Choice::new("No")])]
+}
+
+#[test]
+fn chat_dock_question_a_stray_enter_as_it_appears_submits_nothing() {
+    for t in both() {
+        // The dock has settled, or it has not drawn a frame yet: an Enter meant for the composer
+        // that it replaces answers nothing either way.
+        let mut rt = mount_with(demo(t, delete_it()));
+        press(&mut rt, Key::Enter);
+        assert!(rt.state.log.is_empty() && rt.state.answers.picked(0).is_empty(), "{:?}", rt.state.log);
+        let mut early = Runtime::new(demo(t, delete_it()), view, WIN, Env::new(t.dark(), 2.0));
+        early.frame(0.0);
+        early.key(KeyEvent { key: Key::Enter, mods: Mods::default() });
+        early.frame(0.0);
+        assert!(early.state.log.is_empty() && early.state.answers.picked(0).is_empty(), "{:?}", early.state.log);
+        // Space and Cmd+Enter answer nothing, and nothing is highlighted to be chosen.
+        press(&mut rt, Key::Text(" ".into()));
+        press_with(&mut rt, Key::Enter, primary());
+        assert!(rt.state.log.is_empty() && rt.state.answers.picked(0).is_empty(), "{:?}", rt.state.log);
+        for key in ["ask-option-0-cursor", "ask-option-1-cursor"] {
+            assert!(!lit(&rt, key), "{key}: no row is the default");
+        }
+        assert!(focused(&rt, "ask-options"), "the keys still land on the options");
+        // The keys the user aims do answer: Down enters the list, Enter chooses.
+        press(&mut rt, Key::Down);
+        assert!(lit(&rt, "ask-option-0-cursor"));
+        press(&mut rt, Key::Enter);
+        assert_eq!(rt.state.log, [r#"submit ["Yes, delete it"]"#]);
+    }
+}
+
+#[test]
+fn chat_dock_question_an_enter_on_the_next_question_answers_nothing_until_a_row_is_chosen() {
+    let t = both()[0];
+    let questions = vec![
+        Question::new("Which database?", vec![Choice::new("Postgres"), Choice::new("SQLite")]),
+        Question::new("Proceed?", vec![Choice::new("Yes"), Choice::new("No")]),
+    ];
+    let mut rt = mount_with(demo(t, questions));
+    digit(&mut rt, "1");
+    press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.answers.at(), 1, "the aimed Enter went on");
+    assert!(!lit(&rt, "ask-option-0-cursor"), "the next question opens with no row highlighted");
+    press(&mut rt, Key::Enter);
+    press(&mut rt, Key::Text(" ".into()));
+    assert!(rt.state.log.is_empty() && rt.state.answers.picked(1).is_empty(), "{:?}", rt.state.log);
+    assert_eq!(rt.state.answers.at(), 1);
+    // Back to the answered one: its pick is highlighted; forward again: nothing is.
+    press(&mut rt, Key::Left);
+    assert!(lit(&rt, "ask-option-0-cursor"), "its own pick");
+    press(&mut rt, Key::Right);
+    assert!(!lit(&rt, "ask-option-0-cursor") && !lit(&rt, "ask-option-1-cursor"));
+    press(&mut rt, Key::Down);
+    press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.log, [r#"submit ["Postgres", "Yes"]"#]);
+}
+
+#[test]
+fn chat_dock_question_up_from_no_highlight_goes_to_the_last_row_and_down_to_the_first() {
+    let mut rt = mount_with(demo(both()[0], delete_it()));
+    press(&mut rt, Key::Up);
+    assert!(lit(&rt, "ask-option-1-cursor"), "Up enters at the end");
+    let mut rt = mount_with(demo(both()[0], delete_it()));
+    press(&mut rt, Key::Down);
+    assert!(lit(&rt, "ask-option-0-cursor"), "Down enters at the start");
+    let mut rt = mount_with(demo(both()[0], delete_it()));
+    digit(&mut rt, "2");
+    assert!(lit(&rt, "ask-option-1-cursor") && lit(&rt, "ask-option-1-wash"), "a digit highlights and picks");
+}
+
+#[test]
+fn chat_dock_question_huge_strings_reach_the_shaper_capped() {
+    let big = "x".repeat(4 * 1024 * 1024);
+    let questions = vec![Question::new(big.clone(), vec![Choice::described(big.clone(), big.clone()); 3])];
+    let rt = mount_with(demo(both()[0], questions));
+    let cap = 2 * log::CAPS.bytes;
+    let prompt = shows(&rt, "ask-prompt").unwrap_or_default();
+    assert!(prompt.len() <= cap && prompt.ends_with('…'), "the prompt keeps its start: {} bytes", prompt.len());
+    let label = shows(&rt, "ask-option-0-label").unwrap_or_default();
+    assert!(label.chars().count() <= LINE_MAX && label.ends_with('…'), "a label is one capped line: {} chars", label.chars().count());
+    let description = shows(&rt, "ask-option-0-description").unwrap_or_default();
+    assert!(description.len() <= cap && description.ends_with('…'), "{} bytes", description.len());
+    for key in ["ask-box", "ask-options", "ask-option-0", "ask-option-2"] {
+        let named = name(&rt, key).unwrap_or_default();
+        assert!(named.chars().count() <= LINE_MAX, "{key} is named by {} chars", named.chars().count());
+    }
+    let said = a11y(&rt, "ask-option-0").unwrap_or_default().to_string();
+    assert!(said.len() < cap, "what a reader hears of a row is capped too: {} bytes", said.len());
+}
+
+#[test]
+fn chat_dock_question_builds_at_most_the_most_options_and_says_the_rest_are_dropped() {
+    let many: Vec<Choice> = (0..OPTIONS_MAX + 40).map(|i| Choice::new(format!("Option {i}"))).collect();
+    let mut rt = mount_with(demo(both()[0], vec![Question::new("Which?", many).custom()]));
+    assert!(has(&rt, &format!("ask-option-{}", OPTIONS_MAX - 1)), "the last that is kept");
+    assert!(!has(&rt, &format!("ask-option-{OPTIONS_MAX}")), "the ones past it are not built");
+    press(&mut rt, Key::End);
+    assert!(lit(&rt, "ask-custom-cursor"), "the custom row follows the last kept option");
 }
 
 #[test]

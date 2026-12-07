@@ -69,6 +69,21 @@ fn chat_suggest_menu_escape_closes_until_the_text_changes() {
 }
 
 #[test]
+fn chat_suggest_menu_a_shortcut_on_a_letter_is_not_typing_and_keeps_a_closed_list_closed() {
+    let (mut menu, mut edit) = (Menu::default(), draft("/c"));
+    let rows = kept(&menu, &edit);
+    menu.key(&press(Key::Escape), &mut edit, &rows);
+    // Option (Alt) with a letter types a character on a Mac, so it is typing; the others are not.
+    for mods in [Mods { ctrl: true, ..Mods::default() }, Mods { cmd: true, ..Mods::default() }, Mods { logo: true, ..Mods::default() }] {
+        assert!(!menu.key(&KeyEvent { key: Key::Text("l".into()), mods }, &mut edit, &[]), "{mods:?} is the field's");
+        assert_eq!(menu.open(&edit), None, "{mods:?}+L is a shortcut, not an edit");
+    }
+    let shifted = KeyEvent { key: Key::Text("L".into()), mods: Mods { shift: true, ..Mods::default() } };
+    menu.key(&shifted, &mut edit, &[]);
+    assert!(menu.open(&edit).is_some(), "a shifted letter is typing");
+}
+
+#[test]
 fn chat_suggest_menu_enter_on_an_empty_list_is_the_fields() {
     let (mut menu, mut edit) = (Menu::default(), draft("/zzz"));
     let rows = kept(&menu, &edit);

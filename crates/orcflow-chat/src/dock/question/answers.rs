@@ -1,7 +1,8 @@
 //! Answers: where the user is in a list of questions and what they have answered so far.
 //!
 //! Plain data the app holds (D19), one per [`QuestionDock`](super::QuestionDock): the question
-//! on show, the highlighted row, the options picked and the "Type your own answer" text of each
+//! on show, the highlighted row (none until the user picks or moves to one: see
+//! [`keys`]), the options picked and the "Type your own answer" text of each
 //! question. Every change is a pure method here ([`apply`](Answers::apply) takes the
 //! [`Action`] a key or a press asks for), so the dock draws and calls, and a test needs no
 //! window.
@@ -35,7 +36,8 @@ pub enum Outcome {
 #[derive(Clone, Default)]
 pub struct Answers {
     at: usize,
-    focus: usize,
+    /// The highlighted row of the question on show, none until one is chosen.
+    focus: Option<usize>,
     /// Per question, the picked options by index, in order.
     picked: Vec<Vec<usize>>,
     /// Per question, whether the custom answer counts.
@@ -44,10 +46,10 @@ pub struct Answers {
 }
 
 impl Answers {
-    /// Fresh answers for `questions`: on the first, its first row highlighted, nothing picked.
+    /// Fresh answers for `questions`: on the first, no row highlighted, nothing picked.
     pub fn new(questions: &[Question]) -> Self {
         let n = questions.len();
-        Self { at: 0, focus: 0, picked: vec![Vec::new(); n], custom: vec![false; n], drafts: vec![TextEdit::new(""); n] }
+        Self { at: 0, focus: None, picked: vec![Vec::new(); n], custom: vec![false; n], drafts: vec![TextEdit::new(""); n] }
     }
 
     /// The question on show.
@@ -55,8 +57,9 @@ impl Answers {
         self.at
     }
 
-    /// The highlighted row of the question on show.
-    pub fn focus(&self) -> usize {
+    /// The highlighted row of the question on show: none until the user picks a row or moves
+    /// to one (and for a question that holds no answer when it opens).
+    pub fn focus(&self) -> Option<usize> {
         self.focus
     }
 
@@ -162,7 +165,7 @@ impl Answers {
         let Some(question) = questions.get(self.at) else { return Outcome::Stay };
         match action {
             Action::Move(i) => {
-                self.focus = i.min(keys::rows(question) - 1);
+                self.focus = Some(i.min(keys::rows(question) - 1));
                 Outcome::Stay
             }
             Action::Pick(i) => self.pick(question, i),
@@ -188,7 +191,7 @@ impl Answers {
         }
         let q = self.at;
         self.fit(q);
-        self.focus = i;
+        self.focus = Some(i);
         if Self::is_custom_row(question, i) {
             if question.many && self.custom[q] {
                 self.custom[q] = false;
@@ -220,7 +223,7 @@ impl Answers {
         }
         let q = self.at;
         self.fit(q);
-        self.focus = i;
+        self.focus = Some(i);
         if Self::is_custom_row(question, i) && !question.many {
             // Nothing typed yet: Enter opens the field; with text, it goes on with it.
             if self.drafts[q].text.trim().is_empty() {
@@ -234,7 +237,7 @@ impl Answers {
         self.next(questions)
     }
 
-    /// Opens question `q`, on the row its answer is on.
+    /// Opens question `q`, on the row its answer is on (none highlighted when it has none).
     fn go(&mut self, questions: &[Question], q: usize) {
         if q >= questions.len() || q == self.at {
             return;
@@ -260,7 +263,7 @@ impl Answers {
         if !keys::has_custom(question) {
             return Outcome::Stay;
         }
-        self.focus = question.options.len();
+        self.focus = Some(question.options.len());
         self.custom[q] = true;
         if !question.many {
             self.picked[q].clear();

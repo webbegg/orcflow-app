@@ -31,25 +31,43 @@ struct Demo {
     t: Theme<'static>,
     rtl: bool,
     claimed: bool,
+    /// An app that claims the request as it answers, as the docs say it should.
+    claim_on_press: bool,
+    message: String,
     args: Option<String>,
     patterns: Vec<String>,
     log: Vec<&'static str>,
 }
 
+/// What an app's callback does: note the answer and, if it claims on press, claim.
+fn answered(s: &mut Demo, what: &'static str) {
+    s.log.push(what);
+    s.claimed |= s.claim_on_press;
+}
+
 fn view(s: &Demo, _: &mut Cx<Demo>) -> El {
     let dock = PermissionDock::new("pd", "bash")
-        .message("Run `rm -rf build`")
+        .message(s.message.clone())
         .args(s.args.clone())
         .patterns(s.patterns.clone())
         .claimed(s.claimed)
-        .on_deny(|s: &mut Demo, _: &mut Tx| s.log.push("deny"))
-        .on_always(|s: &mut Demo, _: &mut Tx| s.log.push("always"))
-        .on_once(|s: &mut Demo, _: &mut Tx| s.log.push("once"));
+        .on_deny(|s: &mut Demo, _: &mut Tx| answered(s, "deny"))
+        .on_always(|s: &mut Demo, _: &mut Tx| answered(s, "always"))
+        .on_once(|s: &mut Demo, _: &mut Tx| answered(s, "once"));
     col().items_start().child(dock.build_in(s.t, s.rtl))
 }
 
 fn demo(t: Theme<'static>) -> Demo {
-    Demo { t, rtl: false, claimed: false, args: Some("rm -rf build".to_owned()), patterns: vec!["build/**".to_owned()], log: Vec::new() }
+    Demo {
+        t,
+        rtl: false,
+        claimed: false,
+        claim_on_press: false,
+        message: "Run `rm -rf build`".to_owned(),
+        args: Some("rm -rf build".to_owned()),
+        patterns: vec!["build/**".to_owned()],
+        log: Vec::new(),
+    }
 }
 
 fn mount_with(state: Demo) -> Runtime<Demo> {
@@ -134,9 +152,9 @@ fn chat_dock_permission_description_joins_the_tool_and_the_request_and_skips_wha
 
 #[test]
 fn chat_dock_permission_decisions_are_named_and_keyed_by_their_part() {
-    assert_eq!(Decision::ALL, [Decision::Deny, Decision::Always, Decision::Once]);
+    assert_eq!(Decision::ALL, [Decision::Once, Decision::Always, Decision::Deny]);
     let parts: Vec<_> = Decision::ALL.iter().map(|d| d.part()).collect();
-    assert_eq!(parts, ["deny", "always", "once"]);
+    assert_eq!(parts, ["once", "always", "deny"]);
 }
 
 #[test]
@@ -238,13 +256,13 @@ fn chat_dock_permission_the_waiting_line_is_one_polite_live_region_that_stays_mo
 }
 
 #[test]
-fn chat_dock_permission_the_primary_button_is_allow_once_at_the_trailing_end() {
+fn chat_dock_permission_deny_is_at_the_trailing_end_where_the_composers_stop_was_and_allow_once_is_the_primary() {
     for t in both() {
         let rt = mount(t);
         let (deny, always, once) = (x(&rt, "pd-deny"), x(&rt, "pd-always"), x(&rt, "pd-once"));
-        assert!(deny < always && always < once, "Deny, Allow always, Allow once, left to right: {deny} {always} {once}");
-        let gap = right(&rt, "pd-box") - right(&rt, "pd-once");
-        assert!(gap > 0.0 && gap <= FOOTER_PAD + 0.01, "Allow once ends the row, one pad in from the box: {gap}");
+        assert!(once < always && always < deny, "Allow once, Allow always, Deny, left to right: {once} {always} {deny}");
+        let gap = right(&rt, "pd-box") - right(&rt, "pd-deny");
+        assert!(gap > 0.0 && gap <= FOOTER_PAD + 0.01, "Deny ends the row, one pad in from the box: {gap}");
         assert_ne!(info(&rt, "pd-once").fill, info(&rt, "pd-always").fill, "Allow once is the primary, the others neutral");
         assert_eq!(info(&rt, "pd-deny").fill, info(&rt, "pd-always").fill, "Deny and Allow always are both neutral");
     }
@@ -257,13 +275,13 @@ fn chat_dock_permission_under_right_to_left_text_the_buttons_and_the_mark_mirror
     let mut rt = mount_with(state);
     settle(&mut rt);
     let (deny, always, once) = (x(&rt, "pd-deny"), x(&rt, "pd-always"), x(&rt, "pd-once"));
-    assert!(once < always && always < deny, "Allow once ends the row at the left: {once} {always} {deny}");
-    let gap = x(&rt, "pd-once") - x(&rt, "pd-box");
-    assert!(gap > 0.0 && gap <= FOOTER_PAD + 0.01, "Allow once is one pad in from the left edge: {gap}");
+    assert!(deny < always && always < once, "Deny ends the row at the left: {deny} {always} {once}");
+    let gap = x(&rt, "pd-deny") - x(&rt, "pd-box");
+    assert!(gap > 0.0 && gap <= FOOTER_PAD + 0.01, "Deny is one pad in from the left edge: {gap}");
     assert!(x(&rt, "pd-mark") > x(&rt, "pd-title"), "the mark begins the line, at the right");
-    // The reading order, so Tab goes Deny, Allow always, Allow once in either direction.
-    assert_eq!(visual_order(false), [Decision::Deny, Decision::Always, Decision::Once]);
-    assert_eq!(visual_order(true), [Decision::Once, Decision::Always, Decision::Deny]);
+    // The reading order, so Tab goes Allow once, Allow always, Deny in either direction.
+    assert_eq!(visual_order(false), [Decision::Once, Decision::Always, Decision::Deny]);
+    assert_eq!(visual_order(true), [Decision::Deny, Decision::Always, Decision::Once]);
 }
 
 #[test]
@@ -278,7 +296,7 @@ fn chat_dock_permission_focus_goes_to_the_dock_not_an_answer_so_a_stray_enter_al
         press(&mut rt, Key::Text(" ".into()));
         assert!(rt.state.log.is_empty(), "a key meant for the composer answers nothing: {:?}", rt.state.log);
         press(&mut rt, Key::Tab);
-        assert!(info(&rt, "pd-deny").focused, "Tab enters at the first answer, Deny");
+        assert!(info(&rt, "pd-once").focused, "Tab enters at the first answer, Allow once");
     }
 }
 
@@ -292,16 +310,16 @@ fn chat_dock_permission_a_claimed_dock_takes_no_focus() {
 }
 
 #[test]
-fn chat_dock_permission_tab_walks_deny_allow_always_allow_once_and_wraps_within_the_dock() {
+fn chat_dock_permission_tab_walks_allow_once_allow_always_deny_and_wraps_within_the_dock() {
     let mut rt = mount(both()[0]);
     for _ in 0..3 {
         press(&mut rt, Key::Tab);
     }
-    assert!(info(&rt, "pd-once").focused);
+    assert!(info(&rt, "pd-deny").focused);
     back(&mut rt);
-    assert!(info(&rt, "pd-always").focused, "Shift+Tab from Allow once is Allow always");
+    assert!(info(&rt, "pd-always").focused, "Shift+Tab from Deny is Allow always");
     back(&mut rt);
-    assert!(info(&rt, "pd-deny").focused, "and then Deny");
+    assert!(info(&rt, "pd-once").focused, "and then Allow once");
     press(&mut rt, Key::Tab);
     assert!(info(&rt, "pd-always").focused, "Tab goes the other way");
     press(&mut rt, Key::Enter);
@@ -373,4 +391,142 @@ fn chat_dock_permission_the_waiting_line_is_the_only_moving_part_and_only_while_
     assert!(!has(&rt, "sheen"));
     set(&mut rt, |s| s.claimed = true);
     assert!(has(&rt, "sheen"), "a claimed dock shimmers its Waiting");
+}
+
+/// The centre of the element keyed `key`.
+fn centre<S>(rt: &Runtime<S>, key: &str) -> (f32, f32) {
+    let r = info(rt, key).rect;
+    (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0)
+}
+
+/// A click at `at` with no frame after it, as two land in one frame.
+fn tap<S: 'static>(rt: &mut Runtime<S>, at: (f32, f32)) {
+    rt.pointer_down(at.0, at.1);
+    rt.pointer_up(at.0, at.1);
+}
+
+/// A window with a busy composer, then the dock swapped in at the same place.
+struct Swap {
+    t: Theme<'static>,
+    edit: rune::TextEdit,
+    docked: bool,
+    log: Vec<&'static str>,
+}
+
+fn swap_view(s: &Swap, _: &mut Cx<Swap>) -> El {
+    let body = if s.docked {
+        PermissionDock::new("ask", "bash")
+            .message("Run `rm -rf build`")
+            .on_deny(|s: &mut Swap, _: &mut Tx| s.log.push("deny"))
+            .on_always(|s: &mut Swap, _: &mut Tx| s.log.push("always"))
+            .on_once(|s: &mut Swap, _: &mut Tx| s.log.push("once"))
+            .build_in(s.t, false)
+    } else {
+        crate::composer::Composer::new("c", &s.edit)
+            .on_edit(|s: &mut Swap| &mut s.edit)
+            .on_submit(|s: &mut Swap, _: &mut Tx| s.log.push("send"))
+            .busy(true)
+            .on_stop(|s: &mut Swap, _: &mut Tx| s.log.push("stop"))
+            .build(s.t)
+    };
+    col().key("window").w_full().h_full().justify_end().child(body)
+}
+
+#[test]
+fn chat_dock_permission_a_click_aimed_at_the_composers_stop_as_it_arrives_denies() {
+    for t in both() {
+        let mut rt = Runtime::new(
+            Swap { t, edit: rune::TextEdit::new(""), docked: false, log: Vec::new() },
+            swap_view,
+            (560.0, 640.0),
+            Env::new(t.dark(), 2.0),
+        );
+        for _ in 0..60 {
+            rt.frame(1.0 / 60.0);
+        }
+        let stop = centre(&rt, "c-submit");
+        // The request arrives as the user's click on Stop lands: the dock's first frame, and a few after.
+        rt.update(|s, _| s.docked = true);
+        rt.frame(0.0);
+        tap(&mut rt, stop);
+        rt.frame(1.0 / 60.0);
+        for _ in 0..60 {
+            rt.frame(1.0 / 60.0);
+        }
+        assert!(!rt.state.log.contains(&"once") && !rt.state.log.contains(&"always"), "a click aimed at Stop never allows: {:?}", rt.state.log);
+        // The same click while the dock is up and settled is on the button Stop's place became.
+        let deny = info(&rt, "ask-deny").rect;
+        assert!(deny[0] <= stop.0 && stop.0 <= deny[0] + deny[2], "Deny is where Stop was: {deny:?} vs {stop:?}");
+    }
+}
+
+#[test]
+fn chat_dock_permission_one_answer_per_build() {
+    // (claims on press, what is pressed in one frame, then what ran)
+    for claim in [true, false] {
+        for second in ["pd-once", "pd-deny", "pd-always"] {
+            let mut state = demo(both()[0]);
+            state.claim_on_press = claim;
+            let mut rt = mount_with(state);
+            settle(&mut rt);
+            let (first, then) = (centre(&rt, "pd-once"), centre(&rt, second));
+            tap(&mut rt, first);
+            tap(&mut rt, then);
+            rt.frame(0.0);
+            assert_eq!(rt.state.log, ["once"], "claim {claim}, Allow once then {second} in one frame");
+        }
+        let mut state = demo(both()[0]);
+        state.claim_on_press = claim;
+        let mut rt = mount_with(state);
+        settle(&mut rt);
+        let once = centre(&rt, "pd-once");
+        rt.key(KeyEvent { key: Key::Escape, mods: Mods::default() });
+        tap(&mut rt, once);
+        rt.frame(0.0);
+        assert_eq!(rt.state.log, ["deny"], "claim {claim}, Escape then a press in one frame");
+    }
+}
+
+#[test]
+fn chat_dock_permission_a_new_request_under_the_same_key_allows_nothing_on_enter() {
+    let mut rt = mount(both()[0]);
+    press(&mut rt, Key::Tab);
+    assert!(info(&rt, "pd-once").focused);
+    press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.log, ["once"]);
+    assert!(info(&rt, "pd-face").focused && !info(&rt, "pd-once").focused, "after an answer focus is back on the face");
+    // The app shows the next request under the same key, without a claim.
+    set(&mut rt, |s| s.message = "Run `ls`".to_owned());
+    settle(&mut rt);
+    press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.log, ["once"], "an Enter nobody aimed at an answer allows nothing");
+    // Escape answers too, and leaves focus on the face just the same.
+    press(&mut rt, Key::Tab);
+    press(&mut rt, Key::Escape);
+    assert_eq!(rt.state.log, ["once", "deny"]);
+    assert!(info(&rt, "pd-face").focused, "after Escape focus is on the face too");
+}
+
+#[test]
+fn chat_dock_permission_a_held_key_answers_nothing_the_first_press_answers_once() {
+    let held = |key: Key| KeyEvent { key, mods: Mods::default() };
+    let mut rt = mount(both()[0]);
+    // A held Escape on the face: only repeats.
+    rt.repeat_key(held(Key::Escape));
+    rt.repeat_key(held(Key::Escape));
+    rt.frame(0.0);
+    assert!(rt.state.log.is_empty(), "a held Escape is not a Deny: {:?}", rt.state.log);
+    // A held Enter on a focused answer.
+    press(&mut rt, Key::Tab);
+    assert!(info(&rt, "pd-once").focused);
+    rt.repeat_key(held(Key::Enter));
+    rt.repeat_key(held(Key::Enter));
+    rt.frame(0.0);
+    assert!(rt.state.log.is_empty(), "a held Enter is not a press: {:?}", rt.state.log);
+    // Then a real Enter answers once, though its repeats follow it.
+    press(&mut rt, Key::Enter);
+    rt.repeat_key(held(Key::Enter));
+    rt.repeat_key(held(Key::Escape));
+    rt.frame(0.0);
+    assert_eq!(rt.state.log, ["once"]);
 }

@@ -369,3 +369,12 @@ fn chat_suggest_view_rests_at_once_under_reduce_motion() {
     assert!(calm_frames <= frames_to_rest(&mut lively), "reduced motion is no slower to rest: {calm_frames}");
     assert!(has(&calm, "s-content"));
 }
+
+#[test]
+fn chat_suggest_view_a_huge_label_and_detail_reach_the_shaper_capped() {
+    let huge = "a".repeat(1 << 16);
+    let rt = mount(both()[0], "@a", vec![Item::new("big", huge.clone()).detail(format!("{huge}\n{huge}"))]);
+    let longest = rt.elements().iter().filter_map(|e| e.text.as_ref().or(e.label.as_ref()).map(String::len)).max().unwrap_or(0);
+    assert!(longest <= crate::card::plain::LINE_MAX * 4 + 4, "every text and name is cut to a line: {longest} bytes");
+    assert!(has(&rt, "s-option-big"), "the row is still there");
+}

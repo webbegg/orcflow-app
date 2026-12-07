@@ -1,4 +1,5 @@
 use super::*;
+use crate::card::log;
 use crate::dock::question::Choice;
 use orcflow_ui::elements::testing::{a11y, both, info};
 use rune::{Cx, Env, Key, KeyEvent, Mods, Runtime, col};
@@ -171,4 +172,18 @@ fn chat_dock_question_row_under_reduce_motion_the_arrow_hides_at_once() {
     let (moving, reduced) = (frames(false), frames(true));
     assert!(reduced <= 3, "{reduced} frames");
     assert!(reduced < moving, "against {moving} frames when moving");
+}
+
+#[test]
+fn chat_dock_question_row_a_huge_prompt_and_answer_reach_the_shaper_capped() {
+    let big = "x".repeat(4 * 1024 * 1024);
+    let long = vec![Question::new(big.clone(), vec![Choice::new("A")]), Question::new("Which?", vec![Choice::new("B")])];
+    let rt = mount_with(Demo { questions: long, answers: vec![big.clone(), format!("  {big}")], open: true, ..demo(both()[0]) });
+    let cap = 2 * log::CAPS.bytes;
+    for key in ["qr-qa-0-q", "qr-qa-0-a", "qr-qa-1-a"] {
+        let text = info(&rt, key).text.unwrap_or_default();
+        assert!(text.len() <= cap && text.ends_with('…'), "{key} keeps its start: {} bytes", text.len());
+    }
+    assert_eq!(info(&rt, "qr-qa-1-q").text.as_deref(), Some("Which?"), "a short one is as it was");
+    assert_eq!(info(&rt, "qr-qa-1-a").text.map(|t| t.starts_with('x')), Some(true), "an answer is trimmed first");
 }

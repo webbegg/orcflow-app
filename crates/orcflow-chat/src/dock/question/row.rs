@@ -22,6 +22,8 @@
 //!   answer" in the faint ink. The app holds `open` and flips it from
 //!   [`on_toggle`](QuestionRow::on_toggle); a row with none is a still line (no arrow, no
 //!   body, no Tab stop), as an [`ActivityGroup`] without one.
+//! - **Caps**: the prompts and the answers are the assistant's and the user's, unbounded, so
+//!   each keeps its start within the log's byte cap, a `…` where it was cut, before it is text.
 //! - **Dismissed**: one muted line, "Dismissed": nothing to open.
 //! - **Accessibility**: as the group: one `button` (a `group` when still) named by the line; the
 //!   body's lines read as they are. Dismissed is a `group` named by its words.
@@ -36,7 +38,7 @@ use orcflow_i18n::t;
 use orcflow_ui::foundations::{SPACE, TextRole, Theme};
 use rune::{El, Tx, col, row};
 
-use super::Question;
+use super::{Question, cap};
 use crate::activity::ActivityGroup;
 use crate::activity::group::TRIGGER_H;
 use crate::{flow, one_or_other, rtl};
@@ -63,8 +65,8 @@ impl QuestionRow {
     pub fn new(key: impl Into<String>, questions: &[Question], answers: &[String]) -> Self {
         Self {
             key: key.into(),
-            questions: questions.iter().map(|q| q.prompt.clone()).collect(),
-            answers: answers.to_vec(),
+            questions: questions.iter().map(|q| cap::prose(&q.prompt).into_owned()).collect(),
+            answers: answers.iter().map(|a| cap::prose(a.trim()).into_owned()).collect(),
             open: false,
             dismissed: false,
             reduced: false,

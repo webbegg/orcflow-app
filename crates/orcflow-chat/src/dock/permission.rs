@@ -9,11 +9,11 @@
 //! queue (the app shows one) and its auto-accept (the app never shows a dock for it).
 //!
 //! ```ignore
-//! PermissionDock::new("ask", "bash")
+//! PermissionDock::new(format!("ask-{}", app.request_id), "bash")
 //!     .message("Run `rm -rf build`")
 //!     .args(Some("rm -rf build".to_owned()))
 //!     .patterns(vec!["build/**".to_owned()])
-//!     .claimed(app.waiting_on_server)
+//!     .claimed(app.claimed)
 //!     .on_deny(|s: &mut App, _| s.reply(Reply::Deny))
 //!     .on_always(|s: &mut App, _| s.reply(Reply::Always))
 //!     .on_once(|s: &mut App, _| s.reply(Reply::Once))
@@ -23,24 +23,40 @@
 //! - **The face**: a warning mark and "Permission required", then, under the title's start, the
 //!   *tool* in the code face, the *message* (the request, muted), the *arguments* (a code box,
 //!   labelled "Arguments") and the *patterns* the tool asks for (a code box, one per line,
-//!   labelled "Asks for"); then a row with **Deny**, **Allow always** (both neutral) and **Allow
-//!   once** (the primary) at its trailing end. Parts the app has nothing for are not drawn.
+//!   labelled "Asks for"); then a row with **Allow once** (the primary), **Allow always** and
+//!   **Deny** (both neutral), Deny at its trailing end. Parts the app has nothing for are not
+//!   drawn.
+//! - **Why Deny ends the row**: the dock takes the composer's place, and the composer's Send or
+//!   Stop button sits at that same trailing end. A press aimed at Stop as the request arrives (or
+//!   still on its way down) lands on whatever the dock has there, so that is Deny, the one answer
+//!   that fails closed. The allows are away from it, and Allow once, the primary, is never the
+//!   answer at the corner a stray press reaches.
+//! - **One answer per build**: a build makes one latch that the three presses and Escape share:
+//!   the first of them sets it and runs its callback, and every other press or key of the same
+//!   build does nothing, so two clicks queued in one frame (Allow once then Deny, or a double
+//!   click) answer once, whatever the app has done in between. The next build, the app's next
+//!   frame, has a latch of its own.
+//! - **After an answer**: focus goes back to the dock's face (before the app's callback runs, so
+//!   the app may move it elsewhere), whichever answer and however it came (a press, Enter or
+//!   Escape): focus never rests on an answer once it is answered, so an Enter that follows,
+//!   as the app shows the next request, allows nothing.
 //! - **Caps**: the arguments and the patterns are unbounded strings from a tool, so what reaches
 //!   the text shaper is cut first: the arguments through [`log::head`] (a byte cap, long lines
 //!   broken, a `…` where it was cut), each pattern to one line of at most [`LINE_MAX`]
 //!   characters and the list through the same byte cap, the tool and the message likewise.
 //!   Each box scrolls past [`ARGS_MAX_H`] and [`PATTERNS_MAX_H`], so all that is cut is the
 //!   unreasonable.
-//! - **Claimed**: a press claims the request, and the app holds the claim until the server takes
-//!   the reply ([`claimed`](PermissionDock::claimed)): the three buttons go off (dimmed, out of
+//! - **Claimed**: a press claims the request, and the app holds the claim from the press until
+//!   it has the next request, or the server takes the reply
+//!   ([`claimed`](PermissionDock::claimed)): the three buttons go off (dimmed, out of
 //!   the Tab order, no callback) and a muted, shimmering "Waiting" takes the footer's start.
 //!   [`decide`] is that rule as a pure function.
 //! - **Keys**: Escape while focus is anywhere in the dock is Deny ([`key_decision`]), unless
 //!   claimed. Focus goes to the dock's **face**, not to an answer, when the dock appears (the
 //!   face asks for it as it mounts, through `Tx::focus_when_shown`): the dock replaces the
 //!   composer, so the Enter or Space the user was typing there must not answer a request they
-//!   have not read (a focused Allow once would approve it). From the face, Tab enters at Deny
-//!   and Tab and Shift+Tab walk the three buttons in reading order; Enter or Space presses the
+//!   have not read (a focused Allow once would approve it). From the face, Tab enters at Allow
+//!   once and Tab and Shift+Tab walk the three buttons in reading order; Enter or Space presses the
 //!   one focused. A dock that mounts claimed takes no focus. An app that moves focus away and
 //!   wants it back (a claim the server refused) asks again with [`PermissionDock::focus`].
 //! - **Accessibility**: [`DockFrame`] is the `dialog`, named "Permission required". Inside it a
@@ -49,8 +65,8 @@
 //!   The buttons are named by their action. The footer's start is one polite live region that
 //!   stays mounted and fills with "Waiting", so a reader hears the change, not an arrival.
 //! - **Direction**: the face lays out from the line's start (the crate's `flow`), so under a
-//!   right-to-left locale the mark begins the title at the right and the answers end the row at
-//!   the left ([`visual_order`]); the code reads left to right.
+//!   right-to-left locale the mark begins the title at the right and Deny, the row's end, sits
+//!   at the left ([`visual_order`]); the code reads left to right.
 //! - **Reduce Motion**: the shimmer rests (rune holds its band over the middle of the label), and
 //!   the frame's arrival is a crossfade in place. Nothing else moves.
 //!
@@ -60,6 +76,7 @@
 //! `-footer`, `-status` (the live region), `-waiting`, `-buttons`, `-deny`, `-always` and
 //! `-once`. Stateless. Strings: `chat.dock.permission.*`.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use orcflow_i18n::t;
@@ -100,20 +117,23 @@ const BUTTONS_GAP: f32 = SPACE.sm;
 /// The "Waiting" line's inset from the footer's start, so it sits under the body's words.
 const STATUS_PL: f32 = SPACE.xs;
 
-/// What the user answers a request with.
+/// What the user answers a request with, declared in reading order (so `as usize` is the
+/// answer's place in [`Decision::ALL`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Decision {
-    /// Refuse it: the button on the left, and what Escape does.
-    Deny,
+    /// Allow it this once: the primary, first in reading order.
+    Once,
     /// Allow it, and every like it from now on.
     Always,
-    /// Allow it this once.
-    Once,
+    /// Refuse it: the button at the row's trailing end, where the composer's Stop was, and what
+    /// Escape does.
+    Deny,
 }
 
 impl Decision {
-    /// In reading order, which is the Tab order.
-    pub const ALL: [Decision; 3] = [Decision::Deny, Decision::Always, Decision::Once];
+    /// In reading order, which is the Tab order: the allows first, Deny last, at the trailing end
+    /// where a press aimed at the composer's Stop lands (a press aimed at Stop denies).
+    pub const ALL: [Decision; 3] = [Decision::Once, Decision::Always, Decision::Deny];
 
     /// The part of the dock's key that is this answer's button: `<key>-deny`, `-always`, `-once`.
     pub const fn part(self) -> &'static str {
@@ -155,9 +175,8 @@ pub fn key_decision(key: &Key, claimed: bool) -> Option<Decision> {
 }
 
 /// The answers as the row draws them, left to right, in a locale that runs right to left
-/// (`rtl`) or not: the row lays out from the line's start, so it is mirrored whole and Allow
-/// once, the primary, ends it at the left. The Tab order is the reading order either way
-/// ([`Decision::ALL`]).
+/// (`rtl`) or not: the row lays out from the line's start, so it is mirrored whole and Deny
+/// ends it at the left. The Tab order is the reading order either way ([`Decision::ALL`]).
 pub fn visual_order(rtl: bool) -> [Decision; 3] {
     let mut all = Decision::ALL;
     if rtl {
@@ -173,8 +192,34 @@ pub fn description(tool: &str, message: &str) -> String {
     [tool, message].into_iter().map(str::trim).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(". ")
 }
 
+/// What one build's handlers share: the latch that lets one answer through, and the key of the
+/// face that focus goes back to after it.
+#[derive(Clone)]
+struct Gate {
+    answered: Rc<Cell<bool>>,
+    face: String,
+}
+
+impl Gate {
+    fn new(face: String) -> Self {
+        Self { answered: Rc::new(Cell::new(false)), face }
+    }
+
+    /// Runs `answer` unless this build has answered already: the latch is set first, then focus
+    /// goes back to the face (so the app's callback may still move it), then the callback runs.
+    /// Whether it ran.
+    fn answer<S>(&self, s: &mut S, tx: &mut Tx, answer: &dyn Fn(&mut S, &mut Tx)) -> bool {
+        if self.answered.replace(true) {
+            return false;
+        }
+        tx.focus(self.face.clone(), false);
+        answer(s, tx);
+        true
+    }
+}
+
 /// A hook that puts one callback on an element, over the app's state type it was given with.
-type Apply = Rc<dyn Fn(El) -> El>;
+type Apply = Rc<dyn Fn(El, &Gate) -> El>;
 
 /// `PermissionDock::new("ask", "bash").message("Run `ls`").on_once(..).build(t)`.
 pub struct PermissionDock {
@@ -194,6 +239,13 @@ pub struct PermissionDock {
 
 impl PermissionDock {
     /// A dock keyed `key` for a request by the tool called `tool`.
+    ///
+    /// **Key a dock per request** (`format!("ask-{id}")`): a new request is then a new dock, which
+    /// mounts with focus on its face, and nothing of the last answer (focus, the one-answer latch)
+    /// carries over. An app that reuses one key for the next request must hold
+    /// [`claimed`](Self::claimed) from the press until it has the next request, so the buttons
+    /// are off in between; a dock shown under the same key without a claim takes focus back to
+    /// its face as an answer fires, but does not ask for it as the request changes.
     pub fn new(key: impl Into<String>, tool: impl Into<String>) -> Self {
         Self {
             key: key.into(),
@@ -211,7 +263,7 @@ impl PermissionDock {
     /// Has the face ask for focus as it mounts, for an app whose state is `S`.
     fn focus_on_mount<S: 'static>(&mut self) {
         let at = Self::face_key(&self.key);
-        self.focus = Some(Rc::new(move |face: El| {
+        self.focus = Some(Rc::new(move |face: El, _: &Gate| {
             let at = at.clone();
             face.on_mount(move |_: &mut S, tx: &mut Tx| tx.focus_when_shown(at.clone(), false))
         }));
@@ -258,14 +310,15 @@ impl PermissionDock {
     pub fn on_deny<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         let f = Rc::new(f);
         let key = Rc::clone(&f);
-        self.presses[0] = Some(pressing(f));
+        self.presses[Decision::Deny as usize] = Some(pressing(f));
         self.focus_on_mount::<S>();
-        self.escape = Some(Rc::new(move |face: El| {
-            let f = Rc::clone(&key);
-            // Unclaimed, as the face is built only so: `key_decision` is the rule.
+        self.escape = Some(Rc::new(move |face: El, gate: &Gate| {
+            let (f, gate) = (Rc::clone(&key), gate.clone());
+            // Unclaimed, as the face is built only so: `key_decision` is the rule. A key of the
+            // build that has answered is taken and does nothing (it is not the app's Escape).
             face.on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| match key_decision(&ev.key, false) {
                 Some(_) if !tx.key_repeat() => {
-                    f(s, tx);
+                    gate.answer(s, tx, &*f);
                     true
                 }
                 _ => false,
@@ -276,14 +329,14 @@ impl PermissionDock {
 
     /// Allow always: its button.
     pub fn on_always<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
-        self.presses[1] = Some(pressing(Rc::new(f)));
+        self.presses[Decision::Always as usize] = Some(pressing(Rc::new(f)));
         self.focus_on_mount::<S>();
         self
     }
 
     /// Allow once: its button.
     pub fn on_once<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
-        self.presses[2] = Some(pressing(Rc::new(f)));
+        self.presses[Decision::Once as usize] = Some(pressing(Rc::new(f)));
         self.focus_on_mount::<S>();
         self
     }
@@ -304,6 +357,7 @@ impl PermissionDock {
         let Self { key, tool, message, args, patterns, claimed, presses, escape, focus } = self;
         let part = |name: &str| format!("{key}-{name}");
         let title = t!("chat.dock.permission.title");
+        let gate = Gate::new(part("face"));
 
         let mark = icon(&icons::WARNING, MARK).key(part("mark")).color(t.tone(Tone::Warning).icon).a11y_hidden();
         let header = row()
@@ -346,7 +400,7 @@ impl PermissionDock {
             .children(waiting);
         let mut buttons = row().key(part("buttons")).gap(BUTTONS_GAP).center_y();
         for (i, decision) in Decision::ALL.into_iter().enumerate() {
-            buttons = buttons.child(answer(t, part(decision.part()), decision, claimed, presses[i].as_ref()));
+            buttons = buttons.child(answer(t, part(decision.part()), decision, claimed, presses[i].as_ref().map(|hook| (hook, &gate))));
         }
         let footer = row().key(part("footer")).w_full().padding(FOOTER_PAD).center_y().child(status).child(spacer()).child(buttons);
 
@@ -362,23 +416,26 @@ impl PermissionDock {
         if !claimed {
             face = face.focusable(true).tab_index(-1).no_focus_ring();
             for hook in escape.iter().chain(focus.iter()) {
-                face = hook(face);
+                face = hook(face, &gate);
             }
         }
         DockFrame::new(key, title).child(face).build(t)
     }
 }
 
-/// The hook that runs `f` when its element is pressed.
+/// The hook that runs `f` when its element is pressed, if its build has not answered yet.
 fn pressing<S: 'static>(f: Rc<impl Fn(&mut S, &mut Tx) + 'static>) -> Apply {
-    Rc::new(move |button: El| {
-        let f = Rc::clone(&f);
-        button.on_press_tx(move |s: &mut S, tx: &mut Tx| f(s, tx))
+    Rc::new(move |button: El, gate: &Gate| {
+        let (f, gate) = (Rc::clone(&f), gate.clone());
+        button.on_press_tx(move |s: &mut S, tx: &mut Tx| {
+            gate.answer(s, tx, &*f);
+        })
     })
 }
 
-/// One answer's button: live with its callback, or, while claimed, dimmed and off.
-fn answer(t: Theme, key: String, decision: Decision, claimed: bool, on_press: Option<&Apply>) -> El {
+/// One answer's button: live with its callback (and the build's gate), or, while claimed,
+/// dimmed and off.
+fn answer(t: Theme, key: String, decision: Decision, claimed: bool, on_press: Option<(&Apply, &Gate)>) -> El {
     let button = Button::new(decision.label()).variant(decision.variant()).build(t.k).key(key);
     if claimed {
         let dim = ButtonSkin::for_variant(t.k, decision.variant()).disabled_opacity;
@@ -387,7 +444,7 @@ fn answer(t: Theme, key: String, decision: Decision, claimed: bool, on_press: Op
     // Return presses the focused answer, as Space does (rune sends Return to the window's default button).
     let button = button.press_on_return();
     match on_press {
-        Some(hook) => hook(button),
+        Some((hook, gate)) => hook(button, gate),
         None => button,
     }
 }

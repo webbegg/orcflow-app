@@ -28,6 +28,13 @@ fn primary() -> Mods {
     Mods { cmd: true, ..Mods::default() }
 }
 
+/// The answers on question `q` with no row highlighted.
+fn blank(qs: &[Question], q: usize) -> Answers {
+    let mut a = Answers::new(qs);
+    a.apply(qs, Action::Go(q));
+    a
+}
+
 /// The answers on question `q` with row `focus` highlighted.
 fn at(qs: &[Question], q: usize, focus: usize) -> Answers {
     let mut a = Answers::new(qs);
@@ -52,18 +59,18 @@ fn chat_dock_question_keys_rows_are_the_options_and_the_custom_row() {
 fn chat_dock_question_keys_a_question_opens_on_its_custom_row_its_first_pick_or_the_first() {
     let qs = questions();
     let mut a = Answers::new(&qs);
-    assert_eq!(initial_focus(&a, &qs, 0), 0, "nothing picked");
+    assert_eq!(initial_focus(&a, &qs, 0), None, "nothing picked: no default row");
     a.apply(&qs, Action::Pick(2));
-    assert_eq!(initial_focus(&a, &qs, 0), 2, "the pick");
+    assert_eq!(initial_focus(&a, &qs, 0), Some(2), "the pick");
     a.apply(&qs, Action::Go(1));
     a.apply(&qs, Action::Pick(1));
     a.apply(&qs, Action::Pick(0));
-    assert_eq!(initial_focus(&a, &qs, 1), 0, "the first of several picks");
+    assert_eq!(initial_focus(&a, &qs, 1), Some(0), "the first of several picks");
     a.apply(&qs, Action::Go(0));
     a.apply(&qs, Action::Pick(3));
-    assert_eq!(initial_focus(&a, &qs, 0), 3, "the custom row once it counts");
-    assert_eq!(initial_focus(&a, &qs, 2), 0, "a question with only the custom row opens on it, row 0");
-    assert_eq!(initial_focus(&a, &qs, 9), 0, "a question that is not there");
+    assert_eq!(initial_focus(&a, &qs, 0), Some(3), "the custom row once it counts");
+    assert_eq!(initial_focus(&a, &qs, 2), None, "a question with only the custom row has no default either");
+    assert_eq!(initial_focus(&a, &qs, 9), None, "a question that is not there");
 }
 
 #[test]
@@ -102,6 +109,59 @@ fn chat_dock_question_keys_up_and_down_move_the_highlight_and_stop_at_the_ends()
         let a = at(&qs, 0, focus);
         assert_eq!(go(&a, &qs, &press(key.clone())), to.map(Action::Move), "{key:?} from {focus}");
     }
+}
+
+#[test]
+fn chat_dock_question_keys_with_no_row_highlighted_up_and_down_enter_the_list_at_its_ends() {
+    let qs = questions();
+    for (q, key, to) in [
+        (0, Key::Down, 0),
+        (0, Key::Up, 3),
+        (0, Key::Home, 0),
+        (0, Key::End, 3),
+        (1, Key::Down, 0),
+        (1, Key::Up, 1),
+        (2, Key::Down, 0),
+        (2, Key::Up, 0),
+    ] {
+        let a = blank(&qs, q);
+        assert_eq!(a.focus(), None);
+        assert_eq!(go(&a, &qs, &press(key.clone())), Some(Action::Move(to)), "{key:?} on q{q}");
+    }
+}
+
+#[test]
+fn chat_dock_question_keys_with_no_row_highlighted_space_and_enter_choose_nothing() {
+    let qs = questions();
+    for q in 0..qs.len() {
+        let a = blank(&qs, q);
+        assert_eq!(go(&a, &qs, &text(" ")), None, "Space on q{q}");
+        assert_eq!(go(&a, &qs, &press(Key::Enter)), None, "Enter on q{q}");
+        assert_eq!(go(&a, &qs, &with(Key::Enter, primary())), None, "Cmd+Enter on q{q}");
+        assert_eq!(go(&a, &qs, &text("h")), None, "a letter is no answer and starts no typing on q{q}");
+    }
+}
+
+#[test]
+fn chat_dock_question_keys_with_no_row_highlighted_a_digit_still_picks_the_row_it_names() {
+    let qs = questions();
+    let a = blank(&qs, 0);
+    assert_eq!(go(&a, &qs, &text("2")), Some(Action::Pick(1)));
+    assert_eq!(go(&a, &qs, &text("4")), Some(Action::Pick(3)));
+    assert_eq!(go(&a, &qs, &text("5")), None);
+}
+
+#[test]
+fn chat_dock_question_keys_with_no_row_highlighted_enter_goes_on_only_when_the_question_is_answered() {
+    let qs = questions();
+    // An answer the app set itself is an answer whatever is highlighted.
+    let mut a = Answers::new(&qs);
+    a.draft_mut(0).insert("Oracle");
+    a.typed(&qs, 0);
+    assert_eq!(a.focus(), None, "typed in without moving the highlight");
+    assert_eq!(go(&a, &qs, &press(Key::Enter)), Some(Action::Next), "it has an answer: Enter goes on");
+    assert_eq!(go(&a, &qs, &with(Key::Enter, primary())), Some(Action::Next));
+    assert_eq!(go(&blank(&qs, 1), &qs, &press(Key::Enter)), None, "another question, unanswered");
 }
 
 #[test]

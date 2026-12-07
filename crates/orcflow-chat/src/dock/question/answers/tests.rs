@@ -23,7 +23,7 @@ fn type_in(a: &mut Answers, qs: &[Question], q: usize, text: &str) {
 #[test]
 fn chat_dock_question_answers_start_on_the_first_question_and_row_with_nothing_picked() {
     let (qs, a) = fresh();
-    assert_eq!((a.at(), a.focus()), (0, 0));
+    assert_eq!((a.at(), a.focus()), (0, None), "no row is the default");
     for q in 0..qs.len() {
         assert!(a.picked(q).is_empty() && !a.custom_on(q) && !a.is_answered(&qs, q), "q{q}");
         assert_eq!(a.draft(q).text, "");
@@ -37,19 +37,19 @@ fn chat_dock_question_answers_start_on_the_first_question_and_row_with_nothing_p
 fn chat_dock_question_answers_move_clamps_to_the_rows() {
     let (qs, mut a) = fresh();
     assert_eq!(a.apply(&qs, Action::Move(2)), Outcome::Stay);
-    assert_eq!(a.focus(), 2);
+    assert_eq!(a.focus(), Some(2));
     a.apply(&qs, Action::Move(99));
-    assert_eq!(a.focus(), 3, "the custom row is the last");
+    assert_eq!(a.focus(), Some(3), "the custom row is the last");
     a.apply(&qs, Action::Go(1));
     a.apply(&qs, Action::Move(99));
-    assert_eq!(a.focus(), 3);
+    assert_eq!(a.focus(), Some(3));
 }
 
 #[test]
 fn chat_dock_question_answers_a_single_choice_holds_one_pick_and_moves_the_highlight_to_it() {
     let (qs, mut a) = fresh();
     assert_eq!(a.apply(&qs, Action::Pick(1)), Outcome::Stay);
-    assert_eq!((a.picked(0), a.focus()), (&[1][..], 1));
+    assert_eq!((a.picked(0), a.focus()), (&[1][..], Some(1)));
     a.apply(&qs, Action::Pick(2));
     assert_eq!(a.picked(0), [2], "the new pick replaces the old");
     a.apply(&qs, Action::Pick(2));
@@ -139,14 +139,31 @@ fn chat_dock_question_answers_go_opens_the_question_on_its_initial_row() {
     a.apply(&qs, Action::Go(1));
     a.apply(&qs, Action::Pick(2));
     a.apply(&qs, Action::Go(0));
-    assert_eq!((a.at(), a.focus()), (0, 0));
+    assert_eq!((a.at(), a.focus()), (0, None), "nothing picked there: nothing highlighted");
     a.apply(&qs, Action::Go(1));
-    assert_eq!((a.at(), a.focus()), (1, 2), "back where its pick is");
+    assert_eq!((a.at(), a.focus()), (1, Some(2)), "back where its pick is");
     a.apply(&qs, Action::Go(7));
     assert_eq!(a.at(), 1, "no such question");
     a.apply(&qs, Action::Move(0));
     a.apply(&qs, Action::Go(1));
-    assert_eq!(a.focus(), 0, "going where it already is changes nothing");
+    assert_eq!(a.focus(), Some(0), "going where it already is changes nothing");
+}
+
+#[test]
+fn chat_dock_question_answers_going_on_after_an_answer_opens_the_next_question_with_no_row_highlighted() {
+    let (qs, mut a) = fresh();
+    a.apply(&qs, Action::Choose(1));
+    assert_eq!((a.at(), a.focus()), (1, None), "the Enter that answered does not carry its highlight on");
+    assert_eq!(a.apply(&qs, Action::Next), Outcome::Stay);
+    assert_eq!(a.at(), 1, "and nothing is answered there");
+    a.apply(&qs, Action::Go(0));
+    assert_eq!(a.focus(), Some(1), "back to the answered one: its pick");
+    a.apply(&qs, Action::Go(1));
+    assert_eq!(a.focus(), None, "and forward again: none");
+    a.apply(&qs, Action::Move(2));
+    a.apply(&qs, Action::Go(0));
+    a.apply(&qs, Action::Go(1));
+    assert_eq!(a.focus(), None, "a highlight is not kept past the question");
 }
 
 #[test]

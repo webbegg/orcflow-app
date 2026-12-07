@@ -58,6 +58,7 @@ use rune_kit::{Placement, PopupItem, PopupList, popover, scrim};
 
 use super::filter::Item;
 use super::trigger::Kind;
+use crate::card::plain::{LINE_MAX, one_line_max};
 
 /// A row's height: the kit's popup row.
 pub const SUGGEST_ROW_H: f32 = 28.0;
@@ -199,11 +200,13 @@ pub fn list_width(measured: Option<f32>) -> f32 {
     measured.filter(|w| w.is_finite() && *w > 0.0).unwrap_or(SUGGEST_W)
 }
 
-/// One row of the list.
+/// One row of the list. Its label and detail are the app's (a file's path can be anything), so
+/// each is held to one line of at most [`LINE_MAX`] characters before it reaches the shaper or
+/// a reader.
 fn row(t: Theme, kind: Kind, item: &Item) -> PopupItem {
-    let mut row = PopupItem::new(&item.id, row_label(kind, &item.label));
+    let mut row = PopupItem::new(&item.id, one_line_max(&row_label(kind, &item.label), LINE_MAX));
     if let Some(detail) = &item.detail {
-        row = row.description(detail);
+        row = row.description(one_line_max(detail, LINE_MAX));
     }
     if let Some(glyph) = item.icon {
         row = row.leading(icon(glyph, METRICS.icon).key("icon").color(t.muted()));

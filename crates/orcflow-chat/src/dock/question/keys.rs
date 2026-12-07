@@ -7,6 +7,14 @@
 //!
 //! These keys are the options' (the dock's focus is on them). The custom answer's own field
 //! has its own few, in [`field_key`], and keys that type are the field's.
+//!
+//! **No row is the default.** The dock takes the composer's place, so a key typed for the
+//! composer as it appears reaches the dock instead: it must not answer. A question shows with
+//! no row highlighted unless it already holds an answer ([`initial_focus`]); with none
+//! highlighted, Up and Down enter the list (Down at its first row, Up at its last), a digit
+//! picks the row it names, and Enter, Space and the primary modifier with Enter choose nothing:
+//! Enter and the primary modifier with Enter go on only when the question already has an
+//! answer ([`can_submit`]).
 
 use rune::{Key, KeyEvent};
 
@@ -44,14 +52,15 @@ pub fn rows(q: &Question) -> usize {
 }
 
 /// The row question `q` opens on: its custom answer's when that counts, else its first pick,
-/// else the first.
-pub fn initial_focus(state: &Answers, questions: &[Question], q: usize) -> usize {
-    let Some(question) = questions.get(q) else { return 0 };
+/// else none. A question that holds no answer has no default one: nothing is highlighted until
+/// the user moves to a row or picks one.
+pub fn initial_focus(state: &Answers, questions: &[Question], q: usize) -> Option<usize> {
+    let question = questions.get(q)?;
     let options = question.options.len();
     if has_custom(question) && state.custom_on(q) {
-        return options;
+        return Some(options);
     }
-    state.picked(q).iter().copied().filter(|&i| i < options).min().unwrap_or(0)
+    state.picked(q).iter().copied().filter(|&i| i < options).min()
 }
 
 /// Whether the question on show can go on (and, the last, submit): something is picked or
@@ -70,14 +79,19 @@ pub fn route_in(state: &Answers, questions: &[Question], ev: &KeyEvent, rtl: boo
     }
     let m = ev.mods;
     let n = rows(question);
-    let focus = state.focus().min(n - 1);
+    let focus = state.focus().map(|f| f.min(n - 1));
     match &ev.key {
         Key::Escape => Some(Action::Dismiss),
         Key::Enter if m.primary() && !m.alt => can_submit(state, questions).then_some(Action::Next),
         _ if m.primary() || m.ctrl || m.alt || m.logo => None,
-        Key::Enter => (!m.shift).then_some(Action::Choose(focus)),
-        Key::Up => Some(Action::Move(focus.saturating_sub(1))),
-        Key::Down => Some(Action::Move((focus + 1).min(n - 1))),
+        // With no row highlighted Enter chooses nothing: it goes on only with what is answered.
+        Key::Enter if !m.shift => match focus {
+            Some(row) => Some(Action::Choose(row)),
+            None => can_submit(state, questions).then_some(Action::Next),
+        },
+        Key::Enter => None,
+        Key::Up => Some(Action::Move(focus.map_or(n - 1, |f| f.saturating_sub(1)))),
+        Key::Down => Some(Action::Move(focus.map_or(0, |f| (f + 1).min(n - 1)))),
         Key::Home => Some(Action::Move(0)),
         Key::End => Some(Action::Move(n - 1)),
         Key::Left | Key::Right => {
@@ -96,20 +110,20 @@ pub fn route(state: &Answers, questions: &[Question], ev: &KeyEvent) -> Option<A
     route_in(state, questions, ev, crate::rtl())
 }
 
-/// A key that types: Space toggles the highlighted row, a digit picks the row it names, and
-/// any other printable key on the custom row starts typing it.
-fn text_key(question: &Question, focus: usize, t: &str) -> Option<Action> {
+/// A key that types: Space toggles the highlighted row (none highlighted: nothing), a digit
+/// picks the row it names, and any other printable key on the custom row starts typing it.
+fn text_key(question: &Question, focus: Option<usize>, t: &str) -> Option<Action> {
     let mut chars = t.chars();
     let first = chars.next()?;
     if chars.next().is_none() {
         if first == ' ' {
-            return Some(Action::Pick(focus));
+            return focus.map(Action::Pick);
         }
         if let Some(i) = first.to_digit(10).filter(|d| (1..=9).contains(d)).map(|d| d as usize - 1).filter(|&i| i < rows(question)) {
             return Some(Action::Pick(i));
         }
     }
-    let on_custom = has_custom(question) && focus == question.options.len();
+    let on_custom = has_custom(question) && focus == Some(question.options.len());
     (on_custom && !t.chars().any(char::is_control)).then(|| Action::Type(t.to_owned()))
 }
 

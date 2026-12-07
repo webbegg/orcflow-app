@@ -29,21 +29,35 @@
 //! - [`QuestionDock`] ([`dock`]): the face inside a [`DockFrame`](super::DockFrame).
 //! - [`QuestionRow`] ([`row`]): the answered questions in the timeline.
 //!
-//! Keys, with focus on the dock's options: Up/Down (Home/End) move the highlight; 1-9 pick that
-//! row (toggle with "Pick any"); Space picks or toggles the highlighted one; Enter picks it and
-//! goes on (submits on the last question; with "Pick any" it goes on with what is marked);
+//! Keys, with focus on the dock's options: Up/Down (Home/End) move the highlight (with none,
+//! Down goes to the first row and Up to the last); 1-9 pick that row (toggle with "Pick any");
+//! Space picks or toggles the highlighted one; Enter picks it and goes on (submits on the last
+//! question; with "Pick any" it goes on with what is marked);
 //! Left/Right change question (mirrored in a right-to-left locale); the primary modifier
 //! (Cmd, or Ctrl off macOS) with Enter goes on or submits; Escape dismisses. A printable key on
-//! "Type your own answer" starts typing it. In the field, keys type, Enter goes on (Shift+Enter
+//! "Type your own answer" starts typing it.
+//!
+//! **No row is the default.** The dock takes the composer's place, so a key typed for the
+//! composer as it appears reaches the dock, and it must not answer. A question opens with no row
+//! highlighted, unless it already holds an answer (then that row: coming Back to it); the next
+//! question after an answer opens with none too. With none highlighted, Space and Enter choose
+//! nothing, and Enter and the primary modifier with Enter go on only when the question already
+//! has an answer (a pick, or text). Moving to a row (Up, Down, Home, End), a digit or a press
+//! highlights it; the next Enter chooses it.
+//!
+//! The assistant's strings are cut before they are text or a name, and a question builds at most
+//! [`OPTIONS_MAX`] options: see [`dock`]'s caps. In the field, keys type, Enter goes on (Shift+Enter
 //! breaks the line), Escape leaves it for the options and Up at its start goes back to them. An
 //! input method's composition never acts on any of them.
 
 pub mod answers;
+mod cap;
 pub mod dock;
 pub mod keys;
 pub mod row;
 
 pub use answers::{Answers, Outcome};
+pub use cap::OPTIONS_MAX;
 pub use dock::{QuestionDock, footer_order, options_key};
 pub use keys::Action;
 pub use row::QuestionRow;

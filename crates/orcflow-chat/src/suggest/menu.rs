@@ -4,7 +4,9 @@
 //! not closed it; the app filters its own items for that trigger and hands them in. `Menu`
 //! holds the rest: the highlighted row and whether the list was closed by hand. A keystroke
 //! that changes the text opens a closed list again and moves the highlight back to the first
-//! row, as opencode's composer does.
+//! row, as opencode's composer does. Only keys reopen it: a paste, an undo or an input method's
+//! commit changes the text without one, so a list closed by hand stays closed until the next
+//! keystroke.
 //!
 //! ```ignore
 //! fn keys(s: &mut App, ev: &KeyEvent, _: &mut Tx) -> bool {
@@ -102,9 +104,12 @@ impl Menu {
     }
 }
 
-/// Whether `ev` changes the text (typing or deleting).
+/// Whether `ev` changes the text (typing or deleting): a shortcut on a letter (Control,
+/// Command or the logo key held) does not; Shift and Option (which types a character on a Mac)
+/// do.
 fn edits(ev: &KeyEvent) -> bool {
-    matches!(ev.key, Key::Text(_) | Key::Backspace | Key::Delete)
+    let shortcut = ev.mods.ctrl || ev.mods.cmd || ev.mods.logo;
+    !shortcut && matches!(ev.key, Key::Text(_) | Key::Backspace | Key::Delete)
 }
 
 #[cfg(test)]

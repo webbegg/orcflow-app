@@ -2,9 +2,10 @@
 //!
 //! The assistant asks, the user picks an answer, in the composer's place. One live
 //! [`QuestionDock`] of two questions: a single choice whose options carry descriptions, then a
-//! "Pick any" with the "Type your own answer" row. It rests on the first question with its first
-//! option highlighted, and takes the keys of the table (1-9, arrows, Space, Enter, Cmd+Enter,
-//! Escape) as well as presses. Submit, or Dismiss, puts a [`QuestionRow`], the line the
+//! "Pick any" with the "Type your own answer" row. It rests on the first question with no option
+//! highlighted (no answer is the default: an Enter typed for the composer it replaces answers
+//! nothing), and takes the keys of the table (1-9, arrows, Space, Enter, Cmd+Enter, Escape) as
+//! well as presses. Submit, or Dismiss, puts a [`QuestionRow`], the line the
 //! timeline keeps, above the dock ("2 questions answered", opening to each question and its
 //! answer, or "Dismissed"); Reset starts the questions over.
 //!
@@ -172,7 +173,7 @@ mod tests {
     }
 
     #[test]
-    fn gallery_chat_questions_rests_on_the_first_question_with_its_first_option_highlighted() {
+    fn gallery_chat_questions_rests_on_the_first_question_with_no_option_highlighted() {
         let rt = opened();
         for key in
             ["questions-dock", "questions-dock-prompt", "questions-dock-option-0", "questions-dock-next", "questions-dock-dismiss", "questions-reset"]
@@ -181,8 +182,9 @@ mod tests {
         }
         assert_eq!(of(&rt, "questions-dock-prompt").text.as_deref(), Some("Which database should the project use?"));
         assert_eq!(of(&rt, "questions-dock-position").text.as_deref(), Some("1 of 2"));
-        assert_eq!(of(&rt, "questions-dock-option-0-cursor").opacity, 1.0, "the first option is highlighted");
-        assert_eq!(of(&rt, "questions-dock-option-1-cursor").opacity, 0.0);
+        for i in 0..3 {
+            assert_eq!(of(&rt, &format!("questions-dock-option-{i}-cursor")).opacity, 0.0, "option {i} is not the default");
+        }
         assert!(shown(&rt, "questions-dock-option-0-description"), "its options carry descriptions");
         assert!(!shown(&rt, "questions-row") && !shown(&rt, "questions-dock-custom"), "nothing answered, no custom row on the first");
         assert!(rt.state.kernel.slots.try_get(&QUESTIONS).is_none(), "no slot until the first press");
@@ -222,6 +224,19 @@ mod tests {
             Some(Reply::Answered(vec!["MySQL".into(), "foo".into()])),
             "Enter in the field submits on the last question"
         );
+    }
+
+    #[test]
+    fn gallery_chat_questions_a_stray_enter_answers_nothing_until_a_row_is_chosen() {
+        let mut rt = opened();
+        press(&mut rt, Key::Enter);
+        assert!(rt.state.kernel.slots.try_get(&QUESTIONS).is_none_or(|n| n.reply.is_none() && n.answers.at() == 0), "an Enter as the dock appears");
+        assert_eq!(of(&rt, "questions-dock-position").text.as_deref(), Some("1 of 2"), "it did not go on");
+        press(&mut rt, Key::Down);
+        press(&mut rt, Key::Enter);
+        assert_eq!(of(&rt, "questions-dock-position").text.as_deref(), Some("2 of 2"), "the row the user moved to is chosen");
+        press(&mut rt, Key::Enter);
+        assert!(state(&mut rt).reply.is_none(), "and an Enter on the next question answers nothing");
     }
 
     #[test]

@@ -33,11 +33,18 @@
 //!   when the last question is answered (the app reads [`Answers::texts`]) and
 //!   [`on_dismiss`](QuestionDock::on_dismiss) on Escape or Dismiss. Without `on_answers` the
 //!   dock is a picture: the rows and buttons are drawn, and nothing presses.
+//! - **No default answer**: the dock takes the composer's place, so a key typed for the
+//!   composer as it appears reaches the dock, and it must not answer. A question shows with no
+//!   row highlighted (unless it already holds an answer, then that row), and Enter, Space and
+//!   the primary modifier with Enter choose nothing until the user has moved to a row (Up or
+//!   Down), pressed one or typed its digit; Enter goes on from no row only with what the
+//!   question already has. The same holds on the next question, which opens with none.
 //! - **Keys**: the table in the [module doc](super), from [`keys::route`].
 //!   Focus lands on the options when the dock appears (without a ring: the highlight shows
-//!   the place; ask again with `tx.focus_when_shown(`[`options_key`]`(key), false)`). One Tab
-//!   stop holds the options, with the highlighted row as its active descendant, then the
-//!   footer's buttons. Escape and the primary modifier with Enter also work from a footer
+//!   the place, when there is one; ask again with
+//!   `tx.focus_when_shown(`[`options_key`]`(key), false)`). One Tab
+//!   stop holds the options, with the highlighted row (if any) as its active descendant, then
+//!   the footer's buttons. Escape and the primary modifier with Enter also work from a footer
 //!   button, whose own Enter and Space press it. A held Enter acts once. The custom field takes
 //!   its own keys ([`keys::field_key`]); an input method's composition
 //!   acts on nothing.
@@ -46,6 +53,12 @@
 //!   each row a `radio` (`checkbox`) named by its label, described by its description, `checked`
 //!   when picked; the custom row is named "Type your own answer" and holds a text field named by
 //!   its placeholder. The words, the marks and the check inside a row are hidden from the tree.
+//! - **Caps**: the strings are the assistant's and unbounded, so each is cut before it is text
+//!   or a name: the prompt and an option's
+//!   description keep their start within the log's byte cap (a `…` where it was cut); an option's
+//!   label, and the names the dialog, the options group and a row carry (and a row's
+//!   description for a reader), are one line of at most `LINE_MAX` characters; at most
+//!   [`OPTIONS_MAX`](super::OPTIONS_MAX) options are built, the ones past it dropped.
 //! - **Reduce Motion**: the face moves nothing of its own; the frame's arrival is a crossfade
 //!   in place.
 //!
@@ -68,7 +81,7 @@ use rune::{El, KeyEvent, Tx, col, el, icon, row};
 use rune_kit::{TextArea, TextAreaMetrics};
 
 use super::keys::{self, Action};
-use super::{Answers, Outcome, Question};
+use super::{Answers, Outcome, Question, cap};
 use crate::composer::chips::in_reading_order;
 use crate::dock::DockFrame;
 use crate::{flow, rtl};
@@ -150,7 +163,7 @@ impl<S: 'static> Run<S> {
         let outcome = (self.access)(s).apply(&self.questions, action);
         let answers = (self.access)(s);
         let (at, focus) = (answers.at(), answers.focus());
-        if let Some(question) = self.questions.get(at) {
+        if let (Some(question), Some(focus)) = (self.questions.get(at), focus) {
             let row = if keys::has_custom(question) && focus == question.options.len() { "custom".to_owned() } else { format!("option-{focus}") };
             tx.scroll_into_view_in(part(&self.key, "scroll"), part(&self.key, &row));
         }
@@ -310,7 +323,15 @@ pub struct QuestionDock {
 impl QuestionDock {
     /// A dock keyed `key` that asks `questions`, as `answers` has them so far.
     pub fn new(key: impl Into<String>, questions: &[Question], answers: &Answers) -> Self {
-        Self { key: key.into(), questions: questions.into(), answers: answers.clone(), access: None, submit: None, dismiss: None, make: None }
+        Self {
+            key: key.into(),
+            questions: questions.iter().map(cap::question).collect(),
+            answers: answers.clone(),
+            access: None,
+            submit: None,
+            dismiss: None,
+            make: None,
+        }
     }
 
     /// Where the app keeps its [`Answers`]: every press and key changes them there. Without it
@@ -351,7 +372,7 @@ impl QuestionDock {
             access.zip(make).and_then(|(access, make)| make(&Setup { key: key.clone(), questions: Rc::clone(&questions), access, submit, dismiss }));
         let face = Face { t, key: &key, rtl, questions: &questions, answers: &answers, at, question, wire: wire.as_ref() };
 
-        let title = if question.prompt.trim().is_empty() { t!("chat.dock.question.title").to_owned() } else { question.prompt.clone() };
+        let title = if question.prompt.trim().is_empty() { t!("chat.dock.question.title").to_owned() } else { cap::line(&question.prompt) };
         let content = face.content();
         let content = match &wire {
             Some(w) => (w.root)(content),
@@ -391,9 +412,9 @@ impl Face<'_> {
         col().key(self.part("face")).w_full().shrink().min_h(0.0).child(head).child(scroll).child(self.footer())
     }
 
-    /// The row the keys are on.
-    fn highlighted(&self) -> usize {
-        self.answers.focus().min(keys::rows(self.question) - 1)
+    /// The row the keys are on, none until the user has chosen one.
+    fn highlighted(&self) -> Option<usize> {
+        self.answers.focus().map(|row| row.min(keys::rows(self.question) - 1))
     }
 
     fn row_key(&self, row: usize) -> String {
@@ -410,10 +431,12 @@ impl Face<'_> {
             .px(LIST_PAD)
             .py(LIST_PAD)
             .role(role)
-            .label(question.prompt.clone())
-            .active_descendant(self.row_key(self.highlighted()))
+            .label(cap::line(&question.prompt))
             .focusable(true)
             .no_focus_ring();
+        if let Some(row) = self.highlighted() {
+            group = group.active_descendant(self.row_key(row));
+        }
         for (i, choice) in question.options.iter().enumerate() {
             let words =
                 [Some((TextRole::Row, choice.label.clone(), "label")), choice.description.clone().map(|d| (TextRole::Description, d, "description"))];
@@ -468,7 +491,7 @@ impl Face<'_> {
         let accent = t.tone(Tone::Accent);
         let fill = if t.dark() { c.layer_01 } else { c.bg_base };
         let part = |p: &str| self.part(&format!("{name}-{p}"));
-        let lit = self.highlighted() == place;
+        let lit = self.highlighted() == Some(place);
         let edge = if picked { accent.border } else { t.border_muted() };
         let cover = |key: String, color| el().key(key).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(RADIUS.lg).fill(color).a11y_hidden();
         let wash = cover(part("wash"), accent.bg).opacity(if picked { 1.0 } else { 0.0 });
@@ -499,7 +522,7 @@ impl Face<'_> {
             .child(body)
             .child(check);
         if let Some(d) = description {
-            e = e.description(d.to_owned());
+            e = e.description(cap::line(d));
         }
         if picked { t.elevate(e, Elevation::Raised) } else { e }
     }
