@@ -34,8 +34,7 @@ fn view(s: &Demo, _: &mut Cx<Demo>) -> El {
             (true, true) => {
                 let diff = diff_view(s.t, format!("dv{i}"), move |s: &Demo| &s.diffs[i], move |s: &mut Demo| &mut s.diffs[i])
                     .file_header(|_, _, _| el())
-                    .build(s, s.t.k)
-                    .h(DIFF_H);
+                    .build(s, s.t.k);
                 row.diff(diff)
             }
         }
@@ -217,13 +216,83 @@ fn chat_cards_files_an_open_file_draws_the_librarys_diff_view_without_a_second_h
         let mut rt = mount_demo(Demo { real: true, ..demo(t) });
         click(&mut rt, "c-file-0");
         let view = info(&rt, "dv0");
-        assert_eq!(view.rect[3], DIFF_H, "the view fills the height it is given");
+        assert!(view.rect[3] > 0.0 && view.rect[3] <= DIFF_H, "the view fills the box its diff makes: {}", view.rect[3]);
         assert!(!has(&rt, "dv0-file-0"), "the row is the header: the view's own is left out");
         let words = rt.elements().into_iter().filter(|e| e.path.starts_with(&view.path)).filter_map(|e| e.text).collect::<Vec<_>>().join("\n");
         assert!(words.contains("changed"), "the changed line is drawn: {words:?}");
         let (head, body) = (info(&rt, "c-file-0").rect, info(&rt, "c-diff-0"));
-        assert!(body.rect[1] >= head[1] + head[3] && view.rect[1] >= body.rect[1], "the view sits in the body");
+        assert!(
+            body.rect[1] >= head[1] + head[3] && view.rect[1] + KIT_HEADER_H == body.rect[1],
+            "the view sits in the body, its header row above it"
+        );
     }
+}
+
+/// A diff of `lines` lines, every one changed: `2 * lines` rows once the old lines are counted.
+fn changed(lines: usize) -> FileDiff {
+    let old: String = (0..lines).map(|i| format!("let old_{i} = {i};\n")).collect();
+    let new: String = (0..lines).map(|i| format!("let new_{i} = {i};\n")).collect();
+    FileDiff::from_texts("src/big.rs", &old, &new)
+}
+
+/// The vertical extent `[top, bottom]` of the diff lines drawn inside the box keyed `key`.
+fn lines_in(rt: &Runtime<Demo>, key: &str) -> Option<[f32; 2]> {
+    let path = info(rt, key).path;
+    let rows = rt.elements().into_iter().filter(|e| e.role == "listitem" && e.path.starts_with(&path) && !e.exiting);
+    rows.map(|e| [e.rect[1], e.rect[1] + e.rect[3]]).reduce(|a, b| [a[0].min(b[0]), a[1].max(b[1])])
+}
+
+/// A window with file 0 holding a diff of `lines` changed lines, open.
+fn open_diff(t: Theme<'static>, lines: usize) -> Runtime<Demo> {
+    let mut state = Demo { real: true, ..demo(t) };
+    state.diffs[0] = DiffState::new(vec![changed(lines)]);
+    let mut rt = mount_demo(state);
+    click(&mut rt, "c-file-0");
+    settle(&mut rt);
+    rt
+}
+
+#[test]
+fn chat_cards_files_a_short_diffs_box_is_its_own_height() {
+    for t in both() {
+        // Two changed lines are four rows (each old line, then its new one): 80 pt.
+        let rt = open_diff(t, 2);
+        let body = info(&rt, "c-diff-0").rect;
+        assert!(body[3] > 0.0 && body[3] < DIFF_H, "a short diff's box is shorter than {DIFF_H}: {}", body[3]);
+        let [top, bottom] = lines_in(&rt, "c-diff-0").expect("its lines are drawn");
+        assert_eq!((top, bottom), (body[1], body[1] + body[3]), "its lines fill the box: no blank band above or below them");
+        let view = info(&rt, "dv0").rect;
+        assert_eq!((view[1], view[3]), (body[1] - KIT_HEADER_H, body[3] + KIT_HEADER_H), "the view's empty header row stands above the box");
+        assert!(info(&rt, "c-rule-1").rect[1] == body[1] + body[3], "the next row follows the box");
+    }
+}
+
+#[test]
+fn chat_cards_files_a_long_diffs_box_stops_at_diff_h_and_scrolls() {
+    for t in both() {
+        let mut rt = open_diff(t, 200);
+        let body = info(&rt, "c-diff-0").rect;
+        assert_eq!(body[3], DIFF_H, "a 200-line diff's box is {DIFF_H}");
+        assert_eq!(lines_in(&rt, "c-diff-0").map(|l| l[0]), Some(body[1]), "the first line is flush under the row's hairline");
+        assert!(info(&rt, "c-diff-0").clips);
+        // Wheeling scrolls the lines inside the box; the box stays.
+        let first = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("df0.o1")).map(|e| e.rect[1]);
+        rt.wheel(body[0] + 50.0, body[1] + 50.0, -120.0);
+        settle(&mut rt);
+        assert_eq!(info(&rt, "c-diff-0").rect, body, "the box holds");
+        let after = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("df0.o1")).map(|e| e.rect[1]);
+        assert!(after.is_none() || after < first, "the lines moved up inside it: {first:?} -> {after:?}");
+    }
+}
+
+#[test]
+fn chat_cards_files_the_fit_is_the_rows_without_the_views_header_row_up_to_diff_h() {
+    assert_eq!(fit(None), DIFF_H, "until the rows are laid out");
+    assert_eq!(fit(Some(KIT_HEADER_H)), 0.0, "a diff with no lines");
+    assert_eq!(fit(Some(KIT_HEADER_H + 100.0)), 100.0);
+    assert_eq!(fit(Some(KIT_HEADER_H + DIFF_H)), DIFF_H);
+    assert_eq!(fit(Some(KIT_HEADER_H + 4000.0)), DIFF_H, "a long diff stops at DIFF_H");
+    assert_eq!(fit(Some(10.0)), 0.0, "never negative");
 }
 
 #[test]

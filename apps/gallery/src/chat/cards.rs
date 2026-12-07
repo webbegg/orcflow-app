@@ -15,7 +15,7 @@
 
 use std::cell::Cell;
 
-use orcflow_chat::card::{Console, DIFF_H, FileChanges, FileRow, TurnDiff};
+use orcflow_chat::card::{Console, FileChanges, FileRow, TurnDiff};
 use orcflow_kernel::Slot;
 use orcflow_shell::App;
 use orcflow_ui::content::diff::{DiffState, FileDiff, FileStatus, diff_view};
@@ -152,7 +152,7 @@ fn files(s: &App, t: Theme) -> El {
                 move |s: &mut App| &mut s.kernel.slots.get_or_default(&CARDS).diffs[i],
             );
             // The row is the header: the view's own, one for its single file, is left out.
-            row.diff(view.file_header(|_, _, _| el()).build(s, t.k).h(DIFF_H))
+            row.diff(view.file_header(|_, _, _| el()).build(s, t.k))
         })
         .collect();
     FileChanges::new("cards-files", rows).on_toggle(|s: &mut App, i, _| with_state(s, |c| c.open[i] = !c.open[i])).build(t)
@@ -200,6 +200,7 @@ pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El
 #[cfg(test)]
 mod tests {
     use super::*;
+    use orcflow_chat::card::DIFF_H;
     use orcflow_shell::testing::{click, runtime_for, shown};
     use orcflow_shell::views;
     use rune::{ElementInfo, Key, KeyEvent, Mods, Runtime};
@@ -324,7 +325,9 @@ mod tests {
         assert_eq!((of(&rt, "cards-files-file-1").expanded, of(&rt, "cards-files-file-2").expanded), (Some(false), Some(false)));
         assert!(!shown(&rt, "cards-files-diff-1") && !shown(&rt, "cards-files-diff-2"));
         assert!(!shown(&rt, "cards-diff-0-file-0"), "the diff's own header is left out: the row is the header");
-        assert_eq!(of(&rt, "cards-diff-0").rect[3], DIFF_H);
+        let (bx, view) = (of(&rt, "cards-files-diff-0").rect, of(&rt, "cards-diff-0").rect);
+        assert!(bx[3] < DIFF_H, "a short diff's box fits it: {bx:?}");
+        assert!((bx[1] + bx[3] - (view[1] + view[3])).abs() < 0.5, "the view ends where its box does: {view:?} in {bx:?}");
         let words = rt
             .elements()
             .into_iter()

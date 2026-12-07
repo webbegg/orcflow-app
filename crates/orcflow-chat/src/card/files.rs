@@ -12,7 +12,7 @@
 //!     if s.open.contains(&i) {
 //!         let view = diff_view(t, format!("diff-{i}"), move |s: &App| &s.diffs[i], move |s: &mut App| &mut s.diffs[i])
 //!             .file_header(|_, _, _| el());
-//!         row.diff(view.build(s, t.k).h(DIFF_H))
+//!         row.diff(view.build(s, t.k))
 //!     } else { row }
 //! });
 //! FileChanges::new("changes", files.collect())
@@ -28,9 +28,18 @@
 //!   diff stands flush beneath it, on layer 1 under a hairline. The app holds which files are
 //!   open and builds the diff for those only; the diff keeps its own state (a
 //!   [`DiffState`](orcflow_ui::content::diff::DiffState) in the app). `diff_view` draws a header
-//!   per file of its own and fills the height it is given: leave its header out
-//!   (`.file_header(|_, _, _| el())`, the row is the header) and give it [`DIFF_H`] or the height
-//!   the app wants.
+//!   per file of its own: leave its header out (`.file_header(|_, _, _| el())`, the row is the
+//!   header) and give it no height. The card sizes the box: the diff's own height, up to
+//!   [`DIFF_H`], past which the diff scrolls inside it (see **Fit**).
+//! - **Fit**: the view fills what it is given, and its rows (`<view>/scroll/rows`) say how tall
+//!   they stand, so the box reads that from the last layout (the first frame already has it:
+//!   a layout read settles in its commit) and takes `min(rows − the view's header row, DIFF_H)`.
+//!   rune-kit lays a [`KIT_HEADER_H`] pt header row above a file's first line even when its
+//!   header is left out (an empty band, which the card's blank gap above the diff was); the box
+//!   draws the view that much higher and clips it, so the first line stands flush under the
+//!   row's hairline. The same clip hides the view's sticky header while it scrolls. Between
+//!   hunks the view's own separator rows stay (a gap line of its own, not blank space). Until
+//!   the rows are laid out, the box is [`DIFF_H`].
 //! - **Toggle**: with [`on_toggle`](FileChanges::on_toggle) every header is a button with an
 //!   arrow that reads expanded or collapsed, and a press calls back with the file's index; the
 //!   app flips it in its open set. Without it the rows are plain headers: no arrow, no focus
@@ -53,11 +62,27 @@ use std::rc::Rc;
 use orcflow_i18n::t;
 use orcflow_ui::content::diff::{DiffFileHeader, FileStatus};
 use orcflow_ui::foundations::{RADIUS, Theme};
+use rune::memo::layout_size;
 use rune::{El, Tx, col, el};
 
-/// The height a file's open diff is suggested: give `diff_view(..).build(s, t.k)` this, or the
-/// height the app wants, since the view fills what it is given.
+/// The tallest an open file's diff box stands: a longer diff scrolls inside it, a shorter one
+/// makes the box its own height ([`fit`]).
 pub const DIFF_H: f32 = 240.0;
+/// The header row rune-kit's `DiffView` lays above each file's first line, empty or not
+/// (its `HEADER_H`, not public): 44 pt.
+pub const KIT_HEADER_H: f32 = 44.0;
+
+/// The box height for a diff whose rows stand `rows` tall (the view's `rows` element, header row
+/// included), if laid out: the rows without the header row, at most [`DIFF_H`]; [`DIFF_H`] while
+/// they are not laid out yet.
+pub fn fit(rows: Option<f32>) -> f32 {
+    rows.map_or(DIFF_H, |rows| (rows - KIT_HEADER_H).clamp(0.0, DIFF_H))
+}
+
+/// The box height for the built `diff`, read from the view's last layout through its key.
+fn box_height(diff: &El) -> f32 {
+    fit(diff.key_ref().and_then(|key| layout_size(&format!("{key}/scroll/rows"))).map(|[_, h]| h))
+}
 
 /// Gives a header its press for file `index`: what [`FileChanges::on_toggle`] keeps, and
 /// [`TurnDiff`](super::TurnDiff) passes down.
@@ -149,9 +174,12 @@ impl FileChanges {
             }
             card = card.child(head.build(t));
             if let Some(diff) = file.diff {
+                // The box fits the diff; the view stands its empty header row above the box's top.
+                let height = box_height(&diff);
+                let view = col().pin(Some(0.0), Some(-KIT_HEADER_H), Some(0.0), Some(0.0)).child(diff);
                 card = card
                     .child(rule(t, format!("{key}-diff-rule-{i}")))
-                    .child(col().key(format!("{key}-diff-{i}")).w_full().fill(t.k.c.layer_01).child(diff));
+                    .child(col().key(format!("{key}-diff-{i}")).w_full().h(height).fill(t.k.c.layer_01).clip_soft(0.0).child(view));
             }
         }
         card
