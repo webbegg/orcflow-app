@@ -15,7 +15,8 @@
 //! handlers change the one it holds through [`CodeView::on_doc`](crate::view::CodeView::on_doc).
 //!
 //! A *text version* names the text a doc holds: [`CodeDoc::version`] changes whenever its
-//! content does, and the coloured bands are kept for that version only.
+//! content or its language does. The coloured bands are kept with the text (a new text starts
+//! them again) by the language they were coloured as.
 
 pub mod band;
 pub mod keys;
@@ -62,8 +63,13 @@ pub enum Content {
 /// A text with its lines and the colour of the bands asked for so far.
 struct Body {
     lines: Lines,
-    bands: RefCell<HashMap<usize, Rc<Band>>>,
+    /// The bands coloured so far, by the language they were coloured as and their index: clones
+    /// share the text and this cache, and one may be told another language.
+    bands: RefCell<HashMap<BandAt, Rc<Band>>>,
 }
+
+/// Where a coloured band is kept: the language it was coloured as, and its index.
+type BandAt = (Option<&'static str>, usize);
 
 /// The next text version: unique across docs, so a view never takes one doc's rows for another's.
 fn next_version() -> u64 {
@@ -185,7 +191,8 @@ impl CodeDoc {
     }
 
     /// Colours the text as `lang` (a name rune-kit's highlighter knows) rather than by the file's
-    /// name; `None` draws it plain. The colour kept so far goes.
+    /// name; `None` draws it plain. Bands are coloured again in the new language (a clone keeps
+    /// its own).
     pub fn set_language(&mut self, lang: Option<&'static str>) {
         if self.lang != lang {
             self.lang = lang;
@@ -246,11 +253,13 @@ impl CodeDoc {
         }
     }
 
-    /// The syntax colour of band `band`, made when first asked for and kept until the version
-    /// changes ([`band::KEPT_BANDS`] at most).
+    /// The syntax colour of band `band` in the doc's language, made when first asked for and kept
+    /// with the text ([`band::KEPT_BANDS`] at most): a new text starts the cache again, a new
+    /// language looks up bands of its own.
     pub fn band(&self, band: usize) -> Option<Rc<Band>> {
         let body = self.body.as_ref()?;
-        if let Some(kept) = body.bands.borrow().get(&band) {
+        let at = (self.lang, band);
+        if let Some(kept) = body.bands.borrow().get(&at) {
             return Some(kept.clone());
         }
         let made = Rc::new(Band::new(self.lang, &body.lines, band));
@@ -258,7 +267,7 @@ impl CodeDoc {
         if kept.len() >= band::KEPT_BANDS {
             kept.clear();
         }
-        kept.insert(band, made.clone());
+        kept.insert(at, made.clone());
         Some(made)
     }
 

@@ -44,6 +44,9 @@ fn editor_doc_line_at_walks_rows_of_any_height_from_where_the_drag_began() {
     assert_eq!(line_at(7, -1.0, 10, tall), 6);
     assert_eq!(line_at(7, -73.0, 10, tall), 5);
     assert_eq!(line_at(1, 10.0, 0, flat), 1, "no lines: line 1 and no walk");
+    for dy in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        assert_eq!(line_at(4, dy, 10, flat), 4, "a delta that is not a number of points stays: {dy}");
+    }
 }
 
 #[test]

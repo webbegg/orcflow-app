@@ -26,6 +26,14 @@ fn editor_view_matches_are_laid_against_each_line_of_the_text() {
 }
 
 #[test]
+fn editor_view_overlapping_matches_keep_the_first_so_none_is_lost_from_a_line() {
+    let m = Matches::new(vec![2..9, 4..6, 12..14], Some(2));
+    assert_eq!(ranges(&m, (0, 20)), [(2, 9, false), (12, 14, true)], "the one inside the first is dropped; the active one keeps its mark");
+    let m = Matches::new(vec![10..12, 0..30, 40..41], None);
+    assert_eq!(ranges(&m, (35, 45)), [(5, 6, false)], "a long one does not hide the one after it");
+}
+
+#[test]
 fn editor_view_a_match_across_a_lines_end_is_cut_at_it() {
     let m = Matches::new(vec![4..14, 30..31], None);
     assert_eq!(ranges(&m, (0, 6)), [(4, 6, false)]);

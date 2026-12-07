@@ -48,6 +48,19 @@ fn editor_doc_the_language_comes_from_the_name_unless_told() {
 }
 
 #[test]
+fn editor_doc_a_new_language_colours_bands_already_made_again_and_clones_keep_theirs() {
+    let mut d = CodeDoc::with_text("main.rs", RUST);
+    let coloured = |d: &CodeDoc| d.band(0).is_some_and(|b| (1..=d.line_count()).any(|n| !b.line(n).is_empty()));
+    assert!(coloured(&d), "Rust is coloured");
+    let rust = d.clone();
+    d.set_language(None);
+    assert!(!coloured(&d), "plain once told: the band made for Rust is not reused");
+    assert!(coloured(&rust), "a clone that is still Rust keeps its colour");
+    d.set_language(Some("rust"));
+    assert!(coloured(&d), "and back");
+}
+
+#[test]
 fn editor_doc_the_version_changes_with_the_text_and_clones_share_it() {
     let mut d = CodeDoc::with_text("main.rs", RUST);
     let v = d.version();

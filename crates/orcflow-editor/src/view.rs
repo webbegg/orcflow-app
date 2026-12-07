@@ -23,8 +23,9 @@
 //! - **Keys** (the doc's [`key`](crate::doc::CodeDoc::key)): Up and Down move the cursor line,
 //!   Shift extends the selected lines, Page Up and Page Down, Home and End, Escape clears, the
 //!   primary modifier with C copies the selected lines. **One focus stop**: the cursor line's
-//!   row is the list's only Tab stop; the others take the focus from a press or the keys. The
-//!   keyboard's line shows by the hover fill, with no ring.
+//!   row is the list's only Tab stop; the others take the focus from a press or the keys. Scrolled
+//!   away from it, the cursor moves to the first line in sight ([`wire::keep_cursor_in`]), so Tab
+//!   always reaches the view. The keyboard's line shows by the hover fill, with no ring.
 //! - **Accessibility**: the list is named "Contents of main.rs"; each row is a list item named
 //!   "Line 12: let x = 1;" (the line trimmed, and capped in length).
 //! - **Not text**: loading, binary, missing and failed docs are one centred quiet line
@@ -126,7 +127,7 @@ impl CodeView {
     /// there. The doc must be the one this view was given.
     pub fn on_doc<S: 'static>(mut self, doc: impl for<'a> Fn(&'a mut S) -> &'a mut CodeDoc + 'static) -> Self {
         let doc: Rc<dyn for<'a> Fn(&'a mut S) -> &'a mut CodeDoc> = Rc::new(doc);
-        let (on_gutter, on_line) = (doc.clone(), doc);
+        let (on_gutter, on_line, on_seen) = (doc.clone(), doc.clone(), doc);
         let view = self.key.clone();
         self.wired = Some(Wired {
             gutter: Rc::new(move |el: El, n: u32| {
@@ -137,11 +138,12 @@ impl CodeView {
                 let (doc, view) = (on_line.clone(), view.clone());
                 el.on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| wire::line_key(doc(s), &view, n, ev, tx))
             }),
-            mount: Box::new(|list, bands| {
+            mount: Box::new(move |list, bands| {
                 let Bands { count, version, keys, band } = bands;
                 list.growth(GrowthSpec::default())
                     .virtual_rows(count, LINE_H * BAND_LINES as f32, move |_: &S, b| keys[b].clone().into(), move |_: &S, b| band(b))
                     .virtual_rows_version(version)
+                    .on_visible_rows(move |s: &mut S, bands| wire::keep_cursor_in(on_seen(s), bands))
             }),
         });
         self

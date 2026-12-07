@@ -50,6 +50,17 @@ fn editor_doc_lines_name_the_line_a_byte_is_on_and_clamp_past_the_end() {
 }
 
 #[test]
+fn editor_doc_a_line_is_drawn_up_to_draw_max_bytes_cut_at_a_character() {
+    assert_eq!(drawn("short"), ("short", false));
+    let long = "é".repeat(DRAW_MAX); // two bytes each
+    let (cut, was) = drawn(&long);
+    assert!(was && cut.len() <= DRAW_MAX && long.is_char_boundary(cut.len()), "{}", cut.len());
+    assert!(cut.len() > DRAW_MAX - 4, "as much as fits");
+    let lines = Lines::new(&"x".repeat(DRAW_MAX * 100));
+    assert_eq!(lines.columns(), DRAW_MAX, "the widest line is as wide as it is drawn");
+}
+
+#[test]
 fn editor_doc_digits_hold_the_last_number_and_never_fewer_than_three() {
     for (lines, want) in [(0, 3), (1, 3), (9, 3), (99, 3), (999, 3), (1_000, 4), (9_999, 4), (10_000, 5), (100_000, 6)] {
         assert_eq!(digits(lines), want, "{lines} lines");

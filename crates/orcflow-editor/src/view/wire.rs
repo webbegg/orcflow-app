@@ -4,7 +4,9 @@
 use rune::{Drag, KeyEvent, Phase, Tx};
 
 use super::{band_key, row_key};
-use crate::doc::band::band_of;
+use std::ops::Range;
+
+use crate::doc::band::{band_lines, band_of};
 use crate::doc::{CodeDoc, Outcome};
 
 /// The gesture on line `n`'s number: press (Shift extends), drag over the numbers, release, and
@@ -17,6 +19,22 @@ pub fn gutter_drag(doc: &mut CodeDoc, n: u32, d: &Drag, tx: &mut Tx) {
         Phase::Up if d.cancelled() => doc.cancel(),
         Phase::Up => doc.release(),
     }
+}
+
+/// Keeps the cursor line, the view's one Tab stop, on a band on screen (`bands`, the visible
+/// band indices Rune reports): scrolled away from it, the cursor moves to the first line of the
+/// first band in sight, so Tab still reaches the view (a row that is not built takes no focus).
+/// The selected lines stay. Whether the cursor moved (the view then runs again).
+pub fn keep_cursor_in(doc: &mut CodeDoc, bands: Range<usize>) -> bool {
+    if bands.is_empty() || bands.contains(&band_of(doc.cursor() as usize)) {
+        return false;
+    }
+    let first = band_lines(bands.start, doc.line_count()).start;
+    let moved = first as u32 != doc.cursor() && first <= doc.line_count();
+    if moved {
+        doc.set_cursor(first as u32);
+    }
+    moved
 }
 
 /// A key on line `n`'s row, which has the focus: the doc's line keys. A move brings the new

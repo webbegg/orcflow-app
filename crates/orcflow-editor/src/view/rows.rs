@@ -16,7 +16,7 @@ use super::spans::{Matches, line_spans};
 use super::{NUMBER_INSET, row_key};
 use crate::doc::CodeDoc;
 use crate::doc::band::{band_lines, band_of};
-use crate::doc::text::{MIN_DIGITS, expand_tabs, name_code};
+use crate::doc::text::{MIN_DIGITS, drawn, expand_tabs, name_code};
 use crate::look::{CodeLook, LINE_H};
 
 /// What the app's state adds to a row's part: its handlers, which need the app's state type.
@@ -70,10 +70,16 @@ impl Rows {
     /// Line `n`'s code as drawn, tabs expanded, and its spans: syntax colours with the washes of
     /// the `found` matches (line-local byte ranges, the active one flagged) under them.
     pub fn code(&self, n: u32, found: &[(Range<usize>, bool)]) -> (String, Vec<rune::Span>) {
-        let raw = self.doc.line(n).unwrap_or("");
+        // A huge line draws its first `DRAW_MAX` bytes and "…" (`drawn`); the spans past the cut
+        // are clipped by `line_spans` to the length drawn.
+        let (raw, cut) = drawn(self.doc.line(n).unwrap_or(""));
         let band = self.doc.band(band_of(n as usize));
         let colours = band.as_ref().map_or(&[][..], |b| b.line(n as usize));
-        expand_tabs(raw, line_spans(&self.look, raw.len(), colours, found))
+        let (mut shown, spans) = expand_tabs(raw, line_spans(&self.look, raw.len(), colours, found));
+        if cut {
+            shown.push('…');
+        }
+        (shown, spans)
     }
 
     fn line_el(&self, n: u32, selected: bool, cursor: bool, found: &[(Range<usize>, bool)]) -> El {

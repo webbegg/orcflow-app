@@ -10,7 +10,7 @@ use std::ops::Range;
 
 use rune_kit::syntax::{Highlight, highlight};
 
-use super::text::Lines;
+use super::text::{Lines, drawn};
 
 /// Lines in a band.
 pub const BAND_LINES: usize = 128;
@@ -53,8 +53,11 @@ impl Band {
         // The lines before the band, as many as fit the context's bytes.
         let mut from = first;
         let mut context = 0;
+        // Each line as a row draws it ([`drawn`]): colour past that is never seen, and a huge line
+        // would cost its whole length per band.
+        let line = |n: usize| drawn(lines.line(n).unwrap_or("")).0;
         while from > 1 {
-            let len = lines.line(from - 1).map_or(0, str::len) + 1;
+            let len = line(from - 1).len() + 1;
             if context + len > CONTEXT_BYTES {
                 break;
             }
@@ -63,13 +66,13 @@ impl Band {
         }
         let mut code = String::with_capacity(context);
         for n in from..first {
-            code.push_str(lines.line(n).unwrap_or(""));
+            code.push_str(line(n));
             code.push('\n');
         }
         let mut starts = Vec::with_capacity(range.len() + 1);
         for n in range.clone() {
             starts.push(code.len());
-            code.push_str(lines.line(n).unwrap_or(""));
+            code.push_str(line(n));
             code.push('\n');
         }
         starts.push(code.len());

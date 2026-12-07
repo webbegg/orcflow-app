@@ -22,8 +22,9 @@
 //! binary (the size the app gives), when it is not found and when reading it failed (what and why
 //! as one line).
 //!
-//! The doc sits in a kernel slot (`CODE_VIEW`) that the first press, key or switch fills: until
-//! then the page draws the doc it would start with, so it needs no feature in `lib.rs`. Nothing
+//! The doc sits in a kernel slot (`CODE_VIEW`) that the view fills as it mounts (it reports the
+//! lines in sight to the doc) or the first press, key or switch does: until then the page draws
+//! the doc it would start with, so it needs no feature in `lib.rs`. Nothing
 //! ticks by itself, so a still of the page, its golden, is at rest.
 //!
 //! Keys: the live view `code-view` in `code-view-host` (its parts `code-view-scroll`,
@@ -81,8 +82,7 @@ pub struct CodeViewPage {
 impl CodeViewPage {
     /// Finds what is typed in the doc's text.
     fn search(&mut self) {
-        let text = self.doc.text().to_owned();
-        self.find.set_query(&self.query.text, &text);
+        self.find.set_query(&self.query.text, self.doc.text());
     }
 
     /// Scrolls the view to the active match's line, which becomes the cursor's.

@@ -16,6 +16,23 @@ pub const TAB: usize = 4;
 pub const MIN_DIGITS: u32 = 3;
 /// The most characters of a line a row's name carries; a longer line is cut and ends in "…".
 pub const NAME_MAX: usize = 120;
+/// The most bytes of a line a row draws, colours and is measured by: a longer line (a minified
+/// file's one line) is cut at a character and drawn ending in "…", so no row shapes, lays out or
+/// highlights megabytes. The doc keeps, copies and finds in the whole line.
+pub const DRAW_MAX: usize = 8 * 1024;
+
+/// What of `line` a row draws: all of it, or its first [`DRAW_MAX`] bytes cut at a character;
+/// and whether it was cut.
+pub fn drawn(line: &str) -> (&str, bool) {
+    if line.len() <= DRAW_MAX {
+        return (line, false);
+    }
+    let mut end = DRAW_MAX;
+    while !line.is_char_boundary(end) {
+        end -= 1;
+    }
+    (&line[..end], true)
+}
 
 /// A text split into lines, 1-based.
 ///
@@ -36,7 +53,7 @@ impl Lines {
         let mut start = 0;
         let mut push = |start: usize, end: usize| {
             let end = if text[start..end].ends_with('\r') { end - 1 } else { end };
-            columns = columns.max(visual_columns(&text[start..end]));
+            columns = columns.max(visual_columns(drawn(&text[start..end]).0));
             spans.push((start, end));
         };
         for (i, _) in text.match_indices('\n') {
@@ -62,7 +79,7 @@ impl Lines {
         &self.text
     }
 
-    /// The widest line, in columns, with tabs expanded.
+    /// The widest line as drawn ([`drawn`]), in columns, with tabs expanded.
     pub fn columns(&self) -> usize {
         self.columns
     }

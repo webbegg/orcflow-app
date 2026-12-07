@@ -79,7 +79,6 @@ fn gallery_editor_code_view_starts_with_the_imports_selected_and_the_states_smal
     let to = from + SELECTED_LINES - 1;
     assert_eq!(selection(&rt), Some((from, to)));
     assert_eq!(said(&rt), format!("Lines {from} to {to} selected ({SELECTED_LINES})"));
-    assert!(rt.state.kernel.slots.try_get(&CODE_VIEW).is_none(), "no slot until the first press");
 }
 
 #[test]

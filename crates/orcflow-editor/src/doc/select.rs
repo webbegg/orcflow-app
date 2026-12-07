@@ -60,9 +60,13 @@ impl From<LineRange> for Picked<u32> {
 }
 
 /// The line under a pointer `dy` points below the top of line `from`'s row (negative: above it),
-/// among `last` lines whose rows stand `height(n)` tall. Clamped to the file.
+/// among `last` lines whose rows stand `height(n)` tall. Clamped to the file; a `dy` that is
+/// not a finite number of points stays on line `from`.
 pub fn line_at(from: u32, mut dy: f32, last: u32, height: impl Fn(u32) -> f32) -> u32 {
     let mut at = from.clamp(1, last.max(1));
+    if !dy.is_finite() {
+        return at;
+    }
     while dy < 0.0 && at > 1 {
         at -= 1;
         dy += height(at);

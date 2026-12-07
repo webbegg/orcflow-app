@@ -20,14 +20,23 @@ pub struct Matches {
 }
 
 impl Matches {
-    /// `ranges` (empty ones dropped; put in order if they are not), `active` the index among
-    /// the ranges as given.
+    /// `ranges` (empty ones dropped; put in order if they are not; one that overlaps a match
+    /// before it dropped, so each line finds its matches by a binary search), `active` the index
+    /// among the ranges as given. [`Find`](crate::find::Find) gives them so already.
     pub fn new(ranges: Vec<Range<usize>>, active: Option<usize>) -> Matches {
         let mut items: Vec<(Range<usize>, bool)> =
             ranges.into_iter().enumerate().filter(|(_, r)| r.start < r.end).map(|(i, r)| (r, Some(i) == active)).collect();
         if !items.windows(2).all(|w| w[0].0.start <= w[1].0.start) {
             items.sort_by_key(|(r, _)| r.start);
         }
+        let mut end = 0;
+        items.retain(|(r, _)| {
+            let keep = r.start >= end;
+            if keep {
+                end = r.end;
+            }
+            keep
+        });
         Matches { items }
     }
 

@@ -146,6 +146,20 @@ fn editor_view_numbers_sit_right_aligned_in_the_gutter_and_the_selected_ones_lig
 }
 
 #[test]
+fn editor_view_a_huge_line_is_drawn_cut_with_an_ellipsis_and_coloured_only_as_drawn() {
+    use crate::doc::text::DRAW_MAX;
+    let huge = format!("let s = \"{}\";\nfn after() {{}}", "a".repeat(DRAW_MAX * 64));
+    let rt = mount_doc(both()[0], CodeDoc::with_text("big.rs", &huge));
+    let drawn = info(&rt, "v-code-1").text.unwrap_or_default();
+    assert!(drawn.len() <= DRAW_MAX + '…'.len_utf8() && drawn.ends_with('…'), "{} bytes", drawn.len());
+    assert_eq!(info(&rt, "v-code-2").text.as_deref(), Some("fn after() {}"), "the next line is whole");
+    let doc = CodeDoc::with_text("big.rs", &huge);
+    let band = doc.band(0).expect("a band");
+    assert!(band.line(1).iter().all(|(r, _)| r.end <= DRAW_MAX), "colour stops where drawing does");
+    assert!(!band.line(2).is_empty(), "the line after a huge one is still coloured");
+}
+
+#[test]
 fn editor_view_code_is_drawn_with_tabs_expanded_in_the_code_face() {
     for t in both() {
         let rt = mount(t);
@@ -256,6 +270,36 @@ fn editor_view_a_click_on_code_selects_no_line_and_the_text_stays_selectable() {
     click(&mut rt, "v-code-4");
     assert_eq!(rt.state.doc.selection(), None);
     assert_eq!(info(&rt, "v-line-4").fill, CodeLook::new(both()[0]).ground);
+}
+
+#[test]
+fn editor_view_keep_cursor_in_moves_it_only_off_screen_to_the_first_line_in_sight() {
+    use crate::view::wire::keep_cursor_in;
+    let mut doc = numbered(1_000);
+    doc.set_selection(Some(LineRange::line(3)));
+    assert!(!keep_cursor_in(&mut doc, 0..2), "line 1 is in band 0, in sight");
+    assert!(!keep_cursor_in(&mut doc, 3..3), "nothing in sight: left alone");
+    assert!(keep_cursor_in(&mut doc, 3..5));
+    assert_eq!(doc.cursor(), 3 * BAND_LINES as u32 + 1, "the first line of the first band in sight");
+    assert_eq!(doc.selection(), Some(LineRange::line(3)), "the selection stays");
+    assert!(!keep_cursor_in(&mut doc, 2..5), "now in sight");
+}
+
+#[test]
+fn editor_view_scrolled_away_from_its_cursor_row_the_view_is_still_reached_by_tab() {
+    let mut rt = mount_doc(both()[0], numbered(5_000));
+    assert_eq!(rt.state.doc.cursor(), 1);
+    for _ in 0..40 {
+        rt.wheel_xy(WIN.0 / 2.0, WIN.1 / 4.0, 0.0, -2_000.0);
+        rt.frame(0.0);
+    }
+    settle(&mut rt);
+    assert!(!has(&rt, "v-line-1"), "the cursor's row is scrolled away and not built");
+    press(&mut rt, Key::Tab);
+    let row = focused_row(&rt);
+    assert!(row.is_some(), "Tab reaches a line of the view, not past it");
+    let n: u32 = row.as_deref().and_then(|k| k.strip_prefix("v-line-")).and_then(|n| n.parse().ok()).unwrap_or(0);
+    assert_eq!(rt.state.doc.cursor(), n, "the line Tab reached is the cursor's");
 }
 
 #[test]
