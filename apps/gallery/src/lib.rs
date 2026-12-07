@@ -36,6 +36,7 @@ pub static DEF: AppDef = AppDef {
         &content::diffs::Diffs,
         &content::media::Media,
         &chat::streaming::Streaming,
+        &chat::conversation::Conversation,
         &blocks::onboarding::Onboarding,
         &blocks::dashboard::Dashboard,
         &blocks::settings_page::SettingsPageDemo,
