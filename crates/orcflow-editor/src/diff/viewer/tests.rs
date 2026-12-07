@@ -1,0 +1,376 @@
+use orcflow_ui::elements::testing::{a11y, both, info};
+use rune::{Cx, Env, Key, KeyEvent, Mods, Runtime, col};
+use rune_kit::diff::{FileDiff, Side};
+
+use super::*;
+
+/// What the window holds: the theme, the diff, and what the viewer's callbacks and the window's
+/// own key handler were told.
+struct Demo {
+    t: Theme<'static>,
+    diff: DiffState,
+    commented: Vec<LineRange>,
+    selected: Vec<Option<LineRange>>,
+    seen: Vec<usize>,
+    /// The keys the window's handler heard: the ones the viewer passed on.
+    bubbled: Vec<Key>,
+    /// The one file whose lines may be commented on, when set.
+    only_file: Option<usize>,
+}
+
+const WIN: (f32, f32) = (640.0, 420.0);
+const FRAME: f64 = 1.0 / 60.0;
+/// Frames rune-kit's rows take to rest after a selection or a jump under Reduce Motion.
+const DIFF_REST: usize = 12;
+/// How far from the view's top a file's header lands when a jump puts it first: the sticky
+/// header band is 44 pt (D24).
+const TOP_BAND: f32 = 44.0;
+/// The most frames a window may take to come to rest.
+const REST: usize = 600;
+/// Lines of the long file.
+const LONG: u32 = 120;
+
+/// 120 lines, `line 1` to `line 120`.
+fn numbered() -> String {
+    (1..=LONG).map(|i| format!("line {i}\n")).collect()
+}
+
+/// Lines of the added file.
+const ADDED: u32 = 60;
+
+/// Two files: a long one changed at lines 10 and 100 (so unchanged lines fold between and after
+/// the hunks), then a new one of `ADDED` lines (long enough to scroll its header to the top).
+fn files() -> Vec<FileDiff> {
+    let old = numbered();
+    let new = old.replace("line 10\n", "line ten\n").replace("line 100\n", "line hundred\n");
+    vec![
+        FileDiff::from_texts("src/long.txt", &old, &new),
+        FileDiff::between(None, Some("src/new.rs".into()), "", &(1..=ADDED).map(|i| format!("fn f{i}() {{}}\n")).collect::<String>()),
+    ]
+}
+
+fn view(s: &Demo, _: &mut Cx<Demo>) -> El {
+    let only = s.only_file;
+    let viewer = DiffViewer::new("diff", |s: &Demo| &s.diff, |s: &mut Demo| &mut s.diff)
+        .on_select(|s: &mut Demo, sel, _| s.selected.push(sel))
+        .on_comment(|s: &mut Demo, lines, _| s.commented.push(lines))
+        .comment_filter(move |file, _| only.is_none_or(|o| o == file))
+        .annotation(|_: &Demo, a: &Annotation| rune::text(format!("note {}", a.id)).key(format!("note-{}", a.id)))
+        .on_visible_file(|s: &mut Demo, f| s.seen.push(f));
+    // Something to Tab to once the viewer is left, under a window that listens for keys.
+    let after = rune::el().key("after").size(10.0, 10.0).focusable(true);
+    col()
+        .key("window")
+        .w_full()
+        .h_full()
+        .on_key(|s: &mut Demo, ev: &KeyEvent, _| {
+            s.bubbled.push(ev.key.clone());
+            false
+        })
+        .child(viewer.build(s, s.t))
+        .child(after)
+}
+
+fn demo(t: Theme<'static>) -> Runtime<Demo> {
+    demo_of(t, files(), None)
+}
+
+fn demo_of(t: Theme<'static>, files: Vec<FileDiff>, only_file: Option<usize>) -> Runtime<Demo> {
+    let state =
+        Demo { t, diff: DiffState::new(files), commented: Vec::new(), selected: Vec::new(), seen: Vec::new(), bubbled: Vec::new(), only_file };
+    let mut rt = Runtime::new(state, view, WIN, Env::new(t.dark(), 2.0));
+    settle(&mut rt);
+    rt
+}
+
+fn settle(rt: &mut Runtime<Demo>) -> usize {
+    (0..REST).position(|_| !rt.frame(FRAME)).expect("it comes to rest")
+}
+
+fn press_with(rt: &mut Runtime<Demo>, key: Key, mods: Mods) {
+    rt.key(KeyEvent { key, mods });
+    settle(rt);
+}
+
+fn press(rt: &mut Runtime<Demo>, key: Key) {
+    press_with(rt, key, Mods::default());
+}
+
+fn typed(rt: &mut Runtime<Demo>, text: &str) {
+    press(rt, Key::Text(text.into()));
+}
+
+fn primary() -> Mods {
+    Mods { cmd: true, ..Mods::default() }
+}
+
+fn focused(rt: &Runtime<Demo>) -> Option<String> {
+    rt.elements().into_iter().filter(|e| e.focused).find_map(|e| e.key)
+}
+
+/// The first changed line (line 10, `line ten`): one a hunk shows, so it can be selected.
+fn first_line() -> LineRange {
+    LineRange::line(0, LineRef::new(Side::New, 10))
+}
+
+#[test]
+fn editor_diff_viewer_every_label_is_the_apps_text_with_counts_in_their_form() {
+    let line = |kind, number, text| DiffLabel::Line { kind, number, text };
+    let table: Vec<(DiffLabel<'_>, &str)> = vec![
+        (DiffLabel::List, "Diff"),
+        (line(LineKind::Added, 12, "let x = 1;"), "Added line 12: let x = 1;"),
+        (line(LineKind::Removed, 7, ""), "Removed line 7: "),
+        (line(LineKind::Context, 3, "}"), "Unchanged line 3: }"),
+        (DiffLabel::CommentLine, "Comment on this line"),
+        (DiffLabel::NoNewlineAtEndOfFile, "No newline at end of file"),
+        (DiffLabel::UnchangedLines(1), "1 unchanged line"),
+        (DiffLabel::UnchangedLines(2), "2 unchanged lines"),
+        (DiffLabel::UnchangedLines(0), "0 unchanged lines"),
+        (DiffLabel::UnmodifiedLines(1), "1 unmodified line"),
+        (DiffLabel::UnmodifiedLines(47), "47 unmodified lines"),
+        (DiffLabel::UnchangedLinesBefore { count: 1, header: "@@ -1 +1 @@" }, "1 unchanged line, then @@ -1 +1 @@"),
+        (DiffLabel::UnchangedLinesBefore { count: 9, header: "@@ -9 +9 @@" }, "9 unchanged lines, then @@ -9 +9 @@"),
+        (DiffLabel::ShowHiddenLines(1), "Show 1 hidden line"),
+        (DiffLabel::ShowHiddenLines(8), "Show 8 hidden lines"),
+        (DiffLabel::ShowMoreLinesAbove(1), "Show 1 more line above"),
+        (DiffLabel::ShowMoreLinesAbove(20), "Show 20 more lines above"),
+        (DiffLabel::ShowMoreLinesBelow(1), "Show 1 more line below"),
+        (DiffLabel::ShowMoreLinesBelow(20), "Show 20 more lines below"),
+        (DiffLabel::ShowAllLines(1), "Show all 1 line"),
+        (DiffLabel::ShowAllLines(300), "Show all 300 lines"),
+        (DiffLabel::ExpandFile, "Expand file"),
+        (DiffLabel::CollapseFile, "Collapse file"),
+        (DiffLabel::FileStatus(FileStatus::Added), "Added"),
+        (DiffLabel::FileStatus(FileStatus::Deleted), "Deleted"),
+        (DiffLabel::FileStatus(FileStatus::Renamed), "Renamed"),
+        (DiffLabel::FileStatus(FileStatus::Copied), "Copied"),
+        (DiffLabel::FileStatus(FileStatus::Modified), "Modified"),
+        (DiffLabel::FileSummary { path: "a.rs", renamed_from: None, additions: 3, deletions: 1 }, "a.rs, 3 added, 1 removed"),
+        (
+            DiffLabel::FileSummary { path: "b.rs", renamed_from: Some("a.rs"), additions: 0, deletions: 0 },
+            "b.rs, renamed from a.rs, 0 added, 0 removed",
+        ),
+        (DiffLabel::BinaryFile, "Binary file not shown"),
+        (DiffLabel::MovedWithoutChanges, "File moved without changes"),
+        (DiffLabel::ModeChanged, "File mode changed"),
+        (DiffLabel::EmptyFile, "Empty file"),
+        (DiffLabel::NoChanges, "No changes"),
+    ];
+    for (what, want) in table {
+        assert_eq!(label(what).as_deref(), Some(want), "{what:?}");
+    }
+}
+
+#[test]
+fn editor_diff_viewer_a_label_text_that_holds_a_placeholder_is_kept_whole() {
+    let kind = LineKind::Added;
+    let said = label(DiffLabel::Line { kind, number: 1, text: "{{n}} and {{text}}" });
+    assert_eq!(said.as_deref(), Some("Added line 1: {{n}} and {{text}}"));
+}
+
+#[test]
+fn editor_diff_viewer_the_stop_is_one_group_named_changes_and_tab_reaches_it() {
+    for t in both() {
+        let mut rt = demo(t);
+        let stop = info(&rt, "diff");
+        assert_eq!((stop.role, stop.focusable, stop.label.as_deref()), ("group", true, Some("Changes")));
+        let n = a11y(&rt, "diff").unwrap_or_default();
+        assert_eq!((n["role"].as_str(), n["name"].as_str()), (Some("group"), Some("Changes")), "{n}");
+        let rows = info(&rt, "diff-rows");
+        assert!(!rows.focusable, "the view inside is not a second stop");
+        assert!(rows.rect[2] > 0.0 && rows.rect[3] > 0.0 && stop.rect[2] == rows.rect[2], "the view fills the stop");
+        press(&mut rt, Key::Tab);
+        assert_eq!(focused(&rt).as_deref(), Some("diff"), "the first Tab lands on the group");
+        assert!(info(&rt, "diff").focus_visible, "and shows the ring");
+    }
+}
+
+#[test]
+fn editor_diff_viewer_the_file_headers_are_ours_and_keyed_by_file() {
+    for t in both() {
+        let rt = demo(t);
+        let head = a11y(&rt, "diff-file-0").unwrap_or_default();
+        assert_eq!(head["role"].as_str(), Some("button"), "{head}");
+        assert_eq!(head["name"].as_str(), Some("Modified src/long.txt, 2 lines added, 2 removed"), "{head}");
+        assert_eq!(info(&rt, "diff-file-0-letter").text.as_deref(), Some("M"));
+        assert_eq!(info(&rt, "diff-file-0").rect[3], orcflow_ui::content::diff::HEIGHT);
+    }
+}
+
+#[test]
+fn editor_diff_viewer_the_primary_modifier_with_c_copies_the_selected_lines() {
+    let mut rt = demo(both()[0]);
+    let board = rune::clipboard::memory();
+    rt.use_clipboard(&board);
+    rt.state.diff.set_selection(Some(first_line()));
+    press(&mut rt, Key::Tab);
+    press_with(&mut rt, Key::Command('c'), primary());
+    assert_eq!(board.text().unwrap_or_default().as_str(), "line ten");
+    assert!(rt.state.bubbled.is_empty(), "the viewer took it");
+}
+
+#[test]
+fn editor_diff_viewer_a_key_it_does_not_take_bubbles_to_the_window() {
+    let mut rt = demo(both()[0]);
+    press(&mut rt, Key::Tab);
+    typed(&mut rt, "x");
+    press(&mut rt, Key::Command('c'));
+    assert_eq!(rt.state.bubbled, [Key::Text("x".into()), Key::Command('c')], "x is not the diff's, and Cmd-C has no selection to copy");
+}
+
+/// Upstream (rune-kit `DiffState::key`): it declines every key but Cmd-C while any element has
+/// the focus (`tx.focused().is_some()`), because it is written for a window's `on_key` with
+/// nothing focused. A focus stop is an element with the focus, so `j`, `k`, `]`, `[` and Escape
+/// reach the window unhandled. This pins that; when rune-kit lets a focused container use them
+/// this test fails, and the keys are tested as they move.
+#[test]
+fn editor_diff_viewer_with_the_stop_focused_hunk_file_and_escape_keys_drive_the_diff() {
+    let mut rt = demo(both()[0]);
+    rt.state.diff.set_selection(Some(first_line()));
+    press(&mut rt, Key::Tab);
+    press(&mut rt, Key::Escape);
+    assert_eq!(rt.state.diff.selection(), None, "Escape clears the selection");
+    typed(&mut rt, "]");
+    for _ in 0..DIFF_REST {
+        rt.frame(0.0);
+    }
+    assert_eq!(rt.state.diff.visible_file(), 1, "] goes to the next file");
+    typed(&mut rt, "[");
+    for _ in 0..DIFF_REST {
+        rt.frame(0.0);
+    }
+    assert_eq!(rt.state.diff.visible_file(), 0, "[ back");
+    typed(&mut rt, "k");
+    assert_eq!(rt.state.bubbled, [Key::Text("k".into())], "at the top k has nowhere to go: it is the app's");
+    rt.state.bubbled.clear();
+    typed(&mut rt, "j");
+    assert!(rt.state.bubbled.is_empty(), "j goes to the next hunk: {:?}", rt.state.bubbled);
+    press(&mut rt, Key::Escape);
+    assert_eq!(rt.state.bubbled, [Key::Escape], "with nothing selected, Escape is the app's");
+}
+
+/// The elements keyed `key`, in tree order.
+fn all(rt: &Runtime<Demo>, key: &str) -> Vec<rune::ElementInfo> {
+    rt.elements().into_iter().filter(|e| e.key.as_deref() == Some(key) && !e.exiting).collect()
+}
+
+fn centre(e: &rune::ElementInfo) -> (f32, f32) {
+    (e.rect[0] + e.rect[2] / 2.0, e.rect[1] + e.rect[3] / 2.0)
+}
+
+#[test]
+fn editor_diff_viewer_folded_lines_draw_as_line_info_rows_in_the_apps_words() {
+    for t in both() {
+        let rt = demo(t);
+        let counts: Vec<_> = all(&rt, "count").into_iter().filter_map(|e| e.text).collect();
+        assert_eq!(counts[..3], ["6 unmodified lines", "83 unmodified lines", "17 unmodified lines"], "{counts:?}");
+        assert!(rt.elements().iter().all(|e| !e.text.as_deref().is_some_and(|s| s.contains("unchanged lines"))), "not the Summary look");
+        let (words, up) = (&all(&rt, "words")[0], &all(&rt, "Up")[0]);
+        assert_eq!((words.role, words.label.as_deref()), ("button", Some("6 unmodified lines")));
+        assert_eq!(up.label.as_deref(), Some("Show 6 more lines above"));
+        // A range between two hunks opens from either end: two half-height buttons.
+        let (down, up) = (&all(&rt, "Down")[0], &all(&rt, "Up")[1]);
+        assert_eq!((down.label.as_deref(), up.label.as_deref()), (Some("Show 20 more lines below"), Some("Show 20 more lines above")));
+        assert!(down.rect[3] < all(&rt, "words")[1].rect[3], "half the row each");
+    }
+}
+
+#[test]
+fn editor_diff_viewer_one_folded_line_is_said_in_the_singular() {
+    let old = "a\nb\nc\nd\ne\n";
+    let files = vec![FileDiff::from_texts("a.txt", old, "a\nb\nc\nd\nE\n")];
+    let rt = demo_of(both()[0], files, None);
+    let count = all(&rt, "count");
+    assert_eq!(count.first().and_then(|e| e.text.as_deref()), Some("1 unmodified line"));
+    assert_eq!(all(&rt, "Up")[0].label.as_deref(), Some("Show 1 more line above"));
+}
+
+#[test]
+fn editor_diff_viewer_the_lines_are_named_in_the_apps_words() {
+    let rt = demo(both()[0]);
+    let names: Vec<_> = rt.elements().into_iter().filter(|e| e.role == "listitem").filter_map(|e| e.label).collect();
+    assert_eq!(names[0], "Unchanged line 7: line 7");
+    assert!(names.contains(&"Removed line 10: line 10".to_owned()) && names.contains(&"Added line 10: line ten".to_owned()), "{names:?}");
+    assert!(rt.elements().iter().any(|e| e.role == "list" && e.label.as_deref() == Some("Diff")), "the list is named");
+}
+
+#[test]
+fn editor_diff_viewer_a_press_on_the_plus_comments_once_on_the_hovered_line() {
+    for t in both() {
+        let mut rt = demo(t);
+        let plus = &all(&rt, "plus")[0];
+        assert_eq!((plus.role, plus.label.as_deref(), plus.opacity), ("button", Some("Comment on this line"), 0.0), "hidden until hovered");
+        let (x, y) = centre(plus);
+        rt.pointer_move(x - plus.rect[2], y);
+        settle(&mut rt);
+        assert!(all(&rt, "plus")[0].opacity > 0.0, "the hover shows it");
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        settle(&mut rt);
+        assert_eq!(rt.state.commented, [LineRange::line(0, LineRef::new(Side::New, 7))], "once, for the line");
+    }
+}
+
+#[test]
+fn editor_diff_viewer_the_comment_filter_hides_the_plus_where_it_says_no() {
+    let rt = demo_of(both()[0], files(), Some(1));
+    let file_one = info(&rt, "diff-file-1").rect[1];
+    let pluses = all(&rt, "plus");
+    assert!(!pluses.is_empty(), "the second file's lines have one");
+    assert!(pluses.iter().all(|p| p.rect[1] > file_one), "the first file's have none");
+}
+
+#[test]
+fn editor_diff_viewer_a_press_on_a_line_number_selects_it_and_says_so() {
+    for t in both() {
+        let mut rt = demo(t);
+        let number = all(&rt, "nn")[0].clone();
+        let (x, y) = centre(&number);
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        settle(&mut rt);
+        let line = LineRange::line(0, LineRef::new(Side::New, 7));
+        assert_eq!(rt.state.diff.selection(), Some(line));
+        assert_eq!(rt.state.selected.last(), Some(&Some(line)), "{:?}", rt.state.selected);
+    }
+}
+
+#[test]
+fn editor_diff_viewer_an_annotation_is_built_under_its_line() {
+    let mut rt = demo(both()[0]);
+    let at = LineRef::new(Side::New, 10);
+    rt.update(|s, _| s.diff.set_annotations(vec![Annotation::new(0, at, "a")]));
+    settle(&mut rt);
+    assert_eq!(info(&rt, "note-a").text.as_deref(), Some("note a"));
+}
+
+#[test]
+fn editor_diff_viewer_the_visible_file_is_reported_as_the_list_scrolls() {
+    let mut rt = demo(both()[0]);
+    assert_eq!(rt.state.seen, [0], "the first file at the start");
+    rt.update(|s, tx| s.diff.scroll_to_file(1, tx));
+    settle(&mut rt);
+    assert_eq!(rt.state.seen.last(), Some(&1), "{:?}", rt.state.seen);
+}
+
+#[test]
+fn editor_diff_viewer_comes_to_rest_under_reduce_motion_with_a_selection_and_a_jump() {
+    for t in both() {
+        let jump = |reduced: bool| {
+            let mut rt = demo(t);
+            rt.set_system_reduced_motion(reduced);
+            rt.state.diff.set_selection(Some(first_line()));
+            rt.update(|s, tx| s.diff.scroll_to_file(1, tx));
+            let frames = settle(&mut rt);
+            let top = info(&rt, "diff-file-1").rect[1] - info(&rt, "diff").rect[1];
+            (frames, top, rt.state.diff.selection())
+        };
+        let (calm, top, selection) = jump(true);
+        assert_eq!(selection, Some(first_line()), "the selection stays");
+        assert!(top < TOP_BAND, "the jump lands at the top: {top}");
+        // rune-kit's rows ease for about ten frames after a change whatever the setting (its
+        // `diff_view` alone does, without this viewer): bounded, and the jump itself is instant.
+        assert!(calm <= DIFF_REST, "at rest within {DIFF_REST} frames: {calm}");
+        assert!(calm < jump(false).0, "the scroll glides when motion is on, and does not when it is off");
+    }
+}
