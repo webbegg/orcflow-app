@@ -4,7 +4,8 @@
 //! [`RollingNumber`] (the page formats it, as an app does): buttons add to it and its digits roll,
 //! once from the left and once trailing, against the right edge, as a counter that grows. The
 //! timers are [`LiveTimer`]s over `LiveText`s the page's state holds: a button sets one, and the
-//! face repaints without rebuilding anything. Nothing ticks by itself, so a still of the page
+//! face repaints without rebuilding anything (the third counts down: the hour less the elapsed
+//! time, its own `LiveText` set by the same buttons). Nothing ticks by itself, so a still of the page
 //! (its golden) shows the values at rest.
 //!
 //! The state sits in a kernel slot (`NUMBERS`) that the first press fills: until then the page
@@ -31,6 +32,13 @@ const START_ELAPSED: u64 = 12 * 60 + 34;
 const START_LONG: u64 = 3600 + 2 * 60 + 3;
 const ADD_SECOND: u64 = 1;
 const ADD_MINUTE: u64 = 60;
+/// What the countdown counts down from, in seconds: an hour, the room its face is built for.
+const COUNTDOWN_FROM: u64 = 3600;
+
+/// The countdown's text for `elapsed` seconds: the hour less them, never below zero.
+fn time_left(elapsed: u64) -> String {
+    clock_text(COUNTDOWN_FROM.saturating_sub(elapsed))
+}
 
 /// How many digits go between grouping separators.
 const GROUP: usize = 3;
@@ -38,11 +46,13 @@ const GROUP: usize = 3;
 /// The width of the box the trailing count sits against the right of.
 const TRAILING_W: f32 = 160.0;
 
-/// The page's state: the count, and the two clocks with the `LiveText`s that draw them.
+/// The page's state: the count, the two clocks with the `LiveText`s that draw them, and the
+/// time left (the countdown's own `LiveText`, set by the same buttons as the elapsed time).
 pub struct NumbersState {
     count: u32,
     elapsed: u64,
     elapsed_text: LiveText,
+    left_text: LiveText,
     long: u64,
     long_text: LiveText,
 }
@@ -53,6 +63,7 @@ impl Default for NumbersState {
             count: START_COUNT,
             elapsed: START_ELAPSED,
             elapsed_text: LiveText::new(clock_text(START_ELAPSED)),
+            left_text: LiveText::new(time_left(START_ELAPSED)),
             long: START_LONG,
             long_text: LiveText::new(clock_text(START_LONG)),
         }
@@ -67,12 +78,14 @@ impl NumbersState {
     fn add_to_elapsed(&mut self, secs: u64) {
         self.elapsed = self.elapsed.saturating_add(secs);
         self.elapsed_text.set(clock_text(self.elapsed));
+        self.left_text.set(time_left(self.elapsed));
     }
 
     fn reset(&mut self) {
         self.count = START_COUNT;
         self.elapsed = START_ELAPSED;
         self.elapsed_text.set(clock_text(START_ELAPSED));
+        self.left_text.set(time_left(START_ELAPSED));
         self.long = START_LONG;
         self.long_text.set(clock_text(START_LONG));
     }
@@ -152,7 +165,7 @@ fn timers(t: Theme, state: &NumbersState) -> El {
                 t,
                 "numbers-danger",
                 "In a tone, with room for an hour",
-                LiveTimer::new("numbers-warning", &state.elapsed_text).tone(Tone::Danger).max_secs(3600).label("Time left").build(t),
+                LiveTimer::new("numbers-warning", &state.left_text).tone(Tone::Danger).max_secs(COUNTDOWN_FROM).label("Time left").build(t),
             ),
         ],
     );
@@ -233,7 +246,16 @@ mod tests {
         assert_eq!(text_of(&rt, "numbers-count").as_deref(), Some("1,284"));
         assert_eq!(text_of(&rt, "numbers-elapsed").as_deref(), Some("12:34"));
         assert_eq!(text_of(&rt, "numbers-long").as_deref(), Some("1:02:03"));
-        assert_eq!(text_of(&rt, "numbers-warning").as_deref(), Some("12:34"));
+        assert_eq!(text_of(&rt, "numbers-warning").as_deref(), Some("47:26"), "the countdown is the hour less the elapsed time");
+    }
+
+    #[test]
+    fn gallery_numbers_time_left_is_the_hour_less_the_elapsed_time_and_stops_at_zero() {
+        for (elapsed, left) in
+            [(0, "1:00:00"), (START_ELAPSED, "47:26"), (COUNTDOWN_FROM - 1, "0:01"), (COUNTDOWN_FROM, "0:00"), (COUNTDOWN_FROM + 90, "0:00")]
+        {
+            assert_eq!(time_left(elapsed), left, "{elapsed} s elapsed");
+        }
     }
 
     #[test]
@@ -257,6 +279,11 @@ mod tests {
         assert_eq!(text_of(&rt, "numbers-elapsed").as_deref(), Some("13:34"));
         assert_eq!(rt.state.kernel.slots.get_or_default(&NUMBERS).elapsed_text.get().as_ref(), "13:34");
         assert_eq!(text_of(&rt, "numbers-long").as_deref(), Some("1:02:03"), "the other clock is its own");
+        assert_eq!(text_of(&rt, "numbers-warning").as_deref(), Some("46:26"), "the time left counts down as the elapsed time counts up");
+        click(&mut rt, "numbers-count-reset");
+        rt.frame(0.0);
+        assert_eq!(text_of(&rt, "numbers-elapsed").as_deref(), Some("12:34"));
+        assert_eq!(text_of(&rt, "numbers-warning").as_deref(), Some("47:26"), "reset puts it back");
     }
 
     #[test]

@@ -102,7 +102,7 @@ mod tests {
 
     /// Frames until the card is where it rests (or gone).
     fn frames(run: &[Option<(f32, f32)>], rest: Option<(f32, f32)>) -> usize {
-        run.iter().position(|f| f.map(|(o, s)| (o, s)) == rest || (rest.is_none() && f.is_none())).unwrap_or(FRAMES)
+        run.iter().position(|f| *f == rest).unwrap_or(FRAMES)
     }
 
     #[test]

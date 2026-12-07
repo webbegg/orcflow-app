@@ -10,12 +10,14 @@
 //! LiveTimer::new("recording", &s.clock).label("Recording time").build(t)
 //! ```
 //!
-//! - **No jitter**: the face is a fixed box as wide as its widest digits for the shape of the
-//!   text it was built with (`m:ss`, `mm:ss`, `h:mm:ss`), in tabular figures, so a tick never
-//!   moves what is beside it. A tick that changes the shape (`59:59` to `1:00:00`) does not
-//!   rebuild the view, so the box would clip the longer text: either rebuild the view when the
-//!   text's length changes (as hex re-lays out its capsule) or say how long the clock may get
-//!   with [`LiveTimer::max_secs`], and the box is built for that from the start.
+//! - **No jitter**: the face is a fixed box as wide as its widest digits, in tabular figures,
+//!   so a tick never moves what is beside it. The box is built for at least `mm:ss` and for
+//!   the shape of the text it was built with, so a clock under an hour never clips (`0:59` to
+//!   `1:00`, `9:59` to `10:00`), whatever it held when built, even nothing yet. A tick across
+//!   an hour (`59:59` to `1:00:00`) does not rebuild the view, so the box would clip the longer
+//!   text: say how long the clock may get with [`LiveTimer::max_secs`] and the box is built for
+//!   that from the start, or rebuild the view when the text's length changes (as hex re-lays
+//!   out its capsule).
 //! - **Accessibility**: a `timer`. [`LiveTimer::label`] names it ("Recording time"); without
 //!   one the timer reads as its time.
 //!
@@ -31,6 +33,9 @@ const HOUR: u64 = 60 * MINUTE;
 
 /// The digit a face measures its room with: every digit stands for the widest one.
 const WIDEST_DIGIT: char = '8';
+/// The least room a face is built with: `mm:ss`, so a clock under an hour never clips, and a
+/// face built before its text is set is not empty.
+const LEAST_ROOM: &str = "88:88";
 
 /// `secs` as a clock: `m:ss` under an hour (`0:05`, `12:34`), `h:mm:ss` from one (`1:00:00`,
 /// `100:00:00`).
@@ -80,7 +85,11 @@ impl LiveTimer {
     }
 
     /// The longest the clock gets, so the face has room for it from the start and a tick across
-    /// a shape change (`59:59` to `1:00:00`) needs no rebuild.
+    /// an hour (`59:59` to `1:00:00`) needs no rebuild. Without it the face is as wide as `mm:ss`
+    /// or the text it is built with, whichever is wider: a clock that may reach an hour or more
+    /// from less must say so here, or clip its longer text.
+    ///
+    /// A smaller maximum never narrows the face below what the default reserves.
     pub fn max_secs(mut self, secs: u64) -> Self {
         self.max_secs = Some(secs);
         self
@@ -88,8 +97,11 @@ impl LiveTimer {
 
     pub fn build(self, t: Theme) -> El {
         let mut room = room_for(&self.live.get());
-        if let Some(most) = self.max_secs.map(|s| room_for(&clock_text(s))).filter(|r| r.chars().count() > room.chars().count()) {
-            room = most;
+        let most = self.max_secs.map(|s| room_for(&clock_text(s)));
+        for wider in std::iter::once(LEAST_ROOM.to_owned()).chain(most) {
+            if wider.chars().count() > room.chars().count() {
+                room = wider;
+            }
         }
         let ink: Color = self.tone.map_or_else(|| t.ink(self.role), |tone| t.tone(tone).fg);
         let face = text(room).key(self.key).font(t.tabular(t.font(self.role))).color(ink).live_text(&self.live).role("timer");
@@ -158,7 +170,12 @@ mod tests {
     }
 
     fn mounted(t: Theme<'static>, secs: u64, max: Option<u64>, label: Option<&'static str>) -> Runtime<Demo> {
-        let demo = Demo { t, live: LiveText::new(clock_text(secs)), builds: Cell::new(0), max, label };
+        mounted_text(t, &clock_text(secs), max, label)
+    }
+
+    /// A window whose clock holds `shown` when the view is built.
+    fn mounted_text(t: Theme<'static>, shown: &str, max: Option<u64>, label: Option<&'static str>) -> Runtime<Demo> {
+        let demo = Demo { t, live: LiveText::new(shown), builds: Cell::new(0), max, label };
         let mut rt = Runtime::new(demo, view, (480.0, 360.0), Env::new(t.dark(), 2.0));
         rt.frame(0.0);
         rt
@@ -191,11 +208,51 @@ mod tests {
         }
     }
 
+    fn width_of(rt: &Runtime<Demo>) -> f32 {
+        info(rt, "timer").rect[2]
+    }
+
+    #[test]
+    fn typography_live_timer_by_default_never_clips_under_an_hour() {
+        for t in both() {
+            let (short, long) = (mounted(t, 5, None, None), mounted(t, 754, None, None));
+            assert_eq!(width_of(&short), width_of(&long), "m:ss is built as wide as mm:ss");
+            let mut ticking = mounted(t, 599, None, None);
+            let nine_fifty_nine = width_of(&ticking);
+            ticking.state.live.set(clock_text(600));
+            ticking.frame(0.0);
+            assert_eq!(info(&ticking, "timer").text.as_deref(), Some("10:00"));
+            assert_eq!(width_of(&ticking), nine_fifty_nine, "9:59 to 10:00 holds the width");
+            assert_eq!(nine_fifty_nine, width_of(&mounted(t, 600, None, None)), "and it is the width of 10:00");
+        }
+    }
+
+    #[test]
+    fn typography_live_timer_an_empty_text_still_reserves_mm_ss() {
+        for t in both() {
+            let empty = mounted_text(t, "", None, None);
+            assert!(width_of(&empty) > 0.0, "the face has a width");
+            assert_eq!(width_of(&empty), width_of(&mounted(t, 754, None, None)), "that of mm:ss");
+        }
+    }
+
+    #[test]
+    fn typography_live_timer_max_secs_covers_the_hour() {
+        for t in both() {
+            let mut ticking = mounted(t, 3599, Some(3600), None);
+            let before = width_of(&ticking);
+            ticking.state.live.set(clock_text(3600));
+            ticking.frame(0.0);
+            assert_eq!(width_of(&ticking), before, "59:59 to 1:00:00 holds the width");
+            assert_eq!(before, width_of(&mounted(t, 3600, None, None)), "it is that of h:mm:ss");
+            assert!(before > width_of(&mounted(t, 3599, None, None)), "wider than what an hour-less timer reserves");
+        }
+    }
+
     #[test]
     fn typography_live_timer_reserves_the_widest_shape_it_may_reach() {
         for t in both() {
-            let (short, long) = (mounted(t, 5, None, None), mounted(t, 754, None, None));
-            assert!(info(&long, "timer").rect[2] > info(&short, "timer").rect[2], "mm:ss is wider than m:ss");
+            let long = mounted(t, 754, None, None);
             let hour = mounted(t, 5, Some(3600), None);
             let hours = mounted(t, 3723, None, None);
             assert_eq!(info(&hour, "timer").rect[2], info(&hours, "timer").rect[2], "m:ss with room to reach h:mm:ss is as wide as it");

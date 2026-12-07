@@ -19,9 +19,13 @@
 //!   default), so a digit changing never changes the width of the others.
 //! - **Trailing**: [`RollingNumber::trailing`] sits it against its trailing edge, so a count
 //!   that grows widens to the left and the new digit rolls in where it rests.
-//! - **Reduce motion**: [`RollingNumber::reduced_motion`] (a view passes
-//!   `cx.is_reduced_motion()`) lands a change at once: wheels swap without rolling and nothing
-//!   cascades. Rune turns the entrance of a new digit into a short fade by itself.
+//! - **Reduce motion**: Rune already lands a digit that changes at once when its runtime is in
+//!   Reduce Motion, whether by the system preference or by the app's override
+//!   (`cx.reduced_motion(..)`, as the shell sets it), with no flag on the builder. What it
+//!   keeps is the entrance of a new digit (`999` → `1,000`): a short fade after the cascade's
+//!   hold. [`RollingNumber::reduced_motion`] only forces more: pass `cx.is_reduced_motion()` and
+//!   those holds go too, and so does a roll in a window Rune does not consider reduced (an app
+//!   preference of its own).
 //! - **Accessibility**: one `text` named by the number as written; the wheels are drawing and
 //!   hidden. [`RollingNumber::announce`] makes it a polite live region, for a count the person
 //!   waits on; by default a change is not announced.
@@ -80,7 +84,9 @@ impl RollingNumber {
         self
     }
 
-    /// Lands a change at once. A view passes `cx.is_reduced_motion()`.
+    /// Lands a change at once, with no cascade or hold for a digit that enters. Rune already
+    /// lands a rolling digit at once under Reduce Motion (system or `cx.reduced_motion(..)`) without
+    /// this; it forces the rest, so a view passes `cx.is_reduced_motion()`.
     pub fn reduced_motion(mut self, on: bool) -> Self {
         self.reduced = on;
         self
@@ -134,10 +140,18 @@ mod tests {
         announce: bool,
         /// The view asks for it itself, whatever the system says.
         reduce: bool,
+        /// The view hands `cx.is_reduced_motion()` to the builder, as the docs say to.
+        forward: bool,
+        /// The view overrides the system preference with `cx.reduced_motion(true)`, as the
+        /// shell does with its own setting.
+        shell: bool,
     }
 
     fn view(s: &Demo, cx: &mut Cx<Demo>) -> El {
-        let mut n = RollingNumber::new("count", s.text.clone()).role(s.role).reduced_motion(s.reduce || cx.is_reduced_motion());
+        if s.shell {
+            cx.reduced_motion(true);
+        }
+        let mut n = RollingNumber::new("count", s.text.clone()).role(s.role).reduced_motion(s.reduce || (s.forward && cx.is_reduced_motion()));
         if let Some(tone) = s.tone {
             n = n.tone(tone);
         }
@@ -151,7 +165,7 @@ mod tests {
     }
 
     fn demo(t: Theme<'static>, text: &str) -> Demo {
-        Demo { t, text: text.into(), role: TextRole::Clock, tone: None, trailing: false, announce: false, reduce: false }
+        Demo { t, text: text.into(), role: TextRole::Clock, tone: None, trailing: false, announce: false, reduce: false, forward: true, shell: false }
     }
 
     fn mounted(demo: Demo) -> Runtime<Demo> {
@@ -248,6 +262,41 @@ mod tests {
             assert!(reduced < rolling, "and under Reduce motion it is quicker: {reduced} against {rolling}");
             assert!(reduced <= 2, "at once: {reduced} frames");
         }
+    }
+
+    #[test]
+    fn typography_rolling_number_lands_at_once_under_reduce_motion_without_the_builder_flag() {
+        for t in both() {
+            let frames = |system: bool, shell: bool| {
+                let mut rt = mounted(Demo { forward: false, shell, ..demo(t, "1,284") });
+                rt.set_system_reduced_motion(system);
+                rt.frame(0.0);
+                retext(&mut rt, "1,299");
+                let n = frames_to_rest(&mut rt);
+                assert_eq!(shown(&rt), "1,299");
+                n
+            };
+            let (rolling, system, shell) = (frames(false, false), frames(true, false), frames(false, true));
+            assert!(rolling >= 5, "it rolls: {rolling} frames");
+            assert!(system <= 2, "the system flag alone lands it at once: {system} frames");
+            assert!(shell <= 2, "and so does the shell's override (`cx.reduced_motion`): {shell} frames");
+        }
+    }
+
+    #[test]
+    fn typography_rolling_number_the_flag_also_ends_the_holds_of_digits_that_enter() {
+        let t = both()[0];
+        let frames = |forward: bool| {
+            let mut rt = mounted(Demo { forward, ..demo(t, "999") });
+            rt.set_system_reduced_motion(true);
+            rt.frame(0.0);
+            retext(&mut rt, "1,000");
+            let n = frames_to_rest(&mut rt);
+            assert_eq!(shown(&rt), "1,000");
+            n
+        };
+        let (rune_alone, flagged) = (frames(false), frames(true));
+        assert!(flagged < rune_alone, "new digits still fade and wait without the flag: {rune_alone} frames against {flagged}");
     }
 
     #[test]

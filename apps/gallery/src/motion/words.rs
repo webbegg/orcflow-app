@@ -3,8 +3,8 @@
 //! A status word that rises into place ([`Drum`]) and a word that glides to a new one
 //! ([`InlineSwap`]), each live: a button gives it its next word. The old word leaves before the
 //! new one arrives, and a change that only adds letters at the end (`Thinking` →
-//! `Thinking hard`, `Copy` → `Copy all`) leaves the word where it is. Under Reduce motion they
-//! land at once. A still of the page (its golden) shows the words at rest.
+//! `Thinking hard`, `Copy` → `Copy all`) leaves the word where it is. Under Reduce motion the
+//! drum lands at once; the swap's width does, and its words still crossfade briefly. A still of the page (its golden) shows the words at rest.
 //!
 //! The words' state sits in a kernel slot ([`WORDS`]) that the first press fills: until then the
 //! page draws its first words, so the page needs no feature in `lib.rs`.

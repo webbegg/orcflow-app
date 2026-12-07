@@ -23,12 +23,18 @@
 //! Ported from opencode-ui's `drum.rs` and `roll.rs` (MIT, Copyright (c) 2026 Anomaly; see
 //! `NOTICE`), keyed in `new`, themed by [`TextRole`] and [`Tone`], with Reduce Motion left to
 //! Rune. The memory a roll needs across builds (the words, the reel) is a thread-local
-//! shelf keyed by the drum's key: build every drum under a key of its own, and a view
-//! that builds drums under ever-new keys keeps at most `MAX_KEPT` of them (the least recently
-//! built go first).
+//! shelf keyed by the window it is built in (`rune::current_runtime_id`, the one per-window
+//! identity Rune gives a view, which `RollingText` does not use) and the drum's key: build
+//! every drum of a window under a key of its own. A window's drum therefore starts at rest on
+//! its first frame, whatever other windows or earlier runtimes showed under the same key. The
+//! shelf forgets by age: once it holds more than `MAX_KEPT` drums, those not built for
+//! `STALE_AFTER` commits go (`rune::commit_generation` counts them), never one built in the
+//! latest commit. A drum in a subtree Rune keeps without building (`memo`) ages like any
+//! other, and one that comes back after being forgotten starts at rest instead of rolling.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use rune::{El, Live, Spring, Transition, el, row, text};
 
@@ -48,61 +54,101 @@ pub(super) const WORD_PAD: f32 = 3.0;
 pub(super) const EDGE_X: f32 = 12.0;
 /// How many words past the one showing a drum keeps, for a roll that is interrupted.
 const KEEP_BEHIND: i64 = 2;
-/// How many drums, or swaps, the memory keeps before it drops the least recently built.
+/// The slot's left pad: a point of room where the mask's horizontal ramp never reaches, so a
+/// glyph that overhangs its advance at the word's left edge is not clipped. A negative margin
+/// of the same size takes it out of the layout.
+const LEFT_PAD: f32 = 1.0;
+/// A word's line with its pad above and below: the height of a face's row and the pitch of the
+/// reel (opencode's `WORD_PAD` twice).
+const PADS: f32 = 2.0 * WORD_PAD;
+/// How many drums, or swaps, the shelf holds before it looks for stale ones to forget.
 pub(super) const MAX_KEPT: usize = 512;
+/// A drum, or swap, not built for this many commits (about ten seconds of animation) is stale
+/// once the shelf is over [`MAX_KEPT`].
+pub(super) const STALE_AFTER: u64 = 600;
 
-/// What a keyed component remembers across builds, a bounded map of `key -> memory`: each
+/// What a keyed component remembers across builds, a map of `(window, key) -> memory`: each
 /// build clones the memory it found at the start of the commit (`rune::memo::snapshot`, so a
 /// view that runs twice in one commit, as layout asks, sees one history), steps the clone and
-/// writes it back. Past [`MAX_KEPT`] entries the least recently built three in four are kept.
+/// writes it back. Over [`MAX_KEPT`] entries, at most once per commit, entries not built for
+/// [`STALE_AFTER`] commits are forgotten: none that this commit built.
 pub(super) struct Shelf<M> {
-    slots: HashMap<String, Slot<M>>,
-    tick: u64,
+    slots: HashMap<(u64, String), Slot<M>>,
+    /// The commit that last looked for stale entries.
+    trimmed: Option<u64>,
 }
 
 #[derive(Default)]
 struct Slot<M> {
+    /// The commit that last built it.
     used: u64,
     memory: M,
 }
 
 impl<M> Default for Shelf<M> {
     fn default() -> Self {
-        Self { slots: HashMap::new(), tick: 0 }
+        Self { slots: HashMap::new(), trimmed: None }
     }
 }
 
 impl<M: Clone + Default + 'static> Shelf<M> {
-    /// Steps the memory of `key` (new and default when unseen) and returns what `step` says.
+    /// Steps the memory of `key` in the window being built (new and default when unseen) and
+    /// returns what `step` says.
     pub(super) fn update<R>(&mut self, key: &str, step: impl FnOnce(&mut M) -> R) -> R {
-        self.tick += 1;
-        let slot = self.slots.entry(key.to_owned()).or_default();
-        slot.used = self.tick;
-        let mut next = (*rune::memo::snapshot(key, &slot.memory)).clone();
-        let out = step(&mut next);
-        slot.memory = next;
-        self.trim(key);
-        out
+        self.update_at(rune::current_runtime_id(), rune::commit_generation(), key, step)
     }
 
-    fn trim(&mut self, keep: &str) {
-        if self.slots.len() <= MAX_KEPT {
-            return;
+    /// [`Self::update`] for window `runtime` in commit `now`.
+    pub(super) fn update_at<R>(&mut self, runtime: u64, now: u64, key: &str, step: impl FnOnce(&mut M) -> R) -> R {
+        let slot = self.slots.entry((runtime, key.to_owned())).or_default();
+        slot.used = now;
+        let mut next = (*rune::memo::snapshot(&format!("{runtime}:{key}"), &slot.memory)).clone();
+        let out = step(&mut next);
+        slot.memory = next;
+        if self.slots.len() > MAX_KEPT && self.trimmed != Some(now) {
+            self.trimmed = Some(now);
+            self.slots.retain(|_, s| now.saturating_sub(s.used) < STALE_AFTER);
         }
-        let mut order: Vec<(u64, String)> = self.slots.iter().filter(|(k, _)| k.as_str() != keep).map(|(k, s)| (s.used, k.clone())).collect();
-        order.sort_unstable();
-        for (_, k) in order {
-            if self.slots.len() <= MAX_KEPT * 3 / 4 {
-                break;
-            }
-            self.slots.remove(&k);
-        }
+        out
     }
 
     #[cfg(test)]
     pub(super) fn len(&self) -> usize {
         self.slots.len()
     }
+}
+
+/// Which transitions have written their [`Live`]s. A `Live` is an `Arc`-shared handle, so the
+/// clone a build steps writes to the same source as the memory it was cloned from; a view that
+/// runs twice in one commit steps two clones of one snapshot to the same transition, and this
+/// (shared in the same way, so it is the one thing the clones agree on) lets the first write it
+/// and the second find it written.
+#[derive(Clone, Default)]
+pub(super) struct Applied(Rc<Cell<u64>>);
+
+impl Applied {
+    /// True the first time it is asked about transition number `step` (they count up from 1).
+    pub(super) fn once(&self, step: u64) -> bool {
+        let first = step > self.0.get();
+        if first {
+            self.0.set(step);
+            #[cfg(test)]
+            WRITES.with(|n| n.set(n.get() + 1));
+        }
+        first
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many transitions have written their `Live`s on this thread.
+    static WRITES: Cell<u32> = const { Cell::new(0) };
+}
+
+/// How many transitions have written their `Live`s on this thread so far.
+#[cfg(test)]
+pub(super) fn writes() -> u32 {
+    WRITES.with(Cell::get)
 }
 
 #[derive(Clone)]
@@ -115,22 +161,19 @@ struct Memory {
     /// Where the reel is: `[0, -target * pitch]`, the offset an interrupted roll carries on.
     reel: Live<[f32; 2]>,
     seen: bool,
+    /// How many times the reel was written (the first word and each roll).
+    step: u64,
+    applied: Applied,
 }
 
 impl Default for Memory {
     fn default() -> Self {
-        Self { faces: Vec::new(), target: 0, text: String::new(), reel: Live::new([0.0, 0.0]), seen: false }
+        Self { faces: Vec::new(), target: 0, text: String::new(), reel: Live::new([0.0, 0.0]), seen: false, step: 0, applied: Applied::default() }
     }
 }
 
 thread_local! {
     static DRUMS: RefCell<Shelf<Memory>> = RefCell::default();
-}
-
-/// Forgets every drum: a test's new window starts with none, as a new app does.
-#[cfg(test)]
-fn forget_all() {
-    DRUMS.with_borrow_mut(|shelf| *shelf = Shelf::default());
 }
 
 /// True when `old` and `new` are one a prefix of the other (`"Thinking"` and `"Thinking
@@ -149,7 +192,10 @@ fn advance(m: &mut Memory, text: &str, extend: bool, pitch: f32) {
         m.target = 0;
         m.text = text.to_owned();
         m.faces = vec![(0, text.to_owned())];
-        m.reel.snap([0.0, 0.0]);
+        m.step += 1;
+        if m.applied.once(m.step) {
+            m.reel.snap([0.0, 0.0]);
+        }
     } else if m.text != text {
         let related = extend && prefix_related(&m.text, text);
         m.text = text.to_owned();
@@ -162,7 +208,10 @@ fn advance(m: &mut Memory, text: &str, extend: bool, pitch: f32) {
             m.faces.push((m.target, text.to_owned()));
             let oldest = m.target - KEEP_BEHIND;
             m.faces.retain(|(p, _)| *p >= oldest);
-            m.reel.set([0.0, -(m.target as f32) * pitch]);
+            m.step += 1;
+            if m.applied.once(m.step) {
+                m.reel.set([0.0, -(m.target as f32) * pitch]);
+            }
         }
     }
 }
@@ -222,12 +271,12 @@ impl Drum {
         let font = t.font(self.role);
         let ink = self.tone.map_or_else(|| t.ink(self.role), |x| t.tone(x).fg);
         let line = font.line_px();
-        let pitch = line + 2.0 * WORD_PAD;
+        let pitch = line + PADS;
         let measure = |s: &str| if s.is_empty() { 0.0 } else { rune::text::measure(s, &[], font, None).0 };
         let content_w = if self.text.is_empty() { 0.0 } else { self.lead + measure(&self.text) };
-        // Rune sizes the border box: the slot's 1 pt left pad and its trailing pad are inside
+        // Rune sizes the border box: the slot's left pad and its trailing pad are inside
         // `slot_w`, and the margins that cancel them leave the layout advance at `content_w`.
-        let slot_w = content_w + 1.0 + EDGE_X;
+        let slot_w = content_w + LEFT_PAD + EDGE_X;
 
         let (faces, reel) = DRUMS.with_borrow_mut(|shelf| {
             shelf.update(&self.key, |m| {
@@ -262,8 +311,8 @@ impl Drum {
             .h(pitch)
             .mt(-WORD_PAD)
             .mb(-WORD_PAD)
-            .pl(1.0)
-            .ml(-1.0)
+            .pl(LEFT_PAD)
+            .ml(-LEFT_PAD)
             .pr(EDGE_X)
             .mr(-EDGE_X)
             .motion(GLIDE)
@@ -287,17 +336,21 @@ mod tests {
         word: String,
         other: String,
         extend: bool,
+        /// Builds the first drum an extra time and drops it, as a view that runs twice in a commit.
+        twice: bool,
     }
 
     fn view(s: &Demo, _: &mut Cx<Demo>) -> El {
+        if s.twice {
+            let _ = Drum::new("status", s.word.clone()).extend(s.extend).build(s.t);
+        }
         let status = Drum::new("status", s.word.clone()).extend(s.extend).build(s.t);
         let other = Drum::new("other", s.other.clone()).role(TextRole::Meta).tone(Tone::Accent).lead(8.0).build(s.t);
         col().items_start().child(rune::row().child(status).child(el().key("after").size(4.0, 4.0))).child(other)
     }
 
     fn mount_with(t: Theme<'static>, word: &str, extend: bool) -> Runtime<Demo> {
-        forget_all();
-        let state = Demo { t, word: word.into(), other: "Idle".into(), extend };
+        let state = Demo { t, word: word.into(), other: "Idle".into(), extend, twice: false };
         let mut rt = Runtime::new(state, view, (480.0, 360.0), Env::new(t.dark(), 2.0));
         rt.frame(0.0);
         rt
@@ -321,7 +374,7 @@ mod tests {
     }
 
     fn pitch(t: Theme) -> f32 {
-        t.font(TextRole::Row).line_px() + 2.0 * WORD_PAD
+        t.font(TextRole::Row).line_px() + PADS
     }
 
     /// Where the face keyed `face` is in the drum keyed `key`, from the top of its slot.
@@ -344,7 +397,7 @@ mod tests {
             let rt = mount(t, "Thinking");
             let (slot, after) = (info(&rt, "status"), info(&rt, "after"));
             assert_eq!(slot.role, "text");
-            assert!((after.rect[0] - slot.rect[0] - 1.0 - width(t, "Thinking")).abs() < 0.01, "the mask's padding takes no room");
+            assert!((after.rect[0] - slot.rect[0] - LEFT_PAD - width(t, "Thinking")).abs() < 0.01, "the mask's padding takes no room");
             assert_eq!(slot.rect[3], pitch(t), "a line and its two pads");
             assert!((face_y(&rt, "status", "face0") - WORD_PAD).abs() < 0.01);
             assert_eq!(inside(&rt, "status", "face0").rect[2], width(t, "Thinking"));
@@ -359,7 +412,7 @@ mod tests {
             assert_eq!(inside(&rt, "status", "word").text_color, Some(t.ink(TextRole::Row)));
             assert_eq!(inside(&rt, "other", "word").text_color, Some(t.tone(Tone::Accent).fg));
             let lead = inside(&rt, "other", "face0").rect[0] - info(&rt, "other").rect[0];
-            assert!((lead - 1.0 - 8.0).abs() < 0.01, "the lead sits before the word: {lead}");
+            assert!((lead - LEFT_PAD - 8.0).abs() < 0.01, "the lead sits before the word: {lead}");
         }
     }
 
@@ -391,11 +444,11 @@ mod tests {
             rt.frame(1.0 / 60.0);
         }
         let (from, to) = (width(t, "Hi"), width(t, "Thinking about it"));
-        let grown = (info(&rt, "status").rect[2] - 1.0 - EDGE_X - from) / (to - from);
+        let grown = (info(&rt, "status").rect[2] - LEFT_PAD - EDGE_X - from) / (to - from);
         let risen = 1.0 - (face_y(&rt, "status", "face1") - WORD_PAD) / pitch(t);
         assert!(grown > risen, "the slot has grown {grown:.2} of its way while the word has risen {risen:.2}");
         settle(&mut rt);
-        assert!((info(&rt, "status").rect[2] - 1.0 - EDGE_X - to).abs() < 0.05);
+        assert!((info(&rt, "status").rect[2] - LEFT_PAD - EDGE_X - to).abs() < 0.05);
     }
 
     #[test]
@@ -408,11 +461,11 @@ mod tests {
             assert!(!has(&rt, "status", "face1"), "no second word rolls in");
             settle(&mut rt);
             assert_eq!(inside(&rt, "status", "word").text.as_deref(), Some("Thinking hard"));
-            assert!((info(&rt, "status").rect[2] - 1.0 - EDGE_X - width(t, "Thinking hard")).abs() < 0.05, "the slot grew to it");
+            assert!((info(&rt, "status").rect[2] - LEFT_PAD - EDGE_X - width(t, "Thinking hard")).abs() < 0.05, "the slot grew to it");
             say(&mut rt, "Thinking");
             settle(&mut rt);
             assert!(!has(&rt, "status", "face1"), "and back again the same way");
-            assert!((info(&rt, "status").rect[2] - 1.0 - EDGE_X - width(t, "Thinking")).abs() < 0.05);
+            assert!((info(&rt, "status").rect[2] - LEFT_PAD - EDGE_X - width(t, "Thinking")).abs() < 0.05);
         }
     }
 
@@ -507,17 +560,69 @@ mod tests {
     }
 
     #[test]
-    fn typography_drum_memory_is_bounded_and_drops_the_longest_unbuilt_keys() {
+    fn typography_drum_two_runtimes_with_one_key_stay_independent() {
+        let t = both()[0];
+        let mut a = mount(t, "Thinking");
+        let mut b = mount(t, "Reading");
+        for _ in 0..3 {
+            a.frame(1.0 / 60.0);
+            b.frame(1.0 / 60.0);
+        }
+        assert!(!has(&a, "status", "face1") && !has(&b, "status", "face1"), "neither saw the other's word as a change");
+        assert_eq!(inside(&a, "status", "word").text.as_deref(), Some("Thinking"));
+        assert_eq!(inside(&b, "status", "word").text.as_deref(), Some("Reading"));
+        say(&mut a, "Done");
+        a.frame(1.0 / 60.0);
+        b.frame(1.0 / 60.0);
+        assert!(has(&a, "status", "face1") && !has(&b, "status", "face1"), "a change rolls in its own window only");
+    }
+
+    #[test]
+    fn typography_drum_a_new_runtime_lands_at_rest_on_its_first_frame() {
+        let t = both()[0];
+        let mut old = mount(t, "Thinking");
+        say(&mut old, "Reading");
+        settle(&mut old);
+        let rt = mount(t, "Done");
+        assert!(!has(&rt, "status", "face1"), "no word rolls in on a window's first frame");
+        assert!((face_y(&rt, "status", "face0") - WORD_PAD).abs() < 0.01, "it is at rest");
+        assert_eq!(inside(&rt, "status", "word").text.as_deref(), Some("Done"));
+    }
+
+    #[test]
+    fn typography_drum_a_view_built_twice_in_one_commit_makes_one_transition() {
+        let mut rt = mount(both()[0], "Thinking");
+        rt.state.twice = true;
+        let before = writes();
+        say(&mut rt, "Reading");
+        rt.frame(1.0 / 60.0);
+        assert_eq!(writes() - before, 1, "the reel was sent to the new word once, not once per build");
+        assert!(has(&rt, "status", "face1") && !has(&rt, "status", "face2"), "one word rolled in");
+        settle(&mut rt);
+        assert!((face_y(&rt, "status", "face1") - WORD_PAD).abs() < 0.05);
+    }
+
+    #[test]
+    fn typography_drum_memory_is_kept_per_window_and_key() {
         let mut shelf: Shelf<u8> = Shelf::default();
+        shelf.update_at(1, 1, "k", |m| *m = 7);
+        assert_eq!(shelf.update_at(2, 1, "k", |m| *m), 0, "another window starts with nothing");
+        assert_eq!(shelf.update_at(1, 2, "k", |m| *m), 7, "and the first kept its own");
+    }
+
+    #[test]
+    fn typography_drum_memory_forgets_keys_unbuilt_for_a_while_and_never_one_in_use() {
+        let mut shelf: Shelf<u8> = Shelf::default();
+        let first = 10;
+        shelf.update_at(1, first, "keep", |m| *m = 7);
         for i in 0..MAX_KEPT * 3 {
-            shelf.update(&format!("k{i}"), |m| *m = 1);
-            assert!(shelf.len() <= MAX_KEPT, "{} kept after {i}", shelf.len());
+            shelf.update_at(1, first, &format!("k{i}"), |m| *m = 1);
         }
-        shelf.update("keep", |m| *m = 7);
-        for i in 0..MAX_KEPT {
-            shelf.update("keep", |_| ());
-            shelf.update(&format!("n{i}"), |m| *m = 1);
-        }
-        assert_eq!(shelf.update("keep", |m| *m), 7, "a key in use survives");
+        assert_eq!(shelf.len(), MAX_KEPT * 3 + 1, "every key the latest commit built stays, past the bound");
+        shelf.update_at(1, first + STALE_AFTER - 1, "keep", |_| ());
+        assert_eq!(shelf.len(), MAX_KEPT * 3 + 1, "not stale yet");
+        shelf.update_at(1, first + STALE_AFTER, "keep", |_| ());
+        assert_eq!(shelf.len(), 1, "those not built for a while went");
+        assert_eq!(shelf.update_at(1, first + STALE_AFTER + 1, "keep", |m| *m), 7, "the one still built survives");
     }
 }

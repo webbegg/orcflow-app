@@ -206,7 +206,10 @@ focus ring (oc) · icon set (hex).
 
 hex's Roll (old words leave before new ones arrive; a burst shows only the last) is how Drum
 and InlineSwap behave, not a type of its own. Under Reduce Motion Rune matches nothing and
-jumps scale and travel, keeping a short crossfade, so every piece fades in place. hex's
+jumps scale and travel, keeping a short crossfade: a flight or a `soft` card fades in place, a
+Drum lands at once, InlineSwap's width lands at once while its words crossfade, and a
+RollingNumber's changing digits land at once (pass `cx.is_reduced_motion()` to its
+`reduced_motion` so digits that enter land at once too). hex's
 screenshot flights move OS windows and stay out (D9 in the feature doc).
 
 ### Blocks (P5, `orcflow-blocks`)

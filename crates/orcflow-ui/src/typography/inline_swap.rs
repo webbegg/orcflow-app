@@ -14,21 +14,26 @@
 //! - **A prefix change** (`"Thinking"` → `"Thinking hard"` and back; on unless
 //!   `.extend(false)`): the shared prefix stays at full opacity and only the added or removed
 //!   suffix fades, as the width glides.
-//! - **Reduce Motion**: Rune shortens the width's glide and the fades to a blink.
+//! - **Reduce Motion**: the slot's width lands at once and nothing else travels, but the
+//!   words still dissolve: the old one fades out and the new one fades in after its hold, a
+//!   short crossfade (about a quarter of a second) rather than a snap, so the change is still
+//!   seen to happen.
 //! - **Accessibility**: the swap is one `text` named by its current word; the layers, with the
 //!   word that is leaving, are hidden from assistive technology.
 //!
 //! Ported from opencode-ui's `inline.rs` (MIT, Copyright (c) 2026 Anomaly; see `NOTICE`),
 //! keyed in `new`, themed by [`TextRole`] and [`Tone`], with Reduce Motion left to Rune. What
 //! a swap remembers across builds (its words and the two fades) is kept as a [`Drum`](super::drum::Drum)'s
-//! is: in a thread-local shelf by the swap's key, so build every swap under a key of its own.
+//! is: in a thread-local shelf by the window and the swap's key, so build every swap of a window
+//! under a key of its own; a window's swap starts at rest, and the shelf forgets swaps that
+//! have not been built for a while.
 
 use std::cell::RefCell;
 use std::time::Duration;
 
 use rune::{Anim, Curve, Easing, El, Live, Transition, el, row, text};
 
-use super::drum::{EDGE_X, GLIDE, Shelf};
+use super::drum::{Applied, EDGE_X, GLIDE, Shelf};
 use crate::foundations::motion::INSTANT;
 use crate::foundations::{TextRole, Theme, Tone};
 
@@ -64,6 +69,9 @@ struct Memory {
     in_op: Live<f32>,
     out_op: Live<f32>,
     seen: bool,
+    /// How many times the fades were written (the first word and each change).
+    step: u64,
+    applied: Applied,
 }
 
 impl Default for Memory {
@@ -78,18 +86,14 @@ impl Default for Memory {
             in_op: Live::new(1.0),
             out_op: Live::new(0.0),
             seen: false,
+            step: 0,
+            applied: Applied::default(),
         }
     }
 }
 
 thread_local! {
     static SWAPS: RefCell<Shelf<Memory>> = RefCell::default();
-}
-
-/// Forgets every swap: a test's new window starts with none, as a new app does.
-#[cfg(test)]
-fn forget_all() {
-    SWAPS.with_borrow_mut(|shelf| *shelf = Shelf::default());
 }
 
 /// Takes `text` into the memory: the first lands; a word that grows or shrinks at its end
@@ -103,9 +107,14 @@ fn advance(m: &mut Memory, text: &str, extend: bool, measure: impl Fn(&str) -> f
         m.outgoing.clear();
         m.outgoing_x = 0.0;
         m.suffix = false;
-        m.in_op.snap(1.0);
-        m.out_op.snap(0.0);
+        m.step += 1;
+        if m.applied.once(m.step) {
+            m.in_op.snap(1.0);
+            m.out_op.snap(0.0);
+        }
     } else if m.full != text {
+        m.step += 1;
+        let write = m.applied.once(m.step);
         if extend && !m.full.trim().is_empty() && text.starts_with(&m.full) {
             // Growing (" file" -> " files"): the old word stays whole and the new tail fades in.
             m.suffix = true;
@@ -113,8 +122,10 @@ fn advance(m: &mut Memory, text: &str, extend: bool, measure: impl Fn(&str) -> f
             m.base = std::mem::replace(&mut m.full, text.to_owned());
             m.outgoing.clear();
             m.outgoing_x = 0.0;
-            m.out_op.snap(0.0);
-            m.in_op.pulse(0.0, 1.0, Duration::ZERO);
+            if write {
+                m.out_op.snap(0.0);
+                m.in_op.pulse(0.0, 1.0, Duration::ZERO);
+            }
         } else if extend && !text.trim().is_empty() && m.full.starts_with(text) {
             // Shrinking (" files" -> " file"): the tail that goes fades out.
             m.suffix = true;
@@ -123,8 +134,10 @@ fn advance(m: &mut Memory, text: &str, extend: bool, measure: impl Fn(&str) -> f
             m.base = text.to_owned();
             m.full = text.to_owned();
             m.added.clear();
-            m.in_op.snap(1.0);
-            m.out_op.pulse(1.0, 0.0, Duration::ZERO);
+            if write {
+                m.in_op.snap(1.0);
+                m.out_op.pulse(1.0, 0.0, Duration::ZERO);
+            }
         } else {
             // Another word: the old one fades out, the new one fades in once it is gone.
             m.suffix = false;
@@ -132,8 +145,10 @@ fn advance(m: &mut Memory, text: &str, extend: bool, measure: impl Fn(&str) -> f
             m.outgoing_x = 0.0;
             m.base.clear();
             m.added = text.to_owned();
-            m.out_op.pulse(1.0, 0.0, Duration::ZERO);
-            m.in_op.pulse(0.0, 1.0, HOLD);
+            if write {
+                m.out_op.pulse(1.0, 0.0, Duration::ZERO);
+                m.in_op.pulse(0.0, 1.0, HOLD);
+            }
         }
     }
 }
@@ -239,6 +254,7 @@ impl InlineSwap {
 
 #[cfg(test)]
 mod tests {
+    use super::super::drum::writes;
     use super::*;
     use crate::elements::testing::{a11y, both, info, inside};
     use rune::{Cx, Env, Runtime, col};
@@ -249,17 +265,21 @@ mod tests {
         word: String,
         other: String,
         extend: bool,
+        /// Builds the first swap an extra time and drops it, as a view that runs twice in a commit.
+        twice: bool,
     }
 
     fn view(s: &Demo, _: &mut Cx<Demo>) -> El {
+        if s.twice {
+            let _ = InlineSwap::new("swap", s.word.clone()).extend(s.extend).lead(2.0).trail(3.0).build(s.t);
+        }
         let swap = InlineSwap::new("swap", s.word.clone()).extend(s.extend).lead(2.0).trail(3.0).build(s.t);
         let other = InlineSwap::new("other", s.other.clone()).role(TextRole::Meta).tone(Tone::Accent).build(s.t);
         col().items_start().child(rune::row().child(swap).child(el().key("after").size(4.0, 4.0))).child(other)
     }
 
     fn mount_with(t: Theme<'static>, word: &str, extend: bool) -> Runtime<Demo> {
-        forget_all();
-        let state = Demo { t, word: word.into(), other: "Copy".into(), extend };
+        let state = Demo { t, word: word.into(), other: "Copy".into(), extend, twice: false };
         let mut rt = Runtime::new(state, view, (480.0, 360.0), Env::new(t.dark(), 2.0));
         rt.frame(0.0);
         rt
@@ -455,6 +475,52 @@ mod tests {
             let tree = rt.accessibility_json().to_string();
             assert_eq!(tree.matches("Explored").count(), 0, "the leaving word is not read: {tree}");
             assert_eq!(tree.matches("Ran").count(), 1, "the new word is read once: {tree}");
+        }
+    }
+
+    #[test]
+    fn typography_inline_swap_two_runtimes_with_one_key_stay_independent() {
+        let t = both()[0];
+        let mut a = mount(t, "Explored");
+        let mut b = mount(t, "Ran");
+        for _ in 0..3 {
+            a.frame(1.0 / 60.0);
+            b.frame(1.0 / 60.0);
+        }
+        assert_eq!(layer(&a, "swap", "base"), ("Explored".into(), 1.0));
+        assert_eq!(layer(&b, "swap", "base"), ("Ran".into(), 1.0));
+        assert_eq!((layer(&a, "swap", "out").1, layer(&b, "swap", "out").1), (0.0, 0.0), "neither dissolves the other's word");
+        say(&mut a, "Done");
+        a.frame(1.0 / 60.0);
+        b.frame(1.0 / 60.0);
+        assert_eq!(layer(&a, "swap", "out").0, "Explored");
+        assert_eq!(layer(&b, "swap", "out"), (String::new(), 0.0), "a change dissolves in its own window only");
+    }
+
+    #[test]
+    fn typography_inline_swap_a_new_runtime_lands_at_rest_on_its_first_frame() {
+        let t = both()[0];
+        let mut old = mount(t, "Explored");
+        say(&mut old, "Ran");
+        settle(&mut old);
+        let rt = mount(t, "Done");
+        assert_eq!(layer(&rt, "swap", "base"), ("Done".into(), 1.0), "the word is simply there");
+        assert_eq!(layer(&rt, "swap", "out"), (String::new(), 0.0));
+        assert_eq!(layer(&rt, "swap", "in").0, "");
+    }
+
+    #[test]
+    fn typography_inline_swap_a_view_built_twice_in_one_commit_makes_one_transition() {
+        for (from, to) in [("Explored", "Ran"), ("Thinking", "Thinking hard"), ("Thinking hard", "Thinking")] {
+            let mut rt = mount(both()[0], from);
+            rt.state.twice = true;
+            let before = writes();
+            say(&mut rt, to);
+            rt.frame(1.0 / 60.0);
+            assert_eq!(writes() - before, 1, "{from:?} to {to:?}: the fades were started once, not once per build");
+            settle(&mut rt);
+            assert_eq!(layer(&rt, "swap", "out").1, 0.0);
+            assert_eq!(layer(&rt, "swap", "in").1, 1.0);
         }
     }
 

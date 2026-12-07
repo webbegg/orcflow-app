@@ -39,7 +39,9 @@
 //!   when the lightbox opens, and back to it when it closes; the scrim fades alongside. With no
 //!   id, or when the thumbnail is not on screen (scrolled out of a list, in another view), nothing
 //!   is matched and the image grows in from [`DIALOG_FROM`](motion::DIALOG_FROM) as before.
-//!   Stepping to another image swaps in place; closing flies back to the one then shown.
+//!   Stepping to another image swaps in place (the image keeps its one key, `<key>-image`, which
+//!   the lightbox sets itself, so no flight starts and the thumbnail you left reappears where it
+//!   was); closing flies back to the one then shown.
 //! - **Reduce motion**: `reduced_motion(true)` makes zoom steps land at once (the kit's own); the
 //!   scrim and the image's entrance use motion tokens Rune shortens by itself. Rune matches
 //!   nothing under it, so the image does not fly: it appears and leaves in place.
@@ -91,8 +93,9 @@ pub struct Lightbox {
 }
 
 impl Lightbox {
-    /// A lightbox keyed `key` over an image of `natural` pixels drawn by `image` (given its key
-    /// by the caller; the lightbox sizes and places it and names it by the alt text).
+    /// A lightbox keyed `key` over an image of `natural` pixels drawn by `image` (the lightbox
+    /// sizes and places it, names it by the alt text and keys it `<key>-image`, replacing any key
+    /// the caller gave it: see [`flies_from`](Self::flies_from)).
     pub fn new(key: impl Into<String>, natural: [f32; 2], image: El) -> Self {
         Self {
             key: key.into(),
@@ -111,6 +114,13 @@ impl Lightbox {
     /// [`picture_id`](super::image_gallery::picture_id) of the gallery and the image shown.
     /// The gallery must be built with [`lightbox`](super::image_gallery::ImageGallery::lightbox),
     /// and its picture may be on screen only while this one is not.
+    ///
+    /// The image keeps one key, `<key>-image`, for as long as the lightbox is open, stepping
+    /// included: the lightbox sets it, so an app cannot vary it. That is what makes stepping swap
+    /// in place. The same node then stays mounted while only its flight id changes, so Rune has
+    /// nothing to match it with; a key that changed per picture would instead unmount one image and
+    /// mount another in the same commit, leaving Rune to pair them with the thumbnails that
+    /// change hands in it.
     pub fn flies_from(mut self, id: impl Into<String>) -> Self {
         self.flies_from = Some(id.into());
         self
@@ -264,7 +274,8 @@ impl<S: 'static> BoundLightbox<S> {
         let (index, total) = (k.index, k.total);
         let rtl = orcflow_i18n::direction() == orcflow_i18n::Direction::Rtl;
         let go = self.go();
-        let image = el_named(&k.image, &k.alt).transition(Transition::scale(motion::DIALOG_FROM).springs(springs));
+        // Keyed by the lightbox, whatever the caller gave it: the image must keep one key across steps.
+        let image = el_named(&k.image, &k.alt).key(format!("{}-image", k.key)).transition(Transition::scale(motion::DIALOG_FROM).springs(springs));
         // A flight replaces the scale-in when its thumbnail leaves as this mounts; with no match it stays.
         let image = match &k.flies_from {
             Some(id) => Flight::new(id.clone()).apply(image),
@@ -325,6 +336,8 @@ mod tests {
     use super::*;
     use crate::content::image_gallery::{ImageGallery, picture_id};
     use crate::elements::testing::{a11y, both, click, info};
+
+    mod flight;
 
     const WIN: [f32; 2] = [480.0, 360.0];
     const TOTAL: usize = 4;
@@ -555,6 +568,8 @@ mod tests {
         zoom: ImageZoom,
         /// Whether the gallery and lightbox are wired to fly.
         flies: bool,
+        /// Whether the caller keys the lightbox image by the picture it shows (an app must not).
+        keyed: bool,
     }
 
     const IDS: [&str; 3] = ["a", "b", "c"];
@@ -573,17 +588,23 @@ mod tests {
         }
         let gallery = gallery.on_open(|s: &mut Fx, i| s.viewing = Some(i)).build(s.t);
         if let Some(i) = s.viewing {
-            let mut lightbox = Lightbox::new("lb", [800.0, 600.0], el().key("lb-image").fill(s.t.p.accent)).alt(IDS[i]).at(i, IDS.len()).window(WIN);
+            let image = el().key(if s.keyed { format!("pic-{i}") } else { "lb-image".into() }).fill(s.t.p.accent);
+            let mut lightbox = Lightbox::new("lb", [800.0, 600.0], image).alt(IDS[i]).at(i, IDS.len()).window(WIN);
             if s.flies {
                 lightbox = lightbox.flies_from(picture_id("g", IDS[i]));
             }
-            lightbox.zoom(|s: &mut Fx| &mut s.zoom).on_close(|s: &mut Fx, _: &mut Tx| s.viewing = None).build(s.t, &s.zoom, &mut layer);
+            lightbox
+                .zoom(|s: &mut Fx| &mut s.zoom)
+                .on_step(|s: &mut Fx, i| s.viewing = Some(i))
+                .on_close(|s: &mut Fx, _: &mut Tx| s.viewing = None)
+                .build(s.t, &s.zoom, &mut layer);
         }
         el().key("window").w_full().h_full().child(el().key("page").padding(20.0).child(gallery)).children(layer)
     }
 
     fn mount_fx(t: Theme<'static>, flies: bool, reduced: bool) -> Runtime<Fx> {
-        let mut rt = Runtime::new(Fx { t, viewing: None, zoom: ImageZoom::new(), flies }, page, (WIN[0], WIN[1]), Env::new(t.dark(), 2.0));
+        let mut rt =
+            Runtime::new(Fx { t, viewing: None, zoom: ImageZoom::new(), flies, keyed: false }, page, (WIN[0], WIN[1]), Env::new(t.dark(), 2.0));
         rt.set_system_reduced_motion(reduced);
         rt.frame(0.0);
         rt
