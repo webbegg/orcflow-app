@@ -3,9 +3,19 @@
 //! app's [`Inbox`](crate::worker::Inbox) through [`Worker`] threads, and stopping it ends the
 //! whole group: SIGTERM, then SIGKILL after [`GRACE`] for whatever is left.
 //!
-//! Signals are sent by running `kill -<SIG> -- -<pgid>`, so no `unsafe` and no new dependency.
-//! A supervisor ends its children when dropped; an app also calls [`Supervisor::stop_all`] from
-//! its close hook (`KernelBuilder::add_close`), which runs before the process exits.
+//! - [`Supervisor::stop`] and [`Supervisor::restart`] return at once: the group is ended on a
+//!   thread of its own, so the window never waits for it.
+//! - [`Supervisor::stop_all`], which drop runs too, blocks until every group is gone (and every
+//!   stop still under way has finished). An app also calls it from its close hook
+//!   (`KernelBuilder::add_close`), which runs before the process exits.
+//! - When a child exits on its own, the rest of its group is ended too, and the supervisor
+//!   forgets it: an exited child's pid is never signalled again, so a pid the system reuses is
+//!   safe. A grandchild that leaves the group (`setsid`, a daemon) is not the supervisor's.
+//! - Signals are sent by running `/bin/kill -<SIG> -- -<pgid>`, so no `unsafe` and no new
+//!   dependency. If `kill` can't be run, the group counts as still there, and a warning is
+//!   logged.
+//! - A child dies of SIGPIPE if it writes after the inbox is gone: keep the inbox as long as
+//!   its children.
 //!
 //! A headless run (`--snap`, tests that pass `headless: true`) starts nothing:
 //! [`Supervisor::spawn`] returns [`SpawnError::Headless`].
@@ -16,8 +26,10 @@ use std::fmt;
 use std::io::{self, BufRead, BufReader, Read};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
-use std::sync::mpsc;
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use crate::worker::{Outbox, Worker};
@@ -30,6 +42,12 @@ const TAIL: Duration = Duration::from_millis(200);
 
 /// How often a stopping group is checked.
 const POLL: Duration = Duration::from_millis(20);
+
+/// The longest line an [`Event::Line`] carries; a longer one arrives in pieces this long.
+pub const MAX_LINE: usize = 64 * 1024;
+
+/// The signalling program, by absolute path so the app's `PATH` can't change it.
+const KILL: &str = "/bin/kill";
 
 /// A child to start.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -115,6 +133,8 @@ struct Running {
     spec: Spec,
     /// Its pid, which is also its process group's id.
     pid: u32,
+    /// Set once its leader was reaped and the rest of its group ended: it is not signalled again.
+    exited: Arc<AtomicBool>,
 }
 
 /// Starts, stops and restarts child processes, each in its own process group.
@@ -122,13 +142,19 @@ pub struct Supervisor {
     headless: bool,
     outbox: Outbox<Event>,
     running: BTreeMap<ChildId, Running>,
+    /// Stops still ending their groups.
+    stopping: Vec<JoinHandle<()>>,
     next: ChildId,
+}
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl Supervisor {
     /// A supervisor sending its events to `outbox`. With `headless`, it starts nothing.
     pub fn new(headless: bool, outbox: Outbox<Event>) -> Self {
-        Self { headless, outbox, running: BTreeMap::new(), next: 1 }
+        Self { headless, outbox, running: BTreeMap::new(), stopping: Vec::new(), next: 1 }
     }
 
     /// Starts `spec` in a process group of its own.
@@ -136,6 +162,7 @@ impl Supervisor {
         if self.headless {
             return Err(SpawnError::Headless);
         }
+        self.forget_exited();
         let mut cmd = Command::new(&spec.program);
         cmd.args(&spec.args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).process_group(0);
         if let Some(dir) = &spec.dir {
@@ -153,9 +180,26 @@ impl Supervisor {
             (Stream::Stdout, child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>)),
             (Stream::Stderr, child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>)),
         ];
+        // The child stays here until the waiter takes it, so a waiter that never started leaves
+        // it to be reaped below.
+        let slot: Arc<Mutex<Option<Child>>> = Arc::new(Mutex::new(Some(child)));
+        let exited = Arc::new(AtomicBool::new(false));
         // Readers hold `read_tx` clones; the waiter sees them all dropped when output ends.
         let (read_tx, read_rx) = mpsc::channel::<()>();
-        let mut started = Ok(());
+        let waiter = {
+            let (slot, exited) = (slot.clone(), exited.clone());
+            Worker::spawn(format!("{}-wait", spec.name), self.outbox.clone(), move |out| {
+                let Some(mut child) = lock(&slot).take() else { return };
+                let status = child.wait();
+                // The leader is gone: whatever it started in its group goes too.
+                end_groups(&[pid]);
+                exited.store(true, Ordering::SeqCst);
+                let _ = read_rx.recv_timeout(TAIL);
+                let (code, signal) = status.map_or((None, None), |s| (s.code(), s.signal()));
+                out.send(Event::Exited { child: id, code, signal });
+            })
+        };
+        let mut started = waiter.map(drop);
         for (stream, pipe) in pipes {
             let Some(pipe) = pipe else { continue };
             let done = read_tx.clone();
@@ -167,46 +211,62 @@ impl Supervisor {
             started = started.and(reader.map(drop));
         }
         drop(read_tx);
-        let waiter = started.and_then(|()| {
-            Worker::spawn(format!("{}-wait", spec.name), self.outbox.clone(), move |out| {
-                let status = child.wait();
-                let _ = read_rx.recv_timeout(TAIL);
-                let (code, signal) = status.map_or((None, None), |s| (s.code(), s.signal()));
-                out.send(Event::Exited { child: id, code, signal });
-            })
-        });
-        if let Err(e) = waiter {
+        if let Err(e) = started {
+            if let Some(mut child) = lock(&slot).take() {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
             end_groups(&[pid]);
             return Err(SpawnError::Io(e));
         }
-        self.running.insert(id, Running { spec, pid });
+        self.running.insert(id, Running { spec, pid, exited });
         Ok(id)
     }
 
-    /// Child `id`'s pid (its process group's id too), until it is stopped.
+    /// Child `id`'s pid (its process group's id too), until it is stopped or has exited.
     pub fn pid(&self, id: ChildId) -> Option<u32> {
-        self.running.get(&id).map(|r| r.pid)
+        self.running.get(&id).filter(|r| !r.exited.load(Ordering::SeqCst)).map(|r| r.pid)
     }
 
-    /// Ends child `id`'s whole process group, blocking until it is gone: at most [`GRACE`] after
-    /// SIGTERM, then SIGKILL. False if there was no such child.
+    /// Ends child `id`'s whole process group: SIGTERM, then SIGKILL after [`GRACE`]. Returns at
+    /// once; the group is ended on a thread of its own, which [`Self::stop_all`] waits for.
+    /// False if there was no such child, or it had already exited.
     pub fn stop(&mut self, id: ChildId) -> bool {
+        self.forget_exited();
         let Some(r) = self.running.remove(&id) else { return false };
-        end_groups(&[r.pid]);
+        let pid = r.pid;
+        match std::thread::Builder::new().name(format!("{}-stop", r.spec.name)).spawn(move || end_groups(&[pid])) {
+            Ok(handle) => self.stopping.push(handle),
+            // No thread to run on: end it here.
+            Err(_) => end_groups(&[pid]),
+        }
         true
     }
 
-    /// Stops child `id` and starts it again, under a new id.
+    /// Stops child `id` (see [`Self::stop`]) and starts it again, under a new id, in a new
+    /// group. A child that has exited is started again with [`Self::spawn`].
     pub fn restart(&mut self, id: ChildId) -> Result<ChildId, SpawnError> {
+        self.forget_exited();
         let spec = self.running.get(&id).map(|r| r.spec.clone()).ok_or(SpawnError::Unknown(id))?;
         self.stop(id);
         self.spawn(spec)
     }
 
-    /// Ends every child's group at once, blocking until they are gone (see [`Self::stop`]).
+    /// Ends every child's group at once, and blocks until they are gone, along with every stop
+    /// still under way: at most [`GRACE`] after SIGTERM, then SIGKILL.
     pub fn stop_all(&mut self) {
+        self.forget_exited();
         let groups: Vec<u32> = std::mem::take(&mut self.running).into_values().map(|r| r.pid).collect();
         end_groups(&groups);
+        for handle in self.stopping.drain(..) {
+            let _ = handle.join();
+        }
+    }
+
+    /// Drops exited children (they are never signalled again) and finished stops.
+    fn forget_exited(&mut self) {
+        self.running.retain(|_, r| !r.exited.load(Ordering::SeqCst));
+        self.stopping.retain(|h| !h.is_finished());
     }
 }
 
@@ -222,7 +282,7 @@ fn read_lines(pipe: Box<dyn Read + Send>, send: impl Fn(String) -> bool) {
     let mut buf = Vec::new();
     loop {
         buf.clear();
-        match reader.read_until(b'\n', &mut buf) {
+        match (&mut reader).take(MAX_LINE as u64).read_until(b'\n', &mut buf) {
             Ok(0) | Err(_) => return,
             Ok(_) => {
                 while buf.last().is_some_and(|b| *b == b'\n' || *b == b'\r') {
@@ -236,9 +296,10 @@ fn read_lines(pipe: Box<dyn Read + Send>, send: impl Fn(String) -> bool) {
     }
 }
 
-/// Signals process group `pgid` (`kill -<signal> -- -<pgid>`); true if any of it was there.
-fn signal(pgid: u32, signal: &str) -> bool {
-    Command::new("kill")
+/// Signals process group `pgid` (`kill -<signal> -- -<pgid>`): whether any of it was there,
+/// or none if `kill` couldn't be run.
+fn signal(pgid: u32, signal: &str) -> Option<bool> {
+    Command::new(KILL)
         .arg(format!("-{signal}"))
         .arg("--")
         .arg(format!("-{pgid}"))
@@ -246,12 +307,17 @@ fn signal(pgid: u32, signal: &str) -> bool {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()
-        .is_ok_and(|s| s.success())
+        .map(|s| s.success())
+        .ok()
 }
 
-/// Whether anything of group `pgid` is still there.
+/// Whether anything of group `pgid` is still there. When `kill` can't be run, it counts as
+/// there: never assume a group ended because it couldn't be asked.
 fn alive(pgid: u32) -> bool {
-    signal(pgid, "0")
+    signal(pgid, "0").unwrap_or_else(|| {
+        crate::log::warn(format_args!("couldn't run {KILL} to check process group {pgid}"));
+        true
+    })
 }
 
 /// The groups still there after waiting up to `within` for them to go.
@@ -271,11 +337,11 @@ fn wait_gone(groups: &[u32], within: Duration) -> Vec<u32> {
 fn end_groups(groups: &[u32]) {
     let live: Vec<u32> = groups.iter().copied().filter(|g| alive(*g)).collect();
     for g in &live {
-        signal(*g, "TERM");
+        let _ = signal(*g, "TERM");
     }
     let left = wait_gone(&live, GRACE);
     for g in &left {
-        signal(*g, "KILL");
+        let _ = signal(*g, "KILL");
     }
     let stuck = wait_gone(&left, GRACE);
     if !stuck.is_empty() {

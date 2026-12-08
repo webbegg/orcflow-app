@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crate::supervisor::{ChildId, Event, GRACE, SpawnError, Spec, Stream, Supervisor};
+use crate::supervisor::{ChildId, Event, GRACE, MAX_LINE, SpawnError, Spec, Stream, Supervisor};
 use crate::worker::Inbox;
 
 fn inbox() -> Inbox<Event> {
@@ -53,6 +53,18 @@ fn alive(pid: u32) -> bool {
     Command::new("kill").arg("-0").arg(pid.to_string()).stderr(Stdio::null()).status().unwrap().success()
 }
 
+/// Whether `pid` is gone within 10 s (a stop ends its group on a thread of its own).
+fn gone(pid: u32) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while alive(pid) {
+        if Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    true
+}
+
 #[test]
 fn supervisor_output_lines_arrive_in_order() {
     let inbox = inbox();
@@ -94,12 +106,12 @@ fn supervisor_stop_ends_the_child_and_its_grandchild_and_restart_gives_a_new_pid
     let grandchild = first_pid(&inbox);
     assert!(alive(pid) && alive(grandchild));
     let again = sup.restart(id).unwrap();
-    assert!(!alive(pid) && !alive(grandchild), "the whole group ended");
+    assert!(gone(pid) && gone(grandchild), "the whole group ended");
     assert_eq!(sup.pid(id), None);
     let new = sup.pid(again).unwrap();
     assert_ne!(new, pid);
     assert!(sup.stop(again));
-    assert!(!alive(new));
+    assert!(gone(new));
     assert!(!sup.stop(again), "already stopped");
 }
 
@@ -111,9 +123,38 @@ fn supervisor_stop_kills_a_grandchild_that_ignores_term() {
     let pid = sup.pid(id).unwrap();
     let grandchild = first_pid(&inbox);
     let t = Instant::now();
-    sup.stop(id);
-    assert!(t.elapsed() >= GRACE, "TERM was ignored, so it waited for the KILL");
+    assert!(sup.stop(id));
+    assert!(t.elapsed() < GRACE / 2, "stop returns at once");
+    sup.stop_all();
+    assert!(t.elapsed() >= GRACE, "TERM was ignored, so the stop waited for the KILL, and stop_all for the stop");
     assert!(!alive(pid) && !alive(grandchild));
+}
+
+#[test]
+fn supervisor_forgets_a_child_that_exited_on_its_own_and_ends_its_group() {
+    let inbox = inbox();
+    let mut sup = Supervisor::new(false, inbox.outbox());
+    let id = sup.spawn(sh("sleep 60 & echo $!; exit 0")).unwrap();
+    let left = first_pid(&inbox);
+    until(&inbox, exited(id));
+    assert!(gone(left), "what it started in its group went with it");
+    assert_eq!(sup.pid(id), None);
+    assert!(!sup.stop(id), "an exited child is never signalled again");
+    let many: Vec<ChildId> = (0..50).map(|_| sup.spawn(sh("true")).unwrap()).collect();
+    until(&inbox, |got| many.iter().all(|c| exited(*c)(got)));
+    let t = Instant::now();
+    drop(sup);
+    assert!(t.elapsed() < Duration::from_secs(1), "nothing left to end: {:?}", t.elapsed());
+}
+
+#[test]
+fn supervisor_splits_a_line_longer_than_its_cap() {
+    let inbox = inbox();
+    let mut sup = Supervisor::new(false, inbox.outbox());
+    let id = sup.spawn(sh(&format!("head -c {} /dev/zero | tr '\\0' a", MAX_LINE + 10))).unwrap();
+    let got = until(&inbox, exited(id));
+    let lens: Vec<usize> = lines(&got, Stream::Stdout).iter().map(String::len).collect();
+    assert_eq!(lens, [MAX_LINE, 10]);
 }
 
 #[test]
