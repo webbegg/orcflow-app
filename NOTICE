@@ -1,6 +1,7 @@
 Orcflow includes code adapted from opencode-rune
-(crates/opencode-kernel, crates/opencode-ui, crates/opencode-i18n, crates/session-view,
-crates/terminal, crates/opencode-code-view, features/settings, features/composer-input, features/mentions),
+(crates/opencode-kernel, crates/opencode-kit, crates/opencode-ui, crates/opencode-i18n,
+crates/session-view, crates/terminal, crates/opencode-code-view, features/settings,
+features/composer-input, features/mentions),
 licensed under the MIT License:
 
 MIT License
