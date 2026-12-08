@@ -41,9 +41,10 @@
 //! press that folds it (`DiffState::set_collapsed`). The kit follows the theme through
 //! `t.k`, so build it with `.build(s, t.k)`. It fills the height it is given and scrolls;
 //! headers are keyed `<key>-file-<i>` by the view's key and the file's index in the state, so
-//! two diffs in one window keep theirs apart. Each sits centred in rune-kit's 44 pt header row
-//! on a band of ours (`<key>-file-<i>-band`): the layer fill, opaque so the header pinned at the
-//! top hides the code under it, a hairline above every file but the first and one below.
+//! two diffs in one window keep theirs apart. The view's header row is the header's own
+//! [`HEIGHT`] (`DiffView::header_height`), a band keyed `<key>-file-<i>-band`: the layer fill,
+//! opaque so the header pinned at the top hides the code under it, a hairline over its top edge
+//! for every file but the first and one over its bottom edge.
 //!
 //! ## Building the state
 //!
@@ -89,8 +90,6 @@ const MINUS: char = '\u{2212}';
 const FILE_KEY: &str = "file";
 /// The part a file header's band is keyed by: `<key>-file-<i>-band`.
 const BAND_KEY: &str = "band";
-/// The band's top and bottom lines, in points (rune-kit's own header's).
-const BAND_LINE: f32 = 1.0;
 
 /// What happened to a file: the letter, the word and the tone it is shown in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -291,7 +290,8 @@ pub fn diff_view<S: 'static>(
     let (read, write, fold) = (get.clone(), get_mut.clone(), get_mut.clone());
     let key: String = key.into();
     let heads = key.clone();
-    DiffView::new(move |s| read(s), move |s| write(s)).key(key).file_header(move |s: &S, file, collapsed| {
+    let view = DiffView::new(move |s| read(s), move |s| write(s)).key(key).header_height(HEIGHT);
+    view.file_header(move |s: &S, file, collapsed| {
         let t = Theme { p: &p, k, hair, density };
         let Some(diff) = get(s).files().get(file) else { return el() };
         let fold = fold.clone();
@@ -308,21 +308,16 @@ pub fn diff_view<S: 'static>(
     })
 }
 
-/// The band rune-kit gives a file's header row, which it leaves to a custom header since
-/// anomalyco/rune#4321: as tall as the row, in the layer fill (opaque, so the header pinned at
-/// the top hides the code scrolling under it), a hairline above every file but the first and
-/// one below each, the header centred between them.
+/// A file's header row in the view, [`HEIGHT`] tall (`DiffView::header_height`): the header on
+/// the layer fill (opaque, so the header pinned at the top hides the code scrolling under it),
+/// with a hairline over its top edge for every file but the first and one over its bottom edge.
 fn band(t: Theme, key: String, rule_above: bool, head: El) -> El {
-    let c = &t.k.c;
-    let line = |part: &str, fill| el().key(format!("{key}-{part}")).w_full().h(BAND_LINE).fill(fill).a11y_hidden();
-    col()
-        .key(key.clone())
-        .w_full()
-        .h_full()
-        .fill(c.layer_01)
-        .child(line("above", if rule_above { c.border_weak } else { c.layer_01 }))
-        .child(row().key(format!("{key}-row")).w_full().grow(1.0).min_h(0.0).center_y().child(head))
-        .child(line("below", c.border_weak))
+    let line = |part: &str| el().key(format!("{key}-{part}")).h(t.hair).fill(t.border_muted()).a11y_hidden();
+    let mut band = col().key(key.clone()).w_full().h(HEIGHT).fill(t.k.c.layer_01).child(head);
+    if rule_above {
+        band = band.child(line("above").pin(Some(0.0), Some(0.0), Some(0.0), None));
+    }
+    band.child(line("below").pin(Some(0.0), None, Some(0.0), Some(0.0)))
 }
 
 #[cfg(test)]
