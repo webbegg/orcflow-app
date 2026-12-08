@@ -18,6 +18,8 @@ struct Demo {
     only_file: Option<usize>,
     /// Notes are focusable (a control inside an annotation).
     focusable_notes: bool,
+    /// What a find bar would search for, and its matches.
+    find: DiffFind,
 }
 
 const WIN: (f32, f32) = (640.0, 420.0);
@@ -58,7 +60,8 @@ fn view(s: &Demo, _: &mut Cx<Demo>) -> El {
         .on_comment(|s: &mut Demo, lines, _| s.commented.push(lines))
         .comment_filter(move |file, _| only.is_none_or(|o| o == file))
         .annotation(|s: &Demo, a: &Annotation| rune::text(format!("note {}", a.id)).key(format!("note-{}", a.id)).focusable(s.focusable_notes))
-        .on_visible_file(|s: &mut Demo, f| s.seen.push(f));
+        .on_visible_file(|s: &mut Demo, f| s.seen.push(f))
+        .find(|s: &Demo| &s.find);
     // Something to Tab to once the viewer is left, under a window that listens for keys.
     let after = rune::el().key("after").size(10.0, 10.0).focusable(true);
     col()
@@ -87,6 +90,7 @@ fn demo_of(t: Theme<'static>, files: Vec<FileDiff>, only_file: Option<usize>) ->
         bubbled: Vec::new(),
         only_file,
         focusable_notes: false,
+        find: DiffFind::default(),
     };
     let mut rt = Runtime::new(state, view, WIN, Env::new(t.dark(), 2.0));
     settle(&mut rt);
@@ -445,4 +449,61 @@ fn editor_diff_viewer_comes_to_rest_under_reduce_motion_with_a_selection_and_a_j
         assert!(calm <= DIFF_REST, "at rest within {DIFF_REST} frames: {calm}");
         assert!(calm < jump(false).0, "the scroll glides when motion is on, and does not when it is off");
     }
+}
+
+/// The rect instances painted in `fill`.
+fn painted(rt: &Runtime<Demo>, fill: rune::Color) -> usize {
+    // The test runtime paints for a gamma-space target: sRGB-encoded, premultiplied.
+    let want = fill.premul_srgb(1.0);
+    rt.instances.iter().filter(|i| i.params[1] == rune::render::KIND_RECT && (0..4).all(|c| (i.fill[c] - want[c]).abs() < 1e-3)).count()
+}
+
+#[test]
+fn editor_diff_viewer_find_washes_its_matches_the_active_one_stronger_and_keyed() {
+    for t in both() {
+        let look = CodeLook::new(t);
+        let mut rt = demo(t);
+        assert_eq!((painted(&rt, look.found), painted(&rt, look.found_active)), (0, 0), "no query, no wash");
+        // `line 9` is in the first hunk's context, and in its second's (`line 97` to `line 99`),
+        // both in sight.
+        rt.update(|s, _| s.find.set_query("line 9", &s.diff));
+        settle(&mut rt);
+        assert_eq!(rt.state.find.find().total(), 4);
+        assert_eq!((painted(&rt, look.found), painted(&rt, look.found_active)), (3, 1), "one strong, the others quiet");
+        let (_, first) = rt.find("diff-found").expect("the active match is keyed");
+        rt.update(|s, _| {
+            s.find.step(true);
+        });
+        settle(&mut rt);
+        assert_eq!((painted(&rt, look.found), painted(&rt, look.found_active)), (3, 1));
+        assert!(rt.find("diff-found").is_some_and(|(_, y)| y > first), "the strong wash and its key move to the next");
+        // `f59`: one match, in the added file far below.
+        rt.update(|s, _| s.find.set_query("f59", &s.diff));
+        settle(&mut rt);
+        assert_eq!((painted(&rt, look.found), painted(&rt, look.found_active)), (0, 0), "not in sight, not built");
+        rt.update(|s, tx| {
+            if let Some((file, at)) = s.find.active_line() {
+                s.diff.scroll_to_line(file, at, tx);
+            }
+        });
+        settle(&mut rt);
+        let (_, y) = rt.find("diff-found").expect("the active match, scrolled to");
+        let view = info(&rt, "diff").rect;
+        assert!(y > view[1] + TOP_BAND && y < view[1] + view[3], "in sight below the header: {y}");
+        assert_eq!(painted(&rt, look.found_active), 1);
+    }
+}
+
+#[test]
+fn editor_diff_viewer_find_washes_an_unchanged_line_on_both_sides_in_split_keyed_once() {
+    let t = both()[0];
+    let look = CodeLook::new(t);
+    let mut rt = demo(t);
+    rt.update(|s, _| {
+        s.diff.set_mode(rune_kit::diff::DiffMode::Split);
+        s.find.set_query("line 9", &s.diff);
+    });
+    settle(&mut rt);
+    assert_eq!(painted(&rt, look.found_active), 2, "the old side's copy and the new side's");
+    assert!(rt.find("diff-found").is_some());
 }

@@ -5,25 +5,30 @@
 //! or Split, wrap, which file is in sight with Previous and Next, collapse or expand every file)
 //! and line comments: "+" by a hovered line's numbers opens a [`CommentComposer`] under it, and
 //! a saved comment shows as a [`CommentCard`]. The page starts with one comment saved, so its
-//! still (the golden) shows a card.
+//! still (the golden) shows a card. The primary modifier with F opens a [`FindBar`] over the
+//! diff, under its pinned header: a [`DiffFind`] searches the hunks' lines, the viewer washes
+//! the matches and each step scrolls to the active one (the scene `editor-diff-find` draws it
+//! open on `port`).
 //!
 //! The state is in a kernel slot ([`DIFF`]) its [`DiffDemo`] feature registers: rune-kit builds
 //! the diff's rows from the app's state as they scroll in, so the slot is there from the start.
 //!
 //! Keys: the toolbar `diff-bar` (its parts `diff-bar-unified`, `-split`, `-wrap`, `-position`,
 //! `-previous`, `-next`, `-fold`), the viewer `diff-view` (its rows `diff-view-rows`, its file
-//! headers `diff-view-file-<i>`), a saved comment `diff-comment-<id>` and the composer
-//! `diff-composer`.
+//! headers `diff-view-file-<i>`, the active match `diff-view-found`), a saved comment
+//! `diff-comment-<id>`, the composer `diff-composer` and the find bar `diff-find`.
 
 use orcflow_editor::diff::comments::{CommentCard, CommentComposer, Comments, is_draft};
+use orcflow_editor::diff::find::DiffFind;
 use orcflow_editor::diff::toolbar::{DiffToolbar, all_collapsed, set_all_collapsed, step_file};
 use orcflow_editor::diff::viewer::DiffViewer;
 use orcflow_editor::diff::{Annotation, DiffState, FileDiff, LineRange, LineRef, Side};
+use orcflow_editor::find::{FindBar, opens};
 use orcflow_kernel::{Feature, KernelBuilder, Slot};
 use orcflow_shell::App;
 use orcflow_ui::foundations::{RADIUS, SPACE, Theme};
 use orcflow_ui::palette::Pal;
-use rune::{Cx, El, TextEdit, Tx, col, el};
+use rune::{Cx, El, KeyEvent, TextEdit, Tx, col, el};
 
 use crate::page::{page, section};
 
@@ -32,6 +37,10 @@ const DEMO_W: f32 = 720.0;
 const DIFF_H: f32 = 520.0;
 /// The viewer's key: its focus stop.
 const VIEW: &str = "diff-view";
+/// The find bar's key.
+const FIND_BAR: &str = "diff-find";
+/// How far below the diff's pinned header the find bar floats.
+const FIND_GAP: f32 = SPACE.xs;
 /// The line of the modified file the starting comment is on.
 const COMMENTED_LINE: u32 = 12;
 /// The starting comment.
@@ -78,12 +87,16 @@ const ROUTES: &str = "pub fn routes() -> Vec<&'static str> {\n    vec![\"/\", \"
 const CONFIG_OLD: &str = "[server]\nport = 8080\n";
 const CONFIG_NEW: &str = "[server]\nport = 8080\nworkers = 4\n";
 
-/// The page's state: the diff, its comments and the composer's text, and the file in sight.
+/// The page's state: the diff, its comments and the composer's text, the file in sight, and
+/// the find bar (whether it is open, its query and what it finds).
 pub struct DiffPage {
     diff: DiffState,
     comments: Comments,
     draft: TextEdit,
     visible: usize,
+    finding: bool,
+    query: TextEdit,
+    find: DiffFind,
 }
 
 impl Default for DiffPage {
@@ -93,7 +106,15 @@ impl Default for DiffPage {
             FileDiff::between(None, Some("src/routes.rs".into()), "", ROUTES),
             FileDiff::between(Some("server.toml".into()), Some("config/server.toml".into()), CONFIG_OLD, CONFIG_NEW),
         ];
-        let mut page = Self { diff: DiffState::new(files), comments: Comments::new(), draft: TextEdit::default(), visible: 0 };
+        let mut page = Self {
+            diff: DiffState::new(files),
+            comments: Comments::new(),
+            draft: TextEdit::default(),
+            visible: 0,
+            finding: false,
+            query: TextEdit::default(),
+            find: DiffFind::default(),
+        };
         let line = LineRef::new(Side::New, COMMENTED_LINE);
         page.comments.add(LineRange::line(0, line), COMMENT);
         page.sync();
@@ -106,6 +127,70 @@ impl DiffPage {
     fn sync(&mut self) {
         self.comments.annotate(&mut self.diff);
     }
+
+    /// Searches the diff for the query in the bar's field.
+    fn search(&mut self) {
+        self.find.set_query(&self.query.text, &self.diff);
+    }
+
+    /// Scrolls to the active match, opening its file if it is folded.
+    fn reveal(&mut self, tx: &mut Tx) {
+        if let Some((file, at)) = self.find.active_line() {
+            self.diff.scroll_to_line(file, at, tx);
+        }
+    }
+}
+
+/// Opens the find bar searching for `query`, its first match from the file in sight active: the
+/// scene `editor-diff-find`.
+pub fn open_find(s: &mut App, query: &str) {
+    let st = state_mut(s);
+    st.finding = true;
+    st.query = TextEdit::new(query);
+    st.search();
+    st.find.near(st.visible);
+}
+
+/// The primary modifier with F, over the diff or its bar: opens the bar, or with it open selects
+/// its query and gives its field focus again.
+fn find_keys(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if !opens(ev) {
+        return false;
+    }
+    let st = state_mut(s);
+    if st.finding {
+        let end = st.query.text.len();
+        st.query.set_selection(0, end);
+        FindBar::focus(tx, FIND_BAR);
+    } else {
+        st.finding = true;
+        st.search();
+        st.find.near(st.visible);
+    }
+    true
+}
+
+/// The find bar, while open, floating under the diff's pinned header.
+fn find_bar(t: Theme, st: &DiffPage) -> El {
+    FindBar::new(FIND_BAR, &st.query)
+        .top(orcflow_ui::content::diff::HEIGHT + FIND_GAP)
+        .found(st.find.find())
+        .on_edit(|s: &mut App| &mut state_mut(s).query)
+        .on_change(|s: &mut App, tx: &mut Tx| {
+            let st = state_mut(s);
+            st.search();
+            st.reveal(tx);
+        })
+        .on_step(|s: &mut App, forward: bool, tx: &mut Tx| {
+            let st = state_mut(s);
+            st.find.step(forward);
+            st.reveal(tx);
+        })
+        .on_close(|s: &mut App, tx: &mut Tx| {
+            state_mut(s).finding = false;
+            tx.focus(VIEW, true);
+        })
+        .build(t)
 }
 
 pub static DIFF: Slot<DiffPage> = Slot::new();
@@ -205,14 +290,22 @@ fn review(s: &App, t: Theme) -> El {
             st.sync();
         })
         .on_visible_file(|s: &mut App, file| state_mut(s).visible = file)
-        .annotation(move |s: &App, a: &Annotation| annotation(Theme { p: &p, k, hair, density }, s, a))
-        .build(s, t);
-    col()
-        .key("diff-demo")
-        .w(DEMO_W)
-        .gap(SPACE.sm)
-        .child(toolbar(t, state(s)))
-        .child(el().key("diff-frame").w_full().h(DIFF_H).radius(RADIUS.lg).border(t.hair, t.border_muted()).clip_rounded(RADIUS.lg).child(viewer))
+        .annotation(move |s: &App, a: &Annotation| annotation(Theme { p: &p, k, hair, density }, s, a));
+    let st = state(s);
+    let viewer = if st.finding { viewer.find(|s: &App| &state(s).find) } else { viewer };
+    let mut frame = el()
+        .key("diff-frame")
+        .w_full()
+        .h(DIFF_H)
+        .radius(RADIUS.lg)
+        .border(t.hair, t.border_muted())
+        .clip_rounded(RADIUS.lg)
+        .on_key(find_keys)
+        .child(viewer.build(s, t));
+    if st.finding {
+        frame = frame.child(find_bar(t, st));
+    }
+    col().key("diff-demo").w(DEMO_W).gap(SPACE.sm).child(toolbar(t, st)).child(frame)
 }
 
 pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El {
@@ -225,7 +318,7 @@ pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El
         vec![section(
             t,
             "section-review",
-            "Live: hover a line's numbers and press + to comment; j and k step through hunks, ] and [ through files",
+            "Live: + by a line's numbers comments; j, k, ] and [ step through hunks and files; ⌘F or Ctrl+F finds",
             review(s, t),
         )],
     )

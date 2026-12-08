@@ -263,7 +263,8 @@ permission and question docks that take the composer's place.
 | `view`: CodeView (a virtualised, read-only file: only the bands on screen are built; a number gutter that holds to the leading edge over code scrolling sideways; syntax colours and the find matches it is given; one focus stop, the keyboard's line; each row a list item named "Line N: code"; one quiet line in place of code that is loading, binary, missing or failed) | oc |
 | `find`: Find (the query, its folded matches capped at 10,000, the active one stepping with wrap and kept nearest as the text changes; `opens` for the primary modifier with F, `route` for the bar's keys), FindBar (a floating 32 pt bar: a field, "3 of 12" or "No results", Previous, Next, Close; Enter and Shift+Enter step, Escape closes; its field takes focus as it opens) | oc |
 | `editor`: Editor (rune-kit's CodeEditor on our code face, syntax colours and scroll bar: line numbers, active line, matching brackets, read-only, wrap, find matches), StatusLine ("Ln 12, Col 4 · Rust · Spaces: 4 · LF"; pure `caret_position` in characters, `line_ending`) | rune-kit |
-| `diff::viewer`: DiffViewer (rune-kit's DiffView over `diff_view`, our file headers: LineInfo fold rows, every label in the app's strings, our scroll bar, one focus stop whose keys are j/k hunks, ]/[ files, Escape clears, the primary modifier with C copies; `on_select`, `on_comment`, `comment_filter`, `annotation`, `on_visible_file`) | rune-kit |
+| `diff::viewer`: DiffViewer (rune-kit's DiffView over `diff_view`, our file headers: LineInfo fold rows, every label in the app's strings, our scroll bar, one focus stop whose keys are j/k hunks, ]/[ files, Escape clears, the primary modifier with C copies; `on_select`, `on_comment`, `comment_filter`, `annotation`, `on_visible_file`; `find` washes a DiffFind's matches in CodeLook's colours, the active one keyed `<key>-found`) | rune-kit |
+| `diff::find`: DiffFind (a Find over the hunks' lines, file after file: `step` and `active_line` name the file and line for `DiffState::scroll_to_line`, `on_line` the matches in a line by either side's number, `near` starts from the file in sight) | new |
 | `diff::toolbar`: DiffToolbar (a 32 pt row: Unified/Split, Wrap, "File 2 of 5" with Previous and Next, Collapse all/Expand all; pure `file_position`, `step_file`, `all_collapsed`, `set_all_collapsed`) | new |
 | `diff::comments`: Comments (the app's line comments and its open draft, as the viewer's annotations), CommentCard (the lines, the text, Delete), CommentComposer (a field, Cancel and Comment; the primary modifier with Enter saves, Escape cancels; the field takes focus as it opens), on a comment wash | oc |
 
@@ -273,10 +274,10 @@ read-only view is ported from opencode-rune's `opencode-code-view` with its sess
 brackets but builds every line, so a long file to read gets the virtualised view, and an
 editing surface wraps rune-kit's. Find is pure and the app's: it hands a view or an editor its
 matches as byte ranges. P8a ships code; P8b the diff viewer over rune-kit's DiffView (unified
-and split, hunk keys, fold rows, line comments). The diff keeps rune-kit's own rows (their look,
-20 pt rows; its header row is ours, at the header's height) and has no find and no arrow keys
-yet. rune-kit now has the hooks for the look and find (anomalyco/rune#4319, #4320); arrow keys
-wait on #4322. Its keys are rune-kit's `DiffState::key`, which takes
+and split, hunk keys, fold rows, line comments); P8c fits it to us: its header row at our
+header's height (anomalyco/rune#4321), find through `DiffView::text_highlights` (#4319). The
+diff keeps rune-kit's own rows (their look, 20 pt rows; rune-kit now takes a look, #4320) and
+has no arrow keys yet (#4322). Its keys are rune-kit's `DiffState::key`, which takes
 them while focus is in its view (anomalyco/rune#4302).
 
 ## Phases

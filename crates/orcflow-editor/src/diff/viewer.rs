@@ -16,7 +16,11 @@
 //!   language ([`label`], `editor.diff.view.*`); a label rune-kit adds later is `None` there, so
 //!   its English shows until a string is added;
 //! - our scroll bar, the one [`CodeView`](crate::view::CodeView) has;
-//! - one focus stop, and the keys of rune-kit's [`DiffState::key`] on it.
+//! - one focus stop, and the keys of rune-kit's [`DiffState::key`] on it;
+//! - with [`find`](DiffViewer::find), a [`DiffFind`]'s matches washed in the code view's
+//!   [`CodeLook`] colours (the active one stronger, and keyed `<key>-found`), through rune-kit's
+//!   `DiffView::text_highlights` (anomalyco/rune#4319). The app opens a `FindBar` over the
+//!   viewer and scrolls to each match (`DiffState::scroll_to_line`; see `crate::diff::find`).
 //!
 //! # Why it takes the state's type
 //!
@@ -44,17 +48,19 @@
 //! window need two keys. Code reads left to right whatever the locale: rune-kit forces it, and
 //! so does the stop.
 //!
-//! Not used yet (D24): rune-kit's rows keep their own look and 20 pt height, and the diff has
-//! no find. rune-kit now offers what each needs (a row highlight hook, anomalyco/rune#4319; a
-//! settable look, #4320). It has no arrow keys (#4322).
+//! Not used yet (D24): rune-kit's rows keep their own look and 20 pt height; it now offers a
+//! settable look (anomalyco/rune#4320). It has no arrow keys (#4322).
 
 use std::rc::Rc;
 
 use orcflow_i18n::t;
+
+use super::find::DiffFind;
+use crate::look::CodeLook;
 use orcflow_ui::content::diff::{DiffState, DiffView, diff_view};
 use orcflow_ui::focus::FocusExt;
 use orcflow_ui::foundations::Theme;
-use rune::{Direction, El, KeyEvent, Tx, col};
+use rune::{Direction, El, KeyEvent, TextHighlight, Tx, col};
 use rune_kit::ScrollBarStyle;
 use rune_kit::diff::{Annotation, DiffLabel, FileStatus, FoldRow, LineKind, LineRange, LineRef};
 
@@ -62,9 +68,12 @@ type Get<S> = Rc<dyn Fn(&S) -> &DiffState>;
 type GetMut<S> = Rc<dyn Fn(&mut S) -> &mut DiffState>;
 /// A setter of the rune-kit view, kept until the view is built (its header needs the theme).
 type Setter<S> = Box<dyn FnOnce(DiffView<S>) -> DiffView<S>>;
+type GetFind<S> = Rc<dyn Fn(&S) -> &DiffFind>;
 
 /// What follows the viewer's key in the key of rune-kit's view.
 const ROWS: &str = "rows";
+/// What follows the viewer's key in the key of the active find match.
+const FOUND: &str = "found";
 
 /// `DiffViewer::new("review", |s| &s.diff, |s| &mut s.diff).build(s, t)` (see the module).
 pub struct DiffViewer<S: 'static> {
@@ -72,13 +81,14 @@ pub struct DiffViewer<S: 'static> {
     get: Get<S>,
     get_mut: GetMut<S>,
     setters: Vec<Setter<S>>,
+    find: Option<GetFind<S>>,
 }
 
 impl<S: 'static> DiffViewer<S> {
     /// A viewer keyed `key` over the [`DiffState`] `get` finds in the app's state (and `get_mut`
     /// for what the view changes: folding, selecting, expanding).
     pub fn new(key: impl Into<String>, get: impl Fn(&S) -> &DiffState + 'static, get_mut: impl Fn(&mut S) -> &mut DiffState + 'static) -> Self {
-        Self { key: key.into(), get: Rc::new(get), get_mut: Rc::new(get_mut), setters: Vec::new() }
+        Self { key: key.into(), get: Rc::new(get), get_mut: Rc::new(get_mut), setters: Vec::new(), find: None }
     }
 
     fn set(mut self, f: impl FnOnce(DiffView<S>) -> DiffView<S> + 'static) -> Self {
@@ -116,9 +126,17 @@ impl<S: 'static> DiffViewer<S> {
         self.set(|v| v.on_visible_file(f))
     }
 
+    /// Washes the matches of the [`DiffFind`] `get` finds in the app's state, the active one
+    /// stronger and keyed `<key>-found`. Leave it out (or the query empty) to wash none: the app
+    /// sets it while its find bar is open.
+    pub fn find(mut self, get: impl Fn(&S) -> &DiffFind + 'static) -> Self {
+        self.find = Some(Rc::new(get));
+        self
+    }
+
     /// The viewer over the app's state `s`, in `t`'s tokens.
     pub fn build(self, s: &S, t: Theme) -> El {
-        let Self { key, get, get_mut, setters } = self;
+        let Self { key, get, get_mut, setters, find } = self;
         let (read, write, keys) = (get, get_mut.clone(), get_mut);
         let mut view = diff_view(t, key.clone(), move |s: &S| read(s), move |s: &mut S| write(s))
             // `diff_view` keys the headers by the key it is given; the view takes another.
@@ -126,6 +144,9 @@ impl<S: 'static> DiffViewer<S> {
             .fold_row(FoldRow::LineInfo)
             .labels(label)
             .scroll_bar_styled(ScrollBarStyle::scroll_view(t.k));
+        if let Some(find) = find {
+            view = view.text_highlights(washes(t, &key, find));
+        }
         for set in setters {
             view = set(view);
         }
@@ -141,6 +162,27 @@ impl<S: 'static> DiffViewer<S> {
             .focus_inset(t.p)
             .on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| keys(s).key(ev, tx))
             .child(view.build(s, t.k))
+    }
+}
+
+/// What a line shows of a [`DiffFind`]'s matches: each washed in the code view's colours, the
+/// active one stronger and keyed `<key>-found`. An unchanged line in split view is asked for by
+/// both its sides; only the side the find names keys it, so the key stays unique.
+fn washes<S: 'static>(t: Theme, key: &str, find: GetFind<S>) -> impl Fn(&S, usize, LineRef) -> Vec<TextHighlight> + 'static {
+    let look = CodeLook::new(t);
+    let (found, active) = (look.found, look.found_active);
+    let mark = format!("{key}-{FOUND}");
+    move |s: &S, file, at| {
+        let find = find(s);
+        let here = find.active_line() == Some((file, at));
+        find.on_line(file, at)
+            .into_iter()
+            .map(|(range, on)| match on {
+                true if here => TextHighlight::new(range, active).key(mark.clone()),
+                true => TextHighlight::new(range, active),
+                false => TextHighlight::new(range, found),
+            })
+            .collect()
     }
 }
 
