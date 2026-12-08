@@ -6,7 +6,9 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-# Only its `Term` and parser: no `tty`, no event loop. Pinned exactly (D2).
+# We use only its `Term` and parser, never its `tty` or event loop; their dependencies
+# (polling, signal-hook, rustix-openpty, miow, piper, home) still build, as they are not
+# optional in 0.26. Pinned exactly (D2). It and `vte` are Apache-2.0.
 alacritty_terminal = { version = "=0.26.0", default-features = false }
 orcflow-ui = { path = "../orcflow-ui" }
 rune.workspace = true

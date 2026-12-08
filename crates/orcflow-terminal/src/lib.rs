@@ -85,6 +85,8 @@ pub mod view;
 mod wire;
 
 #[cfg(test)]
+mod flood_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod widget_tests;

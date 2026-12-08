@@ -2,10 +2,18 @@
 //!
 //! Both kinds of terminal run the same [`Pump`] (engine, snapshot slot, visibility): a worker
 //! terminal on its own thread, a canned one synchronously on the caller's.
+//!
+//! A worker terminal never makes the UI thread wait on the program:
+//! - the UI's requests (resize, visibility, commands, text, drop) go into a queue of their own
+//!   that the worker reads before each output chunk, and it is woken with a `try_send` that
+//!   never blocks, so a flooding program can't hold them up behind its output;
+//! - input, the engine's replies and resizes go to the source through a writer thread of their
+//!   own, so a program that stops reading its input blocks only that thread.
 
+use std::collections::VecDeque;
 use std::io;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::{self, Receiver, SyncSender};
+use std::sync::mpsc::{self, Receiver, Sender, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -24,6 +32,10 @@ const TEXT_WAIT: Duration = Duration::from_secs(1);
 const READ_CHUNK: usize = 64 * 1024;
 /// How many chunks the reader may be ahead of the worker (it blocks beyond that).
 const QUEUE_CHUNKS: usize = 64;
+/// How many events wait for [`Terminal::take_events`] at most; the oldest go first.
+const MAX_EVENTS: usize = 256;
+/// The longest title an event carries, in characters.
+const MAX_TITLE: usize = 256;
 
 /// What the terminal tells the UI besides its picture. Fetched with [`Terminal::take_events`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -50,10 +62,12 @@ pub enum Command {
     ScrollToBottom,
 }
 
-/// Everything the worker's inbox carries.
+/// Everything the worker's inbox carries: output from the reader, and the UI's requests.
 enum Msg {
     Output(Vec<u8>),
     End,
+    /// The UI queued a request: read [`Shared::requests`].
+    Nudge,
     Resize(u16, u16),
     Visible(bool),
     Command(Command),
@@ -66,13 +80,95 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// What goes to the source.
+enum Out {
+    Bytes(Vec<u8>),
+    Resize(u16, u16),
+}
+
+/// The way to the source: directly for a canned terminal, through a writer thread otherwise.
+enum Writer {
+    Direct(Mutex<Box<dyn Control + Send>>),
+    Thread(Sender<Out>),
+}
+
+impl Writer {
+    fn send(&self, out: Out) -> io::Result<()> {
+        match self {
+            Writer::Direct(control) => {
+                let mut control = lock(control);
+                match out {
+                    Out::Bytes(bytes) => control.write(&bytes),
+                    Out::Resize(cols, rows) => control.resize(cols, rows),
+                }
+            }
+            Writer::Thread(tx) => tx.send(out).map_err(|_| io::Error::new(io::ErrorKind::BrokenPipe, "the terminal's source is gone")),
+        }
+    }
+}
+
+/// The writer thread: hands input, replies and resizes to the source, in order. It ends once
+/// the terminal and its worker are gone, dropping the source's control.
+fn run_writer(rx: Receiver<Out>, mut control: Box<dyn Control + Send>) {
+    for out in rx {
+        // A failed write is the source's end, which the output side reports.
+        let _ = match out {
+            Out::Bytes(bytes) => control.write(&bytes),
+            Out::Resize(cols, rows) => control.resize(cols, rows),
+        };
+    }
+}
+
 /// What the UI and the worker share.
 struct Shared {
     snapshot: Mutex<Arc<Snapshot>>,
     events: Mutex<Vec<TermEvent>>,
-    control: Mutex<Box<dyn Control + Send>>,
+    writer: Writer,
+    /// The UI's requests to the worker, read before each output chunk.
+    requests: Mutex<VecDeque<Msg>>,
     /// Asks the UI for a frame; none for a canned terminal.
     waker: Option<rune::Waker>,
+}
+
+impl Shared {
+    fn new(cols: u16, rows: u16, writer: Writer, waker: Option<rune::Waker>) -> Shared {
+        Shared {
+            snapshot: Mutex::new(Arc::new(Snapshot::blank(cols, rows))),
+            events: Mutex::new(Vec::new()),
+            writer,
+            requests: Mutex::new(VecDeque::new()),
+            waker,
+        }
+    }
+
+    fn wake(&self) {
+        if let Some(waker) = &self.waker {
+            waker();
+        }
+    }
+}
+
+/// Queues `event`: a title replaces one waiting just before it, a bell right after a bell
+/// adds nothing, titles are cut to [`MAX_TITLE`] characters without control characters, and
+/// at most [`MAX_EVENTS`] wait (the oldest go first). Program output drives this, so it must
+/// stay small however much the program sends.
+fn push_event(events: &mut Vec<TermEvent>, event: TermEvent) {
+    let event = match event {
+        TermEvent::Title(title) => TermEvent::Title(title.chars().filter(|c| !c.is_control()).take(MAX_TITLE).collect()),
+        other => other,
+    };
+    match (events.last_mut(), &event) {
+        (Some(TermEvent::Title(last)), TermEvent::Title(title)) => {
+            last.clone_from(title);
+            return;
+        }
+        (Some(TermEvent::Bell), TermEvent::Bell) => return,
+        _ => {}
+    }
+    if events.len() >= MAX_EVENTS {
+        events.remove(0);
+    }
+    events.push(event);
 }
 
 /// The engine with the rules for when to show it.
@@ -100,10 +196,13 @@ impl Pump {
         let pending = self.core.take_pending();
         if !pending.replies.is_empty() {
             // A failed reply is the source's end, which the output side reports.
-            lock(&self.shared.control).write(&pending.replies).ok();
+            self.shared.writer.send(Out::Bytes(pending.replies)).ok();
         }
         if !pending.events.is_empty() {
-            lock(&self.shared.events).extend(pending.events);
+            let mut events = lock(&self.shared.events);
+            for event in pending.events {
+                push_event(&mut events, event);
+            }
         }
     }
 
@@ -128,10 +227,13 @@ impl Pump {
         self.dirty |= visible;
     }
 
-    /// The output ended.
+    /// The output ended. This wakes the UI even when hidden: the program is gone.
     fn end(&mut self) {
-        lock(&self.shared.events).push(TermEvent::Exited);
+        push_event(&mut lock(&self.shared.events), TermEvent::Exited);
         self.dirty = true;
+        if !self.visible {
+            self.shared.wake();
+        }
     }
 
     /// A synchronized update the program began ran out of time.
@@ -150,9 +252,7 @@ impl Pump {
         }
         self.dirty = false;
         *lock(&self.shared.snapshot) = self.core.snapshot();
-        if let Some(waker) = &self.shared.waker {
-            waker();
-        }
+        self.shared.wake();
     }
 }
 
@@ -186,12 +286,13 @@ impl Terminal {
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let (cols, rows) = clamp_size(cols, rows);
         let Source { output, control } = source;
-        let shared = Arc::new(Shared {
-            snapshot: Mutex::new(Arc::new(Snapshot::blank(cols, rows))),
-            events: Mutex::new(Vec::new()),
-            control: Mutex::new(control),
-            waker: Some(waker),
-        });
+        let (out_tx, out_rx) = mpsc::channel();
+        let writer = match thread::Builder::new().name(format!("orcflow-terminal-{n}-write")).spawn(move || run_writer(out_rx, control)) {
+            Ok(_) => Writer::Thread(out_tx),
+            // No thread to write on: the source is gone.
+            Err(_) => Writer::Direct(Mutex::new(Box::new(Sink))),
+        };
+        let shared = Arc::new(Shared::new(cols, rows, writer, Some(waker)));
         let (tx, rx) = mpsc::sync_channel(QUEUE_CHUNKS);
         let worker_shared = shared.clone();
         let worker = thread::Builder::new().name(format!("orcflow-terminal-{n}")).spawn(move || run_worker(rx, Pump::new(worker_shared, cols, rows)));
@@ -226,12 +327,7 @@ impl Terminal {
     /// resizes (a test's fake source).
     pub fn canned_with_control(bytes: &[u8], cols: u16, rows: u16, control: Box<dyn Control + Send>) -> Terminal {
         let (cols, rows) = clamp_size(cols, rows);
-        let shared = Arc::new(Shared {
-            snapshot: Mutex::new(Arc::new(Snapshot::blank(cols, rows))),
-            events: Mutex::new(Vec::new()),
-            control: Mutex::new(control),
-            waker: None,
-        });
+        let shared = Arc::new(Shared::new(cols, rows, Writer::Direct(Mutex::new(control)), None));
         let mut pump = Pump::new(shared.clone(), cols, rows);
         pump.feed(bytes);
         pump.publish();
@@ -243,9 +339,10 @@ impl Terminal {
         lock(&self.shared.snapshot).clone()
     }
 
-    /// Sends `bytes` to the program (key presses, paste).
+    /// Sends `bytes` to the program (key presses, paste). Never waits for the program: an
+    /// error only means the source is gone.
     pub fn write(&self, bytes: &[u8]) -> io::Result<()> {
-        lock(&self.shared.control).write(bytes)
+        self.shared.writer.send(Out::Bytes(bytes.to_vec()))
     }
 
     /// Resizes to `cols` by `rows`: the engine reflows its lines and the source is told. Does
@@ -259,7 +356,7 @@ impl Terminal {
             }
             *size = (cols, rows);
         }
-        let told = lock(&self.shared.control).resize(cols, rows);
+        let told = self.shared.writer.send(Out::Resize(cols, rows));
         self.send(Msg::Resize(cols, rows));
         told
     }
@@ -283,11 +380,9 @@ impl Terminal {
         let (start, end) = if start <= end { (start, end) } else { (end, start) };
         match &self.backend {
             Backend::Sync(pump) => lock(pump).core.text_between(start, end),
-            Backend::Worker(tx) => {
+            Backend::Worker(_) => {
                 let (reply, answer) = mpsc::sync_channel(1);
-                if tx.send(Msg::Text(start, end, reply)).is_err() {
-                    return String::new();
-                }
+                self.send(Msg::Text(start, end, reply));
                 answer.recv_timeout(TEXT_WAIT).unwrap_or_default()
             }
         }
@@ -301,8 +396,12 @@ impl Terminal {
     fn send(&self, msg: Msg) {
         match &self.backend {
             Backend::Worker(tx) => {
-                // A worker that is gone has nothing left to tell.
-                tx.send(msg).ok();
+                lock(&self.shared.requests).push_back(msg);
+                // Never waits: a full queue means the worker is busy and reads the requests
+                // before its next chunk, and a worker that is gone has nothing left to tell.
+                match tx.try_send(Msg::Nudge) {
+                    Ok(()) | Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => {}
+                }
             }
             Backend::Sync(pump) => {
                 let mut pump = lock(pump);
@@ -315,8 +414,8 @@ impl Terminal {
 
 impl Drop for Terminal {
     fn drop(&mut self) {
-        if let Backend::Worker(tx) = &self.backend {
-            tx.send(Msg::Shutdown).ok();
+        if let Backend::Worker(_) = &self.backend {
+            self.send(Msg::Shutdown);
         }
     }
 }
@@ -326,6 +425,7 @@ fn apply(pump: &mut Pump, msg: Msg) -> bool {
     match msg {
         Msg::Output(bytes) => pump.feed(&bytes),
         Msg::End => pump.end(),
+        Msg::Nudge => {}
         Msg::Resize(cols, rows) => pump.resize(cols, rows),
         Msg::Visible(visible) => pump.set_visible(visible),
         Msg::Command(command) => pump.command(command),
@@ -361,6 +461,17 @@ fn run_worker(rx: Receiver<Msg>, mut pump: Pump) {
     // When the oldest output not yet shown arrived, and how much there is.
     let mut batch: Option<(Instant, usize)> = None;
     loop {
+        // The UI's requests first, so they never wait behind queued output.
+        let requests: Vec<Msg> = lock(&pump.shared.requests).drain(..).collect();
+        if !requests.is_empty() {
+            for msg in requests {
+                if !apply(&mut pump, msg) {
+                    return;
+                }
+            }
+            batch = None;
+            pump.publish();
+        }
         let deadline = [batch.map(|(since, _)| since + BATCH_BUDGET), pump.core.sync_deadline()].into_iter().flatten().min();
         let msg = match deadline {
             None => match rx.recv() {
@@ -379,11 +490,13 @@ fn run_worker(rx: Receiver<Msg>, mut pump: Pump) {
                 batch = Some((since, total + bytes.len()));
                 pump.feed(&bytes);
             }
+            // The next turn reads the requests.
+            Some(Msg::Nudge) => {}
             Some(msg) => {
                 if !apply(&mut pump, msg) {
                     break;
                 }
-                // The UI asked for this, or the output is over: show it now.
+                // The output is over: show it now.
                 batch = None;
                 pump.publish();
             }
