@@ -1,0 +1,15 @@
+[package]
+name = "orcflow-terminal"
+description = "Orcflow's terminal on orcflow-ui: a VT engine (alacritty_terminal's parser and grid) fed by a Source, a worker that batches output, and immutable snapshots with a row cache"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+# Only its `Term` and parser: no `tty`, no event loop. Pinned exactly (D2).
+alacritty_terminal = { version = "=0.26.0", default-features = false }
+orcflow-ui = { path = "../orcflow-ui" }
+rune.workspace = true
+
+[lints]
+workspace = true
