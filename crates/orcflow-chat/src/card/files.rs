@@ -29,7 +29,8 @@
 //!   open and builds the diff for those only; the diff keeps its own state (a
 //!   [`DiffState`](orcflow_ui::content::diff::DiffState) in the app). `diff_view` draws a header
 //!   per file of its own: leave it out with `.header_height(0.0)` (the row is the header; no
-//!   header row, no sticky header) and give the view no height. The card sizes the box: the
+//!   header row, no sticky header) and give the view no height. Without it (or with only an
+//!   empty `.file_header(..)`) the view keeps a blank header row at the top of the box. The card sizes the box: the
 //!   diff's own height, up to [`DIFF_H`], past which the diff scrolls inside it (see **Fit**).
 //! - **Fit**: rune-kit's `DiffView` has no public way to ask how tall its lines are, so the view
 //!   fills what it is given and its rows (`<view>/scroll/rows`, the view's internal key) say how

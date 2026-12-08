@@ -311,6 +311,8 @@ pub fn diff_view<S: 'static>(
 /// A file's header row in the view, [`HEIGHT`] tall (`DiffView::header_height`): the header on
 /// the layer fill (opaque, so the header pinned at the top hides the code scrolling under it),
 /// with a hairline over its top edge for every file but the first and one over its bottom edge.
+/// rune-kit builds the pinned copy with the same callback, so a later file's pinned header keeps
+/// its top hairline at the view's top edge (rune-kit's own header drops it there).
 fn band(t: Theme, key: String, rule_above: bool, head: El) -> El {
     let line = |part: &str| el().key(format!("{key}-{part}")).h(t.hair).fill(t.border_muted()).a11y_hidden();
     let mut band = col().key(key.clone()).w_full().h(HEIGHT).fill(t.k.c.layer_01).child(head);

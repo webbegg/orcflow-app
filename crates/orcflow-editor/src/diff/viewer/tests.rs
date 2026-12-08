@@ -439,7 +439,7 @@ fn editor_diff_viewer_comes_to_rest_under_reduce_motion_with_a_selection_and_a_j
         };
         let (calm, top, selection) = jump(true);
         assert_eq!(selection, Some(first_line()), "the selection stays");
-        assert!(top < TOP_BAND, "the jump lands at the top: {top}");
+        assert!(top.abs() < 0.5, "the jump lands the file's header at the top, no {TOP_BAND} pt band off: {top}");
         // rune-kit's rows ease for about ten frames after a change whatever the setting (its
         // `diff_view` alone does, without this viewer): bounded, and the jump itself is instant.
         assert!(calm <= DIFF_REST, "at rest within {DIFF_REST} frames: {calm}");
