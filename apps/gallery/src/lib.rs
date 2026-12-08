@@ -212,4 +212,8 @@ pub const SCENES: &[Scene] = &[
     ("editor-find", |s| views::open(s, "editor-find")),
     ("editor-editor", |s| views::open(s, "editor-editor")),
     ("editor-diff", |s| views::open(s, "editor-diff")),
+    ("editor-diff-find", |s| {
+        views::open(s, "editor-diff");
+        editor::diff::open_find(s, "port");
+    }),
 ];

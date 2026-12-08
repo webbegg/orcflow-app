@@ -132,3 +132,67 @@ fn gallery_editor_diff_plus_opens_a_composer_and_saving_adds_a_card() {
     assert!(in_sync(&rt) && diff_focused(&rt));
     assert!(!shown(&rt, "diff-comment-c2"));
 }
+
+/// Focuses the diff and presses the primary modifier with F.
+fn open_find_keys(rt: &mut Runtime<App>) {
+    rt.update(|_, tx| tx.focus(VIEW, false));
+    settle(rt);
+    press(rt, Key::Command('f'), primary());
+    settle(rt);
+}
+
+fn in_field(rt: &Runtime<App>) -> bool {
+    let field = of(rt, "diff-find-field").path;
+    rt.elements().into_iter().find(|e| e.focused).is_some_and(|e| e.path.starts_with(&field))
+}
+
+/// The active match's top, if it is built, and whether it is in the diff's frame below its
+/// pinned header.
+fn found_in_sight(rt: &Runtime<App>) -> bool {
+    let frame = of(rt, "diff-frame").rect;
+    rt.find("diff-view-found").is_some_and(|(_, y)| y > frame[1] + orcflow_ui::content::diff::HEIGHT && y < frame[1] + frame[3])
+}
+
+#[test]
+fn gallery_editor_diff_find_opens_on_the_primary_modifier_with_f_steps_and_closes() {
+    let mut rt = opened(true);
+    assert!(!shown(&rt, FIND_BAR), "closed at the start");
+    open_find_keys(&mut rt);
+    assert!(shown(&rt, FIND_BAR) && in_field(&rt), "the bar opens with its field focused");
+    type_text(&mut rt, "workers");
+    settle(&mut rt);
+    let total = state(&rt.state).find.find().total();
+    assert!(total >= 3, "server.rs, then config/server.toml: {total}");
+    assert_eq!(of(&rt, "diff-find-count-text").text, Some(format!("1 of {total}")));
+    assert!(found_in_sight(&rt), "the first match is washed and in sight");
+    for _ in 1..total {
+        press(&mut rt, Key::Enter, rune::Mods::default());
+        settle(&mut rt);
+    }
+    assert_eq!(state(&rt.state).find.active_line().map(|(file, _)| file), Some(2), "the last match, in the last file");
+    assert!(found_in_sight(&rt), "scrolled to it");
+    assert_eq!(of(&rt, "diff-find-count-text").text, Some(format!("{total} of {total}")));
+    press(&mut rt, Key::Escape, rune::Mods::default());
+    settle(&mut rt);
+    assert!(!shown(&rt, FIND_BAR) && diff_focused(&rt), "Escape closes it and focus is back on the diff");
+    assert!(rt.find("diff-view-found").is_none(), "and the washes are gone");
+}
+
+#[test]
+fn gallery_editor_diff_find_opens_a_folded_file_to_show_its_match_and_reopens_selected() {
+    let mut rt = opened(false);
+    click(&mut rt, "diff-bar-fold");
+    settle(&mut rt);
+    open_find_keys(&mut rt);
+    type_text(&mut rt, "health");
+    settle(&mut rt);
+    assert_eq!(state(&rt.state).find.active_line().map(|(file, _)| file), Some(1));
+    assert!(!state(&rt.state).diff.collapsed(1), "the folded file opens");
+    assert!(found_in_sight(&rt));
+    rt.update(|_, tx| tx.focus(VIEW, false));
+    settle(&mut rt);
+    press(&mut rt, Key::Command('f'), primary());
+    settle(&mut rt);
+    assert!(in_field(&rt), "pressed again, it takes the focus back");
+    assert_eq!(state(&rt.state).query.selected(), "health", "with the query selected");
+}
