@@ -133,13 +133,31 @@ pub fn anchor(range: LineRange) -> LineRef {
 /// lines 12 to 15" on the old side. A range across both sides is named for the line it shows
 /// under (its [`anchor`]): the two sides' numbers make no range.
 pub fn lines_label(range: LineRange) -> String {
-    let LineRange { start, end, .. } = ordered(range);
-    // Across the sides the two numbers count different files: name the line it sits under.
-    let start = if start.side == end.side { start } else { end };
+    let (start, end) = named_lines(range);
     match (end.side, start == end) {
         (Side::New, true) => t!("editor.diff.comment.line", n = end.line),
         (Side::New, false) => t!("editor.diff.comment.lines", from = start.line, to = end.line),
         (Side::Old, true) => t!("editor.diff.comment.old_line", n = end.line),
         (Side::Old, false) => t!("editor.diff.comment.old_lines", from = start.line, to = end.line),
     }
+}
+
+/// The same lines as [`lines_label`], on their own as a caption: "Line 12", "Lines 12 to 15",
+/// "Old line 12", "Old lines 12 to 15". Their own strings, not the label capitalised: how a
+/// caption starts is the locale's to say.
+pub fn lines_caption(range: LineRange) -> String {
+    let (start, end) = named_lines(range);
+    match (end.side, start == end) {
+        (Side::New, true) => t!("editor.diff.comment.caption.line", n = end.line),
+        (Side::New, false) => t!("editor.diff.comment.caption.lines", from = start.line, to = end.line),
+        (Side::Old, true) => t!("editor.diff.comment.caption.old_line", n = end.line),
+        (Side::Old, false) => t!("editor.diff.comment.caption.old_lines", from = start.line, to = end.line),
+    }
+}
+
+/// The first and last line a range's words name, in reading order.
+fn named_lines(range: LineRange) -> (LineRef, LineRef) {
+    let LineRange { start, end, .. } = ordered(range);
+    // Across the sides the two numbers count different files: name the line it sits under.
+    (if start.side == end.side { start } else { end }, end)
 }

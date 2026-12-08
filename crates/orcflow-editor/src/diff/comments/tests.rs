@@ -154,6 +154,20 @@ fn editor_diff_comments_lines_label_names_one_line_or_a_range_on_either_side() {
     }
 }
 
+#[test]
+fn editor_diff_comments_lines_caption_names_the_same_lines_on_their_own() {
+    let cases = [
+        (LineRange::line(0, new(12)), "Line 12"),
+        (range(0, new(15), new(12)), "Lines 12 to 15"),
+        (LineRange::line(0, old(3)), "Old line 3"),
+        (range(0, old(3), old(9)), "Old lines 3 to 9"),
+        (range(0, old(3), new(5)), "Line 5"),
+    ];
+    for (given, want) in cases {
+        assert_eq!(lines_caption(given), want, "{given:?}");
+    }
+}
+
 // --- the keys ---
 
 fn key(key: Key, mods: Mods) -> KeyEvent {
@@ -282,7 +296,7 @@ fn editor_diff_comments_card_is_one_named_group_of_its_lines_its_text_and_a_dele
         let card = info(&rt, "c");
         assert_eq!((card.role, card.label.as_deref()), ("group", Some("Comment on lines 12 to 15")));
         assert!(a11y(&rt, "c").is_some());
-        assert_eq!(info(&rt, "c-lines").text.as_deref(), Some("lines 12 to 15"));
+        assert_eq!(info(&rt, "c-lines").text.as_deref(), Some("Lines 12 to 15"), "a caption, capitalised");
         assert_eq!(info(&rt, "c-text").text.as_deref(), Some("Why not return early here?\nThe branch below never runs."));
         let delete = info(&rt, "c-delete");
         assert_eq!((delete.role, delete.label.as_deref(), delete.focusable), ("button", Some("Delete comment"), true));
@@ -301,7 +315,7 @@ fn editor_diff_comments_card_says_which_side_it_is_on() {
     s.comments = Comments::new();
     s.comments.add(LineRange::line(0, old(7)), "gone");
     let rt = mount_with(s);
-    assert_eq!(info(&rt, "c-lines").text.as_deref(), Some("old line 7"));
+    assert_eq!(info(&rt, "c-lines").text.as_deref(), Some("Old line 7"));
     assert_eq!(info(&rt, "c").label.as_deref(), Some("Comment on old line 7"));
 }
 
