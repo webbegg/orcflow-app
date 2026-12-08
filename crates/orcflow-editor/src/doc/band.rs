@@ -7,6 +7,7 @@
 //! [`CodeDoc`](super::CodeDoc) until its text changes.
 
 use std::ops::Range;
+use std::rc::Rc;
 
 use rune_kit::syntax::{Highlight, highlight};
 
@@ -15,8 +16,17 @@ use super::text::{Lines, drawn};
 /// Lines in a band.
 pub const BAND_LINES: usize = 128;
 /// The most bytes of the lines before a band that its colouring reads (rune-kit colours at most
-/// 128 KiB of a source). A comment opened further above than this draws plain in the band.
+/// [`HIGHLIGHT_MAX`] of a source). A comment opened further above than this draws plain in the
+/// band.
 pub const CONTEXT_BYTES: usize = 32 * 1024;
+/// The most bytes of a source rune-kit's `highlight` colours (its `MAX_SOURCE`); past it the
+/// source is plain. A band longer than fits beside its context is coloured in parts.
+pub const HIGHLIGHT_MAX: usize = 128 * 1024;
+/// The most bytes of a band's own lines coloured in one call, so they and their context fit.
+const PART_BYTES: usize = HIGHLIGHT_MAX - CONTEXT_BYTES;
+/// The most ranges rune-kit's `highlight` gives a source (its `MAX_TOKENS`); past them the
+/// source is plain. A part that reaches it is coloured again in halves.
+pub const HIGHLIGHT_RANGES: usize = 32 * 1024;
 /// The most bands a document keeps coloured; past it the cache starts again.
 pub const KEPT_BANDS: usize = 64;
 
@@ -46,44 +56,85 @@ pub struct Band {
 
 impl Band {
     /// Band `band` of `lines`, coloured as `lang`; plain when it has none.
+    ///
+    /// Its lines are coloured in parts of at most [`PART_BYTES`], each after the lines before
+    /// it (the band's own, for a part after the first): most bands are one part; one of long
+    /// lines (up to [`DRAW_MAX`](super::text::DRAW_MAX) each) is several, so it is coloured to
+    /// its last line. As across bands, a comment or string opened more than [`CONTEXT_BYTES`]
+    /// before a part draws plain in it.
     pub fn new(lang: Option<&str>, lines: &Lines, band: usize) -> Band {
         let range = band_lines(band, lines.len());
         let first = range.start;
         let Some(lang) = lang else { return Band { first, lines: vec![Vec::new(); range.len()] } };
-        // The lines before the band, as many as fit the context's bytes.
-        let mut from = first;
-        let mut context = 0;
-        // Each line as a row draws it ([`drawn`]): colour past that is never seen, and a huge line
-        // would cost its whole length per band.
-        let line = |n: usize| drawn(lines.line(n).unwrap_or("")).0;
-        while from > 1 {
-            let len = line(from - 1).len() + 1;
-            if context + len > CONTEXT_BYTES {
-                break;
+        let mut coloured = Vec::with_capacity(range.len());
+        let mut at = first;
+        while at < range.end {
+            // At least one line: drawn, a line is far shorter than a part.
+            let mut to = at + 1;
+            let mut bytes = line(lines, at).len() + 1;
+            while to < range.end && bytes + line(lines, to).len() < PART_BYTES {
+                bytes += line(lines, to).len() + 1;
+                to += 1;
             }
-            context += len;
-            from -= 1;
+            coloured.extend(colour(lang, lines, at..to));
+            at = to;
         }
-        let mut code = String::with_capacity(context);
-        for n in from..first {
-            code.push_str(line(n));
-            code.push('\n');
-        }
-        let mut starts = Vec::with_capacity(range.len() + 1);
-        for n in range.clone() {
-            starts.push(code.len());
-            code.push_str(line(n));
-            code.push('\n');
-        }
-        starts.push(code.len());
-        let found = highlight(Some(lang), &code);
-        Band { first, lines: split(&found, &starts) }
+        Band { first, lines: coloured }
     }
 
     /// The highlights of line `n` (1-based) as byte ranges of that line: none outside the band.
     pub fn line(&self, n: usize) -> &[Highlight] {
         n.checked_sub(self.first).and_then(|i| self.lines.get(i)).map_or(&[], Vec::as_slice)
     }
+}
+
+/// Line `n` as a row draws it ([`drawn`]): colour past that is never seen, and a huge line would
+/// cost its whole length per band.
+fn line(lines: &Lines, n: usize) -> &str {
+    drawn(lines.line(n).unwrap_or("")).0
+}
+
+/// The highlights of `range` of `lines` (1-based), one list per line, coloured after as many of
+/// the lines before as fit [`CONTEXT_BYTES`]. Lines dense enough to reach
+/// [`HIGHLIGHT_RANGES`] are coloured in halves, down to a line (fewer bytes than ranges).
+fn colour(lang: &str, lines: &Lines, range: Range<usize>) -> Vec<Vec<Highlight>> {
+    let (found, starts) = colour_once(lang, lines, range.clone());
+    if found.len() >= HIGHLIGHT_RANGES && range.len() > 1 {
+        let half = range.start + range.len() / 2;
+        let mut out = colour(lang, lines, range.start..half);
+        out.extend(colour(lang, lines, half..range.end));
+        return out;
+    }
+    split(&found, &starts)
+}
+
+/// One `highlight` call for `range` after its context: the highlights, and where each line of
+/// the range starts in the code coloured (then where it ends).
+fn colour_once(lang: &str, lines: &Lines, range: Range<usize>) -> (Rc<[Highlight]>, Vec<usize>) {
+    let first = range.start;
+    let mut from = first;
+    let mut context = 0;
+    while from > 1 {
+        let len = line(lines, from - 1).len() + 1;
+        if context + len > CONTEXT_BYTES {
+            break;
+        }
+        context += len;
+        from -= 1;
+    }
+    let mut code = String::with_capacity(context);
+    for n in from..first {
+        code.push_str(line(lines, n));
+        code.push('\n');
+    }
+    let mut starts = Vec::with_capacity(range.len() + 1);
+    for n in range {
+        starts.push(code.len());
+        code.push_str(line(lines, n));
+        code.push('\n');
+    }
+    starts.push(code.len());
+    (highlight(Some(lang), &code), starts)
 }
 
 /// `found` (byte ranges of a text) cut at the lines `starts` gives (each line's start, then the
