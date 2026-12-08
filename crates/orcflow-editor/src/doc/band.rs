@@ -57,7 +57,7 @@ pub struct Band {
 impl Band {
     /// Band `band` of `lines`, coloured as `lang`; plain when it has none.
     ///
-    /// Its lines are coloured in parts of at most [`PART_BYTES`], each after the lines before
+    /// Its lines are coloured in parts that fit rune-kit's `highlight` limits, each after the lines before
     /// it (the band's own, for a part after the first): most bands are one part; one of long
     /// lines (up to [`DRAW_MAX`](super::text::DRAW_MAX) each) is several, so it is coloured to
     /// its last line. As across bands, a comment or string opened more than [`CONTEXT_BYTES`]

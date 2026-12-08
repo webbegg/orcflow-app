@@ -4,7 +4,7 @@
 //!
 //! rune-kit's TabStrip is re-exported as it is (it already follows the
 //! [`Theme`](crate::foundations::Theme)'s kit, so pass `t.k` to its `.build`), with a preset on
-//! our tokens in [`tab_strip`]. The rest are ours, each a builder keyed in `new` that ends in
+//! our tokens in [`tab_strip`](mod@tab_strip). The rest are ours, each a builder keyed in `new` that ends in
 //! `.build(t: Theme) -> El`.
 //!
 //! Where people are (the selected tab, the open view, the current page or step) belongs to the

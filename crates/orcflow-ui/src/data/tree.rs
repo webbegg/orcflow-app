@@ -1,4 +1,4 @@
-//! Tree presets: rune-kit's [`Tree`] and [`FileTree`] on the library's tokens.
+//! Tree presets: rune-kit's [`Tree`] and [`FileTree`](super::FileTree) on the library's tokens.
 //!
 //! The kit's tree already is the behaviour (a virtualised outline over a [`TreeModel`] the app
 //! keeps: open folders, selection, a keyboard cursor, type-ahead, one focus stop) and the look's
@@ -14,7 +14,7 @@
 //! - **Guides**: the lines down each level are the quiet border.
 //!
 //! [`tree`] returns the kit's builder with that style set; [`file_tree`] is the same over a
-//! [`FileNode`] model that [`FileTree`] builds from paths, its rows the node's name and its
+//! [`FileNode`] model that [`FileTree`](super::FileTree) builds from paths, its rows the node's name and its
 //! folder or file icon. The caller adds what is its own (`.on_select(..)`, `.on_open(..)`,
 //! `.on_toggle(..)`, `.name(..)`) and builds with the theme's kit.
 //!
@@ -76,7 +76,7 @@ pub fn tree<S: 'static, T: 'static>(
     Tree::new(get, get_mut, label).style(tree_style(t))
 }
 
-/// A file tree: [`tree`] over the [`FileNode`]s [`FileTree`] builds, each row its node's name
+/// A file tree: [`tree`] over the [`FileNode`]s [`FileTree`](super::FileTree) builds, each row its node's name
 /// with its folder or file icon.
 pub fn file_tree<S: 'static, D: 'static>(
     t: Theme,

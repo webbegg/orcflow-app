@@ -2,7 +2,7 @@
 //! (opencode's "Open in ▾" toolbar button, `split-button.css`).
 //!
 //! Two buttons side by side with a hairline of its own between them, each half rounding its
-//! outer corners and keeping its keyboard ring inside its edge ([`focus::split_half`]), so the
+//! outer corners and keeping its keyboard ring inside its edge ([`split_half`]), so the
 //! ring follows the corners. The menu is the caller's: the trigger only reports whether it is
 //! open (`.expanded(open)`, held in the pressed fill), and `on_menu` is where the caller opens
 //! it. Like a [`ButtonGroup`](super::button_group::ButtonGroup) its pieces are separate buttons,

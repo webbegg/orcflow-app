@@ -77,7 +77,7 @@ pub fn chevrons(rtl: bool) -> (&'static Icon, &'static Icon) {
 }
 
 /// How wide every page button and "…" is when the largest page number is `pages`: the room for
-/// its digits between [`PAD_X`], and never narrower than a control is tall.
+/// its digits between `SPACE.sm` each side, and never narrower than a control is tall.
 pub fn slot_width(t: Theme, pages: usize) -> f32 {
     // Digits are tabular, so a string of any one digit is as wide as any number of its length.
     let digits = "0".repeat(pages.max(1).to_string().len());

@@ -28,7 +28,7 @@
 //! its folder muted and truncated (the name keeps its room first), and the [`DiffStat`] at the
 //! end. With [`on_press`](DiffFileHeader::on_press) it is a `button` (one focus stop, hover and
 //! press fills, expanded or collapsed when `expanded` is set); without, a `group`. Either is
-//! named "<status word> <path>, <lines>" ("Added src/lib.rs, 12 lines added, 3 removed"), the
+//! named `<status word> <path>, <lines>` ("Added src/lib.rs, 12 lines added, 3 removed"), the
 //! status word from `t!("content.diff.added" | "deleted" | "modified" | "renamed")`; every part
 //! is hidden from the tree. The header has no fill of its own: it takes its surface's.
 //! Keyed `<key>`, parts `<key>-arrow`, `<key>-status` (the letter's box, its text

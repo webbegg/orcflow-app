@@ -5,7 +5,7 @@
 //!
 //! rune-kit's Table, Tree, FileTree and SortableList are re-exported as they are (they follow
 //! the [`Theme`](crate::foundations::Theme)'s kit, so pass `t.k` to their `.build`), with
-//! presets on our tokens in [`table`], [`tree`] and [`sortable`]. The rest are ours, each a
+//! presets on our tokens in [`table`](mod@table), [`tree`](mod@tree) and [`sortable`]. The rest are ours, each a
 //! builder keyed in `new` that ends in `.build(t: Theme) -> El`.
 //!
 //! The data, the selection and what is checked belong to the app: the pieces draw them and

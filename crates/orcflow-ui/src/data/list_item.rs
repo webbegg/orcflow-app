@@ -8,7 +8,7 @@
 //! ```
 //!
 //! - **Look**: at least [`ITEM_H`] (52 pt, the metrics' `item_h`) tall, inset
-//!   [`METRICS.row_px`](crate::foundations::METRICS) across and [`PY`] down, on `RADIUS.md`. Line
+//!   [`METRICS.row_px`](crate::foundations::METRICS) across and `SPACE.sm` down, on `RADIUS.md`. Line
 //!   one is the title ([`TextRole::Strong`]) and the time on the right, tabular and faint, so the
 //!   times line up down the list; line two the meta (muted, or `.meta_ink(..)` when it reports a
 //!   state: Recording, Failed); line three an optional note (muted). A faint 16 pt `.icon(..)`

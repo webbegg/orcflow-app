@@ -63,7 +63,7 @@ impl Chip {
         self
     }
 
-    /// A token: a small round × button at the end, named "Remove <label>".
+    /// A token: a small round × button at the end, named `Remove <label>`.
     pub fn on_remove<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         self.remove.press_tx(f);
         self.removable = true;

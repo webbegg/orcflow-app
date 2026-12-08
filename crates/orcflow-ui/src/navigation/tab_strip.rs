@@ -6,7 +6,7 @@
 //! look (a tab's selected pill, its hover wash, its separators, the close button), so this is
 //! thin. [`tab_strip`] returns the kit's builder with what the library sets:
 //!
-//! - **Tabs** are [`TAB_H`] tall (a control's height at the theme's density), [`TAB_GAP`] apart
+//! - **Tabs** are [`tab_height`] tall (a control's height at the theme's density), [`TAB_GAP`] apart
 //!   (the kit's default is 6).
 //! - **Overflow**: tabs share the strip from [`TAB_MAX_W`] down to [`TAB_MIN_W`] and then it
 //!   scrolls, with [`FADE_W`] fades at the edges and [`PINNED_W`] for a pinned tab (opencode's
