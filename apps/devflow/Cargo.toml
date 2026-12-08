@@ -1,0 +1,26 @@
+[package]
+name = "orcflow-devflow"
+description = "Devflow: a dev-session orchestrator on the Orcflow shell"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "devflow"
+path = "src/main.rs"
+
+[dependencies]
+orcflow-kernel = { path = "../../crates/orcflow-kernel" }
+orcflow-shell = { path = "../../crates/orcflow-shell" }
+orcflow-ui = { path = "../../crates/orcflow-ui" }
+rune.workspace = true
+rune-i18n.workspace = true
+
+[build-dependencies]
+rune-i18n = { workspace = true, features = ["codegen"] }
+
+[dev-dependencies]
+orcflow-shell = { path = "../../crates/orcflow-shell", features = ["testing"] }
+
+[lints]
+workspace = true

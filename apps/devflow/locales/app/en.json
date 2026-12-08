@@ -1,0 +1,10 @@
+{
+  "home.title": "Home",
+  "home.hello": "Devflow is getting ready.",
+  "home.tip": "Tip: devflow will take a ticket through research, triage, spec and tickets, then build them in parallel.",
+  "command.home": "Go home",
+  "settings.title": "Devflow",
+  "settings.desc": "The settings Devflow adds.",
+  "settings.tips": "Show tips",
+  "settings.tips.desc": "Show a tip on the home view."
+}
