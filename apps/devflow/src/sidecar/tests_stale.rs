@@ -17,6 +17,14 @@ fn devflow_opencode_stale_match_is_exact_about_serve_host_and_port() {
         ("opencode --print-logs serve --port 4096 --hostname 127.0.0.1", 4096, true),
         ("opencode serve --hostname 127.0.0.1 --port 4096 --cors x", 4096, true),
         (ours, 4097, false),
+        // The program must be `opencode`: another tool's `serve` on our host and port is not ours.
+        ("/usr/bin/othertool serve --hostname 127.0.0.1 --port 4096", 4096, false),
+        ("/Users/x/.opencode/bin/opencode serve --hostname 127.0.0.1 --port 4096", 4096, true),
+        ("/Users/x y/.opencode/bin/opencode serve --hostname 127.0.0.1 --port 4096", 4096, true),
+        ("/bin/sh /tmp/x/other serve --hostname 127.0.0.1 --port 4096", 4096, false),
+        ("/bin/sh -e /tmp/x/opencode serve --hostname 127.0.0.1 --port 4096", 4096, true),
+        ("/usr/bin/opencode-fake serve --hostname 127.0.0.1 --port 4096", 4096, false),
+        ("serve --hostname 127.0.0.1 --port 4096", 4096, false),
         ("opencode serve --hostname 127.0.0.1 --port 40960", 4096, false),
         ("opencode serve --hostname 127.0.0.1 --port 4096", 409, false),
         ("opencode serve --hostname 0.0.0.0 --port 4096", 4096, false),
@@ -30,6 +38,19 @@ fn devflow_opencode_stale_match_is_exact_about_serve_host_and_port() {
     ] {
         assert_eq!(is_our_server(command, port), want, "{command:?} on {port}");
     }
+}
+
+#[test]
+fn devflow_opencode_stale_outcomes_are_noted_without_the_command_line() {
+    let record = PidFile { pgid: 4321, port: 4096 };
+    let secret = "/usr/bin/tool --password hunter2";
+    assert_eq!(stale::note(&Stale::NoRecord), None);
+    assert_eq!(stale::note(&Stale::Ended(record)), None);
+    let left = stale::note(&Stale::LeftAlone(record, Some(secret.into()))).unwrap();
+    let stuck = stale::note(&Stale::Stuck(record)).unwrap();
+    assert!(left.contains("4321") && left.contains("left alone"), "{left}");
+    assert!(stuck.contains("4321") && stuck.contains("new port"), "{stuck}");
+    assert!(!left.contains("hunter2") && !left.contains("/usr/bin"), "the command line is not logged: {left}");
 }
 
 #[test]

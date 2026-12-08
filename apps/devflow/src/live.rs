@@ -23,6 +23,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use orcflow_shell::log::Level;
 use orcflow_shell::supervisor::{ChildId, Event, Stream};
 use orcflow_shell::{Inbox, Outbox, Supervisor, Worker};
 
@@ -32,7 +33,7 @@ use crate::sidecar::checks::{self, Problem, Ready};
 use crate::sidecar::env::{self, Env, PROBE_TIMEOUT, ProbeCmd};
 use crate::sidecar::policy::{Action, Policy, State as PolicyState, StderrTail};
 use crate::sidecar::serve;
-use crate::sidecar::stale::{self, PidFile};
+use crate::sidecar::stale::{self, PidFile, Stale};
 use crate::sidecar::version::VERSION_TIMEOUT;
 use crate::state::{Conn, State};
 
@@ -90,6 +91,8 @@ pub struct Live {
     data_dir: PathBuf,
     /// Stops the current poller.
     cancel: Arc<AtomicBool>,
+    /// [`close`] ran: nothing drained afterwards may start a server.
+    closed: bool,
 }
 
 impl Live {
@@ -145,7 +148,7 @@ pub fn start(st: &mut State, waker: rune::Waker, inputs: StartInputs) {
         let outcome = checks::run(&program, &env, &skills, VERSION_TIMEOUT);
         // A server an earlier run left behind is ended only when this run will start its own.
         if outcome.is_ok() {
-            stale::end_stale(&dir);
+            log_stale(&stale::end_stale(&dir));
         }
         out.send(Msg::Prepared { env, outcome });
     });
@@ -167,6 +170,7 @@ pub fn start(st: &mut State, waker: rune::Waker, inputs: StartInputs) {
         skills_dir,
         data_dir,
         cancel: Arc::new(AtomicBool::new(false)),
+        closed: false,
     });
 }
 
@@ -175,6 +179,11 @@ pub fn start(st: &mut State, waker: rune::Waker, inputs: StartInputs) {
 pub fn drain(st: &mut State, now: Instant) -> bool {
     let State { live, conn, banner, .. } = st;
     let Some(live) = live.as_mut() else { return false };
+    if live.closed {
+        // The app is going away: a worker's late answer must not start a server nothing ends.
+        let _ = (live.inbox.drain(), live.events.drain());
+        return false;
+    }
     let mut changed = false;
     for msg in live.inbox.drain() {
         changed = true;
@@ -195,10 +204,10 @@ pub fn drain(st: &mut State, now: Instant) -> bool {
 }
 
 /// "Restart" on the stopped page: a fresh `Policy::start` on a new port. Nothing unless the
-/// server is stopped in a live run.
+/// server is stopped in a live run, and nothing after [`close`].
 pub fn restart(st: &mut State, now: Instant) {
     let State { live, conn, banner, .. } = st;
-    let Some(live) = live.as_mut() else { return };
+    let Some(live) = live.as_mut().filter(|l| !l.closed) else { return };
     if !matches!(conn, Some(Conn::Stopped { .. })) {
         return;
     }
@@ -211,10 +220,12 @@ pub fn restart(st: &mut State, now: Instant) {
 }
 
 /// The close hook: ends the server (blocking until its group is gone), forgets its record, and
-/// leaves the home saying it is stopped, in case the app stays up after its window closed.
+/// leaves the home saying it is stopped, in case the app stays up after its window closed. It is
+/// final: what a worker sends later is dropped, and [`restart`] does nothing.
 pub fn close(st: &mut State) {
     let State { live, conn, .. } = st;
     let Some(live) = live.as_mut() else { return };
+    live.closed = true;
     live.cancel.store(true, Ordering::SeqCst);
     live.child = None;
     live.policy = None;
@@ -338,6 +349,14 @@ impl Live {
     }
 }
 
+/// Logs what the stale step found, when it matters. A group that survived is not a reason to
+/// stop: the new server is on a new port.
+fn log_stale(outcome: &Stale) {
+    let Some(note) = stale::note(outcome) else { return };
+    let level = if matches!(outcome, Stale::Stuck(_)) { Level::Warn } else { Level::Info };
+    orcflow_shell::log::write(level, note);
+}
+
 /// Asks `/api/info` until it answers, `cancel` is set or [`POLL_FOR`] has passed.
 fn poll_info(client: &Client, port: u16, cancel: &AtomicBool, out: &Outbox<Msg>) {
     let until = Instant::now() + POLL_FOR;
@@ -349,3 +368,7 @@ fn poll_info(client: &Client, port: u16, cancel: &AtomicBool, out: &Outbox<Msg>)
         std::thread::sleep(POLL_EVERY);
     }
 }
+
+#[cfg(test)]
+#[path = "live_tests.rs"]
+mod tests;

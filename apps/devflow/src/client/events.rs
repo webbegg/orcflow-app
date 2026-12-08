@@ -44,7 +44,13 @@ impl Client {
     /// `stop` is set. When the stream fails or the server closes it, waits (the reconnect
     /// backoff, 250 ms doubling to 5 s, back to 250 ms after a connection the server answered)
     /// and connects again. Blocking: run it on a worker thread. `stop` is read between reads, so
-    /// a stop takes effect at the next event or heartbeat, or at the next reconnect.
+    /// a stop takes effect at the next event or heartbeat, or at the next reconnect; on a silent
+    /// connection that is within the 45 s read timeout at the latest.
+    ///
+    /// A status other than 200 (a 401 for a wrong password, say) is not reported: it counts as a
+    /// connection that failed, and is retried with the same backoff, for as long as `stop` is
+    /// not set. A caller that must tell a wrong password from a server that is down asks
+    /// [`Client::info`] itself. (Phase 1 does not use the stream yet.)
     pub fn events(&self, stop: &AtomicBool, mut on_event: impl FnMut(Event) -> bool) {
         let (initial, max) = self.backoff;
         let mut wait = initial;

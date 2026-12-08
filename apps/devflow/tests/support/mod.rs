@@ -72,7 +72,7 @@ pub fn inputs(data_dir: &Path, home: &Path, bin: &Path) -> StartInputs {
         data_dir: data_dir.to_owned(),
         home: home.to_owned(),
         process_env: env(&[("PATH", &path)]),
-        probe: ProbeCmd { program: "/bin/sh".into(), args: vec!["-c".into(), "exit 1".into()] },
+        probe: ProbeCmd::new("/bin/sh", ["-c", "exit 1"]),
     }
 }
 

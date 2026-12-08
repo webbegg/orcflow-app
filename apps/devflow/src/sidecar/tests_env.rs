@@ -6,7 +6,7 @@ use super::env::{self, ProbeCmd, live_env, lookup, parse_env, probe_env};
 use super::testutil::{Tmp, env as pairs, script};
 
 fn probe_of(script: PathBuf) -> ProbeCmd {
-    ProbeCmd { program: script.into_os_string(), args: Vec::new() }
+    ProbeCmd::new(script, Vec::<OsString>::new())
 }
 
 #[test]
@@ -108,10 +108,91 @@ fn devflow_opencode_live_env_falls_back_when_the_probe_outlasts_its_timeout() {
 fn devflow_opencode_login_shell_probe_runs_the_shell_as_a_login_shell_printing_env() {
     let probe = ProbeCmd::login_shell(Some(OsStr::new("/bin/zsh")));
     assert_eq!(probe.program, OsString::from("/bin/zsh"));
-    assert_eq!(probe.args, ["-l", "-c", "env -0"].map(OsString::from));
+    assert_eq!(probe.args, ["-il", "-c", "env -0"].map(OsString::from));
+    let fallback = probe.fallback.as_deref().unwrap();
+    assert_eq!((&fallback.program, &fallback.args), (&OsString::from("/bin/zsh"), &["-l", "-c", "env -0"].map(OsString::from).to_vec()));
+    assert_eq!(fallback.fallback, None);
     assert_eq!(ProbeCmd::login_shell(None).program, OsString::from("/bin/sh"));
     assert_eq!(ProbeCmd::login_shell(Some(OsStr::new(""))).program, OsString::from("/bin/sh"));
     // The real thing, with /bin/sh: it answers, and has a PATH.
     let live = probe_env(&ProbeCmd::login_shell(None), Duration::from_secs(5));
     assert!(live.is_some_and(|e| env::get(&e, "PATH").is_some()));
+}
+
+fn path_of(env: &Option<env::Env>) -> Option<&OsStr> {
+    env.as_ref().and_then(|e| env::get(e, "PATH"))
+}
+
+/// A zsh login shell reads `~/.zshrc` only when it is interactive too, and opencode's `PATH`
+/// entry lives there: the probe asks `-il` first, with no terminal and `/dev/null` as stdin.
+#[test]
+fn devflow_opencode_probe_asks_an_interactive_login_shell_first() {
+    let tmp = Tmp::new();
+    // The rc file's PATH shows only when the flags hold an `i`; it also checks `-c env -0`.
+    let shell = script(
+        tmp.path(),
+        "fakesh",
+        "[ \"$2\" = -c ] && [ \"$3\" = 'env -0' ] || exit 9\ncase \"$1\" in *i*) printf 'PATH=/rc/bin\\0';; *) printf 'PATH=/bin\\0';; esac",
+    );
+    let probed = probe_env(&ProbeCmd::login_shell(Some(shell.as_os_str())), Duration::from_secs(5));
+    assert_eq!(path_of(&probed), Some(OsStr::new("/rc/bin")));
+}
+
+#[test]
+fn devflow_opencode_probe_falls_back_to_a_plain_login_shell() {
+    let tmp = Tmp::new();
+    let login = |body: &str| ProbeCmd::login_shell(Some(script(tmp.path(), "fakesh", body).as_os_str()));
+    let timeout = Duration::from_secs(5);
+    let want = Some(OsStr::new("/login/bin"));
+    for (name, body) in [
+        ("-il fails", "case \"$1\" in -il) echo PATH=/never; exit 3;; *) printf 'PATH=/login/bin\\0';; esac"),
+        ("-il prints no env", "case \"$1\" in -il) echo 'welcome';; *) printf 'PATH=/login/bin\\0';; esac"),
+    ] {
+        assert_eq!(path_of(&probe_env(&login(body), timeout)), want, "{name}");
+    }
+    // Neither answers: no env, so the process's own is used.
+    assert_eq!(probe_env(&login("exit 3"), timeout), None);
+}
+
+#[test]
+fn devflow_opencode_probe_gives_a_hung_interactive_shell_only_part_of_the_time() {
+    let tmp = Tmp::new();
+    // `-il` hangs (an rc file that waits for input); `-l` answers.
+    let shell = script(tmp.path(), "fakesh", "case \"$1\" in -il) sleep 30;; *) printf 'PATH=/login/bin\\0';; esac");
+    let started = Instant::now();
+    let probed = probe_env(&ProbeCmd::login_shell(Some(shell.as_os_str())), Duration::from_secs(2));
+    assert_eq!(path_of(&probed), Some(OsStr::new("/login/bin")));
+    assert!(started.elapsed() < Duration::from_millis(2500), "waited {:?}", started.elapsed());
+}
+
+fn is_running(pid: &str) -> bool {
+    std::process::Command::new("/bin/kill").args(["-0", pid]).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success())
+}
+
+/// A shell that left a background process holding stdout (an rc file's daemon) must not leak
+/// the reader thread or the process: the answer comes at once and the sleeper is ended.
+#[test]
+fn devflow_opencode_probe_ends_a_background_process_that_holds_the_pipe() {
+    let tmp = Tmp::new();
+    let pidfile = tmp.path().join("sleeper.pid");
+    let probe = script(tmp.path(), "probe", &format!("printf 'PATH=/rc/bin\\0'\nsleep 30 &\necho $! > {}", pidfile.display()));
+    let started = Instant::now();
+    let probed = probe_env(&probe_of(probe), Duration::from_secs(5));
+    assert!(started.elapsed() < Duration::from_secs(2), "waited {:?}", started.elapsed());
+    assert_eq!(path_of(&probed), Some(OsStr::new("/rc/bin")));
+
+    let pid = std::fs::read_to_string(&pidfile).unwrap().trim().to_owned();
+    let until = Instant::now() + Duration::from_secs(3);
+    while is_running(&pid) && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(!is_running(&pid), "the sleeper (pid {pid}) is still there");
+}
+
+/// An env past the 1 MiB cap is cut, so it is not trusted: the probe fails.
+#[test]
+fn devflow_opencode_probe_fails_when_the_output_is_cut_at_the_cap() {
+    let tmp = Tmp::new();
+    let probe = script(tmp.path(), "probe", "echo PATH=/x; yes JUNK=1 | head -c 2000000");
+    assert_eq!(probe_env(&probe_of(probe), Duration::from_secs(5)), None);
 }

@@ -11,7 +11,7 @@ use std::os::unix::ffi::OsStringExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::exec;
 
@@ -21,20 +21,38 @@ pub type Env = Vec<(OsString, OsString)>;
 /// How long the app gives the login shell to answer.
 pub const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// A command that prints the env it runs in: the login-shell probe, or a fake in a test.
+/// A command that prints the env it runs in: the login-shell probe, or a fake in a test. If it
+/// fails or prints no env, `fallback` is tried next, within the same overall timeout.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProbeCmd {
     pub program: OsString,
     pub args: Vec<OsString>,
+    pub fallback: Option<Box<ProbeCmd>>,
 }
 
 impl ProbeCmd {
-    /// `<shell> -l -c 'env -0'`: the login shell's env, NUL separated so values may hold
-    /// newlines. `shell` is `$SHELL` as the caller read it; `/bin/sh` when there is none.
-    /// (`-i` is not used: with no terminal an interactive shell stalls on job control.)
+    pub fn new<I, A>(program: impl Into<OsString>, args: I) -> Self
+    where
+        I: IntoIterator<Item = A>,
+        A: Into<OsString>,
+    {
+        Self { program: program.into(), args: args.into_iter().map(Into::into).collect(), fallback: None }
+    }
+
+    /// `<shell> -il -c 'env -0'`, then `<shell> -l -c 'env -0'` if that fails or prints no env:
+    /// the login shell's env, NUL separated so values may hold newlines. `shell` is `$SHELL` as
+    /// the caller read it; `/bin/sh` when there is none.
+    ///
+    /// `-i` comes first because zsh reads `~/.zshrc` only in an interactive shell, and that is
+    /// where a tool's `PATH` entry usually is (as in opencode-rune's `shell_env.rs`). The probe
+    /// runs with `/dev/null` as stdin and no terminal, so the shell has nothing to wait on; a
+    /// shell that still fails or hangs on `-i` costs only part of the timeout (see
+    /// [`probe_env`]) before the plain login shell is asked.
     pub fn login_shell(shell: Option<&OsStr>) -> Self {
         let shell = shell.filter(|s| !s.is_empty()).unwrap_or(OsStr::new("/bin/sh"));
-        Self { program: shell.to_owned(), args: vec!["-l".into(), "-c".into(), "env -0".into()] }
+        let mut probe = Self::new(shell, ["-il", "-c", "env -0"]);
+        probe.fallback = Some(Box::new(Self::new(shell, ["-l", "-c", "env -0"])));
+        probe
     }
 }
 
@@ -50,13 +68,26 @@ pub fn get<'a>(env: &'a [(OsString, OsString)], key: &str) -> Option<&'a OsStr> 
 }
 
 /// Runs the probe and parses what it prints: `NAME=value` entries separated by NUL (`env -0`),
-/// or by newlines when the output holds no NUL. `None` if it fails, prints nothing usable or
-/// is still running after `timeout`.
+/// or by newlines when the output holds no NUL. `None` if it fails, prints nothing usable (or
+/// more than the output cap, which is cut) or is still running after `timeout`.
+///
+/// With a fallback, the first command gets at most three fifths of `timeout`, so a shell that
+/// hangs leaves the fallback some of it; the fallback gets what is left.
 pub fn probe_env(probe: &ProbeCmd, timeout: Duration) -> Option<Env> {
+    let Some(next) = &probe.fallback else { return probe_once(probe, timeout) };
+    let started = Instant::now();
+    probe_once(probe, timeout * 3 / 5).or_else(|| {
+        let left = timeout.saturating_sub(started.elapsed());
+        if left.is_zero() { None } else { probe_env(next, left) }
+    })
+}
+
+fn probe_once(probe: &ProbeCmd, timeout: Duration) -> Option<Env> {
     let mut cmd = Command::new(&probe.program);
     cmd.args(&probe.args);
     let out = exec::capture(cmd, timeout)?;
-    if !out.success {
+    // An env cut at the cap is not the env.
+    if !out.success || out.truncated {
         return None;
     }
     let env = parse_env(&out.stdout);

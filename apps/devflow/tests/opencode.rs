@@ -9,14 +9,16 @@ mod support;
 
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
-use orcflow_devflow::Conn;
 use orcflow_devflow::config::Settings;
-use orcflow_devflow::live::is_live;
+use orcflow_devflow::live::{self, is_live};
 use orcflow_devflow::sidecar::checks::Problem;
+use orcflow_devflow::sidecar::env::ProbeCmd;
 use orcflow_devflow::sidecar::group;
 use orcflow_devflow::sidecar::policy::State as PolicyState;
 use orcflow_devflow::sidecar::stale::{self, PidFile};
+use orcflow_devflow::{Conn, STATE};
 use orcflow_shell::testing::{has_text, shown, texts};
 use support::*;
 
@@ -258,4 +260,60 @@ fn devflow_opencode_start_reads_the_settings_file_and_expands_the_tilde() {
     assert!(state(&rt).settings.notify.done, "the file's settings are the ones in memory");
     assert_eq!(state(&rt).settings.skills_dir, "~/s", "stored as typed, expanded when used");
     assert_eq!(state(&rt).data_dir.as_deref(), Some(data.as_path()));
+}
+
+/// What the prepare worker answers after the window's close hook ran must not start a server
+/// nothing ends: the close is final.
+#[test]
+fn devflow_opencode_a_prepared_message_drained_after_close_spawns_nothing() {
+    let tmp = Tmp::new();
+    let (data, home, bin) = (tmp.join("data"), tmp.join("home"), tmp.join("bin"));
+    std::fs::create_dir_all(home.join("skills")).unwrap();
+    Settings { skills_dir: "~/skills".into(), ..Settings::default() }.save(&data).unwrap();
+    let counter = tmp.join("spawns");
+    fake_opencode(&bin, "2.4.3", &format!("echo x >> {}; sleep 60 & wait", counter.display()));
+
+    let mut rt = devflow();
+    let mut slow = inputs(&data, &home, &bin);
+    // The login-shell probe takes a second, so the app closes while the worker is still at it.
+    slow.probe = ProbeCmd::new("/bin/sh", ["-c", "sleep 1; exit 1"]);
+    start(&mut rt, slow);
+    close(&mut rt);
+    let until = Instant::now() + Duration::from_millis(2500);
+    while Instant::now() < until {
+        rt.frame(0.02);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let live = state(&rt).live.as_ref().unwrap();
+    assert!(live.pid().is_none() && live.policy_state().is_none() && live.port().is_none(), "nothing was spawned");
+    assert!(!counter.exists(), "the fake server never ran");
+    assert_eq!(stale::read_pid(&data), None, "no pid file");
+    assert!(matches!(state(&rt).conn, Some(Conn::Stopped { .. })), "{:?}", state(&rt).conn);
+}
+
+/// "Restart" on a page left by the close does nothing: the app is going away.
+#[test]
+fn devflow_opencode_restart_after_close_spawns_nothing() {
+    let tmp = Tmp::new();
+    let (data, home, bin) = (tmp.join("data"), tmp.join("home"), tmp.join("bin"));
+    std::fs::create_dir_all(home.join("skills")).unwrap();
+    Settings { skills_dir: "~/skills".into(), ..Settings::default() }.save(&data).unwrap();
+    let counter = tmp.join("spawns");
+    fake_opencode(&bin, "2.4.3", &format!("echo x >> {}; sleep 60 & wait", counter.display()));
+
+    let mut rt = devflow();
+    start(&mut rt, inputs(&data, &home, &bin));
+    wait_for(&mut rt, "the server to run", |_| counter.exists());
+    close(&mut rt);
+    assert!(matches!(state(&rt).conn, Some(Conn::Stopped { .. })));
+
+    rt.update(|s, _| live::restart(s.kernel.slots.get_mut(&STATE), Instant::now()));
+    for _ in 0..10 {
+        rt.frame(0.02);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let live = state(&rt).live.as_ref().unwrap();
+    assert!(live.pid().is_none() && live.policy_state().is_none(), "nothing was spawned again");
+    assert_eq!(std::fs::read_to_string(&counter).unwrap().lines().count(), 1, "one spawn in all");
+    assert_eq!(stale::read_pid(&data), None);
 }
