@@ -6,7 +6,7 @@
 //!   text as byte ranges (case-folded through rune-kit's `search::Fold`, capped at
 //!   [`FIND_MAX`]) and the active one, which steps forward and back with wrap and stays near
 //!   where it was when the query or the text changes. It is plain data: the code view takes
-//!   `find.matches()` and `find.active()` as they are.
+//!   `find.shared()` (the matches, not copied) and `find.active()` as they are.
 //! - [`opens`] and [`route`] (module `keys`): the key that opens the bar (the primary modifier
 //!   with F) and what a key means to the open bar (Enter, Shift+Enter, Escape, and which of
 //!   them go on when held), both pure.

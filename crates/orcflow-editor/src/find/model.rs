@@ -21,10 +21,12 @@
 //!   active match it is the first; [`near`](Find::near) moves it to the first at or after a
 //!   byte (the top of the viewport, say) when the bar opens.
 //!
-//! The code view takes [`matches`](Find::matches) and [`active`](Find::active) as they are
-//! (`CodeView::matches(find.matches().to_vec(), find.active())`).
+//! The code view and the editor take [`shared`](Find::shared) and [`active`](Find::active) as
+//! they are (`CodeView::matches(find.shared(), find.active())`): the list is one, handed out
+//! without a copy however often the view is built.
 
 use std::ops::Range;
+use std::rc::Rc;
 
 use rune_kit::search::Fold;
 
@@ -38,7 +40,7 @@ pub struct Find {
     fold: Fold,
     max: usize,
     query: String,
-    matches: Vec<Range<usize>>,
+    matches: Rc<[Range<usize>]>,
     capped: bool,
     active: Option<usize>,
 }
@@ -53,7 +55,7 @@ impl Default for Find {
 impl Find {
     /// A find with no query that folds as `fold` says.
     pub fn new(fold: Fold) -> Self {
-        Self { fold, max: FIND_MAX, query: String::new(), matches: Vec::new(), capped: false, active: None }
+        Self { fold, max: FIND_MAX, query: String::new(), matches: Rc::default(), capped: false, active: None }
     }
 
     /// A find that folds for the interface language `tag` (BCP 47: `tr` and `az` fold `I` to
@@ -76,6 +78,12 @@ impl Find {
     /// The matches, byte ranges of the text, in order, none overlapping, at most [`FIND_MAX`].
     pub fn matches(&self) -> &[Range<usize>] {
         &self.matches
+    }
+
+    /// The [`matches`](Self::matches) as a list to hand to a view: the same one each time, not a
+    /// copy, until the query or the text changes.
+    pub fn shared(&self) -> Rc<[Range<usize>]> {
+        self.matches.clone()
     }
 
     /// How many matches are kept.
@@ -141,7 +149,7 @@ impl Find {
         let mut found = self.fold.find(text, &self.query);
         self.capped = found.len() > self.max;
         found.truncate(self.max);
-        self.matches = found;
+        self.matches = found.into();
         self.active = if self.matches.is_empty() { None } else { Some(self.nearest(from)) };
     }
 }

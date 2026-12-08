@@ -190,7 +190,7 @@ fn live(t: Theme, look: &CodeLook, st: &CodeViewPage) -> El {
         .child(t.typeset(TextRole::Description, verdict(doc)).key("code-view-selection"));
     let mut view = CodeView::new(VIEW, doc).on_doc(doc_of);
     if st.finding {
-        view = view.matches(st.find.matches().to_vec(), st.find.active());
+        view = view.matches(st.find.shared(), st.find.active());
     }
     let mut host = col()
         .key("code-view-host")

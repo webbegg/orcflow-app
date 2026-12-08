@@ -9,28 +9,38 @@
 use std::rc::Rc;
 
 use rune::Span;
+use unicode_segmentation::{GraphemeCursor, UnicodeSegmentation};
 
 /// The tab stop, in columns: a tab draws as spaces up to the next multiple of it.
 pub const TAB: usize = 4;
 /// The fewest digits a line number is given room for.
 pub const MIN_DIGITS: u32 = 3;
-/// The most characters of a line a row's name carries; a longer line is cut and ends in "…".
+/// The most letters (grapheme clusters: `é`, `👍🏽`) of a line a row's name carries; a longer
+/// line is cut and ends in "…".
 pub const NAME_MAX: usize = 120;
 /// The most bytes of a line a row draws, colours and is measured by: a longer line (a minified
-/// file's one line) is cut at a character and drawn ending in "…", so no row shapes, lays out or
-/// highlights megabytes. The doc keeps, copies and finds in the whole line.
+/// file's one line) is cut after a whole letter and drawn ending in "…", so no row shapes, lays
+/// out or highlights megabytes. The doc keeps, copies and finds in the whole line.
 pub const DRAW_MAX: usize = 8 * 1024;
 
-/// What of `line` a row draws: all of it, or its first [`DRAW_MAX`] bytes cut at a character;
-/// and whether it was cut.
+/// What of `line` a row draws: all of it, or as many whole letters (grapheme clusters, so never
+/// an `e` without its accent) as fit [`DRAW_MAX`] bytes; and whether it was cut.
 pub fn drawn(line: &str) -> (&str, bool) {
     if line.len() <= DRAW_MAX {
         return (line, false);
     }
+    // The letter that crosses DRAW_MAX starts where the cut goes: the last letter boundary at or
+    // before it, found looking back only as far as that letter (a run of flags, as far as the run).
     let mut end = DRAW_MAX;
     while !line.is_char_boundary(end) {
         end -= 1;
     }
+    let mut cursor = GraphemeCursor::new(end, line.len(), true);
+    let end = match cursor.is_boundary(line, 0) {
+        Ok(true) => end,
+        // The whole line is the one chunk: the cursor never asks for more.
+        _ => cursor.prev_boundary(line, 0).ok().flatten().unwrap_or(0),
+    };
     (&line[..end], true)
 }
 
@@ -149,10 +159,10 @@ pub fn expand_tabs(line: &str, spans: Vec<Span>) -> (String, Vec<Span>) {
     (out, moved)
 }
 
-/// The code of a row's name: the line trimmed, and cut to [`NAME_MAX`] characters with a "…".
+/// The code of a row's name: the line trimmed, and cut to [`NAME_MAX`] letters with a "…".
 pub fn name_code(line: &str) -> String {
     let line = line.trim();
-    match line.char_indices().nth(NAME_MAX) {
+    match line.grapheme_indices(true).nth(NAME_MAX) {
         Some((at, _)) => format!("{}…", &line[..at]),
         None => line.to_owned(),
     }

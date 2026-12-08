@@ -17,6 +17,8 @@ rune-notify = { git = "https://github.com/anomalyco/rune", rev = "27eee1ae383ed5
 rune-theme-opencode = { git = "https://github.com/anomalyco/rune", rev = "27eee1ae383ed5e9fd51b7c87a61cfdc87c7f314" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+# The grapheme cuts Rune's own text code makes (rune-text uses it): already in the lockfile.
+unicode-segmentation = "1.13"
 
 [patch.crates-io]
 # Rune's vendored forks (see Rune's root Cargo.toml [patch.crates-io]). Keep rev equal to `rune`.

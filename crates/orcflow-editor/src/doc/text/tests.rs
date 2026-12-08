@@ -50,6 +50,30 @@ fn editor_doc_lines_name_the_line_a_byte_is_on_and_clamp_past_the_end() {
 }
 
 #[test]
+fn editor_doc_a_line_is_drawn_whole_letters_never_a_letter_without_its_accent() {
+    // `e` and a combining acute are one letter across DRAW_MAX: the cut goes before both.
+    let line = format!("{}e\u{301}tc", "a".repeat(DRAW_MAX - 1));
+    let (cut, was) = drawn(&line);
+    assert!(was);
+    assert_eq!(cut.len(), DRAW_MAX - 1, "{:?}", &cut[cut.len() - 2..]);
+    // Flags are pairs of regional indicators (4 bytes each): a run of them across DRAW_MAX is
+    // cut between pairs, however long the run.
+    let flags = format!("{}{}", "a".repeat(2), "\u{1f1e9}\u{1f1ea}".repeat(DRAW_MAX / 8 + 4));
+    let (cut, _) = drawn(&flags);
+    assert_eq!((cut.len() - 2) % 8, 0, "whole flags: {} bytes", cut.len());
+    assert!(cut.len() > DRAW_MAX - 8);
+}
+
+#[test]
+fn editor_doc_a_rows_name_is_cut_after_whole_letters() {
+    // A thumbs-up with its skin tone is two characters, one letter: the 120th.
+    let line = format!("{}\u{1f44d}\u{1f3fd}b", "a".repeat(NAME_MAX - 1));
+    assert_eq!(name_code(&line), format!("{}\u{1f44d}\u{1f3fd}…", "a".repeat(NAME_MAX - 1)));
+    let exactly = format!("{}\u{1f44d}\u{1f3fd}", "a".repeat(NAME_MAX - 1));
+    assert_eq!(name_code(&exactly), exactly, "NAME_MAX letters are not cut");
+}
+
+#[test]
 fn editor_doc_a_line_is_drawn_up_to_draw_max_bytes_cut_at_a_character() {
     assert_eq!(drawn("short"), ("short", false));
     let long = "é".repeat(DRAW_MAX); // two bytes each

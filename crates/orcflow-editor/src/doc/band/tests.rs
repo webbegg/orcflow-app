@@ -75,6 +75,83 @@ fn editor_doc_band_reads_the_lines_before_it_so_an_open_comment_keeps_its_colour
     assert!(comment, "a line deep in a comment opened in the band before is a comment: {:?}", band.line(150));
 }
 
+/// `lines` lines of Rust, each `width` bytes or so long: a string and its line's number (a few
+/// ranges a line), or `dense`, an array of numbers (two ranges every three bytes).
+fn wide_rust(lines: usize, width: usize, dense: bool) -> Lines {
+    let body = if dense { "1, ".repeat(width / 3) } else { format!("\"{}\", ", "a".repeat(width)) };
+    Lines::new(&(1..=lines).map(|n| format!("let v{n} = [{body}{n}];")).collect::<Vec<_>>().join("\n"))
+}
+
+/// Whether line `n` of `band` has a number coloured at its end: the last `{n}` before `];`.
+fn ends_coloured(band: &Band, lines: &Lines, n: usize) -> bool {
+    let len = lines.line(n).map_or(0, str::len);
+    band.line(n).iter().any(|(r, p)| *p == Paint::Kind(Syntax::Number) && r.end + 2 == len)
+}
+
+#[test]
+fn editor_doc_band_rune_kit_colours_at_most_highlight_max_of_a_source() {
+    // What `Band` works around: if rune-kit colours more one day, the bands can be one call again.
+    let code = "let v = 1;\n".repeat(HIGHLIGHT_MAX / 10);
+    let found = highlight(Some("rust"), &code);
+    let last = found.last().map_or(0, |(r, _)| r.end);
+    assert!(code.len() > HIGHLIGHT_MAX && last <= HIGHLIGHT_MAX, "coloured to {last} of {}", code.len());
+    let dense = "1,".repeat(HIGHLIGHT_RANGES);
+    let found = highlight(Some("rust"), &dense);
+    assert_eq!(found.len(), HIGHLIGHT_RANGES, "and at most HIGHLIGHT_RANGES ranges, of {} tokens", 2 * HIGHLIGHT_RANGES);
+}
+
+#[test]
+fn editor_doc_band_colours_a_band_of_dense_lines_to_its_last_line() {
+    // 4 KiB lines of numbers: 2,700 ranges each, so a part of 96 KiB of them (24 lines) reaches
+    // HIGHLIGHT_RANGES before its bytes reach HIGHLIGHT_MAX.
+    let lines = wide_rust(BAND_LINES, 4 * 1024, true);
+    let band = Band::new(Some("rust"), &lines, 0);
+    for n in band_lines(0, lines.len()) {
+        assert!(ends_coloured(&band, &lines, n), "line {n}: {:?}", band.line(n).last());
+    }
+}
+
+#[test]
+fn editor_doc_band_colours_a_band_of_long_lines_to_its_last_line() {
+    // 128 lines of 4 KiB: half a megabyte in one band, four times what one call colours.
+    let lines = wide_rust(BAND_LINES * 2, 4 * 1024, false);
+    for b in 0..2 {
+        let band = Band::new(Some("rust"), &lines, b);
+        for n in band_lines(b, lines.len()) {
+            assert!(ends_coloured(&band, &lines, n), "band {b}, line {n}: {:?}", band.line(n).last());
+        }
+    }
+}
+
+#[test]
+fn editor_doc_band_of_dense_lines_after_dense_lines_is_coloured_to_its_last_line() {
+    // A range a byte: CONTEXT_BYTES of the lines before reach HIGHLIGHT_RANGES on their own, so
+    // a part of one line with all that context still comes back capped.
+    let dense = "1,".repeat(2_000);
+    let lines = Lines::new(&(1..=BAND_LINES * 2).map(|n| format!("let v{n} = [{dense}{n}];")).collect::<Vec<_>>().join("\n"));
+    let band = Band::new(Some("rust"), &lines, 1);
+    for n in band_lines(1, lines.len()) {
+        assert!(ends_coloured(&band, &lines, n), "line {n}: {:?}", band.line(n).last());
+    }
+}
+
+#[test]
+fn editor_doc_band_of_long_lines_reads_the_lines_before_each_part() {
+    // 400 KiB of long lines, then a comment opened and short lines in it: whichever part they
+    // fall in reads the opening (it is in that part, or within CONTEXT_BYTES before it). One
+    // opened further back than CONTEXT_BYTES draws plain, as across bands.
+    const LONG: usize = 100;
+    let mut text = format!("let v = \"{}\";\n", "a".repeat(4 * 1024)).repeat(LONG);
+    text.push_str("/*\n");
+    text.push_str(&"still in the comment\n".repeat(BAND_LINES - LONG - 2));
+    text.push_str("*/");
+    let lines = Lines::new(&text);
+    let band = Band::new(Some("rust"), &lines, 0);
+    for n in LONG + 2..BAND_LINES {
+        assert!(band.line(n).iter().any(|(_, p)| *p == Paint::Kind(Syntax::Comment)), "line {n}: {:?}", band.line(n));
+    }
+}
+
 #[test]
 fn editor_doc_band_split_cuts_ranges_at_line_breaks_and_drops_context() {
     // "ab\ncd\n" with context "xx\n" before it: lines start at 3 and 6, the text ends at 9.

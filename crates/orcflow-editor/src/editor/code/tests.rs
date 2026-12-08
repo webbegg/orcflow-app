@@ -172,7 +172,7 @@ fn editor_editor_on_key_takes_a_key_before_the_editor_does() {
 #[test]
 fn editor_editor_wrap_and_matches_and_a_language_build_and_leave_the_text_alone() {
     for t in both() {
-        let mut rt = mount_with(t, SOURCE, |e| e.wrap(true).language("rust").matches(&[3..7, 20..21], Some(1)));
+        let mut rt = mount_with(t, SOURCE, |e| e.wrap(true).language("rust").matches([3..7, 20..21], Some(1)));
         for _ in 0..3 {
             rt.frame(0.0);
         }
@@ -181,6 +181,13 @@ fn editor_editor_wrap_and_matches_and_a_language_build_and_leave_the_text_alone(
         let unwrapped = mount(t, SOURCE);
         assert!(has(&unwrapped, "scroll-x"), "unwrapped scrolls sideways");
     }
+}
+
+#[test]
+fn editor_editor_keeps_a_finds_matches_without_a_copy() {
+    let shared: std::rc::Rc<[Range<usize>]> = vec![0..2, 4..6].into();
+    let editor = Editor::new("ed", &TextEdit::new(SOURCE)).matches(shared.clone(), None);
+    assert!(std::rc::Rc::ptr_eq(&editor.matches, &shared));
 }
 
 #[test]
