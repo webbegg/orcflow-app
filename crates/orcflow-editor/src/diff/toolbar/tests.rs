@@ -93,6 +93,55 @@ fn editor_diff_toolbar_step_file_wraps_and_goes_nowhere_with_fewer_than_two() {
     }
 }
 
+/// A `FileInSight` at `file`, at rest.
+fn spot_at(file: usize) -> FileInSight {
+    let mut spot = FileInSight::default();
+    spot.seen(file);
+    spot
+}
+
+#[test]
+fn editor_diff_toolbar_file_in_sight_follows_reports_at_rest() {
+    let mut spot = FileInSight::default();
+    assert_eq!(spot.file(), 0);
+    for f in [3, 1, 4] {
+        spot.seen(f);
+        assert_eq!(spot.file(), f);
+    }
+}
+
+#[test]
+fn editor_diff_toolbar_file_in_sight_keeps_a_jumps_file_through_reports_on_the_way() {
+    for (from, to, way) in [(0, 5, [1, 3, 4]), (5, 0, [4, 2, 1])] {
+        let mut spot = spot_at(from);
+        spot.jump(to);
+        for f in way {
+            spot.seen(f);
+            assert_eq!(spot.file(), to, "{from} to {to}, past {f}");
+        }
+        // Back the way it came: the reader scrolls, and what is in sight shows again.
+        spot.seen(way[1]);
+        assert_eq!(spot.file(), way[1], "{from} to {to}, back to {}", way[1]);
+    }
+}
+
+#[test]
+fn editor_diff_toolbar_file_in_sight_lets_go_of_a_jump_that_arrives_or_is_left() {
+    let mut spot = spot_at(1);
+    spot.jump(4);
+    spot.seen(4);
+    spot.seen(3);
+    assert_eq!(spot.file(), 3, "once arrived, a report is the reader's");
+    let mut spot = spot_at(1);
+    spot.jump(4);
+    spot.seen(0);
+    assert_eq!(spot.file(), 0, "a report outside the way is the reader's");
+    let mut spot = spot_at(2);
+    spot.jump(2);
+    spot.seen(3);
+    assert_eq!(spot.file(), 3, "a jump to the file already in sight holds nothing");
+}
+
 #[test]
 fn editor_diff_toolbar_all_collapsed_is_true_only_with_a_file_and_every_file_folded() {
     assert!(!all_collapsed(&diff(0)), "no files folds nothing");

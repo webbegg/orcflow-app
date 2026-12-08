@@ -20,7 +20,7 @@
 
 use orcflow_editor::diff::comments::{CommentCard, CommentComposer, Comments, is_draft};
 use orcflow_editor::diff::find::DiffFind;
-use orcflow_editor::diff::toolbar::{DiffToolbar, all_collapsed, set_all_collapsed, step_file};
+use orcflow_editor::diff::toolbar::{DiffToolbar, FileInSight, all_collapsed, set_all_collapsed, step_file};
 use orcflow_editor::diff::viewer::DiffViewer;
 use orcflow_editor::diff::{Annotation, DiffState, FileDiff, LineRange, LineRef, Side};
 use orcflow_editor::find::{FindBar, opens};
@@ -93,7 +93,7 @@ pub struct DiffPage {
     diff: DiffState,
     comments: Comments,
     draft: TextEdit,
-    visible: usize,
+    visible: FileInSight,
     finding: bool,
     query: TextEdit,
     find: DiffFind,
@@ -110,7 +110,7 @@ impl Default for DiffPage {
             diff: DiffState::new(files),
             comments: Comments::new(),
             draft: TextEdit::default(),
-            visible: 0,
+            visible: FileInSight::default(),
             finding: false,
             query: TextEdit::default(),
             find: DiffFind::default(),
@@ -136,6 +136,7 @@ impl DiffPage {
     /// Scrolls to the active match, opening its file if it is folded.
     fn reveal(&mut self, tx: &mut Tx) {
         if let Some((file, at)) = self.find.active_line() {
+            self.visible.jump(file);
             self.diff.scroll_to_line(file, at, tx);
         }
     }
@@ -148,7 +149,7 @@ pub fn open_find(s: &mut App, query: &str) {
     st.finding = true;
     st.query = TextEdit::new(query);
     st.search();
-    st.find.near(st.visible);
+    st.find.near(st.visible.file());
 }
 
 /// The primary modifier with F, over the diff or its bar: opens the bar, or with it open selects
@@ -166,7 +167,7 @@ fn find_keys(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
         // A query kept from the last time finds again, from the file in sight.
         st.finding = true;
         st.search();
-        st.find.near(st.visible);
+        st.find.near(st.visible.file());
         st.reveal(tx);
     }
     true
@@ -222,14 +223,14 @@ fn toolbar(t: Theme, st: &DiffPage) -> El {
     DiffToolbar::new("diff-bar")
         .mode(st.diff.mode())
         .wrap(st.diff.wrap())
-        .file(st.visible, st.diff.files().len())
+        .file(st.visible.file(), st.diff.files().len())
         .all_collapsed(all_collapsed(&st.diff))
         .on_mode(|s: &mut App, mode, _: &mut Tx| state_mut(s).diff.set_mode(mode))
         .on_wrap(|s: &mut App, wrap, _: &mut Tx| state_mut(s).diff.set_wrap(wrap))
         .on_file(|s: &mut App, forward, tx: &mut Tx| {
             let st = state_mut(s);
-            if let Some(to) = step_file(st.visible, st.diff.files().len(), forward) {
-                st.visible = to;
+            if let Some(to) = step_file(st.visible.file(), st.diff.files().len(), forward) {
+                st.visible.jump(to);
                 st.diff.scroll_to_file(to, tx);
             }
         })
@@ -291,7 +292,7 @@ fn review(s: &App, t: Theme) -> El {
             st.comments.open(range);
             st.sync();
         })
-        .on_visible_file(|s: &mut App, file| state_mut(s).visible = file)
+        .on_visible_file(|s: &mut App, file| state_mut(s).visible.seen(file))
         .annotation(move |s: &App, a: &Annotation| annotation(Theme { p: &p, k, hair, density }, s, a));
     let st = state(s);
     let viewer = if st.finding { viewer.find(|s: &App| &state(s).find) } else { viewer };

@@ -7,12 +7,12 @@
 //! shows and runs what was pressed.
 //!
 //! ```ignore
-//! // `diff` is the app's `DiffState`; `visible` the file the viewer reported through
-//! // `on_visible_file`.
+//! // `diff` is the app's `DiffState`; `spot` its `FileInSight`, told of every jump and of
+//! // what the viewer reports through `on_visible_file`.
 //! let bar = DiffToolbar::new("diff-bar")
 //!     .mode(s.diff.mode())
 //!     .wrap(s.diff.wrap())
-//!     .file(s.visible, s.diff.files().len())
+//!     .file(s.spot.file(), s.diff.files().len())
 //!     .all_collapsed(all_collapsed(&s.diff))
 //!     .on_mode(|s: &mut App, mode, _| s.diff.set_mode(mode))
 //!     .on_wrap(|s: &mut App, wrap, _| s.diff.set_wrap(wrap))
@@ -28,7 +28,8 @@
 //! - **Files**: [`file`](DiffToolbar::file) says which file is in sight (0-based) of how many.
 //!   The position reads "File 2 of 5" and is not drawn with no files. With one file or none
 //!   Previous file and Next file are off; otherwise they run `on_file` with `forward`, and the
-//!   app steps with [`step_file`] (which wraps) and scrolls there.
+//!   app steps with [`step_file`] (which wraps) and scrolls there. [`FileInSight`] keeps which
+//!   file that is: the one a jump went to, even when rune-kit reports another at the top.
 //! - **Fold**: the button reads "Collapse all", or "Expand all" while
 //!   [`all_collapsed`](DiffToolbar::all_collapsed) says every file is folded; pressing it runs
 //!   `on_fold_all` with `collapse` the opposite. It is off with no files. The app folds with
@@ -268,6 +269,59 @@ pub fn step_file(visible: usize, count: usize, forward: bool) -> Option<usize> {
     }
     let at = visible.min(count - 1);
     Some(if forward { (at + 1) % count } else { (at + count - 1) % count })
+}
+
+/// Which file is in sight, for the toolbar's position and its steps: the file a jump went to
+/// until the reader scrolls away from it.
+///
+/// rune-kit reports the file whose rows are at the top of the view (`on_visible_file`). After a
+/// jump that is not always the file jumped to: a last file too short to reach the top leaves
+/// the one before it there, and the position would name that one and Next go back to the same
+/// file. So the app tells this both: [`jump`](Self::jump) when it scrolls to a file (a toolbar
+/// step, a find match), [`seen`](Self::seen) with each report. A report on the way to the jump's
+/// file (between where it started and where it went) keeps naming that file; one that reaches
+/// it, or moves away from it, is the reader's scrolling and names what is in sight again.
+///
+/// ```ignore
+/// .on_file(|s: &mut App, forward, tx| if let Some(to) = step_file(s.spot.file(), count, forward) {
+///     s.spot.jump(to);
+///     s.diff.scroll_to_file(to, tx);
+/// })
+/// // and on the viewer:
+/// .on_visible_file(|s: &mut App, file| s.spot.seen(file))
+/// ```
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FileInSight {
+    file: usize,
+    /// While a jump is on its way: the last file reported along it (where it started, at first).
+    along: Option<usize>,
+}
+
+impl FileInSight {
+    /// The file in sight (0-based): what [`DiffToolbar::file`] shows and [`step_file`] steps from.
+    pub fn file(&self) -> usize {
+        self.file
+    }
+
+    /// The app scrolled to `file`: it is in sight until the reader scrolls away.
+    pub fn jump(&mut self, file: usize) {
+        self.along = (file != self.file).then_some(self.file);
+        self.file = file;
+    }
+
+    /// The viewer reported `file` at the top (`on_visible_file`).
+    pub fn seen(&mut self, file: usize) {
+        let on_the_way = self.along.is_some_and(|at| {
+            let to = self.file;
+            (at < file && file < to) || (to < file && file < at)
+        });
+        if on_the_way {
+            self.along = Some(file);
+        } else {
+            self.along = None;
+            self.file = file;
+        }
+    }
 }
 
 /// Whether every file of `state` is folded to its header: true only with at least one file.
