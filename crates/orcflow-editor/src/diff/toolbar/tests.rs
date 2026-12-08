@@ -143,6 +143,44 @@ fn editor_diff_toolbar_file_in_sight_lets_go_of_a_jump_that_arrives_or_is_left()
 }
 
 #[test]
+fn editor_diff_toolbar_file_in_sight_counts_a_jump_from_the_file_reported_at_the_top() {
+    // The last two files too short to reach the top: a jump to 5 leaves 3 at the top. Back to
+    // 3, which rune-kit does not report again (it is still at the top): nothing is held, and the
+    // reader scrolling to 4 shows.
+    let mut spot = spot_at(0);
+    spot.jump(5);
+    spot.seen(3);
+    assert_eq!(spot.file(), 5);
+    spot.jump(3);
+    spot.seen(4);
+    assert_eq!(spot.file(), 4, "the reader's scroll, not a report on the way");
+
+    // A second jump on the way of the first starts from the file at the top, not from the
+    // first jump's file: the glide's reports are on its way too.
+    let mut spot = spot_at(0);
+    spot.jump(4);
+    spot.seen(1);
+    spot.jump(3);
+    spot.seen(2);
+    assert_eq!(spot.file(), 3, "0 to 4, then 3 from 1: 2 is on the way");
+    spot.seen(3);
+    spot.seen(2);
+    assert_eq!(spot.file(), 2, "arrived, then the reader's");
+}
+
+#[test]
+fn editor_diff_toolbar_file_in_sight_holds_a_jump_to_the_next_file_through_a_report_of_the_one_it_left() {
+    // The last file too short to reach the top: a jump to it from the one before may report
+    // the one before (as it was).
+    let mut spot = spot_at(4);
+    spot.jump(5);
+    spot.seen(4);
+    assert_eq!(spot.file(), 5);
+    spot.seen(3);
+    assert_eq!(spot.file(), 3, "away from it: the reader's");
+}
+
+#[test]
 fn editor_diff_toolbar_all_collapsed_is_true_only_with_a_file_and_every_file_folded() {
     assert!(!all_collapsed(&diff(0)), "no files folds nothing");
     let mut state = diff(3);

@@ -278,9 +278,16 @@ pub fn step_file(visible: usize, count: usize, forward: bool) -> Option<usize> {
 /// jump that is not always the file jumped to: a last file too short to reach the top leaves
 /// the one before it there, and the position would name that one and Next go back to the same
 /// file. So the app tells this both: [`jump`](Self::jump) when it scrolls to a file (a toolbar
-/// step, a find match), [`seen`](Self::seen) with each report. A report on the way to the jump's
-/// file (between where it started and where it went) keeps naming that file; one that reaches
-/// it, or moves away from it, is the reader's scrolling and names what is in sight again.
+/// step, a find match), [`seen`](Self::seen) with each report.
+///
+/// - A jump starts from the file last reported at the top (not the one named): a jump to that
+///   file holds nothing, since rune-kit does not report it again.
+/// - A report on the way to the jump's file (from where it started, or the last report on the
+///   way, up to but not that file) keeps naming the jump's file.
+/// - A report of the jump's file, or one that goes back or past it, is the reader's scrolling:
+///   what is in sight is named again.
+/// - With no report the jump's file stays named: the top has not moved since the jump, so what
+///   rune-kit would report is still the file it started from.
 ///
 /// ```ignore
 /// .on_file(|s: &mut App, forward, tx| if let Some(to) = step_file(s.spot.file(), count, forward) {
@@ -293,6 +300,8 @@ pub fn step_file(visible: usize, count: usize, forward: bool) -> Option<usize> {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FileInSight {
     file: usize,
+    /// The file rune-kit last reported at the top.
+    top: usize,
     /// While a jump is on its way: the last file reported along it (where it started, at first).
     along: Option<usize>,
 }
@@ -305,15 +314,16 @@ impl FileInSight {
 
     /// The app scrolled to `file`: it is in sight until the reader scrolls away.
     pub fn jump(&mut self, file: usize) {
-        self.along = (file != self.file).then_some(self.file);
+        self.along = (file != self.top).then_some(self.top);
         self.file = file;
     }
 
     /// The viewer reported `file` at the top (`on_visible_file`).
     pub fn seen(&mut self, file: usize) {
+        self.top = file;
         let on_the_way = self.along.is_some_and(|at| {
             let to = self.file;
-            (at < file && file < to) || (to < file && file < at)
+            (at <= file && file < to) || (to < file && file <= at)
         });
         if on_the_way {
             self.along = Some(file);
