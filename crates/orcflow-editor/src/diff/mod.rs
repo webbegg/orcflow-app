@@ -15,7 +15,7 @@
 //! pressed. Code reads left to right whatever the locale; the toolbar follows the locale.
 //!
 //! Not here yet (D24): arrow keys (rune-kit has j and k, and no public row cursor,
-//! anomalyco/rune#4322), and the rows' own look (rune-kit now takes one, #4320).
+//! anomalyco/rune#4322).
 
 pub mod comments;
 pub mod find;

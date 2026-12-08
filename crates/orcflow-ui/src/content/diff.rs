@@ -44,7 +44,8 @@
 //! two diffs in one window keep theirs apart. The view's header row is the header's own
 //! [`HEIGHT`] (`DiffView::header_height`), a band keyed `<key>-file-<i>-band`: the layer fill,
 //! opaque so the header pinned at the top hides the code under it, a hairline over its top edge
-//! for every file but the first and one over its bottom edge.
+//! for every file but the first and one over its bottom edge. Its rows are in our colours
+//! ([`diff_look`], through `DiffView::look`) and our syntax colours.
 //!
 //! ## Building the state
 //!
@@ -69,7 +70,7 @@ use std::rc::Rc;
 use rune::{Direction, El, Tx, col, el, row, text};
 use rune_kit::Acts;
 use rune_kit::diff::FileStatus as KitStatus;
-pub use rune_kit::diff::{DiffMode, DiffOptions, DiffState, DiffView, FileDiff, parse as parse_patch};
+pub use rune_kit::diff::{DiffLook, DiffMode, DiffOptions, DiffState, DiffView, FileDiff, parse as parse_patch};
 
 use crate::elements::disclosure::DisclosureArrow;
 use crate::focus::FocusExt;
@@ -271,6 +272,43 @@ impl DiffFileHeader {
     }
 }
 
+/// rune-kit's diff colours from our tokens: the code ground, the Pal's [`DiffInk`] for changed
+/// lines (opaque rows, so a line and its number cell match), their words, bars and numbers,
+/// the quiet rows between hunks, a split row's empty side, the selected lines, the hover
+/// overlay, the text roles' inks, the muted border and the layer the headers sit on (the counts
+/// colour only rune-kit's own header, which [`diff_view`] replaces). The comment button is
+/// the accent with the kit's white glyph. What rune-kit can't take stays its own: a changed
+/// word's text colour (`DiffInk::add_word_text`), the bar's 3 pt width, a selected number's ink.
+///
+/// [`DiffInk`]: crate::palette::DiffInk
+pub fn diff_look(t: Theme) -> DiffLook {
+    let d = t.p.diff;
+    DiffLook::from_kit(t.k)
+        .bg(t.p.code_bg)
+        .text(t.text())
+        .muted(t.muted())
+        .faint(t.faint())
+        .border(t.border_muted())
+        .header(t.k.c.layer_01)
+        // An overlay over the row's own fill, so a changed line stays its colour under it: not
+        // `DiffInk::hover`, which is opaque.
+        .hover(t.p.hover)
+        .added(d.add_row, d.add_row, d.add_word)
+        .added_bar(d.add_bar)
+        .added_number(d.add_bar)
+        .added_count(d.add_text)
+        .removed(d.del_row, d.del_row, d.del_word)
+        .removed_bar(d.del_bar)
+        .removed_number(d.del_bar)
+        .removed_count(d.del_text)
+        .gap(d.separator)
+        .separator(d.separator)
+        .empty(d.empty)
+        .selected(d.selected, d.selected)
+        .selection(t.p.timeline_selection)
+        .accent(t.p.accent, t.k.c.white)
+}
+
 type Get<S> = Rc<dyn Fn(&S) -> &DiffState>;
 type GetMut<S> = Rc<dyn Fn(&mut S) -> &mut DiffState>;
 
@@ -290,7 +328,11 @@ pub fn diff_view<S: 'static>(
     let (read, write, fold) = (get.clone(), get_mut.clone(), get_mut.clone());
     let key: String = key.into();
     let heads = key.clone();
-    let view = DiffView::new(move |s| read(s), move |s| write(s)).key(key).header_height(HEIGHT);
+    let view = DiffView::new(move |s| read(s), move |s| write(s))
+        .key(key)
+        .header_height(HEIGHT)
+        .look(diff_look(t))
+        .syntax_theme(crate::content::prose::syntax_theme(t));
     view.file_header(move |s: &S, file, collapsed| {
         let t = Theme { p: &p, k, hair, density };
         let Some(diff) = get(s).files().get(file) else { return el() };
@@ -540,6 +582,61 @@ mod tests {
             assert_eq!((letter.text.as_deref(), letter.text_color), (Some("M"), Some(t.tone(Tone::Warning).fg)));
             assert_eq!(info(&rt, "diff-file-0").rect[3], HEIGHT);
             assert_eq!(info(&rt, "diff-file-0-stat-added").text_color, Some(t.p.diff_add));
+        }
+    }
+
+    /// The rect instances painted in `fill`. The test runtime paints for a gamma-space target:
+    /// sRGB-encoded, premultiplied.
+    fn painted(rt: &Runtime<Demo>, fill: rune::Color) -> usize {
+        let want = fill.premul_srgb(1.0);
+        rt.instances.iter().filter(|i| i.params[1] == rune::render::KIND_RECT && (0..4).all(|c| (i.fill[c] - want[c]).abs() < 1e-3)).count()
+    }
+
+    #[test]
+    fn content_diff_view_paints_its_rows_in_our_diff_tokens() {
+        for t in both() {
+            let rt = demo(t);
+            let d = t.p.diff;
+            for (what, fill) in [
+                ("the code ground", t.p.code_bg),
+                ("an added line", d.add_row),
+                ("a removed line", d.del_row),
+                ("an added line's bar", d.add_bar),
+                ("a removed line's bar", d.del_bar),
+                ("a changed word", d.add_word),
+            ] {
+                assert!(painted(&rt, fill) > 0, "{what}: {fill:?}, dark {}", t.dark());
+            }
+            let kit = DiffLook::from_kit(t.k);
+            assert_ne!(diff_look(t), kit, "not the kit's own");
+            let mut rt = rt;
+            rt.update(|s, _| s.diff.set_mode(DiffMode::Split));
+            rt.frame(2.0 / 60.0);
+            rt.frame(3.0 / 60.0);
+            assert!(painted(&rt, d.empty) > 0, "a split row's empty side, dark {}", t.dark());
+            assert!(painted(&rt, d.del_word) > 0, "a removed word, dark {}", t.dark());
+        }
+    }
+
+    #[test]
+    fn content_diff_view_a_hovered_changed_line_keeps_its_fill_under_the_hover_overlay() {
+        for t in both() {
+            let mut rt = demo(t);
+            let items: Vec<_> = rt.elements().into_iter().filter(|e| e.role == "listitem").map(|e| (e.label, e.rect)).collect();
+            let added = items.iter().find(|(l, _)| l.as_deref().is_some_and(|l| l.contains("dded")));
+            let Some((_, rect)) = added else { panic!("an added line in {items:?}") };
+            let [x, y, w, h] = *rect;
+            rt.pointer_move(x + w / 2.0, y + h / 2.0);
+            for i in 0..30 {
+                rt.frame(f64::from(i + 2) / 60.0);
+            }
+            assert_eq!(painted(&rt, t.p.diff.hover), 0, "no opaque hover over the added line, dark {}", t.dark());
+            // rune paints the hover into the row's own fill: the overlay over the added line's.
+            let [hover, row] = [t.p.hover.premul_srgb(1.0), t.p.diff.add_row.premul_srgb(1.0)];
+            let want: [f32; 4] = std::array::from_fn(|c| hover[c] + row[c] * (1.0 - hover[3]));
+            let hovered =
+                rt.instances.iter().filter(|i| i.params[1] == rune::render::KIND_RECT && (0..4).all(|c| (i.fill[c] - want[c]).abs() < 2e-3)).count();
+            assert!(hovered > 0, "the overlay over the added line, dark {}", t.dark());
         }
     }
 
