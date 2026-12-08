@@ -78,6 +78,51 @@ fn editor_diff_find_near_starts_from_a_file_and_no_query_finds_nothing() {
 }
 
 #[test]
+fn editor_diff_find_a_query_stops_at_its_first_line_break_so_no_match_spans_two_lines() {
+    let d = diff();
+    let mut f = DiffFind::default();
+    f.set_query("alpha() {}\nlet", &d);
+    assert_eq!(f.query(), "alpha() {}", "what a field would show of a pasted query");
+    assert_eq!(f.find().total(), 1);
+    assert_eq!(f.on_line(0, new_line(1)), vec![(3..13, true)]);
+    assert!(f.on_line(0, old_line(2)).is_empty() && f.on_line(0, new_line(2)).is_empty());
+    f.set_query("\r\nport", &d);
+    assert_eq!((f.query(), f.find().total()), ("", 0));
+}
+
+#[test]
+fn editor_diff_find_ranges_hold_past_empty_lines_folded_letters_and_the_last_line() {
+    // `Straße` folds to `strasse`: its match's bytes are the line's, `ß` two of them.
+    let old = "x\n\nStraße ok\nend\n";
+    let new = "x\n\nStraße ok\nend\nlast strasse\n";
+    let d = DiffState::new(vec![FileDiff::from_texts("s.txt", old, new), FileDiff::between(None, Some("empty.txt".into()), "", "")]);
+    let mut f = DiffFind::default();
+    f.set_query("STRASSE", &d);
+    assert_eq!(f.find().total(), 2);
+    assert_eq!(f.on_line(0, new_line(3)), vec![(0..7, true)], "`Straße` is 7 bytes");
+    assert_eq!(f.on_line(0, new_line(5)), vec![(5..12, false)], "the last line, to its end");
+    assert!(f.on_line(0, new_line(2)).is_empty(), "an empty line has none");
+    f.near(1);
+    assert_eq!(f.active_line(), Some((0, new_line(5))), "a file with no lines: the last match");
+    f.set_query("", &d);
+    f.set_query("e", &d);
+    assert!(f.on_line(0, new_line(2)).is_empty());
+}
+
+#[test]
+fn editor_diff_find_keeps_at_most_find_max_matches_and_says_so() {
+    let many: String = (0..crate::find::FIND_MAX + 1).map(|_| "a\n").collect();
+    let d = DiffState::new(vec![FileDiff::between(None, Some("a.txt".into()), "", &many)]);
+    let mut f = DiffFind::default();
+    f.set_query("a", &d);
+    assert_eq!(f.find().total(), crate::find::FIND_MAX);
+    assert!(f.find().capped());
+    let last = u32::try_from(crate::find::FIND_MAX).expect("fits");
+    assert_eq!(f.on_line(0, new_line(last)), vec![(0..1, false)]);
+    assert!(f.on_line(0, new_line(last + 1)).is_empty(), "past the cap, not washed");
+}
+
+#[test]
 fn editor_diff_find_a_new_diff_is_searched_again_near_where_it_was() {
     let mut d = diff();
     let mut f = DiffFind::default();

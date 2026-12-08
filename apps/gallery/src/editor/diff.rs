@@ -163,9 +163,11 @@ fn find_keys(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
         st.query.set_selection(0, end);
         FindBar::focus(tx, FIND_BAR);
     } else {
+        // A query kept from the last time finds again, from the file in sight.
         st.finding = true;
         st.search();
         st.find.near(st.visible);
+        st.reveal(tx);
     }
     true
 }

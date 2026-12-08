@@ -14,7 +14,8 @@
 //!   are not (they are not part of the change), nor are they once expanded; a folded file's are.
 //! - **Matching** is [`Find`]'s: rune-kit's case and accent folding, at most
 //!   [`FIND_MAX`](crate::find::FIND_MAX) matches, the active one steps with wrap and stays near
-//!   where it was when the query or the diff changes. A match never spans two lines.
+//!   where it was when the query or the diff changes. A match never spans two lines: a query is
+//!   searched up to its first line break.
 //! - **Where a match is**: [`step`](DiffFind::step) and [`active_line`](DiffFind::active_line)
 //!   name the active match's file and line (its new side, unless it was removed) for
 //!   `DiffState::scroll_to_line`, which opens a folded file; [`on_line`](DiffFind::on_line) lists
@@ -83,10 +84,12 @@ impl DiffFind {
         self.find.query()
     }
 
-    /// Searches `diff`'s lines for `query`. The active match stays nearest where it was.
+    /// Searches `diff`'s lines for `query` up to its first line break (a match never spans two
+    /// lines). The active match stays nearest where it was.
     pub fn set_query(&mut self, query: &str, diff: &DiffState) {
+        let line = query.split(['\n', '\r']).next().unwrap_or_default();
         self.gather(diff);
-        self.find.set_query(query, &self.text);
+        self.find.set_query(line, &self.text);
     }
 
     /// The diff changed (other files, a reload): searches it again for the same query.

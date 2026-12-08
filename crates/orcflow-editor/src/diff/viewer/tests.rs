@@ -495,6 +495,20 @@ fn editor_diff_viewer_find_washes_its_matches_the_active_one_stronger_and_keyed(
 }
 
 #[test]
+fn editor_diff_viewer_find_keys_the_active_match_on_the_side_unified_view_asks_for() {
+    let t = both()[0];
+    // A removed line (`line 10`, old side only), an added one (`line ten`, new side only) and an
+    // unchanged one (`line 9`, both: unified asks for its new side first).
+    for (query, at) in [("line 10", LineRef::new(Side::Old, 10)), ("ten", LineRef::new(Side::New, 10)), ("line 9", LineRef::new(Side::New, 9))] {
+        let mut rt = demo(t);
+        rt.update(|s, _| s.find.set_query(query, &s.diff));
+        settle(&mut rt);
+        assert_eq!(rt.state.find.active_line(), Some((0, at)), "{query}");
+        assert!(rt.find("diff-found").is_some(), "{query}: the active match is keyed");
+    }
+}
+
+#[test]
 fn editor_diff_viewer_find_washes_an_unchanged_line_on_both_sides_in_split_keyed_once() {
     let t = both()[0];
     let look = CodeLook::new(t);
