@@ -135,8 +135,9 @@ fn supervisor_forgets_a_child_that_exited_on_its_own_and_ends_its_group() {
     let inbox = inbox();
     let mut sup = Supervisor::new(false, inbox.outbox());
     let id = sup.spawn(sh("sleep 60 & echo $!; exit 0")).unwrap();
-    let left = first_pid(&inbox);
-    until(&inbox, exited(id));
+    // One drain for both: the exit can come in the same drain as the line.
+    let got = until(&inbox, exited(id));
+    let left: u32 = lines(&got, Stream::Stdout)[0].parse().unwrap();
     assert!(gone(left), "what it started in its group went with it");
     assert_eq!(sup.pid(id), None);
     assert!(!sup.stop(id), "an exited child is never signalled again");
@@ -155,6 +156,16 @@ fn supervisor_splits_a_line_longer_than_its_cap() {
     let got = until(&inbox, exited(id));
     let lens: Vec<usize> = lines(&got, Stream::Stdout).iter().map(String::len).collect();
     assert_eq!(lens, [MAX_LINE, 10]);
+}
+
+#[test]
+fn supervisor_a_line_exactly_at_its_cap_is_one_line() {
+    let inbox = inbox();
+    let mut sup = Supervisor::new(false, inbox.outbox());
+    let id = sup.spawn(sh(&format!("head -c {MAX_LINE} /dev/zero | tr '\\0' a; echo; echo next"))).unwrap();
+    let got = until(&inbox, exited(id));
+    let lens: Vec<usize> = lines(&got, Stream::Stdout).iter().map(String::len).collect();
+    assert_eq!(lens, [MAX_LINE, 4], "no empty line between");
 }
 
 #[test]

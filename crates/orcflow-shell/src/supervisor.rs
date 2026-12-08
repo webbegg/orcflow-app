@@ -103,8 +103,10 @@ pub enum Stream {
 pub enum Event {
     /// One line of its output, without its line ending (invalid UTF-8 replaced).
     Line { child: ChildId, stream: Stream, line: String },
-    /// It ended: with an exit code, or by a signal. Its last lines come first, unless something
-    /// it started keeps its output open past [`TAIL`].
+    /// It ended: with an exit code, or by a signal. The rest of its group is ended first (so a
+    /// member that ignores SIGTERM delays this by up to [`GRACE`]). Its last lines come first,
+    /// unless something that left its group keeps its output open past [`TAIL`]. A spawn that
+    /// failed after the child started may still report its exit, under an id never returned.
     Exited { child: ChildId, code: Option<i32>, signal: Option<i32> },
 }
 
@@ -244,7 +246,9 @@ impl Supervisor {
     }
 
     /// Stops child `id` (see [`Self::stop`]) and starts it again, under a new id, in a new
-    /// group. A child that has exited is started again with [`Self::spawn`].
+    /// group. The new child starts at once, while the old group may still be ending: a child
+    /// that needs the old one gone (a port, a lock) should be stopped, its exit awaited, then
+    /// spawned. A child that has exited is started again with [`Self::spawn`].
     pub fn restart(&mut self, id: ChildId) -> Result<ChildId, SpawnError> {
         self.forget_exited();
         let spec = self.running.get(&id).map(|r| r.spec.clone()).ok_or(SpawnError::Unknown(id))?;
@@ -280,11 +284,17 @@ impl Drop for Supervisor {
 fn read_lines(pipe: Box<dyn Read + Send>, send: impl Fn(String) -> bool) {
     let mut reader = BufReader::new(pipe);
     let mut buf = Vec::new();
+    // The last piece was cut at the cap, so a line ending alone next is that line's, not a line.
+    let mut cut = false;
     loop {
         buf.clear();
         match (&mut reader).take(MAX_LINE as u64).read_until(b'\n', &mut buf) {
             Ok(0) | Err(_) => return,
             Ok(_) => {
+                let was_cut = std::mem::replace(&mut cut, buf.len() == MAX_LINE && buf.last() != Some(&b'\n'));
+                if was_cut && (buf == b"\n" || buf == b"\r\n") {
+                    continue;
+                }
                 while buf.last().is_some_and(|b| *b == b'\n' || *b == b'\r') {
                     buf.pop();
                 }
