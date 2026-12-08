@@ -55,6 +55,18 @@ fn devflow_opencode_env_parses_nul_and_newline_output() {
     assert!(parse_env(b"just a banner\n").is_empty());
 }
 
+/// An interactive shell's rc file may print before `env -0` runs (a greeting, a version
+/// manager's notice): that text sticks to the first entry, which must still count.
+#[test]
+fn devflow_opencode_env_keeps_the_first_entry_after_a_shell_banner() {
+    let want = pairs(&[("PATH", "/rc/bin:/usr/bin"), ("B", "2")]);
+    assert_eq!(parse_env(b"Welcome back\nnvm: using node 22\nPATH=/rc/bin:/usr/bin\0B=2\0"), want);
+    // A banner line with an `=` of its own is no name either.
+    assert_eq!(parse_env(b"a = b\nPATH=/rc/bin:/usr/bin\0B=2\0"), want);
+    // A first value with a newline of its own is kept whole.
+    assert_eq!(parse_env(b"A=1\nx\0B=2\0"), pairs(&[("A", "1\nx"), ("B", "2")]));
+}
+
 #[test]
 fn devflow_opencode_live_env_uses_the_probed_path_for_lookup_and_the_sidecar() {
     let tmp = Tmp::new();

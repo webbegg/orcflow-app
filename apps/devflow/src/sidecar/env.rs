@@ -95,18 +95,37 @@ fn probe_once(probe: &ProbeCmd, timeout: Duration) -> Option<Env> {
 }
 
 /// Parses `env` or `env -0` output. A line with no `=` or an empty name is dropped (a shell's
-/// banner, say).
+/// banner, say). In `env -0` output, whatever an interactive shell's rc file printed before it
+/// sticks to the first entry: that entry starts at its first line that starts a valid name.
 pub fn parse_env(bytes: &[u8]) -> Env {
     let sep = if bytes.contains(&0) { 0 } else { b'\n' };
     bytes
         .split(|b| *b == sep)
-        .filter_map(|entry| {
+        .enumerate()
+        .filter_map(|(i, entry)| {
+            let entry = if i == 0 && sep == 0 { after_banner(entry) } else { entry };
             let eq = entry.iter().position(|b| *b == b'=')?;
-            let (name, value) = (&entry[..eq], &entry[eq + 1..]);
-            let valid = !name.is_empty() && !name.iter().any(|b| b.is_ascii_whitespace());
-            valid.then(|| (OsString::from_vec(name.to_vec()), OsString::from_vec(value.to_vec())))
+            valid_name(&entry[..eq]).then(|| (OsString::from_vec(entry[..eq].to_vec()), OsString::from_vec(entry[eq + 1..].to_vec())))
         })
         .collect()
+}
+
+fn valid_name(name: &[u8]) -> bool {
+    !name.is_empty() && !name.iter().any(|b| b.is_ascii_whitespace())
+}
+
+/// `entry` from its first line that reads `NAME=`, so a banner before it is skipped while a
+/// value's own newlines are kept.
+fn after_banner(entry: &[u8]) -> &[u8] {
+    let mut start = 0;
+    loop {
+        let line = &entry[start..];
+        let eol = line.iter().position(|b| *b == b'\n').unwrap_or(line.len());
+        if line[..eol].iter().position(|b| *b == b'=').is_some_and(|eq| valid_name(&line[..eq])) || eol == line.len() {
+            return line;
+        }
+        start += eol + 1;
+    }
 }
 
 /// The env the sidecar runs in: the process's env with the login shell's on top, or the
