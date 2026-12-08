@@ -168,6 +168,10 @@ mod quit_tests;
 mod scene_checks_tests;
 pub mod settings;
 pub mod shell;
+#[cfg(unix)]
+pub mod supervisor;
+#[cfg(all(test, unix))]
+mod supervisor_tests;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod tick;
@@ -191,10 +195,16 @@ mod views_tests;
 pub mod windows;
 #[cfg(test)]
 mod windows_tests;
+pub mod worker;
+#[cfg(test)]
+mod worker_tests;
 
 pub use app::App;
 pub use config::Config;
 pub use def::{AppDef, Scene, SearchRow, SettingsPage, View, ViewGroup};
+#[cfg(unix)]
+pub use supervisor::Supervisor;
+pub use worker::{Inbox, Outbox, Worker};
 // The shell's tests size their runtimes as the test app's window.
 use rune::AppSpec;
 #[cfg(test)]
