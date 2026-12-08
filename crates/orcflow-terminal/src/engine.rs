@@ -9,13 +9,13 @@ use std::time::Instant;
 
 use alacritty_terminal::event::{Event, EventListener};
 use alacritty_terminal::grid::{Dimensions, Scroll};
-use alacritty_terminal::index::{Column, Line};
+use alacritty_terminal::index::{Column, Line, Point};
 use alacritty_terminal::term::cell::{Cell as GridCell, Flags};
 use alacritty_terminal::term::{Config, MIN_COLUMNS, MIN_SCREEN_LINES, Term, TermMode};
 use alacritty_terminal::vte::ansi::{Color as GridColor, CursorShape as GridCursorShape, NamedColor, Processor, StdSyncHandler};
 
 use crate::TermEvent;
-use crate::snapshot::{Cell, CellFlags, CellWidth, Color, Cursor, CursorShape, Modes, Row, Snapshot};
+use crate::snapshot::{Cell, CellFlags, CellWidth, Color, Cursor, CursorShape, Modes, Pos, Row, Snapshot};
 
 /// Rows of scrollback kept above the screen.
 const SCROLLBACK: usize = 10_000;
@@ -129,6 +129,26 @@ impl Core {
     /// Scrolls the view `lines` up into the history (negative: down).
     pub(crate) fn scroll(&mut self, lines: i32) {
         self.term.scroll_display(Scroll::Delta(lines));
+    }
+
+    /// Scrolls the view to `offset` lines up in the history (0 is the live screen).
+    pub(crate) fn scroll_to(&mut self, offset: usize) {
+        let now = self.term.grid().display_offset();
+        let by = i32::try_from(offset).unwrap_or(i32::MAX).saturating_sub(i32::try_from(now).unwrap_or(i32::MAX));
+        self.term.scroll_display(Scroll::Delta(by));
+    }
+
+    /// The text from `start` to `end` (both included, `start` first), with a line break between
+    /// rows but none inside a wrapped line, and without the blanks that trail a line.
+    pub(crate) fn text_between(&self, start: Pos, end: Pos) -> String {
+        let history = self.term.grid().history_size();
+        let last_line = history + self.term.screen_lines() - 1;
+        let last_col = self.term.columns() - 1;
+        let point = |p: Pos| {
+            let line = p.line.min(last_line);
+            Point::new(Line(line as i32 - history as i32), Column(usize::from(p.col).min(last_col)))
+        };
+        self.term.bounds_to_string(point(start), point(end))
     }
 
     pub(crate) fn scroll_to_top(&mut self) {

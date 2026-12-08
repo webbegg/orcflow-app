@@ -2483,6 +2483,7 @@ dependencies = [
  "orcflow-editor",
  "orcflow-kernel",
  "orcflow-shell",
+ "orcflow-terminal",
  "orcflow-ui",
  "rune",
 ]
@@ -2566,6 +2567,7 @@ dependencies = [
  "alacritty_terminal",
  "orcflow-ui",
  "rune",
+ "serde_json",
 ]
 
 [[package]]

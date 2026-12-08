@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::engine::Core;
-use crate::snapshot::{CellFlags, CellWidth, Color, CursorShape};
+use crate::snapshot::{CellFlags, CellWidth, Color, CursorShape, Pos};
 use crate::{Command, Control, Source, TermEvent, Terminal};
 
 const WAIT: Duration = Duration::from_secs(10);
@@ -342,4 +342,96 @@ fn terminal_modes_follow_the_program() {
     let t = Terminal::canned(b"\x1b[?2004h\x1b[?2004l\x1b[?1049h\x1b[?1003h", 10, 2);
     let m = t.snapshot().modes;
     assert!(!m.bracketed_paste && m.alt_screen && m.mouse_motion && !m.mouse_click);
+}
+
+fn at(line: usize, col: u16) -> Pos {
+    Pos { line, col }
+}
+
+#[test]
+fn terminal_selection_text_joins_rows_and_trims_trailing_blanks() {
+    let t = Terminal::canned(b"one   \r\ntwo\r\nthree", 10, 5);
+    assert_eq!(t.text_between(at(0, 0), at(2, 4)), "one\ntwo\nthree");
+    assert_eq!(t.text_between(at(0, 1), at(1, 1)), "ne\ntw", "a range inside two rows");
+    assert_eq!(t.text_between(at(0, 0), at(0, 9)), "one", "the blanks that trail a line are not text");
+    assert_eq!(t.text_between(at(1, 1), at(1, 1)), "w", "one cell");
+    assert_eq!(t.text_between(at(2, 4), at(0, 0)), "one\ntwo\nthree", "either order");
+    assert_eq!(t.text_between(at(0, 0), at(99, 99)), "one\ntwo\nthree\n\n", "clamped to the screen, blank rows kept between");
+}
+
+#[test]
+fn terminal_selection_text_keeps_a_wrapped_line_in_one_piece() {
+    let t = Terminal::canned(b"abcdefghijKLMNO\r\nnext", 10, 4);
+    let s = t.snapshot();
+    assert!(s.lines[0].wrapped && !s.lines[1].wrapped, "the first row runs on into the second");
+    assert_eq!(t.text_between(at(0, 0), at(2, 3)), "abcdefghijKLMNO\nnext", "no break where the terminal wrapped");
+    assert_eq!(t.text_between(at(0, 8), at(1, 1)), "ijKL");
+}
+
+#[test]
+fn terminal_selection_text_holds_wide_characters_and_the_history() {
+    let t = Terminal::canned("a漢b".as_bytes(), 10, 2);
+    assert_eq!(t.text_between(at(0, 0), at(0, 3)), "a漢b", "the spacer adds nothing");
+    assert_eq!(t.text_between(at(0, 2), at(0, 3)), "漢b", "a range that starts on the spacer includes its character");
+
+    let lines: String = (1..=10).map(|n| format!("line{n}\r\n")).collect();
+    let t = Terminal::canned(lines.as_bytes(), 10, 3);
+    assert_eq!(t.snapshot().history, 8);
+    assert_eq!(t.text_between(at(0, 0), at(2, 9)), "line1\nline2\nline3", "rows that are long gone from the screen");
+    t.command(Command::Scroll(4));
+    let s = t.snapshot();
+    assert_eq!(s.line_of(0), 4, "the view's first row is line 4 of the text");
+    assert_eq!(s.row_text(0), "line5");
+    assert_eq!(t.text_between(at(s.line_of(0), 0), at(s.line_of(1), 9)), "line5\nline6");
+    assert_eq!(s.row_of(4), Some(0));
+    assert_eq!(s.row_of(3), None, "above the view");
+}
+
+#[test]
+fn terminal_scroll_to_sets_the_offset_and_stops_at_the_ends() {
+    let lines: String = (1..=10).map(|n| format!("line{n}\r\n")).collect();
+    let t = Terminal::canned(lines.as_bytes(), 10, 3);
+    t.command(Command::ScrollTo(5));
+    assert_eq!(t.snapshot().display_offset, 5);
+    t.command(Command::ScrollTo(2));
+    assert_eq!(t.snapshot().display_offset, 2);
+    t.command(Command::ScrollTo(1_000));
+    assert_eq!(t.snapshot().display_offset, 8, "stops at the oldest line");
+    t.command(Command::ScrollTo(0));
+    assert_eq!(t.snapshot().display_offset, 0);
+}
+
+/// Waits for a snapshot newer than `generation`.
+fn newer(rig: &Rig, generation: u64) -> Arc<crate::Snapshot> {
+    let deadline = std::time::Instant::now() + WAIT;
+    loop {
+        let s = rig.term.snapshot();
+        if s.generation > generation {
+            return s;
+        }
+        assert!(std::time::Instant::now() < deadline, "no new snapshot");
+        rig.woke.recv_timeout(WAIT).unwrap();
+    }
+}
+
+#[test]
+fn terminal_scrollback_output_leaves_a_view_in_the_history_on_the_same_lines() {
+    let rig = rig(10, 3);
+    let lines: String = (1..=10).map(|n| format!("line{n}\r\n")).collect();
+    rig.output.send(lines.into_bytes()).unwrap();
+    let s = newer(&rig, 0);
+    assert_eq!((s.display_offset, s.history), (0, 8));
+
+    rig.term.command(Command::Scroll(2));
+    let s = newer(&rig, s.generation);
+    assert_eq!((s.display_offset, s.row_text(0)), (2, "line7".to_owned()));
+
+    rig.output.send(b"more\r\nand more\r\n".to_vec()).unwrap();
+    let s = newer(&rig, s.generation);
+    assert_eq!(s.history, 10, "two more lines went up");
+    assert_eq!((s.display_offset, s.row_text(0)), (4, "line7".to_owned()), "the view stays on the lines being read");
+
+    rig.term.command(Command::ScrollToBottom);
+    let s = newer(&rig, s.generation);
+    assert_eq!((s.display_offset, s.row_text(0)), (0, "more".to_owned()));
 }

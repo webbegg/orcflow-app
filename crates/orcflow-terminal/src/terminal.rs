@@ -11,13 +11,15 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::engine::Core;
-use crate::snapshot::Snapshot;
+use crate::snapshot::{Pos, Snapshot};
 use crate::source::{Control, Sink, Source};
 
 /// How long output may wait before the screen is rebuilt for it.
 pub(crate) const BATCH_BUDGET: Duration = Duration::from_millis(2);
 /// How much output may wait before the screen is rebuilt for it.
 pub(crate) const BATCH_MAX_BYTES: usize = 256 * 1024;
+/// How long [`Terminal::text_between`] waits for the worker's answer.
+const TEXT_WAIT: Duration = Duration::from_secs(1);
 /// The size of one read from the source.
 const READ_CHUNK: usize = 64 * 1024;
 /// How many chunks the reader may be ahead of the worker (it blocks beyond that).
@@ -34,12 +36,14 @@ pub enum TermEvent {
     Exited,
 }
 
-/// A request the UI sends to the worker. More will come (selection).
+/// A request the UI sends to the worker.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Command {
     /// Scrolls the view this many lines up into the history (negative: down).
     Scroll(i32),
+    /// Scrolls the view to this many lines up in the history (0 is the live screen).
+    ScrollTo(usize),
     /// Scrolls to the oldest line of the history.
     ScrollToTop,
     /// Scrolls back to the live screen.
@@ -53,6 +57,8 @@ enum Msg {
     Resize(u16, u16),
     Visible(bool),
     Command(Command),
+    /// The text between two places, answered on the channel.
+    Text(Pos, Pos, SyncSender<String>),
     Shutdown,
 }
 
@@ -109,6 +115,7 @@ impl Pump {
     fn command(&mut self, command: Command) {
         match command {
             Command::Scroll(lines) => self.core.scroll(lines),
+            Command::ScrollTo(offset) => self.core.scroll_to(offset),
             Command::ScrollToTop => self.core.scroll_to_top(),
             Command::ScrollToBottom => self.core.scroll_to_bottom(),
         }
@@ -268,6 +275,24 @@ impl Terminal {
         self.send(Msg::Command(command));
     }
 
+    /// The text from `start` to `end` (either order, both cells included) anywhere in the
+    /// screen and its scrollback: a line break between rows but none inside a wrapped line, and
+    /// no blanks trailing a line. Asks the worker, so it waits for it (up to a second, then
+    /// answers with nothing); meant for a copy, not for every frame.
+    pub fn text_between(&self, start: Pos, end: Pos) -> String {
+        let (start, end) = if start <= end { (start, end) } else { (end, start) };
+        match &self.backend {
+            Backend::Sync(pump) => lock(pump).core.text_between(start, end),
+            Backend::Worker(tx) => {
+                let (reply, answer) = mpsc::sync_channel(1);
+                if tx.send(Msg::Text(start, end, reply)).is_err() {
+                    return String::new();
+                }
+                answer.recv_timeout(TEXT_WAIT).unwrap_or_default()
+            }
+        }
+    }
+
     /// The events since the last call: titles, bells, the end of the output.
     pub fn take_events(&self) -> Vec<TermEvent> {
         std::mem::take(&mut *lock(&self.shared.events))
@@ -304,6 +329,9 @@ fn apply(pump: &mut Pump, msg: Msg) -> bool {
         Msg::Resize(cols, rows) => pump.resize(cols, rows),
         Msg::Visible(visible) => pump.set_visible(visible),
         Msg::Command(command) => pump.command(command),
+        Msg::Text(start, end, reply) => {
+            reply.send(pump.core.text_between(start, end)).ok();
+        }
         Msg::Shutdown => return false,
     }
     true

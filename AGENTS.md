@@ -16,6 +16,7 @@ settings, toasts, tray and the plugin host.
 | `crates/orcflow-ui` | Design system: palette, themes, tokens, and components from elements to content, typography and motion |
 | `crates/orcflow-chat` | Chat on `orcflow-ui`, an optional crate: the timeline, bubbles and replies, a turn's tail, the composer, tool calls, activity groups, console and file cards, the streaming reveal, mention and command suggestions, the permission and question docks |
 | `crates/orcflow-editor` | Code on `orcflow-ui`, an optional crate: a virtualised read-only code view, find and its bar, an editor on rune-kit's `CodeEditor` with a status line |
+| `crates/orcflow-terminal` | A terminal on `orcflow-ui`, an optional crate: a VT engine (`alacritty_terminal`'s parser and grid) fed by a `Source`, immutable snapshots, and the grid widget with keys, paste, mouse, selection and a scrollback bar |
 | `crates/orcflow-terminal` | Terminal on `orcflow-ui`, an optional crate: a VT engine (`alacritty_terminal`'s parser and grid) fed by a `Source`, a worker that batches output, immutable snapshots with a row cache, and `Terminal::canned` for scenes |
 | `crates/orcflow-blocks` | Page-level blocks on `orcflow-ui`: onboarding, feature store, what's new, state pages, and app screens (dashboard, settings page, list & detail, preview palette) |
 | `crates/orcflow-i18n` | UI strings with compile-time checked keys |

@@ -176,6 +176,16 @@ impl Modes {
     }
 }
 
+/// A place in the whole text of the terminal, scrollback included: `line` counts from the oldest
+/// row of the history (0), so it stays put while the view scrolls and while output pushes lines
+/// into the history. Ordered by line, then column.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Pos {
+    /// The row, from the oldest of the history.
+    pub line: usize,
+    pub col: u16,
+}
+
 /// An immutable picture of the terminal.
 #[derive(Clone, Debug)]
 pub struct Snapshot {
@@ -210,6 +220,17 @@ impl Snapshot {
             history: 0,
             generation: 0,
         }
+    }
+
+    /// The line number (see [`Pos`]) of the visible row `row`.
+    pub fn line_of(&self, row: usize) -> usize {
+        (self.history + row).saturating_sub(self.display_offset)
+    }
+
+    /// The visible row that shows `line`, if it is in view.
+    pub fn row_of(&self, line: usize) -> Option<usize> {
+        let row = (line + self.display_offset).checked_sub(self.history)?;
+        (row < usize::from(self.rows)).then_some(row)
     }
 
     /// Row `row`'s text without trailing spaces (empty when out of range).
