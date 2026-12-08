@@ -45,7 +45,7 @@ if [ -z "$filter" ]; then
     echo "==> clippy"
     cargo clippy --workspace --all-targets --all-features --locked -- -D warnings || fail clippy 11
     echo "==> docs"
-    RUSTDOCFLAGS="${RUSTDOCFLAGS:-} -D warnings" cargo doc --workspace --no-deps --locked -q || fail docs 15
+    RUSTDOCFLAGS="${RUSTDOCFLAGS:-} -D warnings" cargo doc --workspace --all-features --no-deps --locked -q || fail docs 15
 fi
 
 echo "==> tests"
