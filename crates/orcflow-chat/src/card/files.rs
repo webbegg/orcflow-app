@@ -11,7 +11,7 @@
 //!     // The diff of an open file: the library's view, one file, its own header left out.
 //!     if s.open.contains(&i) {
 //!         let view = diff_view(t, format!("diff-{i}"), move |s: &App| &s.diffs[i], move |s: &mut App| &mut s.diffs[i])
-//!             .file_header(|_, _, _| el());
+//!             .header_height(0.0);
 //!         row.diff(view.build(s, t.k))
 //!     } else { row }
 //! });
@@ -28,27 +28,22 @@
 //!   diff stands flush beneath it, on layer 1 under a hairline. The app holds which files are
 //!   open and builds the diff for those only; the diff keeps its own state (a
 //!   [`DiffState`](orcflow_ui::content::diff::DiffState) in the app). `diff_view` draws a header
-//!   per file of its own: leave its header out (`.file_header(|_, _, _| el())`, the row is the
-//!   header) and give it no height. The card sizes the box: the diff's own height, up to
-//!   [`DIFF_H`], past which the diff scrolls inside it (see **Fit**).
-//! - **Fit** (a workaround for rune-kit, upstream report pending): rune-kit's `DiffView` lays a
-//!   44 pt header row above each file's first line even when `file_header` returns nothing, an
-//!   empty band (it was the blank gap above the diff the card used to show), and it has no
-//!   public way to leave that row out or to ask the view how tall its lines are: its header
-//!   height is a private const, and what it draws is a layout it keeps under its own key. So
-//!   the card mirrors both: the view fills what it is given and its rows (`<view>/scroll/rows`,
-//!   the view's internal key) say how tall they stand, so the box reads that from the last
-//!   layout (the first frame already has it: a layout read settles in its commit) and takes
-//!   `min(rows − `[`KIT_HEADER_H`]`, DIFF_H)`. The box draws the view that much higher and clips
-//!   it, so the first line stands flush under the row's hairline. The same clip hides the
-//!   view's sticky header while it scrolls. Between hunks the view's own separator rows stay (a
-//!   gap line of its own, not blank space). Until the rows are laid out, the box is [`DIFF_H`].
-//!   If rune-kit renames the key or changes the header, the layout read finds nothing and the
-//!   box falls back to [`DIFF_H`]; a test (`a_short_diffs_box_is_its_own_height`) notices.
-//! - **One file per row**: only the first file's header row is hidden. A [`FileRow`]'s diff holds
-//!   one file (a card of several files has a row, and a `DiffState`, each); a `DiffState` with
-//!   several still fits whole (the box takes the rows up to [`DIFF_H`] and no line is cut off),
-//!   but the later files keep their empty header band between them. The element handed to
+//!   per file of its own: leave it out with `.header_height(0.0)` (the row is the header; no
+//!   header row, no sticky header) and give the view no height. Without it (or with only an
+//!   empty `.file_header(..)`) the view keeps a blank header row at the top of the box. The card sizes the box: the
+//!   diff's own height, up to [`DIFF_H`], past which the diff scrolls inside it (see **Fit**).
+//! - **Fit**: rune-kit's `DiffView` has no public way to ask how tall its lines are, so the view
+//!   fills what it is given and its rows (`<view>/scroll/rows`, the view's internal key) say how
+//!   tall they stand: the box reads that from the last layout (the first frame already has it:
+//!   a layout read settles in its commit) and takes `min(rows, DIFF_H)`. Between hunks the
+//!   view's own separator rows stay (a gap line of its own, not blank space). Until the rows
+//!   are laid out, the box is [`DIFF_H`]. If rune-kit renames the key, the layout read finds
+//!   nothing and the box falls back to [`DIFF_H`]; a test (`a_short_diffs_box_is_its_own_height`)
+//!   notices.
+//! - **One file per row**: a [`FileRow`]'s diff holds one file (a card of several files has a
+//!   row, and a `DiffState`, each); a `DiffState` with several still fits whole (the box takes
+//!   the rows up to [`DIFF_H`] and no line is cut off), but with no header rows its files run
+//!   together. The element handed to
 //!   [`FileRow::diff`] carries no file count to check, so this is documented and tested (with a
 //!   two-file `DiffState`), not asserted.
 //! - **Toggle**: with [`on_toggle`](FileChanges::on_toggle) every header is a button with an
@@ -79,15 +74,10 @@ use rune::{El, Tx, col, el};
 /// The tallest an open file's diff box stands: a longer diff scrolls inside it, a shorter one
 /// makes the box its own height (`fit`).
 pub const DIFF_H: f32 = 240.0;
-/// The header row rune-kit's `DiffView` lays above each file's first line, empty or not
-/// (its `HEADER_H`, not public): 44 pt.
-pub const KIT_HEADER_H: f32 = 44.0;
-
-/// The box height for a diff whose rows stand `rows` tall (the view's `rows` element, header row
-/// included), if laid out: the rows without the header row, at most [`DIFF_H`]; [`DIFF_H`] while
-/// they are not laid out yet.
+/// The box height for a diff whose rows stand `rows` tall (the view's `rows` element), if laid
+/// out: the rows, at most [`DIFF_H`]; [`DIFF_H`] while they are not laid out yet.
 pub fn fit(rows: Option<f32>) -> f32 {
-    rows.map_or(DIFF_H, |rows| (rows - KIT_HEADER_H).clamp(0.0, DIFF_H))
+    rows.map_or(DIFF_H, |rows| rows.clamp(0.0, DIFF_H))
 }
 
 /// The box height for the built `diff`, read from the view's last layout through its key.
@@ -186,9 +176,9 @@ impl FileChanges {
             }
             card = card.child(head.build(t));
             if let Some(diff) = file.diff {
-                // The box fits the diff; the view stands its empty header row above the box's top.
+                // The box fits the diff, which fills it.
                 let height = box_height(&diff);
-                let view = col().pin(Some(0.0), Some(-KIT_HEADER_H), Some(0.0), Some(0.0)).child(diff);
+                let view = col().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).child(diff);
                 card = card
                     .child(rule(t, format!("{key}-diff-rule-{i}")))
                     .child(col().key(format!("{key}-diff-{i}")).w_full().h(height).fill(t.k.c.layer_01).clip_soft(0.0).child(view));

@@ -22,7 +22,7 @@ use orcflow_ui::content::diff::{DiffState, FileDiff, FileStatus, diff_view};
 use orcflow_ui::elements::{Button, ButtonVariant};
 use orcflow_ui::foundations::{SPACE, TextRole, Theme};
 use orcflow_ui::palette::Pal;
-use rune::{Cx, El, Tx, col, el};
+use rune::{Cx, El, Tx, col};
 
 use crate::page::{page, section};
 
@@ -152,7 +152,7 @@ fn files(s: &App, t: Theme) -> El {
                 move |s: &mut App| &mut s.kernel.slots.get_or_default(&CARDS).diffs[i],
             );
             // The row is the header: the view's own, one for its single file, is left out.
-            row.diff(view.file_header(|_, _, _| el()).build(s, t.k))
+            row.diff(view.header_height(0.0).build(s, t.k))
         })
         .collect();
     FileChanges::new("cards-files", rows).on_toggle(|s: &mut App, i, _| with_state(s, |c| c.open[i] = !c.open[i])).build(t)

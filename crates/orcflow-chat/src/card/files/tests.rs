@@ -33,7 +33,7 @@ fn view(s: &Demo, _: &mut Cx<Demo>) -> El {
             (true, false) => row.diff(el().key(format!("body{i}")).w_full().h(BODY_H)),
             (true, true) => {
                 let diff = diff_view(s.t, format!("dv{i}"), move |s: &Demo| &s.diffs[i], move |s: &mut Demo| &mut s.diffs[i])
-                    .file_header(|_, _, _| el())
+                    .header_height(0.0)
                     .build(s, s.t.k);
                 row.diff(diff)
             }
@@ -221,10 +221,7 @@ fn chat_cards_files_an_open_file_draws_the_librarys_diff_view_without_a_second_h
         let words = rt.elements().into_iter().filter(|e| e.path.starts_with(&view.path)).filter_map(|e| e.text).collect::<Vec<_>>().join("\n");
         assert!(words.contains("changed"), "the changed line is drawn: {words:?}");
         let (head, body) = (info(&rt, "c-file-0").rect, info(&rt, "c-diff-0"));
-        assert!(
-            body.rect[1] >= head[1] + head[3] && view.rect[1] + KIT_HEADER_H == body.rect[1],
-            "the view sits in the body, its header row above it"
-        );
+        assert!(body.rect[1] >= head[1] + head[3] && view.rect[1] == body.rect[1], "the view sits in the body, from its top: it has no header row");
     }
 }
 
@@ -267,13 +264,13 @@ fn chat_cards_files_a_short_diffs_box_is_its_own_height() {
         let [top, bottom] = lines_in(&rt, "c-diff-0").expect("its lines are drawn");
         assert_eq!((top, bottom), (body[1], body[1] + body[3]), "its lines fill the box: no blank band above or below them");
         let view = info(&rt, "dv0").rect;
-        assert_eq!((view[1], view[3]), (body[1] - KIT_HEADER_H, body[3] + KIT_HEADER_H), "the view's empty header row stands above the box");
+        assert_eq!((view[1], view[3]), (body[1], body[3]), "the view is the box: no header row above it");
         assert!(info(&rt, "c-rule-1").rect[1] == body[1] + body[3], "the next row follows the box");
     }
 }
 
 #[test]
-fn chat_cards_files_a_diff_holding_two_files_keeps_the_later_files_header_band_and_loses_no_line() {
+fn chat_cards_files_a_diff_holding_two_files_runs_them_together_and_loses_no_line() {
     for t in both() {
         let one = info(&open_diff(t, 2), "c-diff-0").rect[3];
         let mut state = Demo { real: true, ..demo(t) };
@@ -282,9 +279,9 @@ fn chat_cards_files_a_diff_holding_two_files_keeps_the_later_files_header_band_a
         click(&mut rt, "c-file-0");
         settle(&mut rt);
         let body = info(&rt, "c-diff-0").rect;
-        // Only the first file's header row is hidden above the box; the second's stands between the
-        // files as the empty band rune-kit lays there (a row's diff is meant to hold one file).
-        assert_eq!(body[3], 2.0 * one + KIT_HEADER_H, "two files' lines and one band");
+        // No file has a header row, so the second file's lines follow the first's (a row's diff
+        // is meant to hold one file).
+        assert_eq!(body[3], 2.0 * one, "two files' lines and nothing between them");
         let [top, bottom] = lines_in(&rt, "c-diff-0").expect("its lines are drawn");
         assert_eq!((top, bottom), (body[1], body[1] + body[3]), "no line is cut off, top or bottom");
     }
@@ -309,13 +306,13 @@ fn chat_cards_files_a_long_diffs_box_stops_at_diff_h_and_scrolls() {
 }
 
 #[test]
-fn chat_cards_files_the_fit_is_the_rows_without_the_views_header_row_up_to_diff_h() {
+fn chat_cards_files_the_fit_is_the_rows_up_to_diff_h() {
     assert_eq!(fit(None), DIFF_H, "until the rows are laid out");
-    assert_eq!(fit(Some(KIT_HEADER_H)), 0.0, "a diff with no lines");
-    assert_eq!(fit(Some(KIT_HEADER_H + 100.0)), 100.0);
-    assert_eq!(fit(Some(KIT_HEADER_H + DIFF_H)), DIFF_H);
-    assert_eq!(fit(Some(KIT_HEADER_H + 4000.0)), DIFF_H, "a long diff stops at DIFF_H");
-    assert_eq!(fit(Some(10.0)), 0.0, "never negative");
+    assert_eq!(fit(Some(0.0)), 0.0, "a diff with no lines");
+    assert_eq!(fit(Some(100.0)), 100.0);
+    assert_eq!(fit(Some(DIFF_H)), DIFF_H);
+    assert_eq!(fit(Some(4000.0)), DIFF_H, "a long diff stops at DIFF_H");
+    assert_eq!(fit(Some(-10.0)), 0.0, "never negative");
 }
 
 #[test]

@@ -44,10 +44,9 @@
 //! window need two keys. Code reads left to right whatever the locale: rune-kit forces it, and
 //! so does the stop.
 //!
-//! Not used yet (D24): rune-kit's rows keep their own look and 20 pt height, the header its
-//! 44 pt band, and the diff has no find. rune-kit now offers what each needs (a row highlight
-//! hook, anomalyco/rune#4319; a settable look, #4320; the header row's height, #4321). It has
-//! no arrow keys (#4322).
+//! Not used yet (D24): rune-kit's rows keep their own look and 20 pt height, and the diff has
+//! no find. rune-kit now offers what each needs (a row highlight hook, anomalyco/rune#4319; a
+//! settable look, #4320). It has no arrow keys (#4322).
 
 use std::rc::Rc;
 

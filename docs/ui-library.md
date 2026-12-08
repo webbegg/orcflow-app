@@ -274,8 +274,9 @@ brackets but builds every line, so a long file to read gets the virtualised view
 editing surface wraps rune-kit's. Find is pure and the app's: it hands a view or an editor its
 matches as byte ranges. P8a ships code; P8b the diff viewer over rune-kit's DiffView (unified
 and split, hunk keys, fold rows, line comments). The diff keeps rune-kit's own rows (their look,
-20 pt rows, the 44 pt header band) and has no find and no arrow keys yet. rune-kit now has the
-hooks for the first three (anomalyco/rune#4319 to #4321); arrow keys wait on #4322. Its keys are rune-kit's `DiffState::key`, which takes
+20 pt rows; its header row is ours, at the header's height) and has no find and no arrow keys
+yet. rune-kit now has the hooks for the look and find (anomalyco/rune#4319, #4320); arrow keys
+wait on #4322. Its keys are rune-kit's `DiffState::key`, which takes
 them while focus is in its view (anomalyco/rune#4302).
 
 ## Phases

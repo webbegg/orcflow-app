@@ -24,9 +24,9 @@ const WIN: (f32, f32) = (640.0, 420.0);
 const FRAME: f64 = 1.0 / 60.0;
 /// Frames rune-kit's rows take to rest after a selection or a jump under Reduce Motion.
 const DIFF_REST: usize = 12;
-/// How far from the view's top a file's header lands when a jump puts it first: the sticky
-/// header band is 44 pt (D24).
-const TOP_BAND: f32 = 44.0;
+/// How far from the view's top a file's header lands when a jump puts it first: the header row
+/// is our header's own height.
+const TOP_BAND: f32 = orcflow_ui::content::diff::HEIGHT;
 /// The most frames a window may take to come to rest.
 const REST: usize = 600;
 /// Lines of the long file.
@@ -204,6 +204,11 @@ fn editor_diff_viewer_the_file_headers_are_ours_and_keyed_by_file() {
         assert_eq!(head["name"].as_str(), Some("Modified src/long.txt, 2 lines added, 2 removed"), "{head}");
         assert_eq!(info(&rt, "diff-file-0-letter").text.as_deref(), Some("M"));
         assert_eq!(info(&rt, "diff-file-0").rect[3], orcflow_ui::content::diff::HEIGHT);
+        let band = info(&rt, "diff-file-0-band").rect;
+        assert_eq!(band[3], orcflow_ui::content::diff::HEIGHT, "the header row is the header's height, no taller");
+        // rune-kit keys a file's first row (here the folded lines above its hunk) `df0.g0`.
+        let next = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("df0.g0")).map(|e| e.rect[1]);
+        assert_eq!(next, Some(band[1] + band[3]), "the next row follows the header");
     }
 }
 
@@ -434,7 +439,7 @@ fn editor_diff_viewer_comes_to_rest_under_reduce_motion_with_a_selection_and_a_j
         };
         let (calm, top, selection) = jump(true);
         assert_eq!(selection, Some(first_line()), "the selection stays");
-        assert!(top < TOP_BAND, "the jump lands at the top: {top}");
+        assert!(top.abs() < 0.5, "the jump lands the file's header at the top, no {TOP_BAND} pt band off: {top}");
         // rune-kit's rows ease for about ten frames after a change whatever the setting (its
         // `diff_view` alone does, without this viewer): bounded, and the jump itself is instant.
         assert!(calm <= DIFF_REST, "at rest within {DIFF_REST} frames: {calm}");
