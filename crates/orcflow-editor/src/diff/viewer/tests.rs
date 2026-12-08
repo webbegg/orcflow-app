@@ -16,6 +16,8 @@ struct Demo {
     bubbled: Vec<Key>,
     /// The one file whose lines may be commented on, when set.
     only_file: Option<usize>,
+    /// Notes are focusable (a control inside an annotation).
+    focusable_notes: bool,
 }
 
 const WIN: (f32, f32) = (640.0, 420.0);
@@ -55,7 +57,7 @@ fn view(s: &Demo, _: &mut Cx<Demo>) -> El {
         .on_select(|s: &mut Demo, sel, _| s.selected.push(sel))
         .on_comment(|s: &mut Demo, lines, _| s.commented.push(lines))
         .comment_filter(move |file, _| only.is_none_or(|o| o == file))
-        .annotation(|_: &Demo, a: &Annotation| rune::text(format!("note {}", a.id)).key(format!("note-{}", a.id)))
+        .annotation(|s: &Demo, a: &Annotation| rune::text(format!("note {}", a.id)).key(format!("note-{}", a.id)).focusable(s.focusable_notes))
         .on_visible_file(|s: &mut Demo, f| s.seen.push(f));
     // Something to Tab to once the viewer is left, under a window that listens for keys.
     let after = rune::el().key("after").size(10.0, 10.0).focusable(true);
@@ -76,8 +78,16 @@ fn demo(t: Theme<'static>) -> Runtime<Demo> {
 }
 
 fn demo_of(t: Theme<'static>, files: Vec<FileDiff>, only_file: Option<usize>) -> Runtime<Demo> {
-    let state =
-        Demo { t, diff: DiffState::new(files), commented: Vec::new(), selected: Vec::new(), seen: Vec::new(), bubbled: Vec::new(), only_file };
+    let state = Demo {
+        t,
+        diff: DiffState::new(files),
+        commented: Vec::new(),
+        selected: Vec::new(),
+        seen: Vec::new(),
+        bubbled: Vec::new(),
+        only_file,
+        focusable_notes: false,
+    };
     let mut rt = Runtime::new(state, view, WIN, Env::new(t.dark(), 2.0));
     settle(&mut rt);
     rt
@@ -197,6 +207,29 @@ fn editor_diff_viewer_the_file_headers_are_ours_and_keyed_by_file() {
     }
 }
 
+/// The header pinned at the top while the code scrolls is opaque across its whole band, so no
+/// line shows through it (rune-kit leaves a custom header's band to the app since
+/// anomalyco/rune#4321).
+#[test]
+fn editor_diff_viewer_the_sticky_header_is_opaque_while_scrolling() {
+    for t in both() {
+        let mut rt = demo(t);
+        for _ in 0..DIFF_REST {
+            rt.wheel(WIN.0 / 2.0, WIN.1 / 2.0, -TOP_BAND);
+            rt.frame(FRAME);
+        }
+        settle(&mut rt);
+        let sticky = rt.elements().into_iter().filter(|e| e.path.contains("/sticky")).collect::<Vec<_>>();
+        assert!(!sticky.is_empty(), "a header is pinned once the code scrolls");
+        let band = sticky.iter().find(|e| e.fill.a >= 1.0 && e.rect[3] >= TOP_BAND);
+        assert!(
+            band.is_some(),
+            "an opaque fill covers the pinned band: {:?}",
+            sticky.iter().map(|e| (&e.path, e.fill.a, e.rect)).collect::<Vec<_>>()
+        );
+    }
+}
+
 #[test]
 fn editor_diff_viewer_the_primary_modifier_with_c_copies_the_selected_lines() {
     let mut rt = demo(both()[0]);
@@ -218,8 +251,8 @@ fn editor_diff_viewer_a_key_it_does_not_take_bubbles_to_the_window() {
     assert_eq!(rt.state.bubbled, [Key::Text("x".into()), Key::Command('c')], "x is not the diff's, and Cmd-C has no selection to copy");
 }
 
-/// With the stop focused, the diff's keys drive it (through `stop_key` until rune-kit's
-/// `DiffState::key` takes them itself: anomalyco/rune#4302).
+/// With the stop focused, the diff's keys drive it (rune-kit takes them from its own view's
+/// stop since anomalyco/rune#4302).
 #[test]
 fn editor_diff_viewer_with_the_stop_focused_hunk_file_and_escape_keys_drive_the_diff() {
     let mut rt = demo(both()[0]);
@@ -246,41 +279,12 @@ fn editor_diff_viewer_with_the_stop_focused_hunk_file_and_escape_keys_drive_the_
     assert_eq!(rt.state.bubbled, [Key::Escape], "with nothing selected, Escape is the app's");
 }
 
-/// Upstream pin (anomalyco/rune#4302): rune-kit's `DiffState::key` declines `]` while an element
-/// has the focus. When this fails rune-kit takes the keys itself: drop `stop_key`'s fallback and
-/// call `DiffState::key` alone.
+/// rune-kit scopes the keys to its view: a control inside that passes them on (a file's
+/// header) drives the diff too, while one inside an annotation (a comment's card or composer)
+/// leaves them to the app.
 #[test]
-fn editor_diff_viewer_upstream_diff_state_key_still_declines_while_focused() {
-    struct Bare {
-        diff: DiffState,
-    }
-    // rune-kit's own view (so the rows it moves between exist) and something to focus.
-    let view = |s: &Bare, _: &mut Cx<Bare>| {
-        let diff = DiffView::new(|s: &Bare| &s.diff, |s: &mut Bare| &mut s.diff).build(s, both()[0].k);
-        col().key("window").w_full().h_full().child(rune::el().key("stop").size(10.0, 10.0).focusable(true)).child(diff)
-    };
-    let mut rt = Runtime::new(Bare { diff: DiffState::new(files()) }, view, WIN, Env::new(true, 2.0));
-    settle(&mut rt);
-    // An update reads the focus as it runs, as a key handler reads it as the key arrived.
-    let key = |rt: &mut Runtime<Bare>, k: &str| {
-        let ev = KeyEvent { key: Key::Text(k.into()), mods: Mods::default() };
-        let mut took = false;
-        rt.update(|s, tx| took = s.diff.key(&ev, tx));
-        settle(rt);
-        took
-    };
-    assert!(key(&mut rt, "]"), "with nothing focused it takes ] (the control)");
-    assert_eq!(rt.state.diff.visible_file(), 1);
-    rt.key(KeyEvent { key: Key::Tab, mods: Mods::default() });
-    settle(&mut rt);
-    assert!(!key(&mut rt, "["), "with an element focused it declines [: keep stop_key's fallback");
-    assert_eq!(rt.state.diff.visible_file(), 1);
-}
-
-#[test]
-fn editor_diff_viewer_keys_from_a_control_inside_the_diff_are_left_to_it_and_the_app() {
+fn editor_diff_viewer_keys_from_a_header_drive_the_diff_and_from_an_annotation_are_the_apps() {
     let mut rt = demo(both()[0]);
-    rt.state.diff.set_selection(Some(first_line()));
     press(&mut rt, Key::Tab);
     press(&mut rt, Key::Tab);
     assert!(info(&rt, "diff-file-0").focused, "the second Tab is on the first file's header");
@@ -289,10 +293,27 @@ fn editor_diff_viewer_keys_from_a_control_inside_the_diff_are_left_to_it_and_the
     for _ in 0..DIFF_REST {
         rt.frame(0.0);
     }
-    assert_eq!(rt.state.diff.visible_file(), 0, "] typed on a button inside does not move the diff");
+    assert_eq!(rt.state.diff.visible_file(), 1, "] on a header inside goes to the next file");
+    assert!(rt.state.bubbled.is_empty(), "{:?}", rt.state.bubbled);
+
+    let mut rt = demo(both()[0]);
+    rt.state.focusable_notes = true;
+    rt.update(|s, _| s.diff.set_annotations(vec![Annotation::new(0, first_line().start, "a")]));
+    settle(&mut rt);
+    rt.state.diff.set_selection(Some(first_line()));
+    rt.update(|_, tx| tx.focus("note-a", false));
+    settle(&mut rt);
+    assert!(info(&rt, "note-a").focused, "the note's control has the focus");
+    rt.state.bubbled.clear();
+    typed(&mut rt, "]");
     press(&mut rt, Key::Escape);
+    assert_eq!(rt.state.diff.visible_file(), 0, "] in a note does not move the diff");
     assert_eq!(rt.state.diff.selection(), Some(first_line()), "nor does Escape clear its selection");
     assert_eq!(rt.state.bubbled, [Key::Text("]".into()), Key::Escape], "both are the app's");
+    let board = rune::clipboard::memory();
+    rt.use_clipboard(&board);
+    press_with(&mut rt, Key::Command('c'), primary());
+    assert_eq!(board.text().unwrap_or_default().as_str(), "line ten", "the copy still works from a note");
 }
 
 /// The elements keyed `key`, in tree order.

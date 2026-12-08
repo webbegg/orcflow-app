@@ -32,9 +32,11 @@
 //! around the list, keyed `<key>`, focusable, with the library's focus ring inside its edge.
 //! Keys on it go to [`DiffState::key`]: `j` and `k` move between hunks, `]` and `[` between
 //! files, Escape clears the line selection and the primary modifier with C copies the selected
-//! lines. A key a control inside passes on (a file's header, a comment's button) only copies:
-//! the rest are not the diff's to move by. What is not taken bubbles to the app's own handlers. The header rows, the fold
-//! rows' buttons and the "+" keep their own stops, as rune-kit makes them.
+//! lines. rune-kit scopes them: they also work from a control inside the diff that passes them
+//! on (a file's header), but not from a text field or from inside an annotation (a comment's
+//! card or composer), where only the copy does. What is not taken bubbles to the app's own
+//! handlers. The header rows, the fold rows' buttons and the "+" keep their own stops, as
+//! rune-kit makes them.
 //!
 //! Keyed `<key>` (the stop), `<key>-rows` (rune-kit's view: its list is `<key>-rows/rows`, its
 //! scroll `<key>-rows/scroll`) and `<key>-file-<i>` for file `i`'s header (from `diff_view`; the
@@ -42,10 +44,10 @@
 //! window need two keys. Code reads left to right whatever the locale: rune-kit forces it, and
 //! so does the stop.
 //!
-//! What rune-kit keeps (D24): rows 20 pt tall in its own look, the 44 pt header band, no find,
-//! no arrow keys. `DiffState::key` refuses its keys while anything has focus, the stop too
-//! (anomalyco/rune#4302): until that changes the stop moves through the state's public
-//! `next_hunk`, `next_file` and `set_selection` itself.
+//! Not used yet (D24): rune-kit's rows keep their own look and 20 pt height, the header its
+//! 44 pt band, and the diff has no find. rune-kit now offers what each needs (a row highlight
+//! hook, anomalyco/rune#4319; a settable look, #4320; the header row's height, #4321). It has
+//! no arrow keys (#4322).
 
 use std::rc::Rc;
 
@@ -53,7 +55,7 @@ use orcflow_i18n::t;
 use orcflow_ui::content::diff::{DiffState, DiffView, diff_view};
 use orcflow_ui::focus::FocusExt;
 use orcflow_ui::foundations::Theme;
-use rune::{Direction, El, Key, KeyEvent, Tx, col};
+use rune::{Direction, El, KeyEvent, Tx, col};
 use rune_kit::ScrollBarStyle;
 use rune_kit::diff::{Annotation, DiffLabel, FileStatus, FoldRow, LineKind, LineRange, LineRef};
 
@@ -118,7 +120,7 @@ impl<S: 'static> DiffViewer<S> {
     /// The viewer over the app's state `s`, in `t`'s tokens.
     pub fn build(self, s: &S, t: Theme) -> El {
         let Self { key, get, get_mut, setters } = self;
-        let (read, write, keys, stop) = (get, get_mut.clone(), get_mut, key.clone());
+        let (read, write, keys) = (get, get_mut.clone(), get_mut);
         let mut view = diff_view(t, key.clone(), move |s: &S| read(s), move |s: &mut S| write(s))
             // `diff_view` keys the headers by the key it is given; the view takes another.
             .key(format!("{key}-{ROWS}"))
@@ -138,43 +140,8 @@ impl<S: 'static> DiffViewer<S> {
             .label(t!("editor.diff.view.label"))
             .focusable(true)
             .focus_inset(t.p)
-            .on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
-                // A key a control inside passed on (a header, a comment's button) is not the
-                // diff's to move by: the app hears it.
-                let on_stop = tx.focused() == Some(stop.as_str());
-                stop_key(keys(s), on_stop, ev, tx)
-            })
+            .on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| keys(s).key(ev, tx))
             .child(view.build(s, t.k))
-    }
-}
-
-/// A key in the viewer: [`DiffState::key`] (which takes only the primary modifier with C while
-/// anything has focus, built for a window's handler with nothing focused), and while the stop
-/// itself has the focus (`on_stop`) the diff's other keys through the state's public moves.
-/// Whether the key was taken.
-// Interim until rune-kit's `DiffState::key` takes keys while its own view has focus:
-// https://github.com/anomalyco/rune/issues/4302. Remove this and call `key` alone then.
-fn stop_key(diff: &mut DiffState, on_stop: bool, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if diff.key(ev, tx) {
-        return true;
-    }
-    if !on_stop {
-        return false;
-    }
-    let plain = !ev.mods.cmd && !ev.mods.ctrl && !ev.mods.alt && !ev.mods.logo;
-    match &ev.key {
-        Key::Text(k) if plain => match k.as_str() {
-            "j" => diff.next_hunk(true, tx),
-            "k" => diff.next_hunk(false, tx),
-            "]" => diff.next_file(true, tx),
-            "[" => diff.next_file(false, tx),
-            _ => false,
-        },
-        Key::Escape if diff.selection().is_some() => {
-            diff.set_selection(None);
-            true
-        }
-        _ => false,
     }
 }
 
