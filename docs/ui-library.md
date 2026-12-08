@@ -191,7 +191,7 @@ focus ring (oc) · icon set (hex).
 | --- | --- |
 | Prose (Markdown on our type, `prose_style`) | kit, oc |
 | CodeBlock (language, Copy, Wrap) | kit, oc |
-| DiffStat, DiffFileHeader, `diff_view` | kit, oc |
+| DiffStat, DiffFileHeader, `diff_view`, `diff_look` (rune-kit's diff colours from the Pal's diff inks and our syntax colours) | kit, oc |
 | ImageGallery (justified rows), Lightbox | kit, oc |
 
 ### Typography and motion (P6, `orcflow_ui::typography`, `orcflow_ui::motion`)
@@ -275,9 +275,9 @@ brackets but builds every line, so a long file to read gets the virtualised view
 editing surface wraps rune-kit's. Find is pure and the app's: it hands a view or an editor its
 matches as byte ranges. P8a ships code; P8b the diff viewer over rune-kit's DiffView (unified
 and split, hunk keys, fold rows, line comments); P8c fits it to us: its header row at our
-header's height (anomalyco/rune#4321), find through `DiffView::text_highlights` (#4319). The
-diff keeps rune-kit's own rows (their look, 20 pt rows; rune-kit now takes a look, #4320) and
-has no arrow keys yet (#4322). Its keys are rune-kit's `DiffState::key`, which takes
+header's height (anomalyco/rune#4321), find through `DiffView::text_highlights` (#4319), its
+rows in our colours through `DiffView::look` (#4320). The rows stay rune-kit's 20 pt ones, and
+there are no arrow keys yet (#4322). Its keys are rune-kit's `DiffState::key`, which takes
 them while focus is in its view (anomalyco/rune#4302).
 
 ## Phases

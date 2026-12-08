@@ -48,8 +48,8 @@
 //! window need two keys. Code reads left to right whatever the locale: rune-kit forces it, and
 //! so does the stop.
 //!
-//! Not used yet (D24): rune-kit's rows keep their own look and 20 pt height; it now offers a
-//! settable look (anomalyco/rune#4320). It has no arrow keys (#4322).
+//! The rows are rune-kit's in our colours (`diff_look`, through `DiffView::look`,
+//! anomalyco/rune#4320) and syntax colours, at its 20 pt height. It has no arrow keys (#4322).
 
 use std::rc::Rc;
 
