@@ -53,7 +53,7 @@
 
 use std::rc::Rc;
 
-use orcflow_i18n::t;
+use orcflow_i18n::{one_or_other, t};
 
 use super::find::DiffFind;
 use crate::look::CodeLook;
@@ -121,7 +121,8 @@ impl<S: 'static> DiffViewer<S> {
     }
 
     /// Called when the file at the top changes as the list scrolls, to follow it in a file list
-    /// (`DiffView::on_visible_file`).
+    /// (`DiffView::on_visible_file`). After a jump the file at the top may not be the one jumped
+    /// to: hand it to a [`FileInSight`](crate::diff::toolbar::FileInSight) for the toolbar.
     pub fn on_visible_file(self, f: impl Fn(&mut S, usize) + 'static) -> Self {
         self.set(|v| v.on_visible_file(f))
     }
@@ -243,12 +244,6 @@ pub fn label(label: DiffLabel<'_>) -> Option<String> {
         // has a string here.
         _ => return None,
     })
-}
-
-/// `one` when `n` is 1, else `other`; only the form chosen is built. The chat crate has the
-/// same helper: this crate does not depend on it.
-fn one_or_other(n: impl Into<u64>, one: impl FnOnce() -> String, other: impl FnOnce() -> String) -> String {
-    if n.into() == 1 { one() } else { other() }
 }
 
 #[cfg(test)]

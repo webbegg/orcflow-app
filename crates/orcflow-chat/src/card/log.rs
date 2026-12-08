@@ -32,7 +32,7 @@ use std::borrow::Cow;
 
 use orcflow_i18n::t;
 
-use crate::one_or_other;
+use orcflow_i18n::one_or_other;
 
 /// How much of an output shows: the caps [`tail_with`] holds it to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

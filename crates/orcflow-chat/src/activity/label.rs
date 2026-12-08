@@ -9,7 +9,7 @@
 use orcflow_i18n::t;
 
 use super::rules::{Kind, Step};
-use crate::one_or_other;
+use orcflow_i18n::one_or_other;
 
 /// Between the lead phrase and the counts after it.
 pub const LEAD_SEP: &str = " · ";

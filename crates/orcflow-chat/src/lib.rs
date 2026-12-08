@@ -47,16 +47,6 @@ pub(crate) fn rtl() -> bool {
     orcflow_i18n::direction() == orcflow_i18n::Direction::Rtl
 }
 
-/// `one` when `n` is 1, else `other`: the plural form of a message with a count.
-///
-/// `orcflow-i18n` has no plural rules yet, so a message with a count ships two keys, `.one` and
-/// `.other` (English's two forms), and this is the one place that picks between them. A locale
-/// with other plural categories (few, many, ...) changes it here, once, when the i18n crate
-/// grows them. Only the form chosen is built.
-pub(crate) fn one_or_other(n: usize, one: impl FnOnce() -> String, other: impl FnOnce() -> String) -> String {
-    if n == 1 { one() } else { other() }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -66,16 +56,5 @@ mod tests {
         assert_eq!(flow(false), Direction::Ltr);
         assert_eq!(flow(true), Direction::Rtl);
         assert!(!rtl(), "the default locale reads left to right");
-    }
-
-    #[test]
-    fn chat_one_or_other_is_one_only_for_exactly_one_and_builds_only_that_form() {
-        let pick = |n| one_or_other(n, || "one".to_owned(), || "other".to_owned());
-        assert_eq!(pick(1), "one");
-        for n in [0, 2, 3, 100] {
-            assert_eq!(pick(n), "other", "{n}");
-        }
-        assert_eq!(one_or_other(1, || "one".to_owned(), || unreachable!("not built")), "one");
-        assert_eq!(one_or_other(5, || unreachable!("not built"), || "other".to_owned()), "other");
     }
 }

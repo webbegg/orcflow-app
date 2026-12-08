@@ -60,7 +60,8 @@ use rune::{Direction, El, Tx, col, el, row, text};
 
 use super::{BODY_TOP, RepeatBadge, TRIGGER_H, WORDS_GAP, inset};
 use crate::card::plain::{LINE_MAX, one_line_max};
-use crate::{flow, one_or_other, rtl};
+use crate::{flow, rtl};
+use orcflow_i18n::one_or_other;
 
 /// The room the arrow takes at the end of the row: its glyph with space around.
 const ARROW_BOX: f32 = SPACE.xl;

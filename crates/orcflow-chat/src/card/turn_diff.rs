@@ -36,7 +36,7 @@ use orcflow_ui::foundations::{SPACE, TextRole, Theme};
 use rune::{El, Tx, col, row, spacer};
 
 use super::files::{FileChanges, FileRow, Press, toggle_press};
-use crate::one_or_other;
+use orcflow_i18n::one_or_other;
 
 /// How many files show until the app asks for all of them.
 pub const FILES_SHOWN: usize = 5;
