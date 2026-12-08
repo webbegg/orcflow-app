@@ -10,6 +10,7 @@ orcflow-i18n = { path = "../orcflow-i18n" }
 orcflow-ui = { path = "../orcflow-ui" }
 rune.workspace = true
 rune-kit.workspace = true
+unicode-segmentation.workspace = true
 
 [dev-dependencies]
 orcflow-ui = { path = "../orcflow-ui", features = ["testing"] }

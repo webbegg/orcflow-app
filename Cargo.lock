@@ -2415,6 +2415,7 @@ dependencies = [
  "orcflow-ui",
  "rune",
  "rune-kit",
+ "unicode-segmentation",
 ]
 
 [[package]]
