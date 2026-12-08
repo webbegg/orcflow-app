@@ -26,6 +26,11 @@ fn of(rt: &Runtime<App>, key: &str) -> ElementInfo {
     rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).unwrap_or_else(|| panic!("no element keyed {key}"))
 }
 
+/// The file the page says is in sight.
+fn in_sight(rt: &Runtime<App>) -> usize {
+    state(&rt.state).visible.file()
+}
+
 fn all(rt: &Runtime<App>, key: &str) -> Vec<ElementInfo> {
     rt.elements().into_iter().filter(|e| e.key.as_deref() == Some(key) && !e.exiting).collect()
 }
@@ -63,13 +68,39 @@ fn gallery_editor_diff_next_file_steps_to_the_next_and_wraps() {
     let mut rt = opened(true);
     click(&mut rt, "diff-bar-next");
     settle(&mut rt);
-    assert_eq!(state(&rt.state).visible, 1);
+    assert_eq!(in_sight(&rt), 1);
     assert_eq!(of(&rt, "diff-bar-position").text.as_deref(), Some("File 2 of 3"));
     click(&mut rt, "diff-bar-previous");
     settle(&mut rt);
     click(&mut rt, "diff-bar-previous");
     settle(&mut rt);
-    assert_eq!(state(&rt.state).visible, 2, "Previous from the first wraps to the last");
+    assert_eq!(in_sight(&rt), 2, "Previous from the first wraps to the last");
+}
+
+#[test]
+fn gallery_editor_diff_a_jump_names_its_file_through_the_glide_and_a_quick_second_step_goes_on_from_it() {
+    let mut rt = opened(true);
+    click(&mut rt, "diff-bar-previous");
+    let mut said = Vec::new();
+    for _ in 0..SETTLE {
+        rt.frame(FRAME);
+        said.push(of(&rt, "diff-bar-position").text.unwrap_or_default());
+    }
+    assert!(said.iter().all(|s| s == "File 3 of 3"), "the file it goes to, not the ones it passes: {said:?}");
+    assert_eq!(in_sight(&rt), 2);
+
+    // Back at the first file, Previous and, while that glide is on its way, Next: Next starts
+    // from the file the glide goes to.
+    click(&mut rt, "diff-bar-next");
+    settle(&mut rt);
+    click(&mut rt, "diff-bar-previous");
+    for _ in 0..4 {
+        rt.frame(FRAME);
+    }
+    click(&mut rt, "diff-bar-next");
+    settle(&mut rt);
+    assert_eq!(in_sight(&rt), 0, "Next from the last file it was going to wraps to the first");
+    assert_eq!(of(&rt, "diff-bar-position").text.as_deref(), Some("File 1 of 3"));
 }
 
 /// Presses the `n`th "+" (hovering its line first, which shows it).

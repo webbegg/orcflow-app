@@ -68,7 +68,7 @@ mod store;
 
 pub use card::CommentCard;
 pub use composer::{CommentComposer, Route, is_blank, route};
-pub use store::{Comments, DRAFT_ID, Draft, LineComment, anchor, is_draft, lines_label, ordered};
+pub use store::{Comments, DRAFT_ID, Draft, LineComment, anchor, is_draft, lines_caption, lines_label, ordered};
 
 #[cfg(test)]
 mod tests;

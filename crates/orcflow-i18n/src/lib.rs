@@ -56,6 +56,22 @@ pub fn set_locale(id: &str) -> bool {
     I18N.find_locale(id).is_some_and(|index| I18N.set_locale(index))
 }
 
+/// `one` when `n` is 1, else `other`: the plural form of a message with a count.
+///
+/// There are no plural rules yet, so a message with a count ships two keys, `.one` and `.other`
+/// (English's two forms), and this is the one place that picks between them. A locale with
+/// other plural categories (few, many, ...) changes it here, once, when the catalogs grow them.
+/// Only the form chosen is built.
+///
+/// ```
+/// # use orcflow_i18n::one_or_other;
+/// let n = 3_usize;
+/// assert_eq!(one_or_other(n, || "1 file".into(), || format!("{n} files")), "3 files");
+/// ```
+pub fn one_or_other<N: PartialEq + From<u8>>(n: N, one: impl FnOnce() -> String, other: impl FnOnce() -> String) -> String {
+    if n == N::from(1) { one() } else { other() }
+}
+
 /// Which way a locale's text and the whole window run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direction {
@@ -83,6 +99,17 @@ mod tests {
         assert_eq!(t!("command.sidebar.toggle"), "Toggle sidebar");
         assert_eq!(lookup("command.sidebar.toggle"), Some("Toggle sidebar"));
         assert_eq!(lookup("no.such.key"), None);
+    }
+
+    #[test]
+    fn one_or_other_is_one_only_for_exactly_one_and_builds_only_that_form() {
+        let pick = |n: usize| one_or_other(n, || "one".to_owned(), || "other".to_owned());
+        assert_eq!(pick(1), "one");
+        for n in [0, 2, 3, 100] {
+            assert_eq!(pick(n), "other", "{n}");
+        }
+        assert_eq!(one_or_other(1_u32, || "one".to_owned(), || unreachable!("not built")), "one");
+        assert_eq!(one_or_other(5_u64, || unreachable!("not built"), || "other".to_owned()), "other");
     }
 
     #[test]

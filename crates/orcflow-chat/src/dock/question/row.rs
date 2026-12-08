@@ -41,7 +41,8 @@ use rune::{El, Tx, col, row};
 use super::{Question, cap};
 use crate::activity::ActivityGroup;
 use crate::activity::group::TRIGGER_H;
-use crate::{flow, one_or_other, rtl};
+use crate::{flow, rtl};
+use orcflow_i18n::one_or_other;
 
 /// Between a prompt and its answer.
 const QA_GAP: f32 = SPACE.xxs;

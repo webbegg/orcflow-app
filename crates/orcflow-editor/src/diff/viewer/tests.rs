@@ -3,6 +3,7 @@ use rune::{Cx, Env, Key, KeyEvent, Mods, Runtime, col};
 use rune_kit::diff::{FileDiff, Side};
 
 use super::*;
+use crate::diff::toolbar::FileInSight;
 
 /// What the window holds: the theme, the diff, and what the viewer's callbacks and the window's
 /// own key handler were told.
@@ -520,4 +521,24 @@ fn editor_diff_viewer_find_washes_an_unchanged_line_on_both_sides_in_split_keyed
     settle(&mut rt);
     assert_eq!(painted(&rt, look.found_active), 2, "the old side's copy and the new side's");
     assert!(rt.find("diff-found").is_some());
+}
+
+#[test]
+fn editor_diff_viewer_a_jump_to_a_last_file_that_cannot_reach_the_top_still_names_that_file() {
+    const FILES: usize = 6;
+    let short = (1..=30).map(|n| format!("x{n}\n")).collect::<String>();
+    let many = (0..FILES).map(|i| FileDiff::between(None, Some(format!("f{i}.rs")), "", &short)).collect();
+    let mut rt = demo_of(both()[0], many, None);
+    let last = FILES - 1;
+    let mut spot = FileInSight::default();
+    spot.jump(last);
+    rt.update(|s, tx| s.diff.scroll_to_file(last, tx));
+    settle(&mut rt);
+    let top = info(&rt, &format!("diff-file-{last}")).rect[1] - info(&rt, "diff").rect[1];
+    assert!(top > 0.5, "the last file's header stays below the top: {top}");
+    assert_eq!(rt.state.seen, [0, last - 1], "rune-kit reports the file at the top, the one before");
+    for &f in &rt.state.seen[1..] {
+        spot.seen(f);
+    }
+    assert_eq!(spot.file(), last, "the file the jump went to, not the one rune-kit reports");
 }

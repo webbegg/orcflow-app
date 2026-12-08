@@ -7,7 +7,7 @@
 //! ```
 //!
 //! A band on the comment wash ([`CodeLook::comment`](crate::look::CodeLook)): the lines it is
-//! on (muted, "line 12" or "lines 12 to 15"), a Delete button at the trailing end, and the text
+//! on (muted, "Line 12" or "Lines 12 to 15"), a Delete button at the trailing end, and the text
 //! under them, wrapped. It follows the locale's direction; the comment's own text takes its
 //! direction from what it says.
 //!
@@ -23,7 +23,7 @@ use rune::{Direction, El, Tx, col, row};
 use rune_kit::{ControlSize, IconButton, IconButtonVariant};
 
 use super::frame::{GAP, frame};
-use super::store::{LineComment, lines_label};
+use super::store::{LineComment, lines_caption, lines_label};
 use crate::find::{flow, rtl};
 
 /// A hook that puts the app's delete handler on the button, once the builder knows the id.
@@ -33,7 +33,9 @@ type DeleteHook = Box<dyn FnOnce(IconButton, &str) -> IconButton>;
 pub struct CommentCard {
     key: String,
     id: String,
+    /// The lines in words, mid-sentence (the group's name) and as the caption.
     lines: String,
+    caption: String,
     text: String,
     delete: Option<DeleteHook>,
 }
@@ -41,7 +43,15 @@ pub struct CommentCard {
 impl CommentCard {
     /// A card keyed `key` for `comment`.
     pub fn new(key: impl Into<String>, comment: &LineComment) -> Self {
-        Self { key: key.into(), id: comment.id.clone(), lines: lines_label(comment.range), text: comment.text.clone(), delete: None }
+        let range = comment.range;
+        Self {
+            key: key.into(),
+            id: comment.id.clone(),
+            lines: lines_label(range),
+            caption: lines_caption(range),
+            text: comment.text.clone(),
+            delete: None,
+        }
     }
 
     /// Delete pressed: the comment's id, for the app to `remove`.
@@ -59,7 +69,7 @@ impl CommentCard {
 
     /// [`build`](Self::build) for a locale that runs right to left (`rtl`) or not.
     pub(crate) fn build_in(self, t: Theme, rtl: bool) -> El {
-        let Self { key, id, lines, text, delete } = self;
+        let Self { key, id, lines, caption, text, delete } = self;
         let part = |name: &str| format!("{key}-{name}");
 
         let name = t!("editor.diff.comment.delete");
@@ -70,7 +80,7 @@ impl CommentCard {
         }
         let button = button.build(t.k).key(part("delete")).press_on_return();
 
-        let said = t.typeset(TextRole::Description, lines.clone()).key(part("lines")).color(t.muted()).truncate().grow(1.0).min_w(0.0);
+        let said = t.typeset(TextRole::Description, caption).key(part("lines")).color(t.muted()).truncate().grow(1.0).min_w(0.0);
         let head = row().w_full().gap(GAP).center_y().dir(flow(rtl)).child(said).child(button);
         let words = t.typeset(TextRole::Row, text).key(part("text")).color(t.text()).dir(Direction::Auto).wrap().selectable(true);
         let body = col().gap(GAP).child(head).child(words);
