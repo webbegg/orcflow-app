@@ -86,10 +86,16 @@ enum Out {
     Resize(u16, u16),
 }
 
-/// The way to the source: directly for a canned terminal, through a writer thread otherwise.
+/// The most input and replies that may wait for a program that isn't reading its input;
+/// beyond it they are refused ([`Terminal::write`] says so, replies are dropped), so a program
+/// that floods queries without reading can't grow memory without end.
+pub const MAX_QUEUED_INPUT: usize = 1024 * 1024;
+
+/// The way to the source: directly for a canned terminal, through a writer thread otherwise,
+/// with the bytes waiting for it counted.
 enum Writer {
     Direct(Mutex<Box<dyn Control + Send>>),
-    Thread(Sender<Out>),
+    Thread(Sender<Out>, Arc<AtomicUsize>),
 }
 
 impl Writer {
@@ -102,18 +108,33 @@ impl Writer {
                     Out::Resize(cols, rows) => control.resize(cols, rows),
                 }
             }
-            Writer::Thread(tx) => tx.send(out).map_err(|_| io::Error::new(io::ErrorKind::BrokenPipe, "the terminal's source is gone")),
+            Writer::Thread(tx, queued) => {
+                if let Out::Bytes(bytes) = &out {
+                    let len = bytes.len();
+                    if queued.fetch_add(len, Ordering::SeqCst) + len > MAX_QUEUED_INPUT {
+                        queued.fetch_sub(len, Ordering::SeqCst);
+                        return Err(io::Error::new(io::ErrorKind::WouldBlock, "the program isn't reading its input"));
+                    }
+                }
+                tx.send(out).map_err(|_| io::Error::new(io::ErrorKind::BrokenPipe, "the terminal's source is gone"))
+            }
         }
     }
 }
 
 /// The writer thread: hands input, replies and resizes to the source, in order. It ends once
-/// the terminal and its worker are gone, dropping the source's control.
-fn run_writer(rx: Receiver<Out>, mut control: Box<dyn Control + Send>) {
+/// the terminal and its worker are gone, dropping the source's control. A program that never
+/// reads again keeps it inside `write`, holding the control, until the source is closed from
+/// its other end (the process exits).
+fn run_writer(rx: Receiver<Out>, mut control: Box<dyn Control + Send>, queued: Arc<AtomicUsize>) {
     for out in rx {
         // A failed write is the source's end, which the output side reports.
         let _ = match out {
-            Out::Bytes(bytes) => control.write(&bytes),
+            Out::Bytes(bytes) => {
+                let written = control.write(&bytes);
+                queued.fetch_sub(bytes.len(), Ordering::SeqCst);
+                written
+            }
             Out::Resize(cols, rows) => control.resize(cols, rows),
         };
     }
@@ -287,8 +308,10 @@ impl Terminal {
         let (cols, rows) = clamp_size(cols, rows);
         let Source { output, control } = source;
         let (out_tx, out_rx) = mpsc::channel();
-        let writer = match thread::Builder::new().name(format!("orcflow-terminal-{n}-write")).spawn(move || run_writer(out_rx, control)) {
-            Ok(_) => Writer::Thread(out_tx),
+        let queued = Arc::new(AtomicUsize::new(0));
+        let counted = queued.clone();
+        let writer = match thread::Builder::new().name(format!("orcflow-terminal-{n}-write")).spawn(move || run_writer(out_rx, control, counted)) {
+            Ok(_) => Writer::Thread(out_tx, queued),
             // No thread to write on: the source is gone.
             Err(_) => Writer::Direct(Mutex::new(Box::new(Sink))),
         };

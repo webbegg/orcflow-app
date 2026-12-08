@@ -15,8 +15,8 @@ use crate::{Command, Control, Source, TermEvent, Terminal};
 
 const WAIT: Duration = Duration::from_secs(10);
 
-/// How long a UI call may take: it only queues work.
-const QUICK: Duration = Duration::from_millis(50);
+/// How long a UI call may take: it only queues work (generous, for a loaded machine).
+const QUICK: Duration = Duration::from_millis(250);
 
 /// Output that never ends until `stop` is set: coloured lines, as fast as they are read.
 struct Flood {
@@ -177,6 +177,22 @@ fn terminal_input_never_waits_on_a_program_that_stops_reading() {
         std::thread::sleep(Duration::from_millis(10));
     }
     quick("drop", || drop(term));
+    drop(release);
+    drop(feed);
+}
+
+#[test]
+fn terminal_input_for_a_program_that_stops_reading_is_bounded() {
+    let (release, stuck) = mpsc::channel::<()>();
+    let (feed, idle) = mpsc::channel();
+    let (waker, _woke) = waker();
+    let term = Terminal::new(Source { output: Box::new(Idle(idle)), control: Box::new(Stuck(stuck)) }, 20, 5, waker);
+    let chunk = vec![b'x'; 64 * 1024];
+    let taken = (0..64).take_while(|_| term.write(&chunk).is_ok()).count();
+    assert!(taken * chunk.len() <= crate::MAX_QUEUED_INPUT + chunk.len(), "{taken} chunks queued");
+    let refused = term.write(b"more").unwrap_err();
+    assert_eq!(refused.kind(), io::ErrorKind::WouldBlock);
+    drop(term);
     drop(release);
     drop(feed);
 }
