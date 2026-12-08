@@ -173,7 +173,7 @@ fn chat_cards_files_an_open_file_shows_its_diff_flush_beneath_its_header() {
         assert_eq!(rule.rect[1], head[1] + head[3], "a hairline right under the header");
         assert_eq!((rule.rect[3], rule.fill), (t.hair, t.border_muted()));
         assert_eq!(body.rect[1], rule.rect[1] + rule.rect[3], "the diff flush under it");
-        assert_eq!((body.fill, body.rect[2], diff[3]), (t.k.c.layer_01, WIDTH - 2.0 * t.hair, BODY_H), "on layer 1, the app's diff inside");
+        assert_eq!((body.fill, body.rect[2], diff[3]), (t.p.code_bg, WIDTH - 2.0 * t.hair, BODY_H), "on the code ground, the app's diff inside");
         settle(&mut rt);
         let (next_rule, next) = (info(&rt, "c-rule-1").rect, info(&rt, "c-file-1").rect);
         assert_eq!(next_rule[1], body.rect[1] + body.rect[3], "the next row follows the diff");

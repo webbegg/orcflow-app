@@ -25,7 +25,7 @@
 //!   tone, the name, its muted folder and the `+N −M` counts ([`DiffStat`](
 //!   orcflow_ui::content::DiffStat)): a new file shows `+N`, a deleted one `−M`.
 //! - **Open**: a row given a [`diff`](FileRow::diff) is open: its header reads expanded and the
-//!   diff stands flush beneath it, on layer 1 under a hairline. The app holds which files are
+//!   diff stands flush beneath it, on the code ground under a hairline. The app holds which files are
 //!   open and builds the diff for those only; the diff keeps its own state (a
 //!   [`DiffState`](orcflow_ui::content::diff::DiffState) in the app). `diff_view` draws a header
 //!   per file of its own: leave it out with `.header_height(0.0)` (the row is the header; no
@@ -181,7 +181,7 @@ impl FileChanges {
                 let view = col().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).child(diff);
                 card = card
                     .child(rule(t, format!("{key}-diff-rule-{i}")))
-                    .child(col().key(format!("{key}-diff-{i}")).w_full().h(height).fill(t.k.c.layer_01).clip_soft(0.0).child(view));
+                    .child(col().key(format!("{key}-diff-{i}")).w_full().h(height).fill(t.p.code_bg).clip_soft(0.0).child(view));
             }
         }
         card
