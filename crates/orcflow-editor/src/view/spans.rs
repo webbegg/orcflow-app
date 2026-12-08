@@ -5,6 +5,7 @@
 //! inside a string keeps the string's colour on its wash. The matches are the app's, as byte
 //! ranges of the doc's whole text ([`Matches`]); a line takes the ones that touch it.
 
+use std::collections::BTreeSet;
 use std::ops::Range;
 
 use rune::{Color, Span};
@@ -64,30 +65,61 @@ impl Matches {
 }
 
 /// `fg` (coloured spans of a line of `len` bytes) with the washes `bgs` under them: the line cut
-/// at every edge of either, each piece taking the colour and weight of the span over it and the
-/// last wash over it. Pieces with neither are left out. With no washes, `fg` as it is.
+/// at every edge of either, each piece taking the colour and weight of the first span over it
+/// and the last wash over it. Pieces with neither are left out. With no washes, `fg` as it is.
+///
+/// One sweep over the edges in order, keeping which spans and washes are open, so a minified
+/// line with thousands of spans and matches costs about as much as it has edges.
 pub fn layer(len: usize, fg: &[Span], bgs: &[(Range<usize>, Color)]) -> Vec<Span> {
     if bgs.is_empty() {
         return fg.to_vec();
     }
-    let mut cuts: Vec<usize> = fg
-        .iter()
-        .flat_map(|s| [s.start as usize, s.end as usize])
-        .chain(bgs.iter().flat_map(|(r, _)| [r.start, r.end]))
-        .map(|c| c.min(len))
-        .collect();
-    cuts.sort_unstable();
-    cuts.dedup();
+    // Each edge, where it is on the line, and which span (`fg`) or wash (`bgs`) opens or closes.
+    let fgs = fg.iter().enumerate().map(|(i, s)| (Over::Fg(i), s.start as usize, s.end as usize));
+    let washes = bgs.iter().enumerate().map(|(i, (r, _))| (Over::Bg(i), r.start, r.end));
+    let mut edges: Vec<(usize, bool, Over)> = Vec::with_capacity(2 * (fg.len() + bgs.len()));
+    for (over, start, end) in fgs.chain(washes) {
+        edges.push((start.min(len), true, over));
+        edges.push((end.min(len), false, over));
+    }
+    edges.sort_unstable_by_key(|&(at, ..)| at);
+    let (mut open_fg, mut open_bg) = (BTreeSet::new(), BTreeSet::new());
     let mut out = Vec::new();
-    for pair in cuts.windows(2) {
-        let (a, b) = (pair[0], pair[1]);
-        let over = fg.iter().find(|s| s.start as usize <= a && b <= s.end as usize);
-        let bg = bgs.iter().rfind(|(r, _)| r.start <= a && b <= r.end).map(|(_, c)| *c);
-        if over.is_some() || bg.is_some() {
-            out.push(Span { color: over.and_then(|s| s.color), weight: over.and_then(|s| s.weight), bg, ..Span::new(a, b) });
+    let mut from = None;
+    for (at, opens, over) in edges {
+        if let Some(a) = from.filter(|&a| a < at) {
+            let over = open_fg.first().map(|&i: &usize| &fg[i]);
+            let bg = open_bg.last().map(|&i: &usize| bgs[i].1);
+            if over.is_some() || bg.is_some() {
+                out.push(Span { color: over.and_then(|s| s.color), weight: over.and_then(|s| s.weight), bg, ..Span::new(a, at) });
+            }
+        }
+        from = Some(at);
+        // A piece is covered by what spans the whole of it: an empty or reversed one covers none.
+        let (set, i) = match over {
+            Over::Fg(i) => (&mut open_fg, i),
+            Over::Bg(i) => (&mut open_bg, i),
+        };
+        let (start, end) = match over {
+            Over::Fg(i) => (fg[i].start as usize, fg[i].end as usize),
+            Over::Bg(i) => (bgs[i].0.start, bgs[i].0.end),
+        };
+        if start < end.min(len) {
+            if opens {
+                set.insert(i);
+            } else {
+                set.remove(&i);
+            }
         }
     }
     out
+}
+
+/// What an edge in [`layer`] belongs to: a span of the foreground or a wash, by its index.
+#[derive(Clone, Copy)]
+enum Over {
+    Fg(usize),
+    Bg(usize),
 }
 
 /// The spans of a line of `len` bytes: its syntax `highlights` coloured in `look`'s theme, and

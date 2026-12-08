@@ -92,6 +92,82 @@ fn editor_view_layering_with_no_washes_is_the_foreground_and_clamps_to_the_line(
     assert_eq!(later[1].bg, Some(blue()), "the later wash is over the earlier");
 }
 
+/// `layer` as first written: each piece looks through every span and every wash. The sweep must
+/// give the same pieces.
+fn layer_by_search(len: usize, fg: &[Span], bgs: &[(Range<usize>, Color)]) -> Vec<Span> {
+    if bgs.is_empty() {
+        return fg.to_vec();
+    }
+    let mut cuts: Vec<usize> = fg
+        .iter()
+        .flat_map(|s| [s.start as usize, s.end as usize])
+        .chain(bgs.iter().flat_map(|(r, _)| [r.start, r.end]))
+        .map(|c| c.min(len))
+        .collect();
+    cuts.sort_unstable();
+    cuts.dedup();
+    let mut out = Vec::new();
+    for pair in cuts.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let over = fg.iter().find(|s| s.start as usize <= a && b <= s.end as usize);
+        let bg = bgs.iter().rfind(|(r, _)| r.start <= a && b <= r.end).map(|(_, c)| *c);
+        if over.is_some() || bg.is_some() {
+            out.push(Span { color: over.and_then(|s| s.color), weight: over.and_then(|s| s.weight), bg, ..Span::new(a, b) });
+        }
+    }
+    out
+}
+
+#[test]
+fn editor_view_layering_gives_the_pieces_a_search_of_every_span_gives() {
+    // A small generator, so the cases are the same on every run.
+    let mut seed = 0x2545_f491_u64;
+    let mut next = |below: usize| {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        (seed >> 33) as usize % below
+    };
+    let colours = [red(), blue(), Color { r: 0.0, g: 1.0, b: 0.0, a: 0.5 }];
+    for case in 0..500 {
+        let len = next(40);
+        let mut at = 0;
+        let mut fg = Vec::new();
+        // Syntax spans: in order, not overlapping, some past the line's end.
+        while at < len + 5 && fg.len() < 8 {
+            let start = at + next(4);
+            let end = start + next(6);
+            fg.push(Span { color: Some(colours[next(3)]), weight: (next(2) == 0).then_some(700.0), ..Span::new(start, end) });
+            at = end;
+        }
+        // Washes in any order, overlapping, empty and past the end too.
+        let bgs: Vec<_> = (0..next(7))
+            .map(|_| {
+                let start = next(len + 8);
+                (start..start + next(9), colours[next(3)])
+            })
+            .collect();
+        assert_eq!(layer(len, &fg, &bgs), layer_by_search(len, &fg, &bgs), "case {case}: {len} {fg:?} {bgs:?}");
+    }
+}
+
+#[test]
+fn editor_view_layering_a_drawn_line_full_of_spans_and_matches_is_quick() {
+    use crate::doc::text::DRAW_MAX;
+    use crate::find::FIND_MAX;
+    // A minified line: a span every two bytes of what is drawn, and the find's every match
+    // touching it (the line goes on past the cut). Searching every span per piece takes seconds.
+    let fg: Vec<Span> = (0..DRAW_MAX / 2).map(|i| Span { color: Some(red()), ..Span::new(i * 2, i * 2 + 1) }).collect();
+    let bgs: Vec<_> = (0..FIND_MAX).map(|i| (i * 3..i * 3 + 1, blue())).collect();
+    let start = std::time::Instant::now();
+    let out = layer(DRAW_MAX, &fg, &bgs);
+    let took = start.elapsed();
+    assert!(!out.is_empty());
+    assert!(took < std::time::Duration::from_millis(QUICK_MS), "{took:?}");
+}
+
+/// What `layer` may take for the line above: well over what a sweep needs (a few milliseconds
+/// unoptimised), well under what a search per piece needs (seconds).
+const QUICK_MS: u64 = 250;
+
 #[test]
 fn editor_view_a_lines_spans_are_its_syntax_with_matches_stronger_when_active() {
     for t in both() {
