@@ -76,7 +76,7 @@ impl Band {
                 bytes += line(lines, to).len() + 1;
                 to += 1;
             }
-            coloured.extend(colour(lang, lines, at..to));
+            coloured.extend(colour(lang, lines, at..to, CONTEXT_BYTES));
             at = to;
         }
         Band { first, lines: coloured }
@@ -95,28 +95,37 @@ fn line(lines: &Lines, n: usize) -> &str {
 }
 
 /// The highlights of `range` of `lines` (1-based), one list per line, coloured after as many of
-/// the lines before as fit [`CONTEXT_BYTES`]. Lines dense enough to reach
-/// [`HIGHLIGHT_RANGES`] are coloured in halves, down to a line (fewer bytes than ranges).
-fn colour(lang: &str, lines: &Lines, range: Range<usize>) -> Vec<Vec<Highlight>> {
-    let (found, starts) = colour_once(lang, lines, range.clone());
-    if found.len() >= HIGHLIGHT_RANGES && range.len() > 1 {
+/// the lines before as fit `context` bytes.
+///
+/// Code dense enough to reach [`HIGHLIGHT_RANGES`] (a minified file: a range every byte or two)
+/// is coloured again in halves, each with half the context, since the context's ranges count
+/// too: down to a line after no context, which a drawn line's bytes cannot cap. Each level reads
+/// at most the part's own bytes and the context, which halves, so a band costs a few times its
+/// bytes at worst.
+fn colour(lang: &str, lines: &Lines, range: Range<usize>, context: usize) -> Vec<Vec<Highlight>> {
+    let (found, starts) = colour_once(lang, lines, range.clone(), context);
+    if found.len() >= HIGHLIGHT_RANGES && (range.len() > 1 || context > 0) {
+        let context = context / 2;
+        if range.len() == 1 {
+            return colour(lang, lines, range, context);
+        }
         let half = range.start + range.len() / 2;
-        let mut out = colour(lang, lines, range.start..half);
-        out.extend(colour(lang, lines, half..range.end));
+        let mut out = colour(lang, lines, range.start..half, context);
+        out.extend(colour(lang, lines, half..range.end, context));
         return out;
     }
     split(&found, &starts)
 }
 
-/// One `highlight` call for `range` after its context: the highlights, and where each line of
-/// the range starts in the code coloured (then where it ends).
-fn colour_once(lang: &str, lines: &Lines, range: Range<usize>) -> (Rc<[Highlight]>, Vec<usize>) {
+/// One `highlight` call for `range` after up to `budget` bytes of the lines before it: the
+/// highlights, and where each line of the range starts in the code coloured (then where it ends).
+fn colour_once(lang: &str, lines: &Lines, range: Range<usize>, budget: usize) -> (Rc<[Highlight]>, Vec<usize>) {
     let first = range.start;
     let mut from = first;
     let mut context = 0;
     while from > 1 {
         let len = line(lines, from - 1).len() + 1;
-        if context + len > CONTEXT_BYTES {
+        if context + len > budget {
             break;
         }
         context += len;

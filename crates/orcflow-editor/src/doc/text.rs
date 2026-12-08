@@ -9,7 +9,7 @@
 use std::rc::Rc;
 
 use rune::Span;
-use unicode_segmentation::UnicodeSegmentation;
+use unicode_segmentation::{GraphemeCursor, UnicodeSegmentation};
 
 /// The tab stop, in columns: a tab draws as spaces up to the next multiple of it.
 pub const TAB: usize = 4;
@@ -29,25 +29,20 @@ pub fn drawn(line: &str) -> (&str, bool) {
     if line.len() <= DRAW_MAX {
         return (line, false);
     }
-    // The letter that crosses DRAW_MAX starts where the cut goes. Only the bytes around it are
-    // looked at: a letter is a few bytes, and a cluster longer than this one is cut inside.
-    let mut from = DRAW_MAX.saturating_sub(LETTER_MAX);
-    while !line.is_char_boundary(from) {
-        from -= 1;
+    // The letter that crosses DRAW_MAX starts where the cut goes: the last letter boundary at or
+    // before it, found looking back only as far as that letter (a run of flags, as far as the run).
+    let mut end = DRAW_MAX;
+    while !line.is_char_boundary(end) {
+        end -= 1;
     }
-    let mut end = from;
-    for (at, letter) in line[from..].grapheme_indices(true) {
-        if from + at + letter.len() > DRAW_MAX {
-            break;
-        }
-        end = from + at + letter.len();
-    }
+    let mut cursor = GraphemeCursor::new(end, line.len(), true);
+    let end = match cursor.is_boundary(line, 0) {
+        Ok(true) => end,
+        // The whole line is the one chunk: the cursor never asks for more.
+        _ => cursor.prev_boundary(line, 0).ok().flatten().unwrap_or(0),
+    };
     (&line[..end], true)
 }
-
-/// The bytes before [`DRAW_MAX`] that [`drawn`] reads for the letter it cuts before: more than
-/// any letter written in practice (a family emoji is 25).
-const LETTER_MAX: usize = 64;
 
 /// A text split into lines, 1-based.
 ///

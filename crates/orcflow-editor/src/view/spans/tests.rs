@@ -131,18 +131,20 @@ fn editor_view_layering_gives_the_pieces_a_search_of_every_span_gives() {
         let len = next(40);
         let mut at = 0;
         let mut fg = Vec::new();
-        // Syntax spans: in order, not overlapping, some past the line's end.
+        // Syntax spans: mostly in order and apart, some past the line's end, some overlapping the
+        // one before (the first over a piece wins), some empty or reversed.
         while at < len + 5 && fg.len() < 8 {
-            let start = at + next(4);
-            let end = start + next(6);
+            let start = if next(4) == 0 { at.saturating_sub(next(4)) } else { at + next(4) };
+            let end = if next(8) == 0 { start.saturating_sub(next(3)) } else { start + next(6) };
             fg.push(Span { color: Some(colours[next(3)]), weight: (next(2) == 0).then_some(700.0), ..Span::new(start, end) });
-            at = end;
+            at = end.max(start + 1);
         }
-        // Washes in any order, overlapping, empty and past the end too.
+        // Washes in any order, overlapping, empty, reversed and past the end too.
         let bgs: Vec<_> = (0..next(7))
             .map(|_| {
                 let start = next(len + 8);
-                (start..start + next(9), colours[next(3)])
+                let end = if next(6) == 0 { start.saturating_sub(next(4)) } else { start + next(9) };
+                (start..end, colours[next(3)])
             })
             .collect();
         assert_eq!(layer(len, &fg, &bgs), layer_by_search(len, &fg, &bgs), "case {case}: {len} {fg:?} {bgs:?}");
@@ -158,15 +160,19 @@ fn editor_view_layering_a_drawn_line_full_of_spans_and_matches_is_quick() {
     let fg: Vec<Span> = (0..DRAW_MAX / 2).map(|i| Span { color: Some(red()), ..Span::new(i * 2, i * 2 + 1) }).collect();
     let bgs: Vec<_> = (0..FIND_MAX).map(|i| (i * 3..i * 3 + 1, blue())).collect();
     let start = std::time::Instant::now();
-    let out = layer(DRAW_MAX, &fg, &bgs);
+    for _ in 0..LINES {
+        assert!(!layer(DRAW_MAX, &fg, &bgs).is_empty());
+    }
     let took = start.elapsed();
-    assert!(!out.is_empty());
     assert!(took < std::time::Duration::from_millis(QUICK_MS), "{took:?}");
 }
 
-/// What `layer` may take for the line above: well over what a sweep needs (a few milliseconds
-/// unoptimised), well under what a search per piece needs (seconds).
-const QUICK_MS: u64 = 250;
+/// How many such lines the test lays: four lines would take a search per piece some ten seconds.
+const LINES: usize = 4;
+
+/// What `layer` may take for those lines: far over what a sweep needs (a few milliseconds each,
+/// unoptimised, under load), far under what a search per piece needs (2.4 s each).
+const QUICK_MS: u64 = 1_000;
 
 #[test]
 fn editor_view_a_lines_spans_are_its_syntax_with_matches_stronger_when_active() {

@@ -124,6 +124,18 @@ fn editor_doc_band_colours_a_band_of_long_lines_to_its_last_line() {
 }
 
 #[test]
+fn editor_doc_band_of_dense_lines_after_dense_lines_is_coloured_to_its_last_line() {
+    // A range a byte: CONTEXT_BYTES of the lines before reach HIGHLIGHT_RANGES on their own, so
+    // a part of one line with all that context still comes back capped.
+    let dense = "1,".repeat(2_000);
+    let lines = Lines::new(&(1..=BAND_LINES * 2).map(|n| format!("let v{n} = [{dense}{n}];")).collect::<Vec<_>>().join("\n"));
+    let band = Band::new(Some("rust"), &lines, 1);
+    for n in band_lines(1, lines.len()) {
+        assert!(ends_coloured(&band, &lines, n), "line {n}: {:?}", band.line(n).last());
+    }
+}
+
+#[test]
 fn editor_doc_band_of_long_lines_reads_the_lines_before_each_part() {
     // 400 KiB of long lines, then a comment opened and short lines in it: whichever part they
     // fall in reads the opening (it is in that part, or within CONTEXT_BYTES before it). One

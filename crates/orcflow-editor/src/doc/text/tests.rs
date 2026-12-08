@@ -56,6 +56,12 @@ fn editor_doc_a_line_is_drawn_whole_letters_never_a_letter_without_its_accent() 
     let (cut, was) = drawn(&line);
     assert!(was);
     assert_eq!(cut.len(), DRAW_MAX - 1, "{:?}", &cut[cut.len() - 2..]);
+    // Flags are pairs of regional indicators (4 bytes each): a run of them across DRAW_MAX is
+    // cut between pairs, however long the run.
+    let flags = format!("{}{}", "a".repeat(2), "\u{1f1e9}\u{1f1ea}".repeat(DRAW_MAX / 8 + 4));
+    let (cut, _) = drawn(&flags);
+    assert_eq!((cut.len() - 2) % 8, 0, "whole flags: {} bytes", cut.len());
+    assert!(cut.len() > DRAW_MAX - 8);
 }
 
 #[test]
