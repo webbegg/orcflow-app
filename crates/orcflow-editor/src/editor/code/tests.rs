@@ -185,7 +185,7 @@ fn editor_editor_wrap_and_matches_and_a_language_build_and_leave_the_text_alone(
 
 #[test]
 fn editor_editor_keeps_a_finds_matches_without_a_copy() {
-    let shared: std::rc::Rc<[Range<usize>]> = vec![0..2].into();
+    let shared: std::rc::Rc<[Range<usize>]> = vec![0..2, 4..6].into();
     let editor = Editor::new("ed", &TextEdit::new(SOURCE)).matches(shared.clone(), None);
     assert!(std::rc::Rc::ptr_eq(&editor.matches, &shared));
 }
