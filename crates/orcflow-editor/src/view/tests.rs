@@ -42,6 +42,18 @@ fn mount(t: Theme<'static>) -> Runtime<Demo> {
     mount_doc(t, CodeDoc::with_text("main.rs", SRC))
 }
 
+#[test]
+fn editor_view_keeps_a_finds_matches_without_a_copy() {
+    let doc = CodeDoc::with_text("main.rs", SRC);
+    let shared: std::rc::Rc<[Range<usize>]> = vec![0..2, 16..17].into();
+    let view = CodeView::new("v", &doc).matches(shared.clone(), Some(1));
+    assert!(std::rc::Rc::ptr_eq(&view.matches.ranges, &shared), "in order and apart: kept as given");
+    let untidy: std::rc::Rc<[Range<usize>]> = vec![16..17, 0..2].into();
+    let view = CodeView::new("v", &doc).matches(untidy.clone(), Some(0));
+    assert!(!std::rc::Rc::ptr_eq(&view.matches.ranges, &untidy), "out of order: put in order, a list of its own");
+    assert_eq!(view.matches.in_line((16, 26)), [(0..1, true)], "the active one still the one given");
+}
+
 /// A doc of `n` lines `line 1` to `line n`.
 fn numbered(n: usize) -> CodeDoc {
     CodeDoc::with_text("notes.txt", &(1..=n).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n"))

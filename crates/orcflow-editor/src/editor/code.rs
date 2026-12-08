@@ -33,6 +33,7 @@
 //! `input`).
 
 use std::ops::Range;
+use std::rc::Rc;
 
 use orcflow_i18n::t;
 use orcflow_ui::foundations::Theme;
@@ -64,7 +65,7 @@ pub struct Editor {
     tab_width: Option<usize>,
     rows: usize,
     height: Option<f32>,
-    matches: Vec<Range<usize>>,
+    matches: Rc<[Range<usize>]>,
     active: Option<usize>,
     hooks: Vec<Hook>,
 }
@@ -85,7 +86,7 @@ impl Editor {
             tab_width: None,
             rows: DEFAULT_ROWS,
             height: None,
-            matches: Vec::new(),
+            matches: Rc::default(),
             active: None,
             hooks: Vec::new(),
         }
@@ -159,9 +160,10 @@ impl Editor {
     }
 
     /// The matches of a search: byte ranges of the text, painted behind it, with `active` (an
-    /// index into `ranges`) in the stronger ground.
-    pub fn matches(mut self, ranges: &[Range<usize>], active: Option<usize>) -> Self {
-        self.matches = ranges.to_vec();
+    /// index into `ranges`) in the stronger ground. A find's [`shared`](crate::find::Find::shared)
+    /// list is kept as it is, not copied.
+    pub fn matches(mut self, ranges: impl Into<Rc<[Range<usize>]>>, active: Option<usize>) -> Self {
+        self.matches = ranges.into();
         self.active = active;
         self
     }

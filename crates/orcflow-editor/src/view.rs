@@ -2,7 +2,7 @@
 //!
 //! ```ignore
 //! CodeView::new("code", &state.doc)
-//!     .matches(find.ranges(), find.active())
+//!     .matches(find.shared(), find.active())
 //!     .on_doc(|s: &mut App| &mut s.doc)
 //!     .build(t)
 //! ```
@@ -117,8 +117,9 @@ impl CodeView {
     }
 
     /// The find matches to light: byte ranges of the doc's text, in order, and the index of the
-    /// active one among them. They wash their text, the active one stronger.
-    pub fn matches(mut self, ranges: Vec<Range<usize>>, active: Option<usize>) -> Self {
+    /// active one among them. They wash their text, the active one stronger. A find's
+    /// [`shared`](crate::find::Find::shared) list is kept as it is, not copied.
+    pub fn matches(mut self, ranges: impl Into<Rc<[Range<usize>]>>, active: Option<usize>) -> Self {
         self.matches = Matches::new(ranges, active);
         self
     }

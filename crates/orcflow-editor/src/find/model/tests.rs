@@ -37,6 +37,14 @@ fn editor_find_matches_fold_case_and_report_byte_ranges_of_the_text_as_given() {
 }
 
 #[test]
+fn editor_find_shared_hands_out_its_one_list_of_matches_without_a_copy() {
+    let f = at("a", "a b a");
+    let (one, two) = (f.shared(), f.shared());
+    assert!(std::rc::Rc::ptr_eq(&one, &two), "one list, however many builds ask");
+    assert_eq!(&*one, f.matches());
+}
+
+#[test]
 fn editor_find_matches_do_not_overlap_and_a_repeat_resumes_after_each() {
     assert_eq!(found("aa", "aaa"), [0..2]);
     assert_eq!(found("aa", "aaaa"), [0..2, 2..4]);

@@ -7,6 +7,7 @@
 
 use std::collections::BTreeSet;
 use std::ops::Range;
+use std::rc::Rc;
 
 use rune::{Color, Span};
 use rune_kit::syntax::Highlight;
@@ -16,17 +17,25 @@ use crate::look::CodeLook;
 /// The app's find matches: byte ranges of the doc's text in order, and the active one.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Matches {
-    /// Each range with whether it is the active match, in order of their start.
-    items: Vec<(Range<usize>, bool)>,
+    /// The ranges, in order of their start, none empty, none overlapping.
+    pub(crate) ranges: Rc<[Range<usize>]>,
+    /// The index of the active one in `ranges`.
+    active: Option<usize>,
 }
 
 impl Matches {
     /// `ranges` (empty ones dropped; put in order if they are not; one that overlaps a match
     /// before it dropped, so each line finds its matches by a binary search), `active` the index
-    /// among the ranges as given. [`Find`](crate::find::Find) gives them so already.
-    pub fn new(ranges: Vec<Range<usize>>, active: Option<usize>) -> Matches {
+    /// among the ranges as given. [`Find`](crate::find::Find) gives them so already, and its
+    /// [`shared`](crate::find::Find::shared) list is then kept as it is, not copied.
+    pub fn new(ranges: impl Into<Rc<[Range<usize>]>>, active: Option<usize>) -> Matches {
+        let ranges = ranges.into();
+        if ranges.iter().all(|r| r.start < r.end) && ranges.windows(2).all(|w| w[0].end <= w[1].start) {
+            let active = active.filter(|&i| i < ranges.len());
+            return Matches { ranges, active };
+        }
         let mut items: Vec<(Range<usize>, bool)> =
-            ranges.into_iter().enumerate().filter(|(_, r)| r.start < r.end).map(|(i, r)| (r, Some(i) == active)).collect();
+            ranges.iter().cloned().enumerate().filter(|(_, r)| r.start < r.end).map(|(i, r)| (r, Some(i) == active)).collect();
         if !items.windows(2).all(|w| w[0].0.start <= w[1].0.start) {
             items.sort_by_key(|(r, _)| r.start);
         }
@@ -38,26 +47,27 @@ impl Matches {
             }
             keep
         });
-        Matches { items }
+        let active = items.iter().position(|(_, a)| *a);
+        Matches { ranges: items.into_iter().map(|(r, _)| r).collect(), active }
     }
 
     pub fn is_empty(&self) -> bool {
-        self.items.is_empty()
+        self.ranges.is_empty()
     }
 
     /// The matches that touch the line at byte range `line` of the text, as byte ranges of the
     /// line (a match across the line's end is cut at it), each with whether it is the active one.
     pub fn in_line(&self, line: (usize, usize)) -> Vec<(Range<usize>, bool)> {
         let (a, b) = line;
-        let from = self.items.partition_point(|(r, _)| r.end <= a);
+        let from = self.ranges.partition_point(|r| r.end <= a);
         let mut out = Vec::new();
-        for (r, active) in &self.items[from..] {
+        for (i, r) in self.ranges.iter().enumerate().skip(from) {
             if r.start >= b {
                 break;
             }
             let (s, e) = (r.start.max(a) - a, r.end.min(b) - a);
             if s < e {
-                out.push((s..e, *active));
+                out.push((s..e, self.active == Some(i)));
             }
         }
         out
