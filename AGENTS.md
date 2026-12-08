@@ -20,6 +20,7 @@ settings, toasts, tray and the plugin host.
 | `crates/orcflow-i18n` | UI strings with compile-time checked keys |
 | `crates/orcflow-window-list` | The OS's list of windows (macOS) |
 | `apps/desktop` | Orcflow itself |
+| `apps/devflow` | Devflow, a dev-session orchestrator (in progress; plan outside the repo) |
 | `apps/starter`, `apps/menubar` | Templates to copy for a new app |
 
 ## The app contract
