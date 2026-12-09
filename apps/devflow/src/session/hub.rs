@@ -164,16 +164,44 @@ impl Sessions {
         stopped
     }
 
+    /// S4 restarted the server under a running app: the shutdown rule, as at start (S5). Every
+    /// session that was busy is Interrupted, its ticket fails (or its flow waits), and a run the
+    /// new server resumes on it is interrupted again. Returns the sessions to interrupt.
+    pub fn server_restarted(&mut self) -> Vec<String> {
+        let ids: Vec<String> = self.list.keys().cloned().collect();
+        ids.iter().for_each(|id| {
+            self.record_state(id);
+        });
+        let stopped = saved::restore(&mut self.saved);
+        for id in &stopped {
+            if let Some(ui) = self.list.get_mut(id) {
+                ui.state = RunState::Interrupted;
+                ui.requests.clear();
+                ui.claimed = false;
+            }
+            self.tracker.mark_interrupted(id);
+        }
+        self.resumes.restored(stopped.iter().map(String::as_str));
+        stopped
+    }
+
     /// A Retry started `new` in place of the gone `old` (D26): it takes its place everywhere,
     /// its transcript to be fetched.
     pub fn replace(&mut self, old: &str, new: &str) {
         let Some(mut ui) = self.list.remove(old) else { return };
         self.tracker.forget(old);
+        self.resumes.prompted(old);
         ui.id = new.to_owned();
         ui.transcript.clear();
-        ui.state = RunState::Working;
+        ui.requests.clear();
         self.add(ui);
-        self.tracker.apply(&Event { kind: "session.execution.started".into(), data: serde_json::json!({ "sessionID": new }) });
+        // Its run's `session.execution.started` comes after this (the worker hands the id over
+        // before it prompts), and puts its ticket or flow back to running.
+        if let Some(state) = self.tracker.state(new)
+            && let Some(ui) = self.list.get_mut(new)
+        {
+            ui.state = state;
+        }
         for record in self.saved.flows.iter_mut().flat_map(|f| f.sessions.iter_mut()).filter(|r| r.id == old) {
             record.id = new.to_owned();
         }
@@ -225,6 +253,14 @@ impl Sessions {
     /// permission requests as the server has them now. Returns what changed.
     pub fn resynced(&mut self, snapshots: Vec<(String, Snapshot)>) -> Vec<Change> {
         let mut out = Vec::new();
+        // A session the shutdown rule interrupted stays so (S5): what runs on it now is the server
+        // resuming the old run, to interrupt again, and an older end does not undo the restore.
+        let (resumed, snapshots): (Vec<_>, Vec<_>) = snapshots.into_iter().partition(|(root, _)| self.resumes.is_resume(root));
+        for (root, snapshot) in resumed {
+            if snapshot.running {
+                out.push(Change::Resumed { session: root });
+            }
+        }
         for (root, snapshot) in &snapshots {
             if let Some(ui) = self.list.get_mut(root) {
                 ui.requests = snapshot.asked.iter().filter_map(Request::from_event).collect();
@@ -258,6 +294,15 @@ impl Sessions {
     /// sessions it concerns. Returns what changed.
     pub fn apply(&mut self, event: &Event) -> Vec<Change> {
         let mut out = Vec::new();
+        // A run the server resumed on a session the shutdown rule interrupted changes no state
+        // (S5): its start is interrupted again, and the rest of it is not shown.
+        let concerns = event.data["sessionID"].as_str().or(event.data["info"]["sessionID"].as_str());
+        if let Some(root) = concerns.and_then(|s| self.tracker.root_of(s)).filter(|r| self.resumes.is_resume(r)).map(str::to_owned) {
+            if event.kind == "session.execution.started" && concerns == Some(root.as_str()) {
+                return vec![Change::Resumed { session: root }];
+            }
+            return out;
+        }
         if event.kind == "session.execution.started"
             && let Some(session) = event.data["sessionID"].as_str().filter(|s| self.list.contains_key(*s)).map(str::to_owned)
         {

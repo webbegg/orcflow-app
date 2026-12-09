@@ -86,7 +86,7 @@ pub enum Retried {
 /// then prompts it [`CONTINUE`] on `model` (the role's model from the settings now, so a changed
 /// model takes effect), keeping its context. If it is gone, starts a new session in `dir` with
 /// `role_prompt` on `model`.
-pub fn retry(client: &Client, session: &str, model: &str, dir: &Path, role_prompt: &str) -> Result<Retried, Error> {
+pub fn retry(client: &Client, session: &str, model: &str, dir: &Path, role_prompt: &str, on_new: impl FnOnce(&str)) -> Result<Retried, Error> {
     if client.session_exists(session)? {
         let interrupted = client.active()?.iter().any(|s| s == session);
         if interrupted {
@@ -96,6 +96,8 @@ pub fn retry(client: &Client, session: &str, model: &str, dir: &Path, role_promp
         return Ok(Retried::Again { interrupted });
     }
     let new = client.create_session(dir)?;
+    // Before the prompt: the new run's events must find the session in its old one's place.
+    on_new(&new);
     client.prompt(&new, model, role_prompt)?;
     Ok(Retried::New(new))
 }
@@ -104,8 +106,8 @@ pub fn retry(client: &Client, session: &str, model: &str, dir: &Path, role_promp
 /// server instead of trusting what the events left: which sessions run, their open permission
 /// requests and forms (and their sub-sessions'), and the subagent jobs. A session that stopped
 /// in the gap gets its end from its newest message. Returns the sessions whose state changed.
-pub fn resync(client: &Client, tracker: &mut Tracker) -> Result<Vec<(String, RunState)>, Error> {
-    let snapshots = snapshots(client, &roots(tracker))?;
+pub fn resync(client: &Client, tracker: &mut Tracker, since_ms: u64) -> Result<Vec<(String, RunState)>, Error> {
+    let snapshots = snapshots(client, &roots(tracker), since_ms)?;
     Ok(apply_snapshots(tracker, snapshots))
 }
 
@@ -129,7 +131,11 @@ pub fn apply_snapshots(tracker: &mut Tracker, snapshots: Vec<(String, Snapshot)>
 
 /// The server's reads after a reconnect, for each of `roots` (a root and its sub-sessions):
 /// blocking, for a worker; [`apply_snapshots`] takes them in on the UI thread.
-pub fn snapshots(client: &Client, roots: &[(String, Vec<String>)]) -> Result<Vec<(String, Snapshot)>, Error> {
+///
+/// A subagent job counts only if its child session is known to the tracker, or it started at
+/// `since_ms` or later (Unix ms: when devflow last heard from a server): the server still lists
+/// jobs of earlier runs and earlier servers, some as `running`, which are not this run's.
+pub fn snapshots(client: &Client, roots: &[(String, Vec<String>)], since_ms: u64) -> Result<Vec<(String, Snapshot)>, Error> {
     let active: BTreeSet<String> = client.active()?.into_iter().collect();
     let jobs = client.jobs()?;
     let mut out = Vec::new();
@@ -149,7 +155,11 @@ pub fn snapshots(client: &Client, roots: &[(String, Vec<String>)]) -> Result<Vec
                 }
             }
         }
-        for job in jobs.iter().filter(|j| j["kind"] == "subagent" && j["sessionID"] == root.as_str()) {
+        let ours = |j: &&Value| {
+            let known = j["childSessionID"].as_str().is_some_and(|c| children.iter().any(|k| k == c));
+            known || j["time"]["started"].as_u64().is_some_and(|t| t >= since_ms)
+        };
+        for job in jobs.iter().filter(|j| j["kind"] == "subagent" && j["sessionID"] == root.as_str()).filter(ours) {
             if let (Some(id), Some(status)) = (job["id"].as_str(), job["status"].as_str()) {
                 snapshot.jobs.push((id.to_owned(), status.to_owned(), job["childSessionID"].as_str().map(str::to_owned)));
             }

@@ -217,7 +217,7 @@ fn devflow_sessions_retry_table() {
         ("POST /api/session/s1/model", 200, json!(null)),
         ("POST /api/session/s1/prompt", 200, json!(null)),
     ]);
-    assert_eq!(control::retry(&api.client, "s1", "claude-agent/opus", dir, "role prompt").unwrap(), Retried::Again { interrupted: false });
+    assert_eq!(control::retry(&api.client, "s1", "claude-agent/opus", dir, "role prompt", |_| {}).unwrap(), Retried::Again { interrupted: false });
     assert_eq!(api.writes().iter().map(|s| s.route.as_str()).collect::<Vec<_>>(), ["POST /api/session/s1/model", "POST /api/session/s1/prompt"]);
     assert_eq!(prompt_of(&api, "POST /api/session/s1/prompt").unwrap()["text"], CONTINUE);
     assert_eq!(prompt_of(&api, "POST /api/session/s1/model").unwrap()["model"], json!({ "id": "opus", "providerID": "claude-agent" }));
@@ -230,7 +230,7 @@ fn devflow_sessions_retry_table() {
         ("POST /api/session/s1/model", 200, json!(null)),
         ("POST /api/session/s1/prompt", 200, json!(null)),
     ]);
-    assert_eq!(control::retry(&api.client, "s1", "claude-agent/sonnet", dir, "role prompt").unwrap(), Retried::Again { interrupted: true });
+    assert_eq!(control::retry(&api.client, "s1", "claude-agent/sonnet", dir, "role prompt", |_| {}).unwrap(), Retried::Again { interrupted: true });
     assert_eq!(api.writes()[0].route, "POST /api/session/s1/interrupt");
 
     // A gone one: a new session in its folder, with its role prompt; a planning one says resume.
@@ -240,7 +240,11 @@ fn devflow_sessions_retry_table() {
         ("POST /api/session/s9/prompt", 200, json!(null)),
     ]);
     let planning = prompt::role_prompt(Role::Planning, Path::new("/skills"), Path::new("/p/.scratch/export-csv"), "export-csv");
-    assert_eq!(control::retry(&api.client, "s1", "claude-agent/opus", Path::new("/p"), &planning).unwrap(), Retried::New("s9".into()));
+    // The new id is handed over before the prompt, so the new run's events find it (B3).
+    let mut writes_at_new = Vec::new();
+    let on_new = |new: &str| writes_at_new = api.writes().into_iter().map(|s| format!("{new}: {}", s.route)).collect();
+    assert_eq!(control::retry(&api.client, "s1", "claude-agent/opus", Path::new("/p"), &planning, on_new).unwrap(), Retried::New("s9".into()));
+    assert_eq!(writes_at_new, ["s9: POST /api/session"]);
     assert_eq!(prompt_of(&api, "POST /api/session").unwrap()["location"]["directory"], "/p");
     let text = prompt_of(&api, "POST /api/session/s9/prompt").unwrap()["text"].as_str().unwrap().to_owned();
     assert!(text.contains("resume export-csv"), "{text}");
@@ -288,10 +292,31 @@ fn devflow_sessions_resync_after_a_dropped_stream() {
     let mut tracker = Tracker::new();
     tracker.track("s1");
     tracker.apply(&ev("session.execution.started", json!({ "sessionID": "s1" })));
-    assert_eq!(control::resync(&api.client, &mut tracker).unwrap(), [("s1".to_owned(), RunState::Idle)]);
-    assert_eq!(control::resync(&api.client, &mut tracker).unwrap(), [], "a second resync changes nothing");
+    assert_eq!(control::resync(&api.client, &mut tracker, 5_000).unwrap(), [("s1".to_owned(), RunState::Idle)]);
+    assert_eq!(control::resync(&api.client, &mut tracker, 5_000).unwrap(), [], "a second resync changes nothing");
     // The end arrives late after all (replayed): no second Idle.
     assert_eq!(tracker.apply(&ev("session.execution.succeeded", json!({ "sessionID": "s1" }))), []);
+}
+
+/// B4: jobs the server still lists from before the gap (an earlier server, or a run devflow saw
+/// end) are not this run's: a session restored idle stays Idle. A job that started in the gap
+/// and ended there leaves its report-back pending.
+#[test]
+fn devflow_sessions_resync_ignores_jobs_from_before_the_gap() {
+    let old = |id: &str, status: &str| json!({ "kind": "subagent", "id": id, "sessionID": "s1", "childSessionID": id, "status": status, "time": { "started": 1_000 } });
+    let new =
+        json!({ "kind": "subagent", "id": "j5", "sessionID": "s1", "childSessionID": "j5", "status": "completed", "time": { "started": 9_000 } });
+    let ok = json!({ "data": [{ "type": "idle", "outcome": "succeeded" }] });
+    for (name, jobs, want) in [
+        ("old jobs", json!({ "data": [old("j0", "completed"), old("j9", "running")] }), RunState::Idle),
+        ("a job of the gap", json!({ "data": [old("j0", "completed"), new] }), RunState::WaitingSubagents(0)),
+    ] {
+        let api = resync_api(json!({ "data": {} }), json!({ "data": [] }), jobs, ok.clone());
+        let mut tracker = Tracker::new();
+        tracker.track("s1");
+        control::resync(&api.client, &mut tracker, 5_000).unwrap();
+        assert_eq!(tracker.state("s1"), Some(want), "{name}");
+    }
 }
 
 #[test]
@@ -320,7 +345,7 @@ fn devflow_sessions_resync_table() {
         tracker.apply(&ev("session.execution.started", json!({ "sessionID": "s1" })));
         tracker.apply(&ev("session.created", json!({ "sessionID": "c1", "parentID": "s1" })));
         tracker.apply(&ev("experimental.job.updated", json!({ "info": job("running") })));
-        control::resync(&api.client, &mut tracker).unwrap();
+        control::resync(&api.client, &mut tracker, 5_000).unwrap();
         assert_eq!(tracker.state("s1"), Some(want), "{name}");
     }
 }

@@ -16,7 +16,7 @@ use serde_json::Value;
 
 use crate::client::{Client, Event};
 use crate::config::{Role, Settings};
-use crate::session::control::{self, Retried};
+use crate::session::control;
 use crate::session::hub::{Action, Change, Sessions};
 use crate::session::notify::{self, System};
 use crate::session::run_state::Snapshot;
@@ -50,16 +50,39 @@ pub struct Link {
     /// `flows.json` was read (once, at the first connection).
     restored: bool,
     data_dir: PathBuf,
+    /// When devflow last heard from a server (Unix ms): a resync counts only the subagent jobs
+    /// that started since, or that it knows.
+    last_heard_ms: u64,
 }
+
+/// Now, in Unix ms.
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
+/// How far back a resync looks before the last thing heard, for a clock read a little late.
+const SLACK_MS: u64 = 2_000;
 
 impl Link {
     pub fn new(waker: rune::Waker, data_dir: PathBuf) -> Link {
-        Link { inbox: Inbox::new(waker), client: None, stop: Arc::new(AtomicBool::new(false)), connected_once: false, restored: false, data_dir }
+        Link {
+            inbox: Inbox::new(waker),
+            client: None,
+            stop: Arc::new(AtomicBool::new(false)),
+            connected_once: false,
+            restored: false,
+            data_dir,
+            last_heard_ms: 0,
+        }
     }
 
     /// A server answered on `base_url`: reads its events from now on (ending the reader of an
-    /// earlier server), and on the first one restores `flows.json` into `sessions`.
+    /// earlier server). On the first one it restores `flows.json` into `sessions`; on a later one
+    /// (S4 restarted the server) it applies the shutdown rule to what ran (S5).
     pub fn connect(&mut self, base_url: &str, password: &str, sessions: &mut Sessions) {
+        if self.client.is_none() {
+            self.last_heard_ms = now_ms();
+        }
         self.stop.store(true, Ordering::SeqCst);
         let stop = Arc::new(AtomicBool::new(false));
         self.stop = stop.clone();
@@ -74,6 +97,11 @@ impl Link {
         if !self.restored {
             self.restored = true;
             self.restore(sessions);
+        } else {
+            for session in sessions.server_restarted() {
+                self.call("devflow-interrupt", move |client, _| client.interrupt(&session).map(|_| ()));
+            }
+            self.save(sessions);
         }
     }
 
@@ -169,9 +197,10 @@ impl Link {
                     let Some((dir, role_prompt)) = retry_inputs(sessions, skills_dir, &session) else { continue };
                     sessions.resumes.prompted(&session);
                     self.call("devflow-retry", move |client, out| {
-                        if let Retried::New(new) = control::retry(client, &session, &model, &dir, &role_prompt)? {
-                            out.send(Msg::Replaced { old: session, new });
-                        }
+                        let old = session.clone();
+                        control::retry(client, &session, &model, &dir, &role_prompt, |new| {
+                            out.send(Msg::Replaced { old, new: new.to_owned() });
+                        })?;
                         Ok(())
                     });
                 }
@@ -205,14 +234,17 @@ pub fn drain(link: &mut Link, sessions: &mut Sessions, settings: &Settings, skil
             Msg::Event(event) if event.kind == "server.connected" => {
                 if link.connected_once {
                     let roots = control::roots(&sessions.tracker);
+                    let since = link.last_heard_ms.saturating_sub(SLACK_MS);
                     link.call("devflow-resync", move |client, out| {
-                        out.send(Msg::Resynced(control::snapshots(client, &roots)?));
+                        out.send(Msg::Resynced(control::snapshots(client, &roots, since)?));
                         Ok(())
                     });
                 }
                 link.connected_once = true;
+                link.last_heard_ms = now_ms();
             }
             Msg::Event(event) => {
+                link.last_heard_ms = now_ms();
                 let changes = sessions.apply(&event);
                 link.changes(changes, sessions, settings);
             }

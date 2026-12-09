@@ -12,7 +12,7 @@ use orcflow_devflow::session::control::run_end;
 use orcflow_devflow::session::hub::Action;
 use orcflow_devflow::session::saved::{FlowRecord, Saved, SessionRecord, TicketRecord, TicketState};
 use orcflow_devflow::session::transcript::{self, Entry, ToolStatus};
-use orcflow_devflow::session::{Change, Ended, Request, RunState, SessionUi, Sessions, Wait, scenes};
+use orcflow_devflow::session::{Change, Ended, Request, RunState, SessionUi, Sessions, Snapshot, Wait, scenes};
 use orcflow_devflow::{DEF, STATE};
 use orcflow_shell::App;
 use orcflow_shell::testing::{click, has_text, runtime_for, shown, type_text};
@@ -152,10 +152,72 @@ fn devflow_sessions_hub_a_retry_replacement_takes_the_old_place() {
     sessions.open = Some("s1".into());
     sessions.replace("s1", "s9");
     assert!(!sessions.list.contains_key("s1"));
-    assert_eq!(sessions.list["s9"].state, RunState::Working);
     assert_eq!(sessions.open.as_deref(), Some("s9"));
     assert_eq!(sessions.saved.flows[0].sessions[0].id, "s9");
-    assert_eq!(sessions.tracker.state("s9"), Some(RunState::Working));
+    assert!(sessions.tracker.state("s9").is_some(), "tracked");
+}
+
+/// B3: the retry worker replaces the old id before it prompts the new session, so the new run's
+/// events find it; that run is the user's, so the failed ticket runs again, and its end shows.
+#[test]
+fn devflow_sessions_hub_retry_replacement_then_the_new_runs_events() {
+    let mut sessions = sessions_with("s1", Some("t01"), "failed");
+    sessions.saved.flows[0].tickets[0].state = TicketState::Failed;
+    sessions.replace("s1", "s9");
+    let changes = sessions.apply(&ev("session.execution.started", json!({ "sessionID": "s9" })));
+    assert!(changes.contains(&Change::Saved), "{changes:?}");
+    assert_eq!(sessions.saved.flows[0].tickets[0].state, TicketState::Running);
+    assert_eq!(sessions.list["s9"].state, RunState::Working);
+    sessions.apply(&ev("session.execution.failed", json!({ "sessionID": "s9", "error": { "message": "overloaded" } })));
+    assert!(matches!(sessions.list["s9"].state, RunState::Failed(_)), "{:?}", sessions.list["s9"].state);
+}
+
+/// B2: a run the server resumes on a restored session changes no state, whatever it does before
+/// the interrupt lands.
+#[test]
+fn devflow_sessions_hub_a_resumed_run_changes_no_state() {
+    let mut sessions = sessions_with("s1", Some("t01"), "working");
+    assert_eq!(sessions.apply(&ev("session.execution.started", json!({ "sessionID": "s1" }))), [Change::Resumed { session: "s1".into() }]);
+    let asked = json!({ "id": "p1", "sessionID": "s1", "action": "shell", "resources": ["ls"], "save": ["ls *"] });
+    assert_eq!(sessions.apply(&ev("permission.asked", asked)), []);
+    assert_eq!(sessions.apply(&ev("session.execution.succeeded", json!({ "sessionID": "s1" }))), []);
+    assert_eq!(sessions.list["s1"].state, RunState::Interrupted);
+    assert!(sessions.list["s1"].requests.is_empty(), "no dock for a resumed run");
+    assert_eq!(sessions.saved.flows[0].sessions[0].state, "interrupted");
+    assert_eq!(sessions.saved.flows[0].tickets[0].state, TicketState::Failed);
+}
+
+/// B1: a resync keeps a restored session Interrupted: a run the server resumed is interrupted
+/// again, and an older `idle` end does not undo the restore.
+#[test]
+fn devflow_sessions_hub_resync_keeps_the_shutdown_rule() {
+    for (name, snapshot, resumed) in [
+        ("resumed", Snapshot { running: true, ..Snapshot::default() }, true),
+        ("ended", Snapshot { ended: Some(Ended::Succeeded), ..Snapshot::default() }, false),
+    ] {
+        let mut sessions = sessions_with("s1", Some("t01"), "working");
+        let changes = sessions.resynced(vec![("s1".into(), snapshot)]);
+        assert_eq!(changes.contains(&Change::Resumed { session: "s1".into() }), resumed, "{name}: {changes:?}");
+        assert_eq!(sessions.list["s1"].state, RunState::Interrupted, "{name}");
+        assert_eq!(sessions.saved.flows[0].sessions[0].state, "interrupted", "{name}");
+        assert_eq!(sessions.saved.flows[0].tickets[0].state, TicketState::Failed, "{name}");
+    }
+}
+
+/// B1: S4 restarted the server under a running app: the shutdown rule applies to what runs.
+#[test]
+fn devflow_sessions_hub_a_server_restart_applies_the_shutdown_rule() {
+    let mut sessions = sessions_with("s1", Some("t01"), "idle");
+    sessions.add(SessionUi::new("s2", Role::Research, "research"));
+    sessions.resumes.prompted("s1");
+    sessions.apply(&ev("session.execution.started", json!({ "sessionID": "s1" })));
+    assert_eq!(sessions.list["s1"].state, RunState::Working);
+    assert_eq!(sessions.server_restarted(), ["s1".to_owned()], "only the busy one");
+    assert_eq!(sessions.list["s1"].state, RunState::Interrupted);
+    assert_eq!(sessions.list["s2"].state, RunState::Idle);
+    let flow = &sessions.saved.flows[0];
+    assert_eq!((flow.sessions[0].state.as_str(), flow.tickets[0].state), ("interrupted", TicketState::Failed));
+    assert_eq!(sessions.apply(&ev("session.execution.started", json!({ "sessionID": "s1" }))), [Change::Resumed { session: "s1".into() }]);
 }
 
 #[test]
