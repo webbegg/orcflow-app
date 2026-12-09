@@ -101,7 +101,8 @@ fn chat_dock_question_keys_an_optional_question_can_go_on_with_no_answer() {
     ];
     let mut a = Answers::new(&qs);
     assert!(can_submit(&a, &qs), "optional: nothing picked, and it can go on");
-    assert_eq!(route(&a, &qs, &press(Key::Enter)), Some(Action::Next), "Enter with no row goes on");
+    assert_eq!(route(&a, &qs, &press(Key::Enter)), None, "a stray Enter answers nothing, even on an optional question");
+    assert_eq!(route(&a, &qs, &with(Key::Enter, primary())), Some(Action::Next), "the primary modifier with Enter goes on");
     assert_eq!(a.apply(&qs, Action::Next), Outcome::Stay);
     assert_eq!(a.at(), 1, "it went on");
     assert!(!can_submit(&a, &qs), "a question that is not optional still needs its answer");

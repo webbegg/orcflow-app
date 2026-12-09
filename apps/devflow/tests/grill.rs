@@ -551,6 +551,16 @@ fn devflow_grill_an_optional_question_is_skipped_from_the_view() {
 }
 
 #[test]
+fn devflow_grill_a_stray_enter_answers_nothing_on_an_optional_question() {
+    // The question tool's fields carry no `required`, so every one is optional.
+    let mut rt = scene_with(json!([{ "key": "n", "type": "string", "options": options(&["a", "b"]) }]));
+    orcflow_shell::testing::press(&mut rt, rune::Key::Enter, rune::Mods::default());
+    settle(&mut rt);
+    assert!(actions(&rt).is_empty(), "no reply");
+    assert!(shown(&rt, "devflow-session-question"), "the dock stays open");
+}
+
+#[test]
 fn devflow_grill_a_refused_reply_reopens_the_dock_from_the_view() {
     let mut rt = scene_with(json!([{ "key": "a", "title": "First", "type": "string" }, { "key": "b", "title": "Second", "type": "string" }]));
     rt.update(|s, _| {
