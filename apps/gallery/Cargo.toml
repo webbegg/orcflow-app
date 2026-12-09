@@ -16,6 +16,7 @@ orcflow-chat = { path = "../../crates/orcflow-chat" }
 orcflow-editor = { path = "../../crates/orcflow-editor" }
 orcflow-kernel = { path = "../../crates/orcflow-kernel" }
 orcflow-shell = { path = "../../crates/orcflow-shell" }
+orcflow-terminal = { path = "../../crates/orcflow-terminal" }
 orcflow-ui = { path = "../../crates/orcflow-ui" }
 rune.workspace = true
 

@@ -23,6 +23,7 @@ mod motion;
 mod navigation;
 mod overlay;
 mod page;
+mod terminal;
 
 use orcflow_shell::{AppDef, Config, Scene, View, ViewGroup, views};
 
@@ -67,6 +68,7 @@ static BLOCKS: ViewGroup = ViewGroup { id: "blocks", title: || "Blocks" };
 static TYPE_MOTION: ViewGroup = ViewGroup { id: "type-motion", title: || "Typography & motion" };
 static CHAT: ViewGroup = ViewGroup { id: "chat", title: || "Chat" };
 static EDITOR: ViewGroup = ViewGroup { id: "editor", title: || "Editor" };
+static TERMINAL: ViewGroup = ViewGroup { id: "terminal", title: || "Terminal" };
 
 /// One view per page, in the order the sidebar lists them under their sections; the first is
 /// open at launch.
@@ -132,6 +134,7 @@ pub const VIEWS: &[View] = &[
     View::new("editor-find", || "Find", editor::find::page_view).group(&EDITOR),
     View::new("editor-editor", || "Editor", editor::edit::page_view).group(&EDITOR),
     View::new("editor-diff", || "Diff", editor::diff::page_view).group(&EDITOR),
+    View::new("terminal", || "Terminal", terminal::page_view).group(&TERMINAL),
 ];
 
 /// A scene per page but the first, which the start draws.
@@ -216,4 +219,5 @@ pub const SCENES: &[Scene] = &[
         views::open(s, "editor-diff");
         editor::diff::open_find(s, "port");
     }),
+    ("terminal", |s| views::open(s, "terminal")),
 ];

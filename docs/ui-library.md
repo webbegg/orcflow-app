@@ -280,6 +280,28 @@ rows in our colours through `DiffView::look` (#4320). The rows stay rune-kit's 2
 there are no arrow keys yet (#4322). Its keys are rune-kit's `DiffState::key`, which takes
 them while focus is in its view (anomalyco/rune#4302).
 
+### Terminal (`orcflow-terminal`, an optional crate)
+
+| Component | Source |
+| --- | --- |
+| `Terminal`, `Source`, `Snapshot`: a VT engine (`alacritty_terminal`'s `Term` and parser, pinned exactly; its PTY is not used) fed by a `Source` (an output reader and a `Control` for input, replies and resize); one worker thread per terminal that batches output (2 ms or 256 KiB); engine-neutral immutable snapshots whose unchanged rows are shared `Arc`s; a hidden terminal parses on and builds none; `Terminal::canned` (no process, no thread) for scenes and tests | oc (the shape) |
+| `look`: TermLook (the code face on the code ground, one cell a whole number of device pixels wide; the theme's sixteen base colours for dark and light, then xterm's 256-colour cube and greys, and true colour as given) | oc |
+| `view`: TerminalView over the app's `Pane` (the snapshot's rows in Rune's `grid`: bold, italic, dim, inverse, underline, strikethrough, wide and emoji cells on their own columns; the cursor as an outline, a block, a bar or an underline, none while hidden or scrolled away; one focus stop, named; made as many cells as fit the space it is given) | oc |
+| `input`: pure `encode_key` (xterm's: arrows follow application cursor mode, a modifier as the parameter, Alt as an `ESC` prefix, Ctrl with a letter as its control character, F1 to F12), `encode_paste` (bracketed while mode 2004 is set, line breaks as Return sends them, no escape characters), `encode_mouse` (SGR for 1006, else the three-byte form, only for what 1000, 1002 and 1003 ask) | oc |
+| `Pane`, `select`: the app's state for one terminal (the selection, the pointer's gesture, the shaped rows); a drag selects, a double click a word, a triple click a line, Shift keeps the mouse for selecting while a program has it; positions count from the oldest history row so a selection keeps its place under scrolling; the text is the engine's (rows joined, a wrapped line whole, no trailing blanks); copy through Rune's clipboard | oc |
+| `scrollbar`: a track beside the screen with a thumb that follows `display_offset` over `history`, and drags to scroll there; the wheel scrolls the history (a notch is three lines), the alternate screen gets arrow keys, a program that asked for the mouse gets button 4 and 5 | oc |
+
+Terminal is its own crate on `orcflow-ui`, so an app with no terminal never builds it (nor
+`alacritty_terminal`). It knows nothing of opencode and does not depend on `orcflow-shell`: an
+app hands it a `Source`. The app holds a `Pane` in its state and draws
+`TerminalView::new(key, &pane).on_pane(|s| &mut s.pane)`; the view's strings (its name, the scroll
+bar's) are the app's to translate (`label`, `scroll_label`). Keys the app owns are not taken: F6
+(Ctrl+F6 is the program's), and Command chords on macOS. Copy is Cmd+C (Ctrl+Shift+C elsewhere),
+paste Cmd+V (Ctrl+Shift+V), Shift with Page Up, Page Down, Home and End scrolls the history. A key
+press or a paste brings a view in the history back to the screen; output does not move one that is
+reading it. Not built yet: input-method composition, scrolling while a drag runs past the edge,
+box-drawing glyphs as vectors, find, links.
+
 ## Phases
 
 | Phase | Delivers |

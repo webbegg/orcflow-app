@@ -1,0 +1,21 @@
+[package]
+name = "orcflow-terminal"
+description = "Orcflow's terminal on orcflow-ui: a VT engine (alacritty_terminal's parser and grid) fed by a Source, a worker that batches output, and immutable snapshots with a row cache"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+# We use only its `Term` and parser, never its `tty` or event loop; their dependencies
+# (polling, signal-hook, rustix-openpty, miow, piper, home) still build, as they are not
+# optional in 0.26. Pinned exactly (D2). It and `vte` are Apache-2.0.
+alacritty_terminal = { version = "=0.26.0", default-features = false }
+orcflow-ui = { path = "../orcflow-ui" }
+rune.workspace = true
+
+[dev-dependencies]
+orcflow-ui = { path = "../orcflow-ui", features = ["testing"] }
+serde_json.workspace = true
+
+[lints]
+workspace = true
