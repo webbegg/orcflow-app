@@ -6,7 +6,8 @@
 //!
 //! What the user asks for goes to [`Sessions::actions`]; the live side carries it out.
 //!
-//! Keys: `devflow-session`, its header `devflow-session-head` (`-title`, `-state`, `-retry`), the
+//! Keys: `devflow-session`, its header `devflow-session-head` (`-title`, `-state`, `-terminal`,
+//! `-raw`, `-retry`), the
 //! timeline `devflow-session-timeline` (rows `devflow-session-timeline-<i>`, a turn's group
 //! `devflow-session-timeline-<i>-activity`), the dock `devflow-session-permission`, the composer
 //! `devflow-session-composer`.
@@ -35,6 +36,7 @@ use super::transcript::{Entry, ToolStatus, Turn};
 use crate::client::PermissionReply;
 use crate::state::STATE;
 use crate::t;
+use crate::terminal;
 
 /// The id of the session view.
 pub const VIEW: &str = "session";
@@ -58,13 +60,22 @@ pub fn session_view(s: &App, p: &Pal, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
     let Some(ui) = s.kernel.slots.get(&STATE).sessions.shown() else {
         return EmptyState::new(KEY, &icons::FOLDER, t!("session.none")).hint(t!("session.none.hint")).build(t);
     };
-    // A permission request first, then a form, else the composer.
-    let dock = match (ui.requests.first(), ui.forms.first()) {
-        (Some(request), _) => permission(t, request, ui.claimed),
-        (None, Some(round)) => form(t, round),
-        (None, None) => composer(t, ui, reduced),
+    let terms = &s.kernel.slots.get(&STATE).terminals;
+    let note = terminal::view::note(t, terms);
+    let view = col().key(KEY).w_full().grow(1.0).shrink().child(head(t, ui)).children(note);
+    // A permission request first, then a form (S8): what the session waits on.
+    let pending = match (ui.requests.first(), ui.forms.first()) {
+        (Some(request), _) => Some(permission(t, request, ui.claimed)),
+        (None, Some(round)) => Some(form(t, round)),
+        (None, None) => None,
     };
-    col().key(KEY).w_full().grow(1.0).shrink().child(head(t, ui)).child(timeline(t, ui, reduced)).child(dock)
+    // A terminal opened from this session (S12) takes the transcript's place; what the session
+    // waits on still shows under it, so it can't wait unseen.
+    if let Some(terminal) = terminal::view::body(t, terms, &ui.id) {
+        return view.child(terminal).children(pending);
+    }
+    let dock = pending.unwrap_or_else(|| composer(t, ui, reduced));
+    view.child(timeline(t, ui, reduced)).child(dock)
 }
 
 /// What the header says of `state`.
@@ -81,6 +92,20 @@ pub fn state_text(state: &RunState) -> String {
         RunState::Interrupted => t!("session.state.interrupted").to_owned(),
         RunState::Failed(reason) => t!("session.state.failed", reason = reason),
     }
+}
+
+/// A header button that asks for a terminal on the open session (S12); it shows in this view
+/// once it has opened.
+fn terminal_button(t: Theme, key: &str, label: &str, action: fn(String) -> Action) -> El {
+    Button::new(label)
+        .variant(ButtonVariant::Neutral)
+        .on_press(move |s: &mut App, _: &mut Tx| {
+            let st = sessions(s);
+            let Some(session) = st.open.clone() else { return };
+            st.actions.push(action(session));
+        })
+        .build(t.k)
+        .key(format!("{KEY}-{key}"))
 }
 
 fn head(t: Theme, ui: &SessionUi) -> El {
@@ -105,6 +130,8 @@ fn head(t: Theme, ui: &SessionUi) -> El {
         .center_y()
         .child(t.typeset(TextRole::Strong, ui.label.clone()).key(format!("{KEY}-title")))
         .child(t.typeset(TextRole::Description, state_text(&ui.state)).key(format!("{KEY}-state")).color(t.faint()).grow(1.0))
+        .child(terminal_button(t, "terminal", t!("session.terminal"), |session| Action::OpenTerminal { session }))
+        .child(terminal_button(t, "raw", t!("session.raw"), |session| Action::RawView { session }))
         .children(retry)
 }
 

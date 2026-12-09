@@ -16,11 +16,14 @@ use serde_json::Value;
 
 use crate::client::{Client, Event};
 use crate::config::{Role, Settings};
+use crate::live_terminals::{self, Ptys};
 use crate::session::control;
 use crate::session::hub::{Action, Change, Sessions};
 use crate::session::notify::{self, System};
 use crate::session::run_state::Snapshot;
 use crate::session::{prompt, saved};
+use crate::terminal::open::{Opened, START};
+use crate::terminal::{Kind, Term, Terminals};
 
 /// What the session workers send to the UI thread.
 pub enum Msg {
@@ -42,6 +45,10 @@ pub enum Msg {
         form: String,
         message: String,
     },
+    /// A terminal opened (S12).
+    Terminal(Opened),
+    /// A terminal could not be opened (S12): the reason.
+    TerminalFailed(String),
     /// A server call failed: logged.
     Failed(String),
 }
@@ -60,6 +67,10 @@ pub struct Link {
     /// When devflow last heard from a server (Unix ms): a resync counts only the subagent jobs
     /// that started since, or that it knows.
     last_heard_ms: u64,
+    /// What the terminals need of the server, and the PTYs open on it (S12).
+    ptys: Ptys,
+    /// The window's waker, for the terminals' workers.
+    waker: rune::Waker,
 }
 
 /// Now, in Unix ms.
@@ -73,7 +84,9 @@ const SLACK_MS: u64 = 2_000;
 impl Link {
     pub fn new(waker: rune::Waker, data_dir: PathBuf) -> Link {
         Link {
-            inbox: Inbox::new(waker),
+            inbox: Inbox::new(waker.clone()),
+            waker,
+            ptys: Ptys::default(),
             client: None,
             stop: Arc::new(AtomicBool::new(false)),
             connected_once: false,
@@ -95,6 +108,7 @@ impl Link {
         self.stop = stop.clone();
         let client = Client::new(base_url, password);
         self.client = Some(client.clone());
+        self.ptys.connect(base_url, password);
         let reader = Worker::spawn("devflow-events", self.inbox.outbox(), move |out: Outbox<Msg>| {
             client.events(&stop, |event| out.send(Msg::Event(event)) && !stop.load(Ordering::SeqCst));
         });
@@ -112,10 +126,23 @@ impl Link {
         }
     }
 
-    /// Stops reading events (the app closes).
+    /// The opencode program the raw view runs (S12): what the startup checks resolved.
+    pub fn set_binary(&mut self, binary: std::path::PathBuf) {
+        self.ptys.set_binary(binary);
+    }
+
+    /// Stops reading events and removes every open PTY (the app closes, S12). It waits for each
+    /// removal, so the server is still there to take them: the caller stops it afterwards.
     pub fn close(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
-        self.client = None;
+        let open = self.ptys.registry.close();
+        if let Some(client) = self.client.take() {
+            for pty in open {
+                if let Err(e) = client.pty_remove(&pty.dir, &pty.id) {
+                    orcflow_shell::log::warn(format_args!("couldn't remove terminal {}: {e}", pty.id));
+                }
+            }
+        }
     }
 
     fn restore(&mut self, sessions: &mut Sessions) {
@@ -186,10 +213,44 @@ impl Link {
         }
     }
 
+    /// Opens a `kind` terminal for `session` on a worker (S12), or says in `terminals` why not.
+    fn open_terminal(&self, sessions: &Sessions, terminals: &mut Terminals, kind: Kind, session: &str) {
+        terminals.error = None;
+        let Some(dir) = sessions.directory(session) else {
+            terminals.error = Some(crate::t!("terminal.no_folder").to_owned());
+            return;
+        };
+        if self.client.is_none() {
+            terminals.error = Some(crate::t!("terminal.no_server").to_owned());
+            return;
+        }
+        match self.ptys.request(kind, session, dir) {
+            Ok(request) => {
+                terminals.pending += 1;
+                let registry = self.ptys.registry.clone();
+                self.call("devflow-terminal", move |client, out| {
+                    out.send(live_terminals::work(client, &registry, request));
+                    Ok(())
+                });
+            }
+            Err(why) => terminals.error = Some(why),
+        }
+    }
+
+    /// Removes the PTYs of the terminals the user closed (S12).
+    fn remove_ptys(&self, terminals: &mut Terminals) {
+        for pty in std::mem::take(&mut terminals.removals) {
+            self.ptys.registry.forget(&pty.id);
+            self.call("devflow-terminal-remove", move |client, _| client.pty_remove(&pty.dir, &pty.id));
+        }
+    }
+
     /// Carries out the view's actions.
-    fn actions(&self, sessions: &mut Sessions, settings: &Settings, skills_dir: &Path) {
+    fn actions(&self, sessions: &mut Sessions, terminals: &mut Terminals, settings: &Settings, skills_dir: &Path) {
         for action in std::mem::take(&mut sessions.actions) {
             match action {
+                Action::OpenTerminal { session } => self.open_terminal(sessions, terminals, Kind::Shell, &session),
+                Action::RawView { session } => self.open_terminal(sessions, terminals, Kind::Raw, &session),
                 Action::Steer { session, text } => {
                     let Some(model) = model_of(sessions, settings, &session) else { continue };
                     sessions.resumes.prompted(&session);
@@ -249,7 +310,7 @@ fn retry_inputs(sessions: &Sessions, skills_dir: &Path, session: &str) -> Option
 
 /// The INGEST drain's part for the sessions: what the workers sent, then the view's actions.
 /// Whether anything the view shows changed.
-pub fn drain(link: &mut Link, sessions: &mut Sessions, settings: &Settings, skills_dir: &Path) -> bool {
+pub fn drain(link: &mut Link, sessions: &mut Sessions, terminals: &mut Terminals, settings: &Settings, skills_dir: &Path) -> bool {
     let mut changed = false;
     for msg in link.inbox.drain() {
         changed = true;
@@ -289,12 +350,23 @@ pub fn drain(link: &mut Link, sessions: &mut Sessions, settings: &Settings, skil
                 orcflow_shell::log::warn(format_args!("opencode refused form {form}: {message}"));
                 sessions.form_refused(&session, &form, &message);
             }
+            Msg::Terminal(opened) => {
+                let Opened { source, pty, kind, session } = opened;
+                let terminal = orcflow_terminal::Terminal::new(source, START.0, START.1, link.waker.clone());
+                terminals.add(Term::new(kind, &session, Some(pty), terminal));
+            }
+            Msg::TerminalFailed(why) => terminals.failed(why),
             Msg::Failed(e) => orcflow_shell::log::warn(format_args!("opencode: {e}")),
         }
     }
     if !sessions.actions.is_empty() {
         changed = true;
-        link.actions(sessions, settings, skills_dir);
+        link.actions(sessions, terminals, settings, skills_dir);
     }
+    if !terminals.removals.is_empty() {
+        changed = true;
+        link.remove_ptys(terminals);
+    }
+    changed |= terminals.poll();
     changed
 }

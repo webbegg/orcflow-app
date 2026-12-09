@@ -6,12 +6,15 @@
 //! - `session-failed`: the `failed` scenario, with Retry;
 //! - `session-question`: the `form` scenario, waiting on its question in the dock (S8).
 
+use std::path::PathBuf;
+
 use orcflow_shell::{App, views};
 use serde_json::Value;
 
 use super::form::{Form, Round};
 use super::hub::{Request, SessionUi};
 use super::run_state::{RunState, Wait};
+use super::saved::{FlowRecord, SessionRecord};
 use super::view::VIEW;
 use crate::config::Role;
 use crate::state::STATE;
@@ -52,6 +55,10 @@ fn open(s: &mut App, label: &str, role: Role, messages: Vec<Value>, state: RunSt
     let sessions = &mut s.kernel.slots.get_mut(&STATE).sessions;
     sessions.add(ui);
     sessions.open = Some("scene".to_owned());
+    // Its folder, as `flows.json` would have it, so the terminal buttons (S12) have one to open in.
+    let dir = PathBuf::from("/Users/ada/projects/export-csv");
+    let record = SessionRecord { id: "scene".into(), role, dir: dir.clone(), ticket: None, state: "idle".into() };
+    sessions.saved.flows.push(FlowRecord { project: dir, slug: "export-csv".into(), sessions: vec![record], ..FlowRecord::default() });
 }
 
 pub fn done(s: &mut App) {

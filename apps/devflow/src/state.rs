@@ -101,6 +101,8 @@ pub struct State {
     pub started: bool,
     /// The role sessions, and the one the session view shows (S5).
     pub sessions: crate::session::Sessions,
+    /// The terminals opened from a session, and the one the terminal view shows (S12).
+    pub terminals: crate::terminal::Terminals,
     /// The sidecar, once the live gate passed.
     #[cfg(unix)]
     pub live: Option<crate::live::Live>,
@@ -120,6 +122,7 @@ impl Default for State {
             waker: None,
             started: false,
             sessions: crate::session::Sessions::default(),
+            terminals: crate::terminal::Terminals::default(),
             #[cfg(unix)]
             live: None,
         }

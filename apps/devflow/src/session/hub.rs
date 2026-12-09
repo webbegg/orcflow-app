@@ -6,6 +6,7 @@
 //! Nothing here talks to the server: [`crate::live_sessions`] does, in a live run.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 
 use orcflow_chat::dock::question::Answers;
 use orcflow_chat::timeline::Follow;
@@ -122,6 +123,10 @@ pub enum Action {
     Stop { session: String },
     /// The dock's answer, sent on the session that asked (`request.session`).
     Reply { request: Request, reply: PermissionReply },
+    /// "Open terminal" (S12): a shell in the session's folder.
+    OpenTerminal { session: String },
+    /// "Raw view" (S12): opencode's own TUI attached to the session.
+    RawView { session: String },
     /// Retry (D26).
     Retry { session: String },
     /// The dock's Submit (S8): the reply to form `form`, sent on the session that asked.
@@ -237,6 +242,12 @@ impl Sessions {
         if self.open.as_deref() == Some(old) {
             self.open = Some(new.to_owned());
         }
+    }
+
+    /// The folder `session` works in, as `flows.json` has it: the project folder, or a ticket's
+    /// worktree for an implementer (S10).
+    pub fn directory(&self, session: &str) -> Option<PathBuf> {
+        self.saved.flows.iter().flat_map(|f| f.sessions.iter()).find(|r| r.id == session).map(|r| r.dir.clone())
     }
 
     /// Records `session`'s run state in [`Self::saved`]; whether it changed (and is worth saving).
