@@ -2,7 +2,7 @@
 //!
 //! All of it together: write a message and the gallery answers.
 //!
-//! A [`Timeline`] of the transcript (the user's [`UserBubble`]s, the assistant's turns spaced by
+//! A [`VirtualTimeline`] of the transcript (the user's [`UserBubble`]s, the assistant's turns spaced by
 //! [`gap_before`]) over a [`Composer`]. A turn is an [`ActivityGroup`] of what it did (its step
 //! rows are [`ToolCall`]s: a read that opens to a few lines, and a search), then the [`Reply`]
 //! and a [`TurnTail`] under it. Sending puts the message at the end and the gallery answers it:
@@ -39,15 +39,17 @@
 //! `conversation-<i>-tail`), the jump `conversation-jump`, the composer `conversation-composer`,
 //! its list `conversation-suggest` (rows `conversation-suggest-option-<id>`).
 
+use std::borrow::Cow;
 use std::cell::Cell;
 use std::collections::BTreeSet;
+use std::rc::Rc;
 use std::time::Duration;
 
 use orcflow_chat::activity::{ActivityGroup, Kind, Step};
 use orcflow_chat::composer::Composer;
 use orcflow_chat::message::{Reply, UserBubble};
 use orcflow_chat::suggest::{Menu, Suggestions, parse_slash};
-use orcflow_chat::timeline::{Follow, JumpToLatest, Timeline, jump_to_end, step};
+use orcflow_chat::timeline::{Follow, JumpToLatest, VirtualTimeline, jump_to_end, step};
 use orcflow_chat::tool::{Phase, ToolCall};
 use orcflow_chat::turn::{Part, Tail, TurnTail, gap_before};
 use orcflow_kernel::{Feature, KernelBuilder, Slot};
@@ -276,50 +278,98 @@ fn activity(t: Theme, st: &ConversationState, i: usize, reduced: bool) -> El {
         .build(t)
 }
 
+/// The parts of a message the transcript draws (it draws no notices).
+#[derive(Clone, Copy)]
+enum Drawn {
+    User,
+    Activity,
+    Reply,
+    Tail,
+}
+
+impl Drawn {
+    fn part(self) -> Part {
+        match self {
+            Drawn::User => Part::User,
+            Drawn::Activity => Part::Tool,
+            Drawn::Reply => Part::Reply,
+            Drawn::Tail => Part::Tail,
+        }
+    }
+}
+
+/// One row of the transcript: which part of message `i` it is, keyed `key`, and the room above
+/// it.
+struct Row {
+    key: String,
+    i: usize,
+    part: Drawn,
+    gap: f32,
+}
+
+/// A turn under way shows what the reveal lets through of what has arrived of reply `i`, and
+/// whether more is arriving.
+fn shown(st: &ConversationState, i: usize) -> (&str, bool) {
+    let text = st.messages[i].1.as_str();
+    let live = st.turn.as_ref().filter(|turn| turn.reply == i);
+    live.map_or((text, false), |turn| (turn.shown(text), turn.streaming()))
+}
+
 /// The transcript's rows: each message spaced from the part before it, a reply's group over it
-/// and its tail under it.
-fn rows(t: Theme, st: &ConversationState, reduced: bool) -> Vec<El> {
+/// and its tail under it, a reply only once a word of it shows.
+fn rows(st: &ConversationState) -> Vec<Row> {
     let mut rows = Vec::new();
     let mut prev = None;
-    for (i, (who, text)) in st.messages.iter().enumerate() {
-        let key = format!("conversation-{i}");
+    let mut push = |rows: &mut Vec<Row>, i: usize, part: Drawn, suffix: &str| {
+        rows.push(Row { key: format!("conversation-{i}-{suffix}"), i, part, gap: gap_before(prev, part.part()) });
+        prev = Some(part.part());
+    };
+    for (i, (who, _)) in st.messages.iter().enumerate() {
         match who {
-            Who::User => {
-                let gap = gap_before(prev, Part::User);
-                let above = i > 0 && st.messages[i - 1].0 == Who::User;
-                let below = st.messages.get(i + 1).is_some_and(|(next, _)| *next == Who::User);
-                rows.push(col().key(format!("{key}-row")).w_full().mt(gap).child(UserBubble::new(key, text.clone()).joins(above, below).build(t)));
-                prev = Some(Part::User);
-            }
+            Who::User => push(&mut rows, i, Drawn::User, "row"),
             Who::Assistant => {
                 if st.activity.contains(&i) {
-                    let gap = gap_before(prev, Part::Tool);
-                    rows.push(col().key(format!("{key}-activity-row")).w_full().mt(gap).child(activity(t, st, i, reduced)));
-                    prev = Some(Part::Tool);
+                    push(&mut rows, i, Drawn::Activity, "activity-row");
                 }
-                // A turn under way shows what the reveal lets through of what has arrived, and
-                // no reply at all until a word has.
-                let live = st.turn.as_ref().filter(|turn| turn.reply == i);
-                let (shown, arriving) = live.map_or((text.as_str(), false), |turn| (turn.shown(text), turn.streaming()));
-                if !shown.is_empty() {
-                    let gap = gap_before(prev, Part::Reply);
-                    rows.push(col().key(format!("{key}-row")).w_full().mt(gap).child(Reply::new(key.clone(), shown).streaming(arriving).build(t)));
-                    prev = Some(Part::Reply);
+                if !shown(st, i).0.is_empty() {
+                    push(&mut rows, i, Drawn::Reply, "row");
                 }
-                let tail = match live {
-                    Some(_) => TurnTail::new(format!("{key}-tail")).state(Tail::working()),
-                    None => TurnTail::new(format!("{key}-tail"))
-                        .state(Tail::done().meta(META))
-                        .copied(st.copied == Some(i))
-                        .on_copy(move |s: &mut App, _: &mut Tx| state(s).copied = Some(i)),
-                };
-                let gap = gap_before(prev, Part::Tail);
-                rows.push(col().key(format!("{key}-tail-row")).w_full().mt(gap).child(tail.reduced_motion(reduced).build(t)));
-                prev = Some(Part::Tail);
+                push(&mut rows, i, Drawn::Tail, "tail-row");
             }
         }
     }
     rows
+}
+
+/// Row `row`'s element, from the state it was projected from.
+fn row_view(t: Theme, st: &ConversationState, row: &Row, reduced: bool) -> El {
+    let i = row.i;
+    let key = format!("conversation-{i}");
+    let body = match row.part {
+        Drawn::User => {
+            let above = i > 0 && st.messages[i - 1].0 == Who::User;
+            let below = st.messages.get(i + 1).is_some_and(|(next, _)| *next == Who::User);
+            UserBubble::new(key, st.messages[i].1.clone()).joins(above, below).build(t)
+        }
+        Drawn::Activity => activity(t, st, i, reduced),
+        Drawn::Reply => {
+            let (words, arriving) = shown(st, i);
+            Reply::new(key, words).streaming(arriving).build(t)
+        }
+        Drawn::Tail => {
+            let tail = if st.turn.as_ref().is_some_and(|turn| turn.reply == i) {
+                TurnTail::new(format!("{key}-tail")).state(Tail::working())
+            } else {
+                TurnTail::new(format!("{key}-tail"))
+                    .state(Tail::done().meta(META))
+                    .copied(st.copied == Some(i))
+                    .on_copy(move |s: &mut App, _: &mut Tx| state(s).copied = Some(i))
+            };
+            tail.reduced_motion(reduced).build(t)
+        }
+    };
+    // Padding, not a margin: the timeline stacks rows by their heights.
+    col().w_full().pt(row.gap).child(body)
 }
 
 /// The composer's list, onto `layer`, while a trigger at the caret holds it open.
@@ -349,15 +399,32 @@ fn demo(t: Theme, st: &ConversationState, reduced: bool, layer: &mut Vec<El>) ->
             jump_to_end(tx, "conversation");
         })
         .build(t);
-    let timeline = Timeline::new("conversation", rows(t, st, reduced))
-        .label("Conversation")
-        .following(st.follow.following())
-        .over(jump)
-        .on_event(|s: &mut App, ev| {
-            let st = state(s);
-            st.follow = step(std::mem::take(&mut st.follow), ev).0;
-        })
-        .build(t);
+    let projection = Rc::new(rows(st));
+    let keyed = projection.clone();
+    let timeline = VirtualTimeline::new(
+        "conversation",
+        projection.len(),
+        move |_: &App, j| Cow::Owned(keyed[j].key.clone()),
+        move |s: &App, j, t| {
+            let start;
+            let st = match s.kernel.slots.try_get(&CONVERSATION) {
+                Some(st) => st,
+                None => {
+                    start = ConversationState::default();
+                    &start
+                }
+            };
+            row_view(t, st, &projection[j], reduced)
+        },
+    )
+    .label("Conversation")
+    .following(st.follow.following())
+    .over(jump)
+    .on_event(|s: &mut App, ev| {
+        let st = state(s);
+        st.follow = step(std::mem::take(&mut st.follow), ev).0;
+    })
+    .build(t);
     let composer = Composer::new("conversation-composer", &st.edit)
         .on_edit(|s: &mut App| &mut state(s).edit)
         .on_submit(send)

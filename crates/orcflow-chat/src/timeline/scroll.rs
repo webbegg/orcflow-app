@@ -40,30 +40,24 @@
 //! Keyed `<key>` (the area), `<key>-scroll` (the viewport), `<key>-rows`, `<key>-empty` and
 //! `<key>-over`.
 //!
-//! **A plain column, not `virtual_rows`.** Rune's `virtual_rows` builds each row from the app's
-//! state on demand (`Fn(&S, usize) -> El`), which a stateless builder over a `Vec<El>` cannot
-//! offer, and every row would still be built up front. A long conversation wants it: a follow-up
-//! (an app-state-bound `VirtualTimeline` over the same follow machine).
-
-use std::rc::Rc;
+//! **A plain column, every row built.** The app hands over its rows already built, so a commit
+//! builds the whole conversation. For a long one, [`VirtualTimeline`](super::VirtualTimeline)
+//! is the same timeline with its rows built from the app's state, only those near the view.
 
 use orcflow_ui::foundations::{SPACE, Theme};
-use orcflow_ui::scroller::{Bar, scroller};
-use rune::{El, ScrollFade, Tx, col};
+use rune::{El, Tx};
 
 use super::follow::Event;
+use super::frame::Frame;
 
+#[cfg(doc)]
 use crate::READING_W;
-/// Room beside the rows when the window is narrower than [`READING_W`], and above and below.
-const SIDE: f32 = SPACE.lg;
-const PAD_Y: f32 = SPACE.lg;
+
 /// The least distance above the end, in points, that counts as far; past it, far is when the
 /// view stands more than its own height (one screen) up.
 pub const FAR_MIN: f32 = 400.0;
 /// How far the over element's bottom edge stands above the timeline's.
 pub const OVER_LIFT: f32 = SPACE.lg;
-/// How far an edge fades into rows running on past it.
-const FADE: f32 = SPACE.lg;
 
 /// The key of the timeline `key`'s viewport.
 pub fn scroll_key(key: &str) -> String {
@@ -77,46 +71,39 @@ pub fn jump_to_end(tx: &mut Tx, key: &str) {
     tx.scroll_to_bottom(scroll_key(key));
 }
 
-type Watch = Box<dyn FnOnce(El) -> El>;
-
 /// `Timeline::new("chat", rows).following(true).label("Conversation").on_event(..).build(t)`.
 pub struct Timeline {
-    key: String,
+    frame: Frame,
     rows: Vec<El>,
-    following: bool,
-    label: Option<String>,
-    empty: Option<El>,
-    over: Option<El>,
-    watch: Option<Watch>,
 }
 
 impl Timeline {
     pub fn new(key: impl Into<String>, rows: Vec<El>) -> Self {
-        Self { key: key.into(), rows, following: true, label: None, empty: None, over: None, watch: None }
+        Self { frame: Frame::new(key.into()), rows }
     }
 
     /// Whether the viewport holds its end (the default). Off, the rows above what shows keep
     /// their place as rows are added.
     pub fn following(mut self, following: bool) -> Self {
-        self.following = following;
+        self.frame.following = following;
         self
     }
 
     /// The scroll's accessible name.
     pub fn label(mut self, label: impl Into<String>) -> Self {
-        self.label = Some(label.into());
+        self.frame.label = Some(label.into());
         self
     }
 
     /// What shows, centred, while there are no rows.
     pub fn empty(mut self, empty: El) -> Self {
-        self.empty = Some(empty);
+        self.frame.empty = Some(empty);
         self
     }
 
     /// An element laid over the bottom edge, centred ([`JumpToLatest`](super::jump::JumpToLatest)).
     pub fn over(mut self, over: El) -> Self {
-        self.over = Some(over);
+        self.frame.over = Some(over);
         self
     }
 
@@ -127,40 +114,14 @@ impl Timeline {
     /// press handler of the row the app drew, which calls [`disclose`](super::follow::disclose)
     /// to step it and hold the row with `Tx::keep_on_screen`.
     pub fn on_event<S: 'static>(mut self, f: impl Fn(&mut S, Event) + 'static) -> Self {
-        let f = Rc::new(f);
-        let at_end = f.clone();
-        self.watch = Some(Box::new(move |viewport| {
-            viewport
-                .on_at_bottom(move |s: &mut S, at| at_end(s, Event::AtEnd(at)))
-                .on_far_from_bottom(FAR_MIN, move |s: &mut S, far| f(s, Event::Far(far)))
-        }));
+        self.frame.on_event(f);
         self
     }
 
     pub fn build(self, t: Theme) -> El {
-        let key = self.key;
-        let body = match (self.rows.is_empty(), self.empty) {
-            (true, Some(empty)) => col().key(format!("{key}-empty")).grow(1.0).shrink().w_full().center().child(empty),
-            _ => {
-                let rows = col().key(format!("{key}-rows")).w_full().max_w(READING_W).px(SIDE).py(PAD_Y).children(self.rows);
-                let mut viewport =
-                    col().grow(1.0).shrink().w_full().items_center().scroll_fade(ScrollFade::strength(FADE)).scroll_margin(FADE).scroll_anchor();
-                if let Some(label) = self.label {
-                    viewport = viewport.role("region").label(label).focusable(true).tab_index(-1).no_focus_ring();
-                }
-                if let Some(watch) = self.watch {
-                    viewport = watch(viewport);
-                }
-                let mut scroll = scroller(scroll_key(&key)).bar(Bar::ScrollView);
-                if self.following {
-                    scroll = scroll.stick_bottom();
-                }
-
-                scroll.build::<()>(t.p, viewport, rows)
-            }
-        };
-        let over = self.over.map(|over| col().key(format!("{key}-over")).pin(Some(0.0), None, Some(0.0), Some(OVER_LIFT)).items_center().child(over));
-        col().key(key).grow(1.0).shrink().w_full().child(body).children(over)
+        let empty = self.rows.is_empty();
+        let rows = self.frame.rows().children(self.rows);
+        self.frame.build(t, rows, empty)
     }
 }
 
