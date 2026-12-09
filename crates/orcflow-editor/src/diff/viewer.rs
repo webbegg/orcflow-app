@@ -223,7 +223,9 @@ impl<S: 'static> DiffViewer<S> {
                         }
                         _ => false,
                     },
-                    _ => true,
+                    DiffAction::Handled => true,
+                    // One rune-kit adds later goes on to the app until it is handled here.
+                    _ => false,
                 };
                 // As rune-kit's own stop does: the cursor shows on the stop, not on a header.
                 if handled && !tx.key_on_focused() && moves_cursor(&ev.key) {

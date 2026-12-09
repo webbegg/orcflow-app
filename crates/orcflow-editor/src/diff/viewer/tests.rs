@@ -1,6 +1,6 @@
 use orcflow_ui::elements::testing::{a11y, both, info};
 use rune::{Cx, Env, Key, KeyEvent, Mods, Runtime, col};
-use rune_kit::diff::{FileDiff, Side};
+use rune_kit::diff::{DiffMode, FileDiff, Side};
 
 use super::*;
 use crate::diff::toolbar::FileInSight;
@@ -406,6 +406,67 @@ fn editor_diff_viewer_enter_where_the_comment_filter_says_no_is_the_apps() {
     assert_eq!(rt.state.bubbled, [Key::Enter], "Enter goes on to the app");
 }
 
+/// What the stop names as its active descendant: the last part of the cursor's key.
+fn named(rt: &Runtime<Demo>) -> Option<String> {
+    a11y(rt, "diff").and_then(|n| n["activeDescendant"].as_str().map(str::to_owned))
+}
+
+#[test]
+fn editor_diff_viewer_in_split_left_and_right_move_between_halves_the_stop_names() {
+    let mut rt = demo(both()[0]);
+    rt.update(|s, _| s.diff.set_mode(DiffMode::Split));
+    settle(&mut rt);
+    press(&mut rt, Key::Tab);
+    press(&mut rt, Key::Down);
+    press(&mut rt, Key::Left);
+    assert_eq!(cursor(&rt).at.side, Side::Old, "Left to the old half");
+    assert_eq!(named(&rt).as_deref(), Some("old"), "the stop names that half");
+    press(&mut rt, Key::Right);
+    assert_eq!(cursor(&rt).at.side, Side::New, "Right to the new half");
+    assert_eq!(named(&rt).as_deref(), Some("new"));
+    assert!(rt.state.diff.cursor_key().is_some_and(|k| k.ends_with("/new")), "{:?}", rt.state.diff.cursor_key());
+}
+
+#[test]
+fn editor_diff_viewer_the_stop_names_an_annotated_row_by_its_line() {
+    let mut rt = demo(both()[0]);
+    press(&mut rt, Key::Tab);
+    press(&mut rt, Key::Down);
+    let at = cursor(&rt).at;
+    rt.update(|s, _| s.diff.set_annotations(vec![Annotation::new(0, at, "a")]));
+    settle(&mut rt);
+    assert!(rt.state.diff.cursor_key().is_some_and(|k| k.ends_with("/line")), "{:?}", rt.state.diff.cursor_key());
+    assert_eq!(named(&rt).as_deref(), Some("line"), "the annotated row's line, not its note");
+}
+
+/// Enter is the diff's only on the stop: on a header it is the header's, in a note the note's.
+#[test]
+fn editor_diff_viewer_enter_on_a_header_or_in_a_note_does_not_comment() {
+    let mut rt = demo(both()[0]);
+    press(&mut rt, Key::Tab);
+    press(&mut rt, Key::Down);
+    press(&mut rt, Key::Tab);
+    assert!(info(&rt, "diff-file-0").focused, "a header has the focus");
+    press(&mut rt, Key::Enter);
+    assert!(rt.state.commented.is_empty(), "{:?}", rt.state.commented);
+
+    let mut rt = demo(both()[0]);
+    rt.state.focusable_notes = true;
+    press(&mut rt, Key::Tab);
+    press(&mut rt, Key::Down);
+    let at = cursor(&rt).at;
+    rt.update(|s, _| s.diff.set_annotations(vec![Annotation::new(0, at, "a")]));
+    settle(&mut rt);
+    rt.update(|_, tx| tx.focus("note-a", false));
+    settle(&mut rt);
+    rt.state.bubbled.clear();
+    press(&mut rt, Key::Enter);
+    press(&mut rt, Key::Down);
+    assert!(rt.state.commented.is_empty(), "{:?}", rt.state.commented);
+    assert_eq!(cursor(&rt).at, at, "Down in a note leaves the cursor");
+    assert_eq!(rt.state.bubbled, [Key::Enter, Key::Down], "both are the app's");
+}
+
 /// The elements keyed `key`, in tree order.
 fn all(rt: &Runtime<Demo>, key: &str) -> Vec<rune::ElementInfo> {
     rt.elements().into_iter().filter(|e| e.key.as_deref() == Some(key) && !e.exiting).collect()
@@ -595,7 +656,7 @@ fn editor_diff_viewer_find_washes_an_unchanged_line_on_both_sides_in_split_keyed
     let look = CodeLook::new(t);
     let mut rt = demo(t);
     rt.update(|s, _| {
-        s.diff.set_mode(rune_kit::diff::DiffMode::Split);
+        s.diff.set_mode(DiffMode::Split);
         s.find.set_query("line 9", &s.diff);
     });
     settle(&mut rt);
