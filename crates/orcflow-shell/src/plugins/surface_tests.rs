@@ -115,6 +115,21 @@ fn a_render_error_shows_why_and_the_app_goes_on() {
     assert!(shown(&rt, "settings-rail"));
 }
 
+#[test]
+fn a_page_that_throws_or_draws_nothing_keeps_the_root_key_its_body_has() {
+    for render in [r#"throw new Error("bad page");"#, "return null;"] {
+        let rt = on_page(&format!(
+            r#"module.exports = {{ activate(ctx) {{
+                ctx.AddSettingsPage({{ id: "prefs", title: "Hello prefs", render() {{ {render} }} }});
+            }} }};"#
+        ));
+        let plugin = rt.state.plugins.list.iter().find(|p| p.id() == "hello").unwrap();
+        let key = format!("{}settings-page:hello.prefs", plugin.script.as_ref().unwrap().memo_prefix());
+        assert!(shown(&rt, &key), "{render}: no {key:?}");
+        assert!(shown(&rt, "settings-rail"), "{render}: the app goes on");
+    }
+}
+
 const ACTIONS: &str = r#"
 const ui = require("@rune/ui");
 module.exports = { activate(ctx) {
