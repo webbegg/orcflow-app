@@ -89,7 +89,7 @@ impl Dropzone {
 
     /// The "Choose…" button: open the app's file dialog.
     pub fn on_pick<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
-        self.on_pick = Some(Box::new(move |b: Button| b.on_press_tx(f)));
+        self.on_pick = Some(Box::new(move |b: Button| b.on_press(f)));
         self
     }
 

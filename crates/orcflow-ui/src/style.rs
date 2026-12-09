@@ -331,7 +331,7 @@ pub fn nested_rail<S: 'static>(p: &Pal, top: f32, bottom: f32, collapse: impl Fn
         .hover_group()
         .hover_motion(INSTANT, INSTANT)
         .focusable(false)
-        .on_press_tx(collapse)
+        .on_press(collapse)
         .child(line)
 }
 

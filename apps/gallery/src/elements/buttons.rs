@@ -54,7 +54,7 @@ fn kit_buttons(t: Theme) -> El {
                 "Variants",
                 variants
                     .into_iter()
-                    .map(|(n, v)| Button::new(n).variant(v).on_press_tx(nop).build(t.k).key(format!("button-{}", n.to_lowercase())))
+                    .map(|(n, v)| Button::new(n).variant(v).on_press(nop).build(t.k).key(format!("button-{}", n.to_lowercase())))
                     .collect(),
             ),
             specimen(
@@ -67,7 +67,7 @@ fn kit_buttons(t: Theme) -> El {
                         IconButton::new(&icons::PLUS)
                             .variant(v)
                             .label(format!("Add ({n})"))
-                            .on_press_tx(nop)
+                            .on_press(nop)
                             .build(t.k)
                             .key(format!("icon-button-{}", n.to_lowercase()))
                     })

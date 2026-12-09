@@ -23,7 +23,7 @@ pub fn field(s: &App, p: &Pal) -> El {
             .center()
             .radius(4.0)
             .hover(p.layer3)
-            .on_press_tx(|s: &mut App, tx: &mut Tx| {
+            .on_press(|s: &mut App, tx: &mut Tx| {
                 tx.instant();
                 clear(s);
                 state_mut(s).find.query.focused = true;
@@ -126,7 +126,7 @@ fn result(p: &Pal, i: usize, e: &Entry, on: bool) -> El {
                 state_mut(s).find.highlighted = Some(id.clone());
             }
         })
-        .on_press_tx(move |s: &mut App, tx: &mut Tx| open(s, &entry, tx))
+        .on_press(move |s: &mut App, tx: &mut Tx| open(s, &entry, tx))
         .child(text(e.title.clone()).font(UI).color(p.text).truncate().shrink().min_w(0.0));
     if !e.top && !e.where_.is_empty() {
         r = r.child(el().grow(1.0)).child(text(e.where_.clone()).font(UI).color(p.muted).truncate().shrink().min_w(0.0));

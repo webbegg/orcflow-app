@@ -74,7 +74,7 @@ impl Dismiss {
             }),
             press: Box::new(move |e| {
                 let f = b.clone();
-                e.on_press_tx(move |s: &mut S, tx: &mut Tx| f(s, tx))
+                e.on_press(move |s: &mut S, tx: &mut Tx| f(s, tx))
             }),
             modal: Box::new(move |e| {
                 let f = c.clone();

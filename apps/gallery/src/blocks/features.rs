@@ -88,7 +88,7 @@ fn setup(t: Theme) -> El {
     let rows = [
         ToggleRow::new("Start when a call starts", true).on_toggle(nop_toggle).build(t).key("setup-row-0"),
         SettingRow::new("Calendar")
-            .control(Button::new("Connect").variant(ButtonVariant::Neutral).on_press_tx(nop).build(t.k))
+            .control(Button::new("Connect").variant(ButtonVariant::Neutral).on_press(nop).build(t.k))
             .build(t)
             .key("setup-row-1"),
     ];

@@ -163,7 +163,7 @@ fn open(s: &mut App, id: &str, tx: &mut Tx) {
 
 /// A choice the gallery ignores: the preview shows what a row looks like, not what it does.
 fn choice(t: Theme, id: &str, value: &str) -> El {
-    Button::new(value).variant(ButtonVariant::Neutral).on_press_tx(|_: &mut App, _: &mut Tx| {}).build(t.k).key(format!("row-{id}-control"))
+    Button::new(value).variant(ButtonVariant::Neutral).on_press(|_: &mut App, _: &mut Tx| {}).build(t.k).key(format!("row-{id}-control"))
 }
 
 fn row_el(t: Theme, i: usize, on: bool) -> El {

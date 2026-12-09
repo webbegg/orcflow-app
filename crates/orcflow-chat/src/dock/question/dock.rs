@@ -257,14 +257,14 @@ fn make_wire<S: 'static>(setup: &Setup) -> Option<Wire> {
         let run = Rc::clone(&run);
         Box::new(move |e: El, action: Action| {
             let run = Rc::clone(&run);
-            e.on_press_tx(move |s: &mut S, tx: &mut Tx| run.act(s, tx, action.clone()))
+            e.on_press(move |s: &mut S, tx: &mut Tx| run.act(s, tx, action.clone()))
         }) as Box<dyn Fn(El, Action) -> El>
     };
     let open_custom = {
         let run = Rc::clone(&run);
         Box::new(move |e: El, row: usize| {
             let run = Rc::clone(&run);
-            e.on_press_tx(move |s: &mut S, tx: &mut Tx| {
+            e.on_press(move |s: &mut S, tx: &mut Tx| {
                 run.act(s, tx, Action::Move(row));
                 tx.focus(part(&run.key, "custom-field"), tx.focus_visible());
             })
@@ -306,7 +306,7 @@ fn make_wire<S: 'static>(setup: &Setup) -> Option<Wire> {
         let run = Rc::clone(&run);
         Box::new(move |b: Button, action: Action| {
             let run = Rc::clone(&run);
-            b.on_press_tx(move |s: &mut S, tx: &mut Tx| run.act(s, tx, action.clone()))
+            b.on_press(move |s: &mut S, tx: &mut Tx| run.act(s, tx, action.clone()))
         }) as Box<dyn Fn(Button, Action) -> Button>
     };
     Some(Wire { root, group, press, open_custom, field, button })

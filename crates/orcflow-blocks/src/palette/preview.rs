@@ -292,7 +292,7 @@ impl PreviewPalette {
             label: label.into(),
             press: Rc::new(move |button: El, id: &str| {
                 let (f, id) = (Rc::clone(&on_press), id.to_owned());
-                button.on_press_tx(move |s: &mut S, tx: &mut Tx| f(s, &id, tx))
+                button.on_press(move |s: &mut S, tx: &mut Tx| f(s, &id, tx))
             }),
             enter: Rc::new(move |card: El, id: &str, own: Rc<[String]>| {
                 let (f, id) = (Rc::clone(&f), id.to_owned());
@@ -333,7 +333,7 @@ impl PreviewPalette {
         self.light = Some(Light {
             press: Rc::new(move |row: El, id: &str| {
                 let (f, id) = (Rc::clone(&on_press), id.to_owned());
-                row.on_press_tx(move |s: &mut S, tx: &mut Tx| {
+                row.on_press(move |s: &mut S, tx: &mut Tx| {
                     tx.instant();
                     f(s, &id, tx);
                 })

@@ -333,7 +333,7 @@ fn bind<S: 'static>(handle: El, cfg: Cfg, access: Access<S>) -> El {
     });
     if let Some(default) = cfg.default {
         let reset = Rc::clone(&access);
-        handle = handle.on_double_press_tx(move |s: &mut S, tx: &mut Tx| {
+        handle = handle.on_double_press(move |s: &mut S, tx: &mut Tx| {
             tx.instant();
             let (state, width) = reset(s);
             *state = Resize::Idle;

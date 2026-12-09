@@ -90,7 +90,7 @@ fn items(t: Theme) -> El {
 
 /// A toolbar button for the bar's actions.
 fn action(t: Theme, key: &str, label: &str, variant: ButtonVariant) -> El {
-    Button::new(label).variant(variant).control_size(ControlSize::Small).on_press_tx(nop).build(t.k).key(key.to_owned())
+    Button::new(label).variant(variant).control_size(ControlSize::Small).on_press(nop).build(t.k).key(key.to_owned())
 }
 
 /// A list that selects several: a check column, and the bar over it.

@@ -35,7 +35,7 @@
 //! `<key>-body` (inside `<key>-scroll` unless wrapped); the code `<key>-code`, or with line
 //! numbers each line `<key>-line-<i>` holding `<key>-no-<i>` and `<key>-text-<i>`.
 
-use rune::{Align, Color, El, Span, Tx, col, el, icon, rich, row, text};
+use rune::{Align, Color, El, Span, Tx, TxHandler, col, el, icon, rich, row, text};
 use rune_kit::syntax;
 
 use super::prose::{code_ink, syntax_theme};
@@ -104,7 +104,7 @@ impl CodeBlock {
     /// Copy was pressed: the code is on the clipboard already; set the `copied` flag here.
     pub fn on_copy<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         self.on_copy = Some(Box::new(move |button, code| {
-            button.on_press_tx(move |s: &mut S, tx: &mut Tx| {
+            button.on_press(move |s: &mut S, tx: &mut Tx| {
                 tx.copy(code.clone());
                 f(s, tx);
             })
@@ -163,7 +163,7 @@ impl CodeBlock {
             // Without a handler the press still copies: the app only needs to hear of it to show the tick.
             None => {
                 let code = self.code;
-                copy.on_press_tx_any(move |tx: &mut Tx| tx.copy(code.clone()))
+                copy.on_press(TxHandler::any(move |tx: &mut Tx| tx.copy(code.clone())))
             }
         };
         row().key(format!("{key}-bar")).w_full().items_center().px(BAR_PAD_X).py(BAR_PAD_Y).gap(TOOLS_GAP).child(lead).child(wrap).child(copy)
@@ -197,7 +197,7 @@ fn wrap_button(t: Theme, key: &str, on: bool) -> El {
 fn highlight(t: Theme, language: Option<&str>, code: &str) -> Vec<Span> {
     let language = language.map(str::to_ascii_lowercase);
     match language.as_deref() {
-        Some(l) if syntax::known(l) => syntax_theme(t).spans(&syntax::highlight(Some(l), code), 0),
+        Some(l) if syntax::known(l) => syntax_theme(t).spans(&syntax::Highlighter::builtin().highlight(Some(l), code), 0),
         _ => Vec::new(),
     }
 }

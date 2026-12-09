@@ -54,7 +54,7 @@ impl Callback {
         Self {
             press: Rc::new(move |e| {
                 let f = on_press.clone();
-                e.on_press_tx(move |s: &mut S, tx: &mut Tx| f(s, tx))
+                e.on_press(move |s: &mut S, tx: &mut Tx| f(s, tx))
             }),
             dismiss: Rc::new(move |e, outside| {
                 let f = f.clone();

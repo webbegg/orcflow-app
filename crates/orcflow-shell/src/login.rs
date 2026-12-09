@@ -216,7 +216,7 @@ fn approve(p: &Pal, url: &'static str) -> El {
         .center_y()
         .border(1.0, p.border_muted)
         .hover(p.hover)
-        .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+        .on_press(move |s: &mut App, tx: &mut Tx| {
             if let Err(e) = tx.open_url(url) {
                 s.login.error = Some(e.to_string());
             }

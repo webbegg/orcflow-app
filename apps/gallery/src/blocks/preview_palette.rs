@@ -202,7 +202,7 @@ pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El 
         .child(
             Button::new("Open palette")
                 .variant(ButtonVariant::Neutral)
-                .on_press_tx(|s: &mut App, _: &mut Tx| open_fresh(s))
+                .on_press(|s: &mut App, _: &mut Tx| open_fresh(s))
                 .build(t.k)
                 .key("palette-open"),
         )
