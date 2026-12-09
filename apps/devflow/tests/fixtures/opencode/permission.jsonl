@@ -1,43 +1,43 @@
-{"type":"session.created","data":{"sessionID":"<session-2>","slug":"stellar-falcon","version":"2.4.3","projectID":"<sha-1>","location":{"directory":"<repo>"},"subpath":""}}
-{"type":"session.model.selected","data":{"sessionID":"<session-2>","model":{"id":"sonnet","providerID":"claude-agent"}}}
-{"type":"session.inbox.enqueued","data":{"inboxID":"<message-4>","sessionID":"<session-2>","item":{"type":"user","payload":{"text":"Append a line 'hello' to README.md.","metadata":{"model":{"providerID":"claude-agent","modelID":"sonnet"}}},"delivery":"steer"}}}
-{"type":"session.execution.started","data":{"sessionID":"<session-2>"}}
-{"type":"session.instructions.updated","data":{"sessionID":"<session-2>","delta":{"core/codemode":"16f5908742f291740137db31af2fae51c7cc57352763b4b0086a8677a0f2ac5e","core/skill-guidance":"9941e3693e0ca63e19b58414c71d1e8e7228996bb14c7051774ef3921c65c606","core/instructions":"26af0925661472d303b8141755bbd0627a13aae55a700dfdf1d7d6ff4690bb57","core/date":"85031910ff06ae8a7bd72390c77ec04ed444b5654edf57d8edbb3130f2a4db4d","core/environment":"e6d681aac4321ec2f2159e968f286b4f00b8cd9741a941c2df9f615e44a8c40c"}}}
-{"type":"session.inbox.delivered","data":{"sessionID":"<session-2>","inboxID":"<message-4>"}}
-{"type":"session.step.started","data":{"sessionID":"<session-2>","agent":"build","model":{"id":"sonnet","providerID":"claude-agent","variant":"default"},"assistantMessageID":"<message-5>","snapshot":"<sha-2>","started":4}}
-{"type":"session.usage.updated","data":{"sessionID":"<session-2>","cost":0,"tokens":{"input":2,"output":8,"reasoning":0,"cache":{"read":829,"write":696}}}}
-{"type":"session.renamed","data":{"sessionID":"<session-2>","title":"Append hello to README"}}
-{"type":"session.step.first-token","data":{"sessionID":"<session-2>","assistantMessageID":"<message-5>"}}
-{"type":"session.tool.input.started","data":{"sessionID":"<session-2>","assistantMessageID":"<message-5>","id":"<tool-call-2>","name":"shell"}}
-{"type":"session.tool.input.ended","data":{"sessionID":"<session-2>","assistantMessageID":"<message-5>","id":"<tool-call-2>","text":""}}
-{"type":"session.tool.called","data":{"sessionID":"<session-2>","assistantMessageID":"<message-5>","id":"<tool-call-2>","input":{"command":"tail -c 50 README.md | od -c | tail -3"},"executed":false,"native":{"sessionID":"<uuid-4>","messageID":"<uuid-5>"}}}
-{"type":"permission.asked","data":{"id":"<permission-1>","sessionID":"<session-2>","action":"shell","resources":["tail -c 50 README.md","od -c","tail -3"],"save":["tail *","od *","tail *"],"source":{"type":"tool","messageID":"<message-5>","id":"<tool-call-2>"}}}
-{"type":"session.step.streamed","data":{"sessionID":"<session-2>","assistantMessageID":"<message-5>"}}
-{"type":"permission.replied","data":{"sessionID":"<session-2>","requestID":"<permission-1>","reply":"once"}}
-{"type":"session.tool.progress","data":{"sessionID":"<session-2>","assistantMessageID":"<message-5>","id":"<tool-call-2>","metadata":{"shellID":"<sh-1>"}}}
-{"type":"session.tool.success","data":{"sessionID":"<session-2>","assistantMessageID":"<message-5>","id":"<tool-call-2>","content":[{"type":"text","text":"0000000    #       d   e   m   o  \\n                                    \n0000007\n"}],"metadata":{"status":"completed","truncated":false,"exit":0},"executed":false}}
-{"type":"experimental.job.updated","data":{"info":{"kind":"shell","id":"<sh-1>","sessionID":"<session-2>","status":"completed","title":"tail -c 50 README.md | od -c | tail -3","time":{"started":5,"completed":6},"shellID":"<sh-1>","command":"tail -c 50 README.md | od -c | tail -3"}}}
-{"type":"session.step.ended","data":{"sessionID":"<session-2>","assistantMessageID":"<message-5>","finish":"tool-calls","rawFinish":"tool_use","tokens":{"input":2,"output":72,"reasoning":0,"cache":{"read":44785,"write":1069}},"cost":0,"snapshot":"<sha-2>","files":[]}}
-{"type":"session.usage.updated","data":{"sessionID":"<session-2>","cost":0,"tokens":{"input":4,"output":80,"reasoning":0,"cache":{"read":45614,"write":1765}}}}
-{"type":"session.step.started","data":{"sessionID":"<session-2>","agent":"build","model":{"id":"sonnet","providerID":"claude-agent","variant":"default"},"assistantMessageID":"<message-6>","snapshot":"<sha-2>","started":7}}
-{"type":"session.step.first-token","data":{"sessionID":"<session-2>","assistantMessageID":"<message-6>"}}
-{"type":"session.tool.input.started","data":{"sessionID":"<session-2>","assistantMessageID":"<message-6>","id":"<tool-call-3>","name":"shell"}}
-{"type":"session.tool.input.ended","data":{"sessionID":"<session-2>","assistantMessageID":"<message-6>","id":"<tool-call-3>","text":""}}
-{"type":"session.tool.called","data":{"sessionID":"<session-2>","assistantMessageID":"<message-6>","id":"<tool-call-3>","input":{"command":"echo hello >> README.md && cat README.md"},"executed":false,"native":{"sessionID":"<uuid-4>","messageID":"<uuid-6>"}}}
-{"type":"permission.asked","data":{"id":"<permission-2>","sessionID":"<session-2>","action":"shell","resources":["echo hello >> README.md","cat README.md"],"save":["echo *","cat *"],"source":{"type":"tool","messageID":"<message-6>","id":"<tool-call-3>"}}}
-{"type":"session.step.streamed","data":{"sessionID":"<session-2>","assistantMessageID":"<message-6>"}}
-{"type":"permission.replied","data":{"sessionID":"<session-2>","requestID":"<permission-2>","reply":"once"}}
-{"type":"session.tool.progress","data":{"sessionID":"<session-2>","assistantMessageID":"<message-6>","id":"<tool-call-3>","metadata":{"shellID":"<sh-2>"}}}
-{"type":"session.tool.success","data":{"sessionID":"<session-2>","assistantMessageID":"<message-6>","id":"<tool-call-3>","content":[{"type":"text","text":"# demo\nhello\n"}],"metadata":{"status":"completed","truncated":false,"exit":0},"executed":false}}
-{"type":"experimental.job.updated","data":{"info":{"kind":"shell","id":"<sh-2>","sessionID":"<session-2>","status":"completed","title":"echo hello >> README.md && cat README.md","time":{"started":8,"completed":9},"shellID":"<sh-2>","command":"echo hello >> README.md && cat README.md"}}}
-{"type":"session.step.ended","data":{"sessionID":"<session-2>","assistantMessageID":"<message-6>","finish":"tool-calls","rawFinish":"tool_use","native":{"rateLimit":"<rate-limit>"},"tokens":{"input":2,"output":68,"reasoning":0,"cache":{"read":45854,"write":101}},"cost":0,"snapshot":"<sha-3>","files":["README.md"]}}
-{"type":"session.usage.updated","data":{"sessionID":"<session-2>","cost":0,"tokens":{"input":6,"output":148,"reasoning":0,"cache":{"read":91468,"write":1866}}}}
-{"type":"session.step.started","data":{"sessionID":"<session-2>","agent":"build","model":{"id":"sonnet","providerID":"claude-agent","variant":"default"},"assistantMessageID":"<message-7>","snapshot":"<sha-3>","started":10}}
-{"type":"session.step.first-token","data":{"sessionID":"<session-2>","assistantMessageID":"<message-7>"}}
-{"type":"session.text.started","data":{"sessionID":"<session-2>","assistantMessageID":"<message-7>","ordinal":0}}
-{"type":"session.text.delta","data":{"sessionID":"<session-2>","assistantMessageID":"<message-7>","ordinal":0,"delta":"I appended `hello` as a new line at the end of `README.md`. The file now reads `# demo` followed by `hello`."}}
-{"type":"session.text.ended","data":{"sessionID":"<session-2>","assistantMessageID":"<message-7>","ordinal":0,"text":"I appended `hello` as a new line at the end of `README.md`. The file now reads `# demo` followed by `hello`.","native":{"sessionID":"<uuid-4>","messageID":"<uuid-7>"}}}
-{"type":"session.step.streamed","data":{"sessionID":"<session-2>","assistantMessageID":"<message-7>"}}
-{"type":"session.step.ended","data":{"sessionID":"<session-2>","assistantMessageID":"<message-7>","finish":"stop","rawFinish":"end_turn","tokens":{"input":2,"output":41,"reasoning":0,"cache":{"read":45955,"write":80}},"cost":0,"snapshot":"<sha-3>","files":[]}}
-{"type":"session.usage.updated","data":{"sessionID":"<session-2>","cost":0,"tokens":{"input":8,"output":189,"reasoning":0,"cache":{"read":137423,"write":1946}}}}
-{"type":"session.execution.succeeded","data":{"sessionID":"<session-2>"}}
+{"type":"session.created","data":{"sessionID":"<session-3>","slug":"swift-wolf","version":"2.4.3","projectID":"<sha-1>","location":{"directory":"<repo>"},"subpath":""}}
+{"type":"session.model.selected","data":{"sessionID":"<session-3>","model":{"id":"sonnet","providerID":"claude-agent"}}}
+{"type":"session.inbox.enqueued","data":{"inboxID":"<message-9>","sessionID":"<session-3>","item":{"type":"user","payload":{"text":"Append a line 'hello' to README.md.","metadata":{"model":{"providerID":"claude-agent","modelID":"sonnet"}}},"delivery":"steer"}}}
+{"type":"session.execution.started","data":{"sessionID":"<session-3>"}}
+{"type":"session.instructions.updated","data":{"sessionID":"<session-3>","delta":{"core/codemode":"16f5908742f291740137db31af2fae51c7cc57352763b4b0086a8677a0f2ac5e","core/skill-guidance":"9941e3693e0ca63e19b58414c71d1e8e7228996bb14c7051774ef3921c65c606","core/instructions":"26af0925661472d303b8141755bbd0627a13aae55a700dfdf1d7d6ff4690bb57","core/date":"85031910ff06ae8a7bd72390c77ec04ed444b5654edf57d8edbb3130f2a4db4d","core/environment":"9b9cf2d8e537067af644990a154eba316dae1d8b60b8af66bc97aa2a6567957d"}}}
+{"type":"session.inbox.delivered","data":{"sessionID":"<session-3>","inboxID":"<message-9>"}}
+{"type":"session.step.started","data":{"sessionID":"<session-3>","agent":"build","model":{"id":"sonnet","providerID":"claude-agent","variant":"default"},"assistantMessageID":"<message-10>","snapshot":"<sha-2>","started":26}}
+{"type":"session.step.first-token","data":{"sessionID":"<session-3>","assistantMessageID":"<message-10>"}}
+{"type":"session.tool.input.started","data":{"sessionID":"<session-3>","assistantMessageID":"<message-10>","id":"<tool-call-2>","name":"shell"}}
+{"type":"session.tool.input.ended","data":{"sessionID":"<session-3>","assistantMessageID":"<message-10>","id":"<tool-call-2>","text":""}}
+{"type":"session.tool.called","data":{"sessionID":"<session-3>","assistantMessageID":"<message-10>","id":"<tool-call-2>","input":{"command":"tail -c 50 README.md | od -c | tail -3"},"executed":false,"native":{"sessionID":"<uuid-4>","messageID":"<uuid-5>"}}}
+{"type":"permission.asked","data":{"id":"<permission-1>","sessionID":"<session-3>","action":"shell","resources":["tail -c 50 README.md","od -c","tail -3"],"save":["tail *","od *","tail *"],"source":{"type":"tool","messageID":"<message-10>","id":"<tool-call-2>"}}}
+{"type":"permission.replied","data":{"sessionID":"<session-3>","requestID":"<permission-1>","reply":"once"}}
+{"type":"session.step.streamed","data":{"sessionID":"<session-3>","assistantMessageID":"<message-10>"}}
+{"type":"session.tool.progress","data":{"sessionID":"<session-3>","assistantMessageID":"<message-10>","id":"<tool-call-2>","metadata":{"shellID":"<sh-1>"}}}
+{"type":"session.usage.updated","data":{"sessionID":"<session-3>","cost":0,"tokens":{"input":2,"output":10,"reasoning":0,"cache":{"read":829,"write":694}}}}
+{"type":"session.renamed","data":{"sessionID":"<session-3>","title":"Append hello to README.md"}}
+{"type":"session.tool.success","data":{"sessionID":"<session-3>","assistantMessageID":"<message-10>","id":"<tool-call-2>","content":[{"type":"text","text":"0000000    #       d   e   m   o  \\n                                    \n0000007\n"}],"metadata":{"status":"completed","truncated":false,"exit":0},"executed":false}}
+{"type":"experimental.job.updated","data":{"info":{"kind":"shell","id":"<sh-1>","sessionID":"<session-3>","status":"completed","title":"tail -c 50 README.md | od -c | tail -3","time":{"started":31,"completed":32},"shellID":"<sh-1>","command":"tail -c 50 README.md | od -c | tail -3"}}}
+{"type":"session.step.ended","data":{"sessionID":"<session-3>","assistantMessageID":"<message-10>","finish":"tool-calls","rawFinish":"tool_use","tokens":{"input":2,"output":72,"reasoning":0,"cache":{"read":44785,"write":1064}},"cost":0,"snapshot":"<sha-2>","files":[]}}
+{"type":"session.usage.updated","data":{"sessionID":"<session-3>","cost":0,"tokens":{"input":4,"output":82,"reasoning":0,"cache":{"read":45614,"write":1758}}}}
+{"type":"session.step.started","data":{"sessionID":"<session-3>","agent":"build","model":{"id":"sonnet","providerID":"claude-agent","variant":"default"},"assistantMessageID":"<message-11>","snapshot":"<sha-2>","started":35}}
+{"type":"session.step.first-token","data":{"sessionID":"<session-3>","assistantMessageID":"<message-11>"}}
+{"type":"session.tool.input.started","data":{"sessionID":"<session-3>","assistantMessageID":"<message-11>","id":"<tool-call-3>","name":"shell"}}
+{"type":"session.tool.input.ended","data":{"sessionID":"<session-3>","assistantMessageID":"<message-11>","id":"<tool-call-3>","text":""}}
+{"type":"session.tool.called","data":{"sessionID":"<session-3>","assistantMessageID":"<message-11>","id":"<tool-call-3>","input":{"command":"echo hello >> README.md && cat README.md"},"executed":false,"native":{"sessionID":"<uuid-4>","messageID":"<uuid-6>"}}}
+{"type":"session.step.streamed","data":{"sessionID":"<session-3>","assistantMessageID":"<message-11>"}}
+{"type":"permission.asked","data":{"id":"<permission-2>","sessionID":"<session-3>","action":"shell","resources":["echo hello >> README.md","cat README.md"],"save":["echo *","cat *"],"source":{"type":"tool","messageID":"<message-11>","id":"<tool-call-3>"}}}
+{"type":"permission.replied","data":{"sessionID":"<session-3>","requestID":"<permission-2>","reply":"once"}}
+{"type":"session.tool.progress","data":{"sessionID":"<session-3>","assistantMessageID":"<message-11>","id":"<tool-call-3>","metadata":{"shellID":"<sh-2>"}}}
+{"type":"session.tool.success","data":{"sessionID":"<session-3>","assistantMessageID":"<message-11>","id":"<tool-call-3>","content":[{"type":"text","text":"# demo\nhello\n"}],"metadata":{"status":"completed","truncated":false,"exit":0},"executed":false}}
+{"type":"experimental.job.updated","data":{"info":{"kind":"shell","id":"<sh-2>","sessionID":"<session-3>","status":"completed","title":"echo hello >> README.md && cat README.md","time":{"started":40,"completed":41},"shellID":"<sh-2>","command":"echo hello >> README.md && cat README.md"}}}
+{"type":"session.step.ended","data":{"sessionID":"<session-3>","assistantMessageID":"<message-11>","finish":"tool-calls","rawFinish":"tool_use","native":{"rateLimit":"<rate-limit>"},"tokens":{"input":2,"output":68,"reasoning":0,"cache":{"read":45849,"write":101}},"cost":0,"snapshot":"<sha-3>","files":["README.md"]}}
+{"type":"session.usage.updated","data":{"sessionID":"<session-3>","cost":0,"tokens":{"input":6,"output":150,"reasoning":0,"cache":{"read":91463,"write":1859}}}}
+{"type":"session.step.started","data":{"sessionID":"<session-3>","agent":"build","model":{"id":"sonnet","providerID":"claude-agent","variant":"default"},"assistantMessageID":"<message-12>","snapshot":"<sha-3>","started":43}}
+{"type":"session.step.first-token","data":{"sessionID":"<session-3>","assistantMessageID":"<message-12>"}}
+{"type":"session.text.started","data":{"sessionID":"<session-3>","assistantMessageID":"<message-12>","ordinal":0}}
+{"type":"session.text.delta","data":{"sessionID":"<session-3>","assistantMessageID":"<message-12>","ordinal":0,"delta":"I appended `hello` as a new line at the end of `README.md`. The file now contains `# demo` followed by `hello`.\n\nRisk: none"}}
+{"type":"session.text.ended","data":{"sessionID":"<session-3>","assistantMessageID":"<message-12>","ordinal":0,"text":"I appended `hello` as a new line at the end of `README.md`. The file now contains `# demo` followed by `hello`.\n\nRisk: none","native":{"sessionID":"<uuid-4>","messageID":"<uuid-7>"}}}
+{"type":"session.step.streamed","data":{"sessionID":"<session-3>","assistantMessageID":"<message-12>"}}
+{"type":"session.step.ended","data":{"sessionID":"<session-3>","assistantMessageID":"<message-12>","finish":"stop","rawFinish":"end_turn","tokens":{"input":2,"output":47,"reasoning":0,"cache":{"read":45950,"write":80}},"cost":0,"snapshot":"<sha-3>","files":[]}}
+{"type":"session.usage.updated","data":{"sessionID":"<session-3>","cost":0,"tokens":{"input":8,"output":197,"reasoning":0,"cache":{"read":137413,"write":1939}}}}
+{"type":"session.execution.succeeded","data":{"sessionID":"<session-3>"}}

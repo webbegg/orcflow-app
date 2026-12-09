@@ -15,14 +15,28 @@ the client's event reader passes them on; paths, ids and timestamps are scrubbed
 
 | scenario | events | tool | permission | form | sub-sessions | end |
 | --- | --- | --- | --- | --- | --- | --- |
+| failed | 7 | 0 | 0 | 0 | 0 | `session.execution.failed` |
 | tool | 26 | 4 | 0 | 0 | 0 | `session.execution.succeeded` |
 | permission | 43 | 10 | 4 | 0 | 0 | `session.execution.succeeded` |
 | form | 28 | 4 | 0 | 2 | 0 | `session.execution.succeeded` |
-| subagent | 46 | 9 | 2 | 0 | 1 | `session.execution.succeeded` |
+| subagent | 69 | 10 | 2 | 0 | 1 | `session.execution.succeeded` |
 | interrupt | 16 | 0 | 0 | 0 | 0 | `session.execution.interrupted` |
 | external-read | 26 | 4 | 0 | 0 | 0 | `session.execution.succeeded` |
 
+## Run ends (S5)
+
+- `failed.jsonl`: a prompt on the model `claude-agent/devflow-no-such-model` made the run fail.
+- `subagent`: a subagent job ended `completed`; the parent ran again (it reported back) after it.
+- `routes.json` holds what the server answered to the reads devflow makes after a reconnect, each once, while the thing it lists was pending.
+
 ## Each scenario
+
+### failed
+
+- Prompt: "Say hi."
+- Answered: none
+- Reply: ""
+- Event kinds: `session.created` 1, `session.execution.failed` 1, `session.execution.started` 1, `session.inbox.delivered` 1, `session.inbox.enqueued` 1, `session.instructions.updated` 1, `session.model.selected` 1
 
 ### tool
 
@@ -35,7 +49,7 @@ the client's event reader passes them on; paths, ids and timestamps are scrubbed
 
 - Prompt: "Append a line 'hello' to README.md."
 - Answered: permission shell: Once; permission shell: Once
-- Reply: "I appended `hello` as a new line at the end of `README.md`. The file now reads `# demo` followed by `hello`. # demo hello  0000000    #       d   e   m   o  \n                                     0000007"
+- Reply: "I appended `hello` as a new line at the end of `README.md`. The file now contains `# demo` followed by `hello`.  Risk: none # demo hello  0000000    #       d   e   m   o  \n                                     0000007"
 - Event kinds: `experimental.job.updated` 2, `permission.asked` 2, `permission.replied` 2, `session.created` 1, `session.execution.started` 1, `session.execution.succeeded` 1, `session.inbox.delivered` 1, `session.inbox.enqueued` 1, `session.instructions.updated` 1, `session.model.selected` 1, `session.renamed` 1, `session.step.ended` 3, `session.step.first-token` 3, `session.step.started` 3, `session.step.streamed` 3, `session.text.delta` 1, `session.text.ended` 1, `session.text.started` 1, `session.tool.called` 2, `session.tool.input.ended` 2, `session.tool.input.started` 2, `session.tool.progress` 2, `session.tool.success` 2, `session.usage.updated` 4
 
 ### form
@@ -48,9 +62,9 @@ the client's event reader passes them on; paths, ids and timestamps are scrubbed
 ### subagent
 
 - Prompt: "Use a subagent to count the files in this folder, then report the number."
-- Answered: permission shell: Reject
-- Reply: "I launched an explore subagent to count the files in the folder. I'll report the number when it finishes. The subagent is working in the background (sessionID: <session-5>). You will receive a <background-result kind="subagent"> message when it goes idle, and again after each later round of work. DO"
-- Event kinds: `experimental.job.updated` 2, `permission.asked` 1, `permission.replied` 1, `session.created` 2, `session.execution.interrupted` 1, `session.execution.started` 2, `session.execution.succeeded` 1, `session.inbox.delivered` 2, `session.inbox.enqueued` 2, `session.instructions.updated` 2, `session.model.selected` 1, `session.renamed` 1, `session.step.ended` 2, `session.step.failed` 1, `session.step.first-token` 3, `session.step.started` 3, `session.step.streamed` 3, `session.text.delta` 1, `session.text.ended` 1, `session.text.started` 1, `session.tool.called` 2, `session.tool.failed` 1, `session.tool.input.ended` 2, `session.tool.input.started` 2, `session.tool.progress` 1, `session.tool.success` 1, `session.usage.updated` 4
+- Answered: permission shell: Once
+- Reply: "The folder has **1** file, not counting `.git`. The subagent found it with `find` and `wc -l`. That's probably `README.md`, the one modified file in the git status, but the subagent didn't give the name. I launched a subagent to count the files, excluding `.git`. I'll report the number when it finis"
+- Event kinds: `experimental.job.updated` 3, `permission.asked` 1, `permission.replied` 1, `session.created` 2, `session.execution.started` 3, `session.execution.succeeded` 3, `session.inbox.delivered` 3, `session.inbox.enqueued` 3, `session.instructions.updated` 2, `session.model.selected` 1, `session.renamed` 1, `session.step.ended` 5, `session.step.first-token` 5, `session.step.started` 5, `session.step.streamed` 5, `session.text.delta` 4, `session.text.ended` 3, `session.text.started` 3, `session.tool.called` 2, `session.tool.input.ended` 2, `session.tool.input.started` 2, `session.tool.progress` 2, `session.tool.success` 2, `session.usage.updated` 6
 
 ### interrupt
 

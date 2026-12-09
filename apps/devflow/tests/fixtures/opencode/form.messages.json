@@ -1,0 +1,166 @@
+[
+  {
+    "id": "<message-18>",
+    "time": {
+      "created": 61
+    },
+    "type": "idle",
+    "outcome": "succeeded"
+  },
+  {
+    "id": "<message-17>",
+    "time": {
+      "created": 57,
+      "firstToken": 58,
+      "streamed": 59,
+      "completed": 60
+    },
+    "type": "assistant",
+    "agent": "build",
+    "model": {
+      "id": "sonnet",
+      "providerID": "claude-agent",
+      "variant": "default"
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Your pick: **green**.",
+        "native": {
+          "sessionID": "<uuid-8>",
+          "messageID": "<uuid-10>"
+        }
+      }
+    ],
+    "snapshot": {
+      "start": "<sha-3>",
+      "end": "<sha-3>",
+      "files": []
+    },
+    "finish": "stop",
+    "rawFinish": "end_turn",
+    "native": {
+      "rateLimit": "<rate-limit>"
+    },
+    "cost": 0,
+    "tokens": {
+      "input": 2,
+      "output": 11,
+      "reasoning": 0,
+      "cache": {
+        "read": 45869,
+        "write": 152
+      }
+    }
+  },
+  {
+    "id": "<message-16>",
+    "time": {
+      "created": 50,
+      "firstToken": 51,
+      "streamed": 54,
+      "completed": 56
+    },
+    "type": "assistant",
+    "agent": "build",
+    "model": {
+      "id": "sonnet",
+      "providerID": "claude-agent",
+      "variant": "default"
+    },
+    "content": [
+      {
+        "type": "tool",
+        "id": "<tool-call-4>",
+        "name": "question",
+        "executed": false,
+        "native": {
+          "sessionID": "<uuid-8>",
+          "messageID": "<uuid-9>"
+        },
+        "state": {
+          "status": "completed",
+          "input": {
+            "questions": [
+              {
+                "question": "Pick one:",
+                "header": "Color",
+                "options": [
+                  {
+                    "label": "red",
+                    "description": "Pick red"
+                  },
+                  {
+                    "label": "green",
+                    "description": "Pick green"
+                  }
+                ]
+              }
+            ]
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "User has answered your questions: \"Pick one:\"=\"green\". You can now continue with the user's answers in mind."
+            }
+          ],
+          "metadata": {
+            "answers": [
+              [
+                "green"
+              ]
+            ],
+            "truncated": false
+          }
+        },
+        "time": {
+          "created": 52,
+          "ran": 53,
+          "completed": 55
+        }
+      }
+    ],
+    "snapshot": {
+      "start": "<sha-3>",
+      "end": "<sha-3>",
+      "files": []
+    },
+    "finish": "tool-calls",
+    "rawFinish": "tool_use",
+    "cost": 0,
+    "tokens": {
+      "input": 2,
+      "output": 109,
+      "reasoning": 0,
+      "cache": {
+        "read": 44785,
+        "write": 1084
+      }
+    }
+  },
+  {
+    "id": "<message-15>",
+    "metadata": {
+      "model": {
+        "providerID": "claude-agent",
+        "modelID": "sonnet"
+      }
+    },
+    "time": {
+      "created": 49
+    },
+    "text": "Use the question tool to ask me to pick one of: red, green. Then reply with my pick.",
+    "type": "user"
+  },
+  {
+    "id": "<message-19>",
+    "time": {
+      "created": 48
+    },
+    "type": "model-switched",
+    "model": {
+      "id": "sonnet",
+      "providerID": "claude-agent"
+    }
+  }
+]

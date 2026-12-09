@@ -1,0 +1,7 @@
+{"type":"session.created","data":{"sessionID":"<session-1>","slug":"crisp-rocket","version":"2.4.3","projectID":"<sha-1>","location":{"directory":"<repo>"},"subpath":""}}
+{"type":"session.model.selected","data":{"sessionID":"<session-1>","model":{"id":"devflow-no-such-model","providerID":"claude-agent"}}}
+{"type":"session.inbox.enqueued","data":{"inboxID":"<message-1>","sessionID":"<session-1>","item":{"type":"user","payload":{"text":"Say hi.","metadata":{"model":{"providerID":"claude-agent","modelID":"devflow-no-such-model"}}},"delivery":"steer"}}}
+{"type":"session.execution.started","data":{"sessionID":"<session-1>"}}
+{"type":"session.instructions.updated","data":{"sessionID":"<session-1>","delta":{"core/codemode":"16f5908742f291740137db31af2fae51c7cc57352763b4b0086a8677a0f2ac5e","core/skill-guidance":"9941e3693e0ca63e19b58414c71d1e8e7228996bb14c7051774ef3921c65c606","core/instructions":"26af0925661472d303b8141755bbd0627a13aae55a700dfdf1d7d6ff4690bb57","core/date":"85031910ff06ae8a7bd72390c77ec04ed444b5654edf57d8edbb3130f2a4db4d","core/environment":"9b9cf2d8e537067af644990a154eba316dae1d8b60b8af66bc97aa2a6567957d"}}}
+{"type":"session.inbox.delivered","data":{"sessionID":"<session-1>","inboxID":"<message-1>"}}
+{"type":"session.execution.failed","data":{"sessionID":"<session-1>","error":{"type":"provider.no-route","message":"Model unavailable: claude-agent/devflow-no-such-model"}}}

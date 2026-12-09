@@ -2500,12 +2500,14 @@ name = "orcflow-devflow"
 version = "0.1.0"
 dependencies = [
  "orcflow-blocks",
+ "orcflow-chat",
  "orcflow-kernel",
  "orcflow-settings",
  "orcflow-shell",
  "orcflow-ui",
  "rune",
  "rune-i18n",
+ "rune-notify",
  "serde",
  "serde_json",
  "ureq",

@@ -7,6 +7,8 @@
 //! - [`state`]: [`STATE`], the settings in memory and the opencode connection the home shows;
 //! - [`live`] (Unix): the live gate and the start of Devflow's own `opencode serve`, built on
 //!   [`sidecar`] (its logic), [`client`] (its HTTP routes) and [`config`] (the settings file);
+//! - [`session`]: role sessions, their run state from the server's events, and the session view;
+//!   [`live_sessions`] (Unix) links them to the server;
 //! - [`home`]: the main view; [`settings_page`]: Settings › Devflow;
 //! - [`feature`]: the feature that registers all of it.
 //!
@@ -20,6 +22,9 @@ pub mod feature;
 pub mod home;
 #[cfg(unix)]
 pub mod live;
+#[cfg(unix)]
+pub mod live_sessions;
+pub mod session;
 pub mod settings_page;
 #[cfg(unix)]
 pub mod sidecar;
@@ -76,7 +81,10 @@ pub static DEF: AppDef = AppDef {
     scenes: SCENES,
     bundled: Vec::new,
     features: &[&Devflow],
-    views: &[View::new(home::VIEW, || t!("home.title"), home::home)],
+    views: &[
+        View::new(home::VIEW, || t!("home.title"), home::home),
+        View::new(session::view::VIEW, || t!("session.title"), session::view::session_view),
+    ],
     settings_pages: &[orcflow_shell::SettingsPage {
         id: home::SETTINGS_PAGE,
         title: || t!("settings.title"),
@@ -110,6 +118,9 @@ pub const SCENES: &[Scene] = &[
     ("state-unsupported-version", |s| home_with(s, Conn::Problem(unsupported_version()))),
     ("state-missing-skills", |s| home_with(s, Conn::Problem(missing_skills()))),
     ("state-server-stopped", |s| home_with(s, Conn::Stopped { tail: STOPPED_TAIL.into() })),
+    ("session", session::scenes::done),
+    ("session-permission", session::scenes::permission),
+    ("session-failed", session::scenes::failed),
 ];
 
 fn unsupported_version() -> Problem {

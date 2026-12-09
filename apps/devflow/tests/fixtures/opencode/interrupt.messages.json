@@ -1,0 +1,67 @@
+[
+  {
+    "id": "<message-33>",
+    "time": {
+      "created": 94
+    },
+    "type": "idle",
+    "outcome": "interrupted"
+  },
+  {
+    "id": "<message-32>",
+    "time": {
+      "created": 90,
+      "firstToken": 91,
+      "streamed": 92,
+      "completed": 93
+    },
+    "type": "assistant",
+    "agent": "build",
+    "model": {
+      "id": "sonnet",
+      "providerID": "claude-agent",
+      "variant": "default"
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "1\n2\n3\n4"
+      }
+    ],
+    "snapshot": {
+      "start": "<sha-3>",
+      "end": "<sha-3>",
+      "files": []
+    },
+    "finish": "error",
+    "error": {
+      "type": "aborted",
+      "message": "Step interrupted"
+    }
+  },
+  {
+    "id": "<message-31>",
+    "metadata": {
+      "model": {
+        "providerID": "claude-agent",
+        "modelID": "sonnet"
+      }
+    },
+    "time": {
+      "created": 89
+    },
+    "text": "Count slowly from 1 to 200, one number per line.",
+    "type": "user"
+  },
+  {
+    "id": "<message-34>",
+    "time": {
+      "created": 88
+    },
+    "type": "model-switched",
+    "model": {
+      "id": "sonnet",
+      "providerID": "claude-agent"
+    }
+  }
+]

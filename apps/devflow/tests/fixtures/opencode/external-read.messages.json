@@ -1,0 +1,147 @@
+[
+  {
+    "id": "<message-38>",
+    "time": {
+      "created": 108
+    },
+    "type": "idle",
+    "outcome": "succeeded"
+  },
+  {
+    "id": "<message-37>",
+    "time": {
+      "created": 104,
+      "firstToken": 105,
+      "streamed": 106,
+      "completed": 107
+    },
+    "type": "assistant",
+    "agent": "build",
+    "model": {
+      "id": "sonnet",
+      "providerID": "claude-agent",
+      "variant": "default"
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "The first line is: `ticket one`",
+        "native": {
+          "sessionID": "<uuid-18>",
+          "messageID": "<uuid-20>"
+        }
+      }
+    ],
+    "snapshot": {
+      "start": "<sha-3>",
+      "end": "<sha-3>",
+      "files": []
+    },
+    "finish": "stop",
+    "rawFinish": "end_turn",
+    "native": {
+      "rateLimit": "<rate-limit>"
+    },
+    "cost": 0,
+    "tokens": {
+      "input": 2,
+      "output": 13,
+      "reasoning": 0,
+      "cache": {
+        "read": 45920,
+        "write": 232
+      }
+    }
+  },
+  {
+    "id": "<message-36>",
+    "time": {
+      "created": 97,
+      "firstToken": 98,
+      "streamed": 101,
+      "completed": 103
+    },
+    "type": "assistant",
+    "agent": "build",
+    "model": {
+      "id": "sonnet",
+      "providerID": "claude-agent",
+      "variant": "default"
+    },
+    "content": [
+      {
+        "type": "tool",
+        "id": "<tool-call-7>",
+        "name": "read",
+        "executed": false,
+        "native": {
+          "sessionID": "<uuid-18>",
+          "messageID": "<uuid-19>"
+        },
+        "state": {
+          "status": "completed",
+          "input": {
+            "path": "<tmp>/other/.scratch/demo/issues/01-x.md",
+            "limit": 1
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Read file <tmp>/other/.scratch/demo/issues/01-x.md, lines 1-1\n1: ticket one"
+            }
+          ],
+          "metadata": {
+            "truncated": false
+          }
+        },
+        "time": {
+          "created": 99,
+          "ran": 100,
+          "completed": 102
+        }
+      }
+    ],
+    "snapshot": {
+      "start": "<sha-3>",
+      "end": "<sha-3>",
+      "files": []
+    },
+    "finish": "tool-calls",
+    "rawFinish": "tool_use",
+    "cost": 0,
+    "tokens": {
+      "input": 2,
+      "output": 142,
+      "reasoning": 0,
+      "cache": {
+        "read": 44785,
+        "write": 1135
+      }
+    }
+  },
+  {
+    "id": "<message-35>",
+    "metadata": {
+      "model": {
+        "providerID": "claude-agent",
+        "modelID": "sonnet"
+      }
+    },
+    "time": {
+      "created": 96
+    },
+    "text": "Read the file <tmp>/other/.scratch/demo/issues/01-x.md and tell me its first line.",
+    "type": "user"
+  },
+  {
+    "id": "<message-39>",
+    "time": {
+      "created": 95
+    },
+    "type": "model-switched",
+    "model": {
+      "id": "sonnet",
+      "providerID": "claude-agent"
+    }
+  }
+]

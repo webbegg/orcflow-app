@@ -1,0 +1,147 @@
+[
+  {
+    "id": "<message-7>",
+    "time": {
+      "created": 23
+    },
+    "type": "idle",
+    "outcome": "succeeded"
+  },
+  {
+    "id": "<message-6>",
+    "time": {
+      "created": 19,
+      "firstToken": 20,
+      "streamed": 21,
+      "completed": 22
+    },
+    "type": "assistant",
+    "agent": "build",
+    "model": {
+      "id": "sonnet",
+      "providerID": "claude-agent",
+      "variant": "default"
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "The first line of `README.md` is `# demo`.",
+        "native": {
+          "sessionID": "<uuid-1>",
+          "messageID": "<uuid-3>"
+        }
+      }
+    ],
+    "snapshot": {
+      "start": "<sha-2>",
+      "end": "<sha-2>",
+      "files": []
+    },
+    "finish": "stop",
+    "rawFinish": "end_turn",
+    "native": {
+      "rateLimit": "<rate-limit>"
+    },
+    "cost": 0,
+    "tokens": {
+      "input": 2,
+      "output": 18,
+      "reasoning": 0,
+      "cache": {
+        "read": 45853,
+        "write": 207
+      }
+    }
+  },
+  {
+    "id": "<message-5>",
+    "time": {
+      "created": 12,
+      "firstToken": 13,
+      "streamed": 16,
+      "completed": 18
+    },
+    "type": "assistant",
+    "agent": "build",
+    "model": {
+      "id": "sonnet",
+      "providerID": "claude-agent",
+      "variant": "default"
+    },
+    "content": [
+      {
+        "type": "tool",
+        "id": "<tool-call-1>",
+        "name": "read",
+        "executed": false,
+        "native": {
+          "sessionID": "<uuid-1>",
+          "messageID": "<uuid-2>"
+        },
+        "state": {
+          "status": "completed",
+          "input": {
+            "path": "<repo>/README.md",
+            "limit": 1
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Read file <repo>/README.md, lines 1-1\n1: # demo"
+            }
+          ],
+          "metadata": {
+            "truncated": false
+          }
+        },
+        "time": {
+          "created": 14,
+          "ran": 15,
+          "completed": 17
+        }
+      }
+    ],
+    "snapshot": {
+      "start": "<sha-2>",
+      "end": "<sha-2>",
+      "files": []
+    },
+    "finish": "tool-calls",
+    "rawFinish": "tool_use",
+    "cost": 0,
+    "tokens": {
+      "input": 2,
+      "output": 130,
+      "reasoning": 0,
+      "cache": {
+        "read": 44785,
+        "write": 1068
+      }
+    }
+  },
+  {
+    "id": "<message-4>",
+    "metadata": {
+      "model": {
+        "providerID": "claude-agent",
+        "modelID": "sonnet"
+      }
+    },
+    "time": {
+      "created": 11
+    },
+    "text": "Read README.md and tell me its first line.",
+    "type": "user"
+  },
+  {
+    "id": "<message-8>",
+    "time": {
+      "created": 10
+    },
+    "type": "model-switched",
+    "model": {
+      "id": "sonnet",
+      "providerID": "claude-agent"
+    }
+  }
+]

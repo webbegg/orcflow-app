@@ -1,0 +1,193 @@
+{
+  "GET /api/experimental/job": {
+    "data": [
+      {
+        "kind": "subagent",
+        "id": "<session-9>",
+        "sessionID": "<session-10>",
+        "status": "running",
+        "title": "Count files in folder",
+        "time": {
+          "started": 2
+        },
+        "childSessionID": "<session-9>",
+        "agent": "Explore",
+        "description": "Count files in folder"
+      },
+      {
+        "kind": "subagent",
+        "id": "<session-11>",
+        "sessionID": "<session-12>",
+        "status": "running",
+        "title": "Count files in folder",
+        "time": {
+          "started": 3
+        },
+        "childSessionID": "<session-11>",
+        "agent": "Explore",
+        "description": "Count files in folder"
+      },
+      {
+        "kind": "subagent",
+        "id": "<session-13>",
+        "sessionID": "<session-14>",
+        "status": "running",
+        "title": "Count files in folder",
+        "time": {
+          "started": 4
+        },
+        "childSessionID": "<session-13>",
+        "agent": "Explore",
+        "description": "Count files in folder"
+      },
+      {
+        "kind": "subagent",
+        "id": "<session-15>",
+        "sessionID": "<session-16>",
+        "status": "running",
+        "title": "Count files in folder",
+        "time": {
+          "started": 5
+        },
+        "childSessionID": "<session-15>",
+        "agent": "Explore",
+        "description": "Count files in folder"
+      },
+      {
+        "kind": "subagent",
+        "id": "<session-17>",
+        "sessionID": "<session-18>",
+        "status": "running",
+        "title": "Count files in folder",
+        "time": {
+          "started": 6
+        },
+        "childSessionID": "<session-17>",
+        "agent": "Explore",
+        "description": "Count files in folder"
+      },
+      {
+        "kind": "subagent",
+        "id": "<session-6>",
+        "sessionID": "<session-5>",
+        "status": "running",
+        "title": "Count files in folder",
+        "time": {
+          "started": 69
+        },
+        "childSessionID": "<session-6>",
+        "agent": "Explore",
+        "description": "Count files in folder"
+      }
+    ]
+  },
+  "GET /api/session/active": {
+    "data": {}
+  },
+  "GET /api/session/{session}/form": {
+    "data": [
+      {
+        "id": "<form-1>",
+        "sessionID": "<session-4>",
+        "title": "Questions",
+        "metadata": {
+          "kind": "question",
+          "tool": {
+            "messageID": "<message-16>",
+            "id": "<tool-call-4>"
+          }
+        },
+        "fields": [
+          {
+            "key": "q0",
+            "title": "Color",
+            "description": "Pick one:",
+            "type": "string",
+            "options": [
+              {
+                "value": "red",
+                "label": "red",
+                "description": "Pick red"
+              },
+              {
+                "value": "green",
+                "label": "green",
+                "description": "Pick green"
+              }
+            ],
+            "custom": true
+          }
+        ]
+      }
+    ]
+  },
+  "GET /api/session/{session}/message?limit=20&order=desc": {
+    "data": [
+      {
+        "id": "<message-2>",
+        "time": {
+          "created": 9
+        },
+        "type": "idle",
+        "outcome": "failed",
+        "error": {
+          "type": "provider.no-route",
+          "message": "Model unavailable: claude-agent/devflow-no-such-model"
+        }
+      },
+      {
+        "id": "<message-1>",
+        "metadata": {
+          "model": {
+            "providerID": "claude-agent",
+            "modelID": "devflow-no-such-model"
+          }
+        },
+        "time": {
+          "created": 8
+        },
+        "text": "Say hi.",
+        "type": "user"
+      },
+      {
+        "id": "<message-3>",
+        "time": {
+          "created": 7
+        },
+        "type": "model-switched",
+        "model": {
+          "id": "devflow-no-such-model",
+          "providerID": "claude-agent"
+        }
+      }
+    ],
+    "cursor": {
+      "previous": "eyJpZCI6Im1zZ18yNWE1YTc1ZjAwMDFhdTZsOUh0WEJXSFNJZiIsIm9yZGVyIjoiZGVzYyIsImRpcmVjdGlvbiI6InByZXZpb3VzIn0",
+      "next": "eyJpZCI6Im1zZ18yNWE1YTZiMjkwMDFwVXByMW1ETGM2UlpNSiIsIm9yZGVyIjoiZGVzYyIsImRpcmVjdGlvbiI6Im5leHQifQ"
+    }
+  },
+  "GET /api/session/{session}/permission": {
+    "data": [
+      {
+        "id": "<permission-1>",
+        "sessionID": "<session-3>",
+        "action": "shell",
+        "resources": [
+          "tail -c 50 README.md",
+          "od -c",
+          "tail -3"
+        ],
+        "save": [
+          "tail *",
+          "od *",
+          "tail *"
+        ],
+        "source": {
+          "type": "tool",
+          "messageID": "<message-10>",
+          "id": "<tool-call-2>"
+        }
+      }
+    ]
+  }
+}

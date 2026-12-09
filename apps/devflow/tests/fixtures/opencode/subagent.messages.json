@@ -1,0 +1,216 @@
+[
+  {
+    "id": "<message-28>",
+    "time": {
+      "created": 87
+    },
+    "type": "idle",
+    "outcome": "succeeded"
+  },
+  {
+    "id": "<message-27>",
+    "time": {
+      "created": 83,
+      "firstToken": 84,
+      "streamed": 85,
+      "completed": 86
+    },
+    "type": "assistant",
+    "agent": "build",
+    "model": {
+      "id": "sonnet",
+      "providerID": "claude-agent",
+      "variant": "default"
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "The folder has **1** file, not counting `.git`. The subagent found it with `find` and `wc -l`. That's probably `README.md`, the one modified file in the git status, but the subagent didn't give the name.",
+        "native": {
+          "sessionID": "<uuid-11>",
+          "messageID": "<uuid-17>"
+        }
+      }
+    ],
+    "snapshot": {
+      "start": "<sha-3>",
+      "end": "<sha-3>",
+      "files": []
+    },
+    "finish": "stop",
+    "rawFinish": "end_turn",
+    "cost": 0,
+    "tokens": {
+      "input": 4,
+      "output": 69,
+      "reasoning": 0,
+      "cache": {
+        "read": 46232,
+        "write": 137
+      }
+    }
+  },
+  {
+    "id": "<message-26>",
+    "metadata": {
+      "source": "subagent",
+      "childID": "<session-6>",
+      "agent": "Explore",
+      "state": "completed"
+    },
+    "time": {
+      "created": 82
+    },
+    "text": "<background-result kind=\"subagent\" sessionID=\"<session-6>\" state=\"completed\" description=\"Count files in folder\">\n1\n\nI ran `find` for regular files, pruned the `.git` directory, and counted the results with `wc -l`.\n</background-result>",
+    "description": "Count files in folder",
+    "type": "synthetic"
+  },
+  {
+    "id": "<message-29>",
+    "time": {
+      "created": 77
+    },
+    "type": "idle",
+    "outcome": "succeeded"
+  },
+  {
+    "id": "<message-24>",
+    "time": {
+      "created": 73,
+      "firstToken": 74,
+      "streamed": 75,
+      "completed": 76
+    },
+    "type": "assistant",
+    "agent": "build",
+    "model": {
+      "id": "sonnet",
+      "providerID": "claude-agent",
+      "variant": "default"
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "I launched a subagent to count the files, excluding `.git`. I'll report the number when it finishes.",
+        "native": {
+          "sessionID": "<uuid-11>",
+          "messageID": "<uuid-13>"
+        }
+      }
+    ],
+    "snapshot": {
+      "start": "<sha-3>",
+      "end": "<sha-3>",
+      "files": []
+    },
+    "finish": "stop",
+    "rawFinish": "end_turn",
+    "native": {
+      "rateLimit": "<rate-limit>"
+    },
+    "cost": 0,
+    "tokens": {
+      "input": 2,
+      "output": 34,
+      "reasoning": 0,
+      "cache": {
+        "read": 45857,
+        "write": 375
+      }
+    }
+  },
+  {
+    "id": "<message-21>",
+    "time": {
+      "created": 64,
+      "firstToken": 65,
+      "streamed": 68,
+      "completed": 72
+    },
+    "type": "assistant",
+    "agent": "build",
+    "model": {
+      "id": "sonnet",
+      "providerID": "claude-agent",
+      "variant": "default"
+    },
+    "content": [
+      {
+        "type": "tool",
+        "id": "<tool-call-5>",
+        "name": "subagent",
+        "executed": false,
+        "native": {
+          "sessionID": "<uuid-11>",
+          "messageID": "<uuid-12>"
+        },
+        "state": {
+          "status": "completed",
+          "input": {
+            "agent": "explore",
+            "description": "Count files in folder",
+            "prompt": "Count the files in <repo> (recursively, excluding the .git directory). Read-only. Reply with just the number and one line on how you counted."
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "The subagent is working in the background (sessionID: <session-6>). You will receive a <background-result kind=\"subagent\"> message when it goes idle, and again after each later round of work.\nDO NOT sleep, poll, proactively check on its progress, or duplicate this subagent's work.\nWork on non-overlapping tasks, or briefly tell the user what you launched and end your response.\nTo send it follow-ups or change its instructions while it runs, call subagent again with this sessionID."
+            }
+          ],
+          "metadata": {
+            "sessionID": "<session-6>",
+            "status": "running",
+            "truncated": false
+          }
+        },
+        "time": {
+          "created": 66,
+          "ran": 67,
+          "completed": 70
+        }
+      }
+    ],
+    "snapshot": {
+      "start": "<sha-3>",
+      "end": "<sha-3>",
+      "files": []
+    },
+    "finish": "tool-calls",
+    "rawFinish": "tool_use",
+    "cost": 0,
+    "tokens": {
+      "input": 2,
+      "output": 197,
+      "reasoning": 0,
+      "cache": {
+        "read": 44785,
+        "write": 1072
+      }
+    }
+  },
+  {
+    "id": "<message-20>",
+    "metadata": {
+      "model": {
+        "providerID": "claude-agent",
+        "modelID": "sonnet"
+      }
+    },
+    "time": {
+      "created": 63
+    },
+    "text": "Use a subagent to count the files in this folder, then report the number.",
+    "type": "user"
+  },
+  {
+    "id": "<message-30>",
+    "time": {
+      "created": 62
+    },
+    "type": "model-switched",
+    "model": {
+      "id": "sonnet",
+      "providerID": "claude-agent"
+    }
+  }
+]

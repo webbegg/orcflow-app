@@ -1,0 +1,217 @@
+[
+  {
+    "id": "<message-13>",
+    "time": {
+      "created": 47
+    },
+    "type": "idle",
+    "outcome": "succeeded"
+  },
+  {
+    "id": "<message-12>",
+    "time": {
+      "created": 43,
+      "firstToken": 44,
+      "streamed": 45,
+      "completed": 46
+    },
+    "type": "assistant",
+    "agent": "build",
+    "model": {
+      "id": "sonnet",
+      "providerID": "claude-agent",
+      "variant": "default"
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "I appended `hello` as a new line at the end of `README.md`. The file now contains `# demo` followed by `hello`.\n\nRisk: none",
+        "native": {
+          "sessionID": "<uuid-4>",
+          "messageID": "<uuid-7>"
+        }
+      }
+    ],
+    "snapshot": {
+      "start": "<sha-3>",
+      "end": "<sha-3>",
+      "files": []
+    },
+    "finish": "stop",
+    "rawFinish": "end_turn",
+    "cost": 0,
+    "tokens": {
+      "input": 2,
+      "output": 47,
+      "reasoning": 0,
+      "cache": {
+        "read": 45950,
+        "write": 80
+      }
+    }
+  },
+  {
+    "id": "<message-11>",
+    "time": {
+      "created": 35,
+      "firstToken": 36,
+      "streamed": 39,
+      "completed": 42
+    },
+    "type": "assistant",
+    "agent": "build",
+    "model": {
+      "id": "sonnet",
+      "providerID": "claude-agent",
+      "variant": "default"
+    },
+    "content": [
+      {
+        "type": "tool",
+        "id": "<tool-call-3>",
+        "name": "shell",
+        "executed": false,
+        "native": {
+          "sessionID": "<uuid-4>",
+          "messageID": "<uuid-6>"
+        },
+        "state": {
+          "status": "completed",
+          "input": {
+            "command": "echo hello >> README.md && cat README.md"
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "# demo\nhello\n"
+            }
+          ],
+          "metadata": {
+            "status": "completed",
+            "truncated": false,
+            "exit": 0
+          }
+        },
+        "time": {
+          "created": 37,
+          "ran": 38,
+          "completed": 41
+        }
+      }
+    ],
+    "snapshot": {
+      "start": "<sha-2>",
+      "end": "<sha-3>",
+      "files": [
+        "README.md"
+      ]
+    },
+    "finish": "tool-calls",
+    "rawFinish": "tool_use",
+    "native": {
+      "rateLimit": "<rate-limit>"
+    },
+    "cost": 0,
+    "tokens": {
+      "input": 2,
+      "output": 68,
+      "reasoning": 0,
+      "cache": {
+        "read": 45849,
+        "write": 101
+      }
+    }
+  },
+  {
+    "id": "<message-10>",
+    "time": {
+      "created": 26,
+      "firstToken": 27,
+      "streamed": 30,
+      "completed": 34
+    },
+    "type": "assistant",
+    "agent": "build",
+    "model": {
+      "id": "sonnet",
+      "providerID": "claude-agent",
+      "variant": "default"
+    },
+    "content": [
+      {
+        "type": "tool",
+        "id": "<tool-call-2>",
+        "name": "shell",
+        "executed": false,
+        "native": {
+          "sessionID": "<uuid-4>",
+          "messageID": "<uuid-5>"
+        },
+        "state": {
+          "status": "completed",
+          "input": {
+            "command": "tail -c 50 README.md | od -c | tail -3"
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "0000000    #       d   e   m   o  \\n                                    \n0000007\n"
+            }
+          ],
+          "metadata": {
+            "status": "completed",
+            "truncated": false,
+            "exit": 0
+          }
+        },
+        "time": {
+          "created": 28,
+          "ran": 29,
+          "completed": 33
+        }
+      }
+    ],
+    "snapshot": {
+      "start": "<sha-2>",
+      "end": "<sha-2>",
+      "files": []
+    },
+    "finish": "tool-calls",
+    "rawFinish": "tool_use",
+    "cost": 0,
+    "tokens": {
+      "input": 2,
+      "output": 72,
+      "reasoning": 0,
+      "cache": {
+        "read": 44785,
+        "write": 1064
+      }
+    }
+  },
+  {
+    "id": "<message-9>",
+    "metadata": {
+      "model": {
+        "providerID": "claude-agent",
+        "modelID": "sonnet"
+      }
+    },
+    "time": {
+      "created": 25
+    },
+    "text": "Append a line 'hello' to README.md.",
+    "type": "user"
+  },
+  {
+    "id": "<message-14>",
+    "time": {
+      "created": 24
+    },
+    "type": "model-switched",
+    "model": {
+      "id": "sonnet",
+      "providerID": "claude-agent"
+    }
+  }
+]

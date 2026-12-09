@@ -1,0 +1,286 @@
+//! The session view (S5): one role session on `orcflow-chat`. A header names the session and its
+//! run state (with Retry once it failed or was interrupted); the [`Timeline`] holds its
+//! transcript, each prompt a [`UserBubble`] and each turn an [`ActivityGroup`] of its tool calls,
+//! its [`Thoughts`], its [`Reply`] and a [`TurnTail`]; under it, the [`PermissionDock`] for its
+//! oldest open request, else the [`Composer`] to steer it (Stop while it runs).
+//!
+//! What the user asks for goes to [`Sessions::actions`]; the live side carries it out.
+//!
+//! Keys: `devflow-session`, its header `devflow-session-head` (`-title`, `-state`, `-retry`), the
+//! timeline `devflow-session-timeline` (rows `devflow-session-timeline-<i>`, a turn's group
+//! `devflow-session-timeline-<i>-activity`), the dock `devflow-session-permission`, the composer
+//! `devflow-session-composer`.
+
+use orcflow_chat::activity::{ActivityGroup, Step, Thoughts};
+use orcflow_chat::composer::Composer;
+use orcflow_chat::dock::permission::PermissionDock;
+use orcflow_chat::message::{Reply, UserBubble};
+use orcflow_chat::timeline::{Timeline, step};
+use orcflow_chat::tool::{Phase, ToolCall};
+use orcflow_chat::turn::{Part, Tail, TurnTail, gap_before};
+use orcflow_shell::App;
+use orcflow_ui::elements::{Button, ButtonVariant};
+use orcflow_ui::feedback::empty::EmptyState;
+use orcflow_ui::foundations::{SPACE, TextRole, Theme};
+use orcflow_ui::icons;
+use orcflow_ui::palette::Pal;
+use rune::{Cx, El, Tx, col, row};
+
+use super::hub::{Action, Request, SessionUi, Sessions};
+use super::run_state::{Ended, RunState, Wait};
+use super::transcript::{Entry, ToolStatus, Turn};
+use crate::client::PermissionReply;
+use crate::state::STATE;
+use crate::t;
+
+/// The id of the session view.
+pub const VIEW: &str = "session";
+
+const KEY: &str = "devflow-session";
+const TIMELINE: &str = "devflow-session-timeline";
+
+fn sessions(s: &mut App) -> &mut Sessions {
+    &mut s.kernel.slots.get_mut(&STATE).sessions
+}
+
+/// The session the view shows, mutably.
+fn shown(s: &mut App) -> Option<&mut SessionUi> {
+    sessions(s).shown_mut()
+}
+
+/// The view.
+pub fn session_view(s: &App, p: &Pal, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
+    let t = Theme::of(p, cx);
+    let reduced = cx.is_reduced_motion();
+    let Some(ui) = s.kernel.slots.get(&STATE).sessions.shown() else {
+        return EmptyState::new(KEY, &icons::FOLDER, t!("session.none")).hint(t!("session.none.hint")).build(t);
+    };
+    let dock = match ui.requests.first() {
+        Some(request) => permission(t, request, ui.claimed),
+        None => composer(t, ui, reduced),
+    };
+    col().key(KEY).w_full().grow(1.0).shrink().child(head(t, ui)).child(timeline(t, ui, reduced)).child(dock)
+}
+
+/// What the header says of `state`.
+pub fn state_text(state: &RunState) -> String {
+    match state {
+        RunState::Idle => t!("session.state.idle").to_owned(),
+        RunState::Working => t!("session.state.working").to_owned(),
+        RunState::Thinking => t!("session.state.thinking").to_owned(),
+        RunState::Retrying => t!("session.state.retrying").to_owned(),
+        RunState::WaitingSubagents(0) => t!("session.state.report_back").to_owned(),
+        RunState::WaitingSubagents(n) => t!("session.state.subagents", n = n),
+        RunState::WaitingUser(Wait::Approval) => t!("session.state.approval").to_owned(),
+        RunState::WaitingUser(Wait::Answer) => t!("session.state.answer").to_owned(),
+        RunState::Interrupted => t!("session.state.interrupted").to_owned(),
+        RunState::Failed(reason) => t!("session.state.failed", reason = reason),
+    }
+}
+
+fn head(t: Theme, ui: &SessionUi) -> El {
+    let retry = matches!(ui.state, RunState::Failed(_) | RunState::Interrupted).then(|| {
+        Button::new(t!("session.retry"))
+            .variant(ButtonVariant::Neutral)
+            .on_press(|s: &mut App, _: &mut Tx| {
+                let st = sessions(s);
+                if let Some(session) = st.open.clone() {
+                    st.actions.push(Action::Retry { session });
+                }
+            })
+            .build(t.k)
+            .key(format!("{KEY}-retry"))
+    });
+    row()
+        .key(format!("{KEY}-head"))
+        .w_full()
+        .px(SPACE.lg)
+        .py(SPACE.md)
+        .gap(SPACE.md)
+        .center_y()
+        .child(t.typeset(TextRole::Strong, ui.label.clone()).key(format!("{KEY}-title")))
+        .child(t.typeset(TextRole::Description, state_text(&ui.state)).key(format!("{KEY}-state")).color(t.faint()).grow(1.0))
+        .children(retry)
+}
+
+fn timeline(t: Theme, ui: &SessionUi, reduced: bool) -> El {
+    let rows = rows(t, ui, reduced);
+    let rows = if rows.is_empty() {
+        vec![t.typeset(TextRole::Description, t!("session.empty")).key(format!("{TIMELINE}-empty")).color(t.faint())]
+    } else {
+        rows
+    };
+    Timeline::new(TIMELINE, rows)
+        .label(t!("session.timeline"))
+        .following(ui.follow.following())
+        .on_event(|s: &mut App, ev| {
+            if let Some(ui) = shown(s) {
+                ui.follow = step(std::mem::take(&mut ui.follow), ev).0;
+            }
+        })
+        .build(t)
+}
+
+/// The transcript's rows: each part spaced from the one before it.
+pub fn rows(t: Theme, ui: &SessionUi, reduced: bool) -> Vec<El> {
+    let mut rows = Vec::new();
+    let mut prev = None;
+    let last = ui.transcript.len().saturating_sub(1);
+    let put = |rows: &mut Vec<El>, prev: &mut Option<Part>, part: Part, key: String, el: El| {
+        rows.push(col().key(key).w_full().mt(gap_before(*prev, part)).child(el));
+        *prev = Some(part);
+    };
+    for (i, entry) in ui.transcript.iter().enumerate() {
+        let key = format!("{TIMELINE}-{i}");
+        match entry {
+            Entry::User(text) => put(&mut rows, &mut prev, Part::User, format!("{key}-row"), UserBubble::new(key, text.clone()).build(t)),
+            Entry::Turn(turn) => {
+                // A turn without an end is the one running, if the session runs.
+                let running = turn.end.is_none() && i == last && ui.state.is_active();
+                if turn.tools().next().is_some() {
+                    let group = activity(t, &key, turn, i, ui.open_groups.contains(&i), running, reduced);
+                    put(&mut rows, &mut prev, Part::Tool, format!("{key}-activity-row"), group);
+                }
+                let thoughts = turn.thoughts();
+                if !thoughts.is_empty() {
+                    let el = Thoughts::new(format!("{key}-thoughts"), thoughts)
+                        .running(running && ui.state == RunState::Thinking)
+                        .reduced_motion(reduced)
+                        .build(t);
+                    put(&mut rows, &mut prev, Part::Tool, format!("{key}-thoughts-row"), el);
+                }
+                let reply = turn.reply();
+                if !reply.is_empty() {
+                    put(&mut rows, &mut prev, Part::Reply, format!("{key}-reply-row"), Reply::new(format!("{key}-reply"), reply.clone()).build(t));
+                }
+                if reply.is_empty() && !running {
+                    // Nothing to copy: a turn that ended without a word says how it ended.
+                    if let Some(end) = ended_text(turn) {
+                        let note = t.typeset(TextRole::Description, end).key(format!("{key}-ended")).color(t.faint()).wrap();
+                        put(&mut rows, &mut prev, Part::Notice, format!("{key}-ended-row"), note);
+                    }
+                    continue;
+                }
+                let tail = TurnTail::new(format!("{key}-tail")).state(tail(turn, running)).reduced_motion(reduced).build(t);
+                put(&mut rows, &mut prev, Part::Tail, format!("{key}-tail-row"), tail);
+            }
+        }
+    }
+    rows
+}
+
+/// How a turn ended, if it failed or was interrupted.
+fn ended_text(turn: &Turn) -> Option<String> {
+    match &turn.end {
+        Some(Ended::Failed(reason)) => Some(t!("session.state.failed", reason = reason)),
+        Some(Ended::Interrupted) => Some(t!("session.state.interrupted").to_owned()),
+        _ => None,
+    }
+}
+
+/// A turn's tail: working while it runs; once done, how it ended, else its model.
+fn tail(turn: &Turn, running: bool) -> Tail {
+    if running {
+        return Tail::working();
+    }
+    Tail::done().meta(ended_text(turn).or_else(|| turn.model.clone()).unwrap_or_default())
+}
+
+fn activity(t: Theme, key: &str, turn: &Turn, i: usize, open: bool, running: bool, reduced: bool) -> El {
+    let key = format!("{key}-activity");
+    let mut steps = Vec::new();
+    let mut calls = Vec::new();
+    for (j, tool) in turn.tools().enumerate() {
+        let errored = tool.status == ToolStatus::Error;
+        let still = tool.status == ToolStatus::Running;
+        steps.push(Step::of_tool(&tool.name, errored, &tool.output).running(still && running));
+        let phase = match tool.status {
+            ToolStatus::Completed => Phase::Completed,
+            ToolStatus::Error => Phase::Errored,
+            ToolStatus::Running if running => Phase::Running,
+            ToolStatus::Running => Phase::Stopped,
+        };
+        calls.push(
+            ToolCall::new(format!("{key}-step-{j}"), tool.name.clone()).subject(tool.subject.clone()).phase(phase).reduced_motion(reduced).build(t),
+        );
+    }
+    ActivityGroup::of(key, &steps)
+        .rows(calls)
+        .open(open)
+        .running(running)
+        .reduced_motion(reduced)
+        .on_toggle(move |s: &mut App, _: &mut Tx| {
+            if let Some(ui) = shown(s)
+                && !ui.open_groups.remove(&i)
+            {
+                ui.open_groups.insert(i);
+            }
+        })
+        .build(t)
+}
+
+/// The dock's request answered with `reply`: claimed until the server says it was replied.
+fn answer(s: &mut App, reply: PermissionReply) {
+    let st = sessions(s);
+    let Some(ui) = st.shown_mut() else { return };
+    if ui.claimed {
+        return;
+    }
+    let Some(request) = ui.requests.first().cloned() else { return };
+    ui.claimed = true;
+    st.actions.push(Action::Reply { request, reply });
+}
+
+fn permission(t: Theme, request: &Request, claimed: bool) -> El {
+    let what = request.resources.first().cloned().unwrap_or_default();
+    let message = if what.is_empty() { request.action.clone() } else { t!("session.permission.message", what = what) };
+    let args = (request.resources.len() > 1).then(|| request.resources.join("\n"));
+    PermissionDock::new(format!("{KEY}-permission"), request.action.clone())
+        .message(message)
+        .args(args)
+        .patterns(request.save.clone())
+        .claimed(claimed)
+        .on_deny(|s: &mut App, _: &mut Tx| answer(s, PermissionReply::Reject))
+        .on_always(|s: &mut App, _: &mut Tx| answer(s, PermissionReply::Always))
+        .on_once(|s: &mut App, _: &mut Tx| answer(s, PermissionReply::Once))
+        .build(t)
+}
+
+/// Send: the trimmed text becomes a steer, and the field empties.
+fn send(s: &mut App, _: &mut Tx) {
+    let st = sessions(s);
+    let Some(ui) = st.shown_mut() else { return };
+    let text = ui.edit.text.trim().to_owned();
+    if text.is_empty() {
+        return;
+    }
+    ui.edit.clear();
+    let session = ui.id.clone();
+    st.actions.push(Action::Steer { session, text });
+}
+
+fn stop(s: &mut App, _: &mut Tx) {
+    let st = sessions(s);
+    if let Some(session) = st.open.clone() {
+        st.actions.push(Action::Stop { session });
+    }
+}
+
+fn composer(t: Theme, ui: &SessionUi, reduced: bool) -> El {
+    Composer::new(format!("{KEY}-composer"), &ui.edit)
+        .label(t!("session.composer"))
+        .placeholder(t!("session.composer"))
+        .busy(ui.state.is_active())
+        .reduced_motion(reduced)
+        .on_edit(|s: &mut App| {
+            let Sessions { list, open, spare, .. } = sessions(s);
+            // The composer only shows with a session open; `spare` takes a keystroke that races a close.
+            match open.as_ref().and_then(|id| list.get_mut(id)) {
+                Some(ui) => &mut ui.edit,
+                None => spare,
+            }
+        })
+        .on_submit(send)
+        .on_stop(stop)
+        .build(t)
+}

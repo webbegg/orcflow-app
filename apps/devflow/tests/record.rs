@@ -1,7 +1,7 @@
-//! The fixture recorder (S4, T6): runs six scripted sessions on a real `opencode serve` with
-//! the model `claude-agent/sonnet`, answers every request itself, and saves each session's
-//! events, scrubbed, to `tests/fixtures/opencode/<scenario>.jsonl`, with what it found in
-//! `NOTES.md` there.
+//! The fixture recorder (S4, T6; re-recorded in T7): runs seven scripted sessions on a real
+//! `opencode serve` with the model `claude-agent/sonnet`, answers every request itself, and saves
+//! each session's events, scrubbed, to `tests/fixtures/opencode/<scenario>.jsonl`, the replies of
+//! the reads devflow makes after a reconnect to `routes.json`, and what it found in `NOTES.md`.
 //!
 //! It makes live model calls on the user's `claude-agent` credential, so it is `#[ignore]`d and
 //! run by hand: `cargo test -p orcflow-devflow --test record -- --ignored`. Nobody needs to be
@@ -59,15 +59,26 @@ struct Scenario {
     name: &'static str,
     prompt: String,
     script: Script,
+    /// The model, when not [`MODEL`].
+    model: &'static str,
 }
 
+/// The scenario that tries to make a run fail. Its file is written only if it did.
+const FAILED: &str = "failed";
+
+/// A model id the provider does not have, to make a run fail (S5).
+const NO_SUCH_MODEL: &str = "claude-agent/devflow-no-such-model";
+
 fn scenarios(external: &Path) -> Vec<Scenario> {
-    let s = |name, prompt: &str, script| Scenario { name, prompt: prompt.to_owned(), script };
+    let s = |name, prompt: &str, script| Scenario { name, prompt: prompt.to_owned(), script, model: MODEL };
     vec![
+        Scenario { name: FAILED, prompt: "Say hi.".to_owned(), script: Script::DenyAll, model: NO_SUCH_MODEL },
         s("tool", "Read README.md and tell me its first line.", Script::DenyAll),
         s("permission", "Append a line 'hello' to README.md.", Script::AllowOnce),
         s("form", "Use the question tool to ask me to pick one of: red, green. Then reply with my pick.", Script::Pick("green")),
-        s("subagent", "Use a subagent to count the files in this folder, then report the number.", Script::DenyAll),
+        // Allowed, not denied: on a Deny opencode 2.4.3 interrupts the subagent's run (reason
+        // `shutdown`) and cancels its job, so the parent never reports back (T7's first re-record).
+        s("subagent", "Use a subagent to count the files in this folder, then report the number.", Script::AllowOnce),
         s("interrupt", "Count slowly from 1 to 200, one number per line.", Script::Interrupt),
         s("external-read", &format!("Read the file {} and tell me its first line.", external.display()), Script::DenyAll),
     ]
@@ -84,6 +95,28 @@ struct Recording {
     answers: Vec<String>,
     /// The assistant's text at the end, from `GET …/message`.
     reply: String,
+    /// For each subagent job that ended: its status, and whether its parent ran again after it.
+    jobs: Vec<(String, bool)>,
+    /// The root session's messages at the end, as `GET …/message` gives them.
+    messages: Vec<Value>,
+}
+
+/// The reads S5 makes after a reconnect, and what the server answered each, keyed by route.
+type Routes = BTreeMap<String, Value>;
+
+/// What [`record`] needs to read routes on the server itself.
+struct Reads<'a> {
+    port: u16,
+    password: &'a str,
+}
+
+impl Reads<'_> {
+    /// Reads `path` once into `routes` under `route`, unless it was read already.
+    fn once(&self, routes: &mut Routes, route: &str, path: &str) {
+        if !routes.contains_key(route) {
+            routes.insert(route.to_owned(), get_raw(self.port, self.password, path));
+        }
+    }
 }
 
 #[test]
@@ -138,9 +171,11 @@ fn devflow_record_fixtures() {
     assert_eq!(connected, "server.connected", "the event stream did not connect");
 
     let mut recordings = Vec::new();
+    let mut routes = Routes::new();
+    let reads = Reads { port, password: &password };
     for scenario in scenarios(&external) {
         eprintln!("scenario {}", scenario.name);
-        let recording = record(&client, &rx, &repo, &scenario);
+        let recording = record(&client, &rx, &repo, &scenario, &reads, &mut routes);
         eprintln!("  {} events, end {}", recording.events.len(), recording.end);
         if scenario.name == "tool" && recording.end != "session.execution.succeeded" {
             panic!(
@@ -155,8 +190,9 @@ fn devflow_record_fixtures() {
     stop.store(true, Ordering::Relaxed);
     drop(server);
     let _ = reader.join();
-    // A failed run (a credit or rate limit, say) is no fixture: nothing is written.
-    for (scenario, recording) in &recordings {
+    // A failed run (a credit or rate limit, say) is no fixture: nothing is written. The `failed`
+    // scenario is kept only if its run failed; NOTES.md says how it ended otherwise.
+    for (scenario, recording) in recordings.iter().filter(|(s, _)| s.name != FAILED) {
         let want = if scenario.script == Script::Interrupt { "session.execution.interrupted" } else { "session.execution.succeeded" };
         assert_eq!(recording.end, want, "{} ended {}; reply: {:?}", scenario.name, recording.end, recording.reply);
     }
@@ -180,11 +216,17 @@ fn devflow_record_fixtures() {
     let mut scrubber = Scrubber::new(&paths);
     for (_, recording) in &recordings {
         recording.events.iter().for_each(|event| scrubber.learn(&event.data));
+        recording.messages.iter().for_each(|message| scrubber.learn(message));
     }
+    routes.values().for_each(|reply| scrubber.learn(reply));
 
     let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/opencode");
     std::fs::create_dir_all(&out).unwrap();
-    for (scenario, recording) in &recordings {
+    for file in [format!("{FAILED}.jsonl"), format!("{FAILED}.messages.json")] {
+        let _ = std::fs::remove_file(out.join(file));
+    }
+    let kept = |s: &Scenario, r: &Recording| s.name != FAILED || r.end == "session.execution.failed";
+    for (scenario, recording) in recordings.iter().filter(|(s, r)| kept(s, r)) {
         let mut lines = String::new();
         for event in &recording.events {
             let line = scrubber.value(&json!({ "type": event.kind, "data": event.data }));
@@ -193,7 +235,13 @@ fn devflow_record_fixtures() {
         }
         assert!(!lines.contains(&password), "the password is in {}", scenario.name);
         std::fs::write(out.join(format!("{}.jsonl", scenario.name)), lines).unwrap();
+        let messages = serde_json::to_string_pretty(&scrubber.value(&Value::Array(recording.messages.clone()))).unwrap() + "\n";
+        assert!(!messages.contains(&password), "the password is in {}'s messages", scenario.name);
+        std::fs::write(out.join(format!("{}.messages.json", scenario.name)), messages).unwrap();
     }
+    let routes_text = serde_json::to_string_pretty(&scrubber.value(&Value::Object(routes.into_iter().collect()))).unwrap() + "\n";
+    assert!(!routes_text.contains(&password), "the password is in routes.json");
+    std::fs::write(out.join("routes.json"), routes_text).unwrap();
     let notes = notes(&info.version, &password_var, port, &config, &accepted, &recordings, &mut scrubber);
     // Answers, error text and log lines go into the notes too: scrub all of it.
     let notes = scrubber.text(&notes);
@@ -205,10 +253,23 @@ fn devflow_record_fixtures() {
 /// collects the events of its session and of any session it starts until its run has ended and
 /// no session of it has run for [`TRAILING`] (a background subagent reports back to its parent
 /// in a later run of it).
-fn record(client: &Client, rx: &Receiver<Event>, repo: &Path, scenario: &Scenario) -> Recording {
+fn record(client: &Client, rx: &Receiver<Event>, repo: &Path, scenario: &Scenario, reads: &Reads, routes: &mut Routes) -> Recording {
     let session = client.create_session(repo).unwrap();
     let mut tracked: Vec<String> = vec![session.clone()];
-    client.prompt(&session, MODEL, &scenario.prompt).unwrap();
+    if let Err(e) = client.prompt(&session, scenario.model, &scenario.prompt) {
+        let end = format!("prompt refused: {e}");
+        return Recording {
+            events: Vec::new(),
+            sessions: tracked,
+            end,
+            answers: Vec::new(),
+            reply: String::new(),
+            jobs: Vec::new(),
+            messages: Vec::new(),
+        };
+    }
+    // Subagent jobs of the root by id: their status, and the index of the event that ended them.
+    let mut jobs: BTreeMap<String, (String, Option<usize>)> = BTreeMap::new();
     let mut events = Vec::new();
     let mut answers = Vec::new();
     let mut interrupted = false;
@@ -218,7 +279,15 @@ fn record(client: &Client, rx: &Receiver<Event>, repo: &Path, scenario: &Scenari
     let mut running: Vec<String> = Vec::new();
     let mut quiet_since = Instant::now();
     loop {
-        let deadline = if ended.is_some() && running.is_empty() { (quiet_since + TRAILING).min(until) } else { until };
+        // A job still running, or one that ended with no run of the root since, is waited for:
+        // the root reports back in a run of its own.
+        let root_started_last =
+            events.iter().rposition(|e: &Event| e.kind == "session.execution.started" && session_of(&e.data).as_deref() == Some(&session));
+        let waiting_job = jobs
+            .values()
+            .any(|(status, end)| status == "running" || (status != "cancelled" && end.is_some_and(|at| root_started_last.is_none_or(|s| s < at))));
+        let settled = ended.is_some() && running.is_empty() && !waiting_job;
+        let deadline = if settled { (quiet_since + TRAILING).min(until) } else { until };
         let Some(left) = deadline.checked_duration_since(Instant::now()) else { break };
         let event = match rx.recv_timeout(left) {
             Ok(event) => event,
@@ -239,7 +308,24 @@ fn record(client: &Client, rx: &Receiver<Event>, repo: &Path, scenario: &Scenari
             continue;
         }
         match event.kind.as_str() {
+            "session.execution.started" if of == session => {
+                reads.once(routes, "GET /api/session/active", "/api/session/active");
+            }
+            "experimental.job.updated" => {
+                let info = &event.data["info"];
+                if info["kind"] == "subagent"
+                    && info["sessionID"].as_str() == Some(&session)
+                    && let (Some(id), Some(status)) = (info["id"].as_str(), info["status"].as_str())
+                {
+                    if status == "running" {
+                        reads.once(routes, "GET /api/experimental/job", "/api/experimental/job");
+                    }
+                    let end = (status != "running").then_some(events.len());
+                    jobs.insert(id.to_owned(), (status.to_owned(), end));
+                }
+            }
             "permission.asked" => {
+                reads.once(routes, "GET /api/session/{session}/permission", &format!("/api/session/{of}/permission"));
                 let request = request(&event.data, "permission");
                 let reply = if scenario.script == Script::AllowOnce { PermissionReply::Once } else { PermissionReply::Reject };
                 let action = request["action"].as_str().or(request["permission"].as_str()).unwrap_or("?").to_owned();
@@ -248,6 +334,7 @@ fn record(client: &Client, rx: &Receiver<Event>, repo: &Path, scenario: &Scenari
                 answers.push(format!("permission {action}: {reply:?}{}", sent.err().map(|e| format!(" (failed: {e})")).unwrap_or_default()));
             }
             "form.created" => {
+                reads.once(routes, "GET /api/session/{session}/form", &format!("/api/session/{of}/form"));
                 let form = request(&event.data, "form");
                 let id = form["id"].as_str().unwrap_or_default();
                 let sent = match scenario.script {
@@ -285,15 +372,27 @@ fn record(client: &Client, rx: &Receiver<Event>, repo: &Path, scenario: &Scenari
         }
         events.push(event);
     }
+    // A report-back that never came is noted, not waited for past the timeout.
     let end = match ended {
-        Some(kind) if running.is_empty() => kind,
+        Some(kind) if running.is_empty() && !jobs.values().any(|(status, _)| status == "running") => kind,
         _ => {
             let _ = client.interrupt(&session);
             "timed out".to_owned()
         }
     };
-    let reply = client.messages(&session).map(|m| assistant_text(&m)).unwrap_or_else(|e| format!("(messages failed: {e})"));
-    Recording { events, sessions: tracked, end, answers, reply }
+    let root_starts: Vec<usize> = events
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.kind == "session.execution.started" && session_of(&e.data).as_deref() == Some(&session))
+        .map(|(i, _)| i)
+        .collect();
+    let jobs = jobs.into_values().map(|(status, end)| (status, end.is_some_and(|at| root_starts.iter().any(|s| *s > at)))).collect();
+    reads.once(routes, "GET /api/session/{session}/message?limit=20&order=desc", &format!("/api/session/{session}/message?limit=20&order=desc"));
+    let (reply, messages) = match client.messages(&session) {
+        Ok(m) => (assistant_text(&m), m),
+        Err(e) => (format!("(messages failed: {e})"), Vec::new()),
+    };
+    Recording { events, sessions: tracked, end, answers, reply, jobs, messages }
 }
 
 /// The session an event belongs to: `sessionID` in its data, or in the request it carries.
@@ -430,12 +529,24 @@ fn wait_for_info(client: &Client) -> Option<orcflow_devflow::client::Info> {
 
 /// `GET path` on the server, its `data` (or the whole reply); `Null` if it failed.
 fn get_json(port: u16, password: &str, path: &str) -> Value {
-    let url = format!("http://{}:{port}{path}", serve::HOST);
-    let agent = ureq::Agent::new_with_config(ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(10))).build());
-    let reply = agent.get(&url).header("Authorization", auth::basic_header(password)).call();
-    let Ok(mut reply) = reply else { return Value::Null };
-    let v: Value = reply.body_mut().read_to_string().ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or(Value::Null);
+    let v = get_raw(port, password, path);
     if v["data"].is_null() { v } else { v["data"].clone() }
+}
+
+/// `GET path` on the server, its whole JSON reply; on an error, `{"error": <what>}`.
+fn get_raw(port: u16, password: &str, path: &str) -> Value {
+    let url = format!("http://{}:{port}{path}", serve::HOST);
+    let agent =
+        ureq::Agent::new_with_config(ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(10))).http_status_as_error(false).build());
+    let reply = agent.get(&url).header("Authorization", auth::basic_header(password)).call();
+    let mut reply = match reply {
+        Ok(reply) => reply,
+        Err(e) => return json!({ "error": e.to_string() }),
+    };
+    let status = reply.status().as_u16();
+    let text = reply.body_mut().read_to_string().unwrap_or_default();
+    let body = serde_json::from_str(&text).unwrap_or(Value::String(text));
+    if status == 200 { body } else { json!({ "error": format!("HTTP {status}"), "body": body }) }
 }
 
 /// The permission rules the server took from its config: 2.4.x answers `GET /api/config` with
@@ -511,6 +622,32 @@ fn notes(
             r.end
         );
     }
+    let _ = writeln!(n, "\n## Run ends (S5)\n");
+    if let Some((_, r)) = recordings.iter().find(|(s, _)| s.name == FAILED) {
+        if r.end == "session.execution.failed" {
+            let _ = writeln!(n, "- `failed.jsonl`: a prompt on the model `{NO_SUCH_MODEL}` made the run fail.");
+        } else {
+            let _ = writeln!(
+                n,
+                "- No input made a run fail: a prompt on the model `{NO_SUCH_MODEL}` ended `{}`, so there is no `failed.jsonl`; the Failed row is tested on a hand-written event.",
+                r.end
+            );
+        }
+    }
+    for (s, r) in recordings {
+        for (status, again) in &r.jobs {
+            let _ = writeln!(
+                n,
+                "- `{}`: a subagent job ended `{status}`; the parent {} after it.",
+                s.name,
+                if *again { "ran again (it reported back)" } else { "did not run again" }
+            );
+        }
+    }
+    let _ = writeln!(
+        n,
+        "- `routes.json` holds what the server answered to the reads devflow makes after a reconnect, each once, while the thing it lists was pending."
+    );
     let _ = writeln!(n, "\n## Each scenario\n");
     for (s, r) in recordings {
         let _ = writeln!(n, "### {}\n", s.name);

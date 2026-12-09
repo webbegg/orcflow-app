@@ -1,0 +1,39 @@
+[
+  {
+    "id": "<message-2>",
+    "time": {
+      "created": 9
+    },
+    "type": "idle",
+    "outcome": "failed",
+    "error": {
+      "type": "provider.no-route",
+      "message": "Model unavailable: claude-agent/devflow-no-such-model"
+    }
+  },
+  {
+    "id": "<message-1>",
+    "metadata": {
+      "model": {
+        "providerID": "claude-agent",
+        "modelID": "devflow-no-such-model"
+      }
+    },
+    "time": {
+      "created": 8
+    },
+    "text": "Say hi.",
+    "type": "user"
+  },
+  {
+    "id": "<message-3>",
+    "time": {
+      "created": 7
+    },
+    "type": "model-switched",
+    "model": {
+      "id": "devflow-no-such-model",
+      "providerID": "claude-agent"
+    }
+  }
+]
