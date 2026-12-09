@@ -16,7 +16,9 @@ CHECK = Path(__file__).resolve().parent / "check"
 
 # A stand-in for cargo. It appends its arguments to $STUB_LOG and fails when
 # the call matches $STUB_FAIL:
-#   fmt | clippy | test | nextest-run | doc
+#   fmt | clippy | rustdoc | test | nextest-run | doc
+# (`rustdoc` fails `cargo doc`; `doc` fails `cargo test --doc`). `cargo doc`
+# also logs `RUSTDOCFLAGS=<its value>` on a line of its own.
 # `cargo nextest --version` succeeds only with STUB_NEXTEST=1.
 # `cargo test` prints `running $STUB_TESTS tests` (default 1);
 # `cargo nextest run` exits 4 (no tests run) when STUB_TESTS=0.
@@ -29,6 +31,10 @@ case "$1 $2" in
     exit 0 ;;
   "clippy "*)
     [ "${STUB_FAIL:-}" = clippy ] && exit 101
+    exit 0 ;;
+  "doc "*)
+    echo "RUSTDOCFLAGS=${RUSTDOCFLAGS:-}" >> "$STUB_LOG"
+    [ "${STUB_FAIL:-}" = rustdoc ] && exit 101
     exit 0 ;;
   "nextest --version")
     [ "${STUB_NEXTEST:-}" = 1 ] && { echo "cargo-nextest 0.9.0"; exit 0; }
@@ -84,7 +90,7 @@ class CheckScript(unittest.TestCase):
         self.env["PATH"] = str(bin_dir) + os.pathsep + self.env.get("PATH", "")
         self.env["STUB_LOG"] = str(self.log)
         self.env["PYTHON"] = str(python)
-        for key in ("STUB_FAIL", "STUB_NEXTEST", "STUB_TESTS"):
+        for key in ("STUB_FAIL", "STUB_NEXTEST", "STUB_TESTS", "RUSTDOCFLAGS"):
             self.env.pop(key, None)
 
     def tearDown(self):
@@ -121,11 +127,13 @@ class CheckScript(unittest.TestCase):
         shape = self.first("python code-shape.py")
         pin = self.first("python check-rune-pin.py")
         clippy = self.first("clippy --workspace --all-targets --all-features --locked -- -D warnings")
+        docs = self.first("doc --workspace --all-features --no-deps --locked")
         tests = self.first("test --workspace --locked")
         self.assertLess(fmt, shape)
         self.assertLess(shape, pin)
         self.assertLess(pin, clippy)
-        self.assertLess(clippy, tests)
+        self.assertLess(clippy, docs)
+        self.assertLess(docs, tests)
 
     def test_fmt_failure_exits_10_before_anything_else(self):
         r = self.run_check(STUB_FAIL="fmt")
@@ -151,6 +159,18 @@ class CheckScript(unittest.TestCase):
         self.assertIn("clippy failed", r.stdout)
         self.assertFalse([c for c in self.calls() if c.startswith("test")])
 
+    def test_docs_failure_exits_15_after_clippy_before_tests(self):
+        r = self.run_check(STUB_FAIL="rustdoc")
+        self.assertEqual(r.returncode, 15, r.stdout)
+        self.assertIn("docs failed", r.stdout)
+        self.assertLess(self.first("clippy"), self.first("doc "))
+        self.assertFalse([c for c in self.calls() if c.startswith("test")])
+
+    def test_docs_deny_warnings_and_keep_the_callers_rustdocflags(self):
+        r = self.run_check(RUSTDOCFLAGS="--cfg docsrs")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.first("RUSTDOCFLAGS=--cfg docsrs -D warnings")
+
     def test_test_failure_exits_12(self):
         r = self.run_check(STUB_FAIL="test")
         self.assertEqual(r.returncode, 12, r.stdout)
@@ -159,7 +179,7 @@ class CheckScript(unittest.TestCase):
     def test_filter_skips_clippy_and_passes_the_filter(self):
         r = self.run_check("some_name")
         self.assertEqual(r.returncode, 0, r.stdout)
-        self.assertFalse([c for c in self.calls() if c.startswith(("fmt", "clippy", "python"))])
+        self.assertFalse([c for c in self.calls() if c.startswith(("fmt", "clippy", "doc ", "python"))])
         self.first("test --workspace --locked some_name")
 
     def test_filter_matching_nothing_exits_12(self):
