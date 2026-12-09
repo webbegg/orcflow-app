@@ -82,7 +82,7 @@ fn head(t: Theme, ui: &SessionUi) -> El {
     let retry = matches!(ui.state, RunState::Failed(_) | RunState::Interrupted).then(|| {
         Button::new(t!("session.retry"))
             .variant(ButtonVariant::Neutral)
-            .on_press_tx(|s: &mut App, _: &mut Tx| {
+            .on_press(|s: &mut App, _: &mut Tx| {
                 let st = sessions(s);
                 if let Some(session) = st.open.clone() {
                     st.actions.push(Action::Retry { session });
