@@ -64,9 +64,11 @@ pub fn initial_focus(state: &Answers, questions: &[Question], q: usize) -> Optio
 }
 
 /// Whether the question on show can go on (and, the last, submit): something is picked or
-/// typed. The Next and Submit buttons, Enter and the primary modifier with Enter all ask it.
+/// typed, or the question is [`optional`](Question::optional). The Next and Submit buttons,
+/// Enter and the primary modifier with Enter all ask it.
 pub fn can_submit(state: &Answers, questions: &[Question]) -> bool {
-    state.is_answered(questions, state.at())
+    let q = state.at();
+    questions.get(q).is_some_and(|question| question.optional) || state.is_answered(questions, q)
 }
 
 /// What `ev` asks of the dock in a locale that reads `rtl` or not.

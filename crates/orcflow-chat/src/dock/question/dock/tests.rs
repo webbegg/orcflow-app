@@ -176,6 +176,46 @@ fn chat_dock_question_shows_the_prompt_numbered_options_their_descriptions_and_a
 }
 
 #[test]
+fn chat_dock_question_a_hint_shows_in_the_hint_part_beside_pick_any() {
+    for t in both() {
+        let questions = vec![
+            Question::new("Which database?", vec![Choice::new("Postgres"), Choice::new("SQLite")]).hint("Suggested: SQLite"),
+            Question::new("Which extras?", vec![Choice::new("Auth")]).many().hint("Skip it if none apply"),
+            Question::new("Which mail?", vec![Choice::new("SMTP")]).many(),
+        ];
+        let mut rt = mount_with(demo(t, questions));
+        assert_eq!(shows(&rt, "ask-hint").as_deref(), Some("Suggested: SQLite"), "a single choice shows the hint alone");
+        go_to(&mut rt, 1);
+        assert_eq!(shows(&rt, "ask-hint").as_deref(), Some("Pick any · Skip it if none apply"));
+        go_to(&mut rt, 2);
+        assert_eq!(shows(&rt, "ask-hint").as_deref(), Some("Pick any"), "no hint, as before");
+    }
+}
+
+#[test]
+fn chat_dock_question_an_empty_hint_draws_none() {
+    let rt = mount_with(demo(both()[0], vec![Question::new("Q?", vec![Choice::new("A")]).hint("  ")]));
+    assert!(!has(&rt, "ask-hint"));
+}
+
+#[test]
+fn chat_dock_question_an_optional_question_goes_on_and_submits_with_no_answer() {
+    let questions = vec![
+        Question::new("Which database?", vec![Choice::new("Postgres")]).optional(),
+        Question::new("Which extras?", vec![Choice::new("Auth")]).many().optional(),
+    ];
+    let mut rt = mount_with(demo(both()[0], questions));
+    assert!(!states(&rt, "ask-next").contains("disabled"), "{}", states(&rt, "ask-next"));
+    click(&mut rt, "ask-next");
+    settle(&mut rt);
+    assert_eq!(rt.state.answers.at(), 1);
+    assert!(!states(&rt, "ask-submit").contains("disabled"));
+    click(&mut rt, "ask-submit");
+    settle(&mut rt);
+    assert_eq!(rt.state.log, [r#"submit ["", ""]"#], "nothing answered, and the reply is empty lines");
+}
+
+#[test]
 fn chat_dock_question_has_no_custom_row_unless_asked_or_without_options() {
     let t = both()[0];
     let plain = vec![Question::new("Ok?", vec![Choice::new("Yes"), Choice::new("No")])];

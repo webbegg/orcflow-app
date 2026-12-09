@@ -45,6 +45,8 @@ pub fn question(question: &Question) -> Question {
         options: question.options.iter().take(OPTIONS_MAX).map(choice).collect(),
         many: question.many,
         custom: question.custom,
+        hint: question.hint.as_deref().map(|h| prose(h).into_owned()),
+        optional: question.optional,
     }
 }
 
@@ -75,6 +77,8 @@ mod tests {
         let capped = question(&Question::new(big.clone(), options).many().custom());
         assert_eq!(capped.options.len(), OPTIONS_MAX);
         assert!(capped.many && capped.custom);
+        let hinted = question(&Question::new("Q", Vec::new()).hint(big.clone()).optional());
+        assert!(hinted.optional && hinted.hint.as_deref().is_some_and(|h| h.len() <= 2 * log::CAPS.bytes && h.ends_with('…')));
         assert!(capped.prompt.len() <= 2 * log::CAPS.bytes);
         let last = &capped.options[OPTIONS_MAX - 1];
         assert!(last.label.starts_with(&(OPTIONS_MAX - 1).to_string()) && last.label.chars().count() <= LINE_MAX);

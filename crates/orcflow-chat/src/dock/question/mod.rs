@@ -5,7 +5,8 @@
 //! cut: a question is plain data ([`Question`], [`Choice`]), what the user has picked is the
 //! app's own [`Answers`], and the dock draws both and reports through callbacks. Left out
 //! (D22): the composer-integrated variant, the minimize chevron, the progress bar, the submit
-//! key setting and `required` fields.
+//! key setting. A question is required unless it is [`optional`](Question::optional), and may
+//! carry a [`hint`](Question::hint).
 //!
 //! ```ignore
 //! let questions = vec![
@@ -91,12 +92,18 @@ pub struct Question {
     /// A "Type your own answer" row follows the options. A question with no options has one
     /// whatever this says.
     pub custom: bool,
+    /// A line under the prompt, beside "Pick any" for a question that takes several: a suggestion,
+    /// or why the last answer was refused. The app sets and clears it.
+    pub hint: Option<String>,
+    /// The dock can go on with no answer: [`keys::can_submit`] allows it, and the question's
+    /// answer is then empty. Without it a question needs a pick or text.
+    pub optional: bool,
 }
 
 impl Question {
     /// A question that asks `prompt` of one choice among `options`.
     pub fn new(prompt: impl Into<String>, options: Vec<Choice>) -> Self {
-        Self { prompt: prompt.into(), options, many: false, custom: false }
+        Self { prompt: prompt.into(), options, many: false, custom: false, hint: None, optional: false }
     }
 
     /// Any number of options may be picked.
@@ -108,6 +115,18 @@ impl Question {
     /// Adds the "Type your own answer" row.
     pub fn custom(mut self) -> Self {
         self.custom = true;
+        self
+    }
+
+    /// Puts `hint` under the prompt (beside "Pick any" for a question that takes several).
+    pub fn hint(mut self, hint: impl Into<String>) -> Self {
+        self.hint = Some(hint.into());
+        self
+    }
+
+    /// The dock can go on with no answer to this question.
+    pub fn optional(mut self) -> Self {
+        self.optional = true;
         self
     }
 }
