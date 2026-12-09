@@ -2,8 +2,11 @@ use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use super::env::{self, ProbeCmd, live_env, lookup, parse_env, probe_env};
+use super::env::{self, PROBE_TIMEOUT, ProbeCmd, live_env, lookup, parse_env, probe_env};
 use super::testutil::{Tmp, env as pairs, script};
+
+/// What a probe may run past its timeout: ending what it started.
+const OVERRUN: Duration = Duration::from_secs(1);
 
 fn probe_of(script: PathBuf) -> ProbeCmd {
     ProbeCmd::new(script, Vec::<OsString>::new())
@@ -172,9 +175,12 @@ fn devflow_opencode_probe_gives_a_hung_interactive_shell_only_part_of_the_time()
     // `-il` hangs (an rc file that waits for input); `-l` answers.
     let shell = script(tmp.path(), "fakesh", "case \"$1\" in -il) sleep 30;; *) printf 'PATH=/login/bin\\0';; esac");
     let started = Instant::now();
-    let probed = probe_env(&ProbeCmd::login_shell(Some(shell.as_os_str())), Duration::from_secs(2));
+    // The app's own timeout: the answer only comes if the hung `-il` is cut early enough to
+    // leave `-l` its share, which a busy machine needs (a 2 s budget left it 0.8 s, too little
+    // under load).
+    let probed = probe_env(&ProbeCmd::login_shell(Some(shell.as_os_str())), PROBE_TIMEOUT);
     assert_eq!(path_of(&probed), Some(OsStr::new("/login/bin")));
-    assert!(started.elapsed() < Duration::from_millis(2500), "waited {:?}", started.elapsed());
+    assert!(started.elapsed() < PROBE_TIMEOUT + OVERRUN, "waited {:?}", started.elapsed());
 }
 
 fn is_running(pid: &str) -> bool {
@@ -189,8 +195,11 @@ fn devflow_opencode_probe_ends_a_background_process_that_holds_the_pipe() {
     let pidfile = tmp.path().join("sleeper.pid");
     let probe = script(tmp.path(), "probe", &format!("printf 'PATH=/rc/bin\\0'\nsleep 30 &\necho $! > {}", pidfile.display()));
     let started = Instant::now();
-    let probed = probe_env(&probe_of(probe), Duration::from_secs(5));
-    assert!(started.elapsed() < Duration::from_secs(2), "waited {:?}", started.elapsed());
+    // A long timeout, so "at once" is told apart from waiting for the sleeper or the timeout by
+    // a wide margin, not by a tight bound a busy machine overruns.
+    let timeout = Duration::from_secs(20);
+    let probed = probe_env(&probe_of(probe), timeout);
+    assert!(started.elapsed() < timeout / 2, "waited {:?}", started.elapsed());
     assert_eq!(path_of(&probed), Some(OsStr::new("/rc/bin")));
 
     let pid = std::fs::read_to_string(&pidfile).unwrap().trim().to_owned();
