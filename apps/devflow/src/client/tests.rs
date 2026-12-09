@@ -431,6 +431,15 @@ fn devflow_opencode_client_events_stops_between_reconnect_attempts() {
 use super::pty::PtyCreate;
 
 #[test]
+fn devflow_terminals_client_a_create_debugs_without_its_env_values() {
+    let env = std::collections::BTreeMap::from([("OPENCODE_PASSWORD".to_owned(), "s3cret-pw".to_owned())]);
+    let raw = PtyCreate::program("/opt/oc/opencode", vec!["-s".into(), "ses_1".into()], env);
+    let shown = format!("{raw:?}");
+    assert!(!shown.contains("s3cret-pw"), "the password is not in {shown}");
+    assert!(shown.contains("OPENCODE_PASSWORD") && shown.contains("/opt/oc/opencode"), "the names still are: {shown}");
+}
+
+#[test]
 fn devflow_terminals_client_create_sends_the_command_args_and_env_in_the_directory() {
     let (client, rx) = fake(vec![ok(json!({ "data": { "id": "pty_1", "status": "running" } })), ok(json!({ "data": { "id": "pty_2" } }))]);
     // The raw view: a program with its args, and the password in its env.

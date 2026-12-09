@@ -19,13 +19,25 @@ use super::{Client, Error, WRITE_TIMEOUT, segment};
 pub const REMOVE_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// What a PTY is made to run: nothing named (the server's own login shell), or a program.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// Its `Debug` names the `env` variables but not their values: the Raw view's carries the
+/// server's password.
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct PtyCreate {
     /// The program, an absolute path or a name; `None` is the server's shell.
     pub command: Option<String>,
     pub args: Vec<String>,
     /// Variables the program gets on top of the server's own.
     pub env: BTreeMap<String, String>,
+}
+
+impl std::fmt::Debug for PtyCreate {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PtyCreate")
+            .field("command", &self.command)
+            .field("args", &self.args)
+            .field("env", &self.env.keys().collect::<Vec<_>>())
+            .finish()
+    }
 }
 
 impl PtyCreate {
