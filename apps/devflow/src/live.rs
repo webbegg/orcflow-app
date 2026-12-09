@@ -7,7 +7,7 @@
 //! 1. The first INGEST tick that passes the gate calls [`start`] once: it loads the settings,
 //!    makes the `Inbox`es and the `Supervisor` (`headless: false`), and starts a `Worker` that
 //!    probes the login shell's env (5 s), runs the startup checks and ends a stale server.
-//! 2. Its answer ([`Msg::Prepared`]) arrives in [`drain`]. A `Problem` becomes a state page and
+//! 2. Its answer (the private `Msg::Prepared`) arrives in [`drain`]. A `Problem` becomes a state page and
 //!    nothing starts. Else the password is made and the [`Policy`] is started.
 //! 3. Each [`Action::Spawn`] takes a free port, spawns `opencode serve` through the
 //!    `Supervisor`, records its group and port in `run/opencode.pid` and starts a poller `Worker`
