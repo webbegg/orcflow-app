@@ -22,17 +22,17 @@
 //!
 //! Ported from opencode-ui's `drum.rs` and `roll.rs` (MIT, Copyright (c) 2026 Anomaly; see
 //! `NOTICE`), keyed in `new`, themed by [`TextRole`] and [`Tone`], with Reduce Motion left to
-//! Rune. The memory a roll needs across builds (the words, the reel) is a thread-local
-//! shelf keyed by the window it is built in (`rune::current_runtime_id`, the one per-window
-//! identity Rune gives a view, which `RollingText` does not use) and the drum's key: build
-//! every drum of a window under a key of its own. A window's drum therefore starts at rest on
-//! its first frame, whatever other windows or earlier runtimes showed under the same key. The
-//! shelf forgets by age: once it holds more than `MAX_KEPT` drums, those not built for
-//! `STALE_AFTER` commits go (`rune::commit_generation` counts them), never one built in the
-//! latest commit. A drum in a subtree Rune keeps without building (`memo`) ages like any
-//! other, and one that comes back after being forgotten starts at rest instead of rolling.
+//! Rune. The memory a roll needs across builds (the words, the reel) is a shelf the window
+//! keeps (`rune::runtime_slot`, which goes with its window, as rune-kit's own components keep
+//! theirs), keyed by the drum's key: build every drum of a window under a key of its own. A
+//! window's drum therefore starts at rest on its first frame, whatever other windows or earlier
+//! runtimes showed under the same key. The shelf forgets by age: once it holds more than
+//! `MAX_KEPT` drums, those not built for `STALE_AFTER` of the window's commits go
+//! (`rune::runtime_commit_generation` counts them), never one built in the latest commit. A
+//! drum in a subtree Rune keeps without building (`memo`) ages like any other, and one that
+//! comes back after being forgotten starts at rest instead of rolling.
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -67,13 +67,13 @@ pub(super) const MAX_KEPT: usize = 512;
 /// once the shelf is over [`MAX_KEPT`].
 pub(super) const STALE_AFTER: u64 = 600;
 
-/// What a keyed component remembers across builds, a map of `(window, key) -> memory`: each
-/// build clones the memory it found at the start of the commit (`rune::memo::snapshot`, so a
+/// What a window's keyed components of one kind remember across builds, a map of
+/// `key -> memory`: each build clones the memory it found at the start of the commit (`rune::memo::snapshot`, so a
 /// view that runs twice in one commit, as layout asks, sees one history), steps the clone and
 /// writes it back. Over [`MAX_KEPT`] entries, at most once per commit, entries not built for
 /// [`STALE_AFTER`] commits are forgotten: none that this commit built.
 pub(super) struct Shelf<M> {
-    slots: HashMap<(u64, String), Slot<M>>,
+    slots: HashMap<String, Slot<M>>,
     /// The commit that last looked for stale entries.
     trimmed: Option<u64>,
 }
@@ -92,21 +92,25 @@ impl<M> Default for Shelf<M> {
 }
 
 impl<M: Clone + Default + 'static> Shelf<M> {
-    /// Steps the memory of `key` in the window being built (new and default when unseen) and
-    /// returns what `step` says.
-    pub(super) fn update<R>(&mut self, key: &str, step: impl FnOnce(&mut M) -> R) -> R {
-        // `current_runtime_id` is `#[doc(hidden)]` at the pinned Rune: no public API names the
-        // window a view is built in. rune-kit's own sortable list keys its measures the same
-        // way (`rune-kit/src/sortable/measure.rs`). Until Rune makes it public, a Rune bump
-        // checks it still exists (it fails to compile, not silently, if it goes).
-        self.update_at(rune::current_runtime_id(), rune::commit_generation(), key, step)
+    /// Steps the memory of `key` in the shelf of the window being built (new and default when
+    /// unseen) and returns what `step` says. Outside a window's build (a unit test) the shelf
+    /// is one Rune keeps for the thread.
+    pub(super) fn update<R>(key: &str, step: impl FnOnce(&mut M) -> R) -> R {
+        // `runtime_slot` and `runtime_commit_generation` are `#[doc(hidden)]` at the pinned
+        // Rune, as is every way to name the window a view is built in; rune-kit keeps its own
+        // components' memory in them (anomalyco/rune#4058). A Rune bump fails to compile, not
+        // silently, if they go.
+        let shelf = rune::runtime_slot(Self::default, None);
+        let mut shelf = shelf.borrow_mut();
+        shelf.update_at(rune::runtime_commit_generation(), key, step)
     }
 
-    /// [`Self::update`] for window `runtime` in commit `now`.
-    pub(super) fn update_at<R>(&mut self, runtime: u64, now: u64, key: &str, step: impl FnOnce(&mut M) -> R) -> R {
-        let slot = self.slots.entry((runtime, key.to_owned())).or_default();
+    /// [`Self::update`] in this shelf, in the window's commit `now`.
+    pub(super) fn update_at<R>(&mut self, now: u64, key: &str, step: impl FnOnce(&mut M) -> R) -> R {
+        let slot = self.slots.entry(key.to_owned()).or_default();
         slot.used = now;
-        let mut next = (*rune::memo::snapshot(&format!("{runtime}:{key}"), &slot.memory)).clone();
+        // The snapshot's scope is the commit, and a commit is one window's.
+        let mut next = (*rune::memo::snapshot(key, &slot.memory)).clone();
         let out = step(&mut next);
         slot.memory = next;
         if self.slots.len() > MAX_KEPT && self.trimmed != Some(now) {
@@ -174,10 +178,6 @@ impl Default for Memory {
     fn default() -> Self {
         Self { faces: Vec::new(), target: 0, text: String::new(), reel: Live::new([0.0, 0.0]), seen: false, step: 0, applied: Applied::default() }
     }
-}
-
-thread_local! {
-    static DRUMS: RefCell<Shelf<Memory>> = RefCell::default();
 }
 
 /// True when `old` and `new` are one a prefix of the other (`"Thinking"` and `"Thinking
@@ -282,11 +282,9 @@ impl Drum {
         // `slot_w`, and the margins that cancel them leave the layout advance at `content_w`.
         let slot_w = content_w + LEFT_PAD + EDGE_X;
 
-        let (faces, reel) = DRUMS.with_borrow_mut(|shelf| {
-            shelf.update(&self.key, |m| {
-                advance(m, &self.text, self.extend, pitch);
-                (m.faces.clone(), m.reel.clone())
-            })
+        let (faces, reel) = Shelf::update(&self.key, |m: &mut Memory| {
+            advance(m, &self.text, self.extend, pitch);
+            (m.faces.clone(), m.reel.clone())
         });
 
         let mut strip = el()
@@ -607,26 +605,69 @@ mod tests {
     }
 
     #[test]
-    fn typography_drum_memory_is_kept_per_window_and_key() {
+    fn typography_drum_a_windows_memory_goes_with_it() {
+        type Kept = std::rc::Weak<std::cell::RefCell<Shelf<Memory>>>;
+        struct Probe {
+            t: Theme<'static>,
+            shelf: std::cell::RefCell<Kept>,
+        }
+        fn probe(s: &Probe, _: &mut Cx<Probe>) -> El {
+            let drum = Drum::new("status", "Thinking").build(s.t);
+            *s.shelf.borrow_mut() = Rc::downgrade(&rune::runtime_slot(Shelf::<Memory>::default, None));
+            drum
+        }
+        let t = both()[0];
+        let mut rt = Runtime::new(Probe { t, shelf: Default::default() }, probe, (240.0, 120.0), Env::new(t.dark(), 2.0));
+        rt.frame(0.0);
+        let shelf = rt.state.shelf.borrow().clone();
+        assert_eq!(shelf.upgrade().map(|s| s.borrow().len()), Some(1), "the window's shelf holds its drum");
+        drop(rt);
+        assert!(shelf.upgrade().is_none(), "and goes with the window");
+    }
+
+    #[test]
+    fn typography_drum_and_a_swap_under_one_key_keep_their_own_memory() {
+        struct Pair {
+            t: Theme<'static>,
+            count: String,
+        }
+        fn pair(s: &Pair, _: &mut Cx<Pair>) -> El {
+            let drum = Drum::new("k", "Thinking").build(s.t);
+            let swap = super::super::inline_swap::InlineSwap::new("k", s.count.clone()).build(s.t);
+            col().child(col().key("a").child(drum)).child(col().key("b").child(swap))
+        }
+        let t = both()[0];
+        let mut rt = Runtime::new(Pair { t, count: "3 files".into() }, pair, (480.0, 360.0), Env::new(t.dark(), 2.0));
+        rt.frame(0.0);
+        rt.update(|s, _| s.count = "4 files".into());
+        rt.frame(1.0 / 60.0);
+        let drum = info(&rt, "a").path;
+        let rolled = rt.elements().iter().any(|e| e.key.as_deref() == Some("face1") && e.path.starts_with(&drum));
+        assert!(!rolled, "the swap's new words did not roll the drum");
+        assert_eq!(inside(&rt, "a", "word").text.as_deref(), Some("Thinking"));
+    }
+
+    #[test]
+    fn typography_drum_memory_is_kept_per_key() {
         let mut shelf: Shelf<u8> = Shelf::default();
-        shelf.update_at(1, 1, "k", |m| *m = 7);
-        assert_eq!(shelf.update_at(2, 1, "k", |m| *m), 0, "another window starts with nothing");
-        assert_eq!(shelf.update_at(1, 2, "k", |m| *m), 7, "and the first kept its own");
+        shelf.update_at(1, "k", |m| *m = 7);
+        assert_eq!(shelf.update_at(1, "j", |m| *m), 0, "another key starts with nothing");
+        assert_eq!(shelf.update_at(2, "k", |m| *m), 7, "and the first kept its own");
     }
 
     #[test]
     fn typography_drum_memory_forgets_keys_unbuilt_for_a_while_and_never_one_in_use() {
         let mut shelf: Shelf<u8> = Shelf::default();
         let first = 10;
-        shelf.update_at(1, first, "keep", |m| *m = 7);
+        shelf.update_at(first, "keep", |m| *m = 7);
         for i in 0..MAX_KEPT * 3 {
-            shelf.update_at(1, first, &format!("k{i}"), |m| *m = 1);
+            shelf.update_at(first, &format!("k{i}"), |m| *m = 1);
         }
         assert_eq!(shelf.len(), MAX_KEPT * 3 + 1, "every key the latest commit built stays, past the bound");
-        shelf.update_at(1, first + STALE_AFTER - 1, "keep", |_| ());
+        shelf.update_at(first + STALE_AFTER - 1, "keep", |_| ());
         assert_eq!(shelf.len(), MAX_KEPT * 3 + 1, "not stale yet");
-        shelf.update_at(1, first + STALE_AFTER, "keep", |_| ());
+        shelf.update_at(first + STALE_AFTER, "keep", |_| ());
         assert_eq!(shelf.len(), 1, "those not built for a while went");
-        assert_eq!(shelf.update_at(1, first + STALE_AFTER + 1, "keep", |m| *m), 7, "the one still built survives");
+        assert_eq!(shelf.update_at(first + STALE_AFTER + 1, "keep", |m| *m), 7, "the one still built survives");
     }
 }
