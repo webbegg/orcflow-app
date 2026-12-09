@@ -105,7 +105,7 @@ pub enum Event {
     Line { child: ChildId, stream: Stream, line: String },
     /// It ended: with an exit code, or by a signal. The rest of its group is ended first (so a
     /// member that ignores SIGTERM delays this by up to [`GRACE`]). Its last lines come first,
-    /// unless something that left its group keeps its output open past [`TAIL`]. A spawn that
+    /// unless something that left its group keeps its output open past a short wait for them. A spawn that
     /// failed after the child started may still report its exit, under an id never returned.
     Exited { child: ChildId, code: Option<i32>, signal: Option<i32> },
 }

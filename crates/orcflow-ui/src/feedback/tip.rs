@@ -3,7 +3,7 @@
 //! A card with a leading info icon, a "Tip" label, the tip's text (it wraps), an optional
 //! "Next tip" link and an optional "2 of 5" count (tabular, so the digits do not shift), and a
 //! close cross at the trailing corner. Pure presentation: which tip shows, when, and how often
-//! stay with the app's own pacing queue. It reads as a `note` named "Tip: <text>"; the parts
+//! stay with the app's own pacing queue. It reads as a `note` named `Tip: <text>`; the parts
 //! inside it are decoration, except the two controls, the link and the cross.
 //!
 //! ```ignore

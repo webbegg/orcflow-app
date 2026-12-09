@@ -136,7 +136,7 @@ impl Alert {
         self
     }
 
-    /// A ghost × at the end, named "Dismiss <title>".
+    /// A ghost × at the end, named `Dismiss <title>`.
     pub fn on_dismiss<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         let mut acts = Acts::new();
         acts.press_tx(f);
@@ -205,7 +205,7 @@ impl Banner {
         self
     }
 
-    /// A ghost × at the end, named "Dismiss <message>".
+    /// A ghost × at the end, named `Dismiss <message>`.
     pub fn on_dismiss<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         let mut acts = Acts::new();
         acts.press_tx(f);

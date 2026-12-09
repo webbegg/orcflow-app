@@ -6,7 +6,7 @@
 //!   title and any control. When the row is too narrow for the copy (100 pt) and the control
 //!   side by side, the control wraps below.
 //! - [`ToggleRow`]: the whole row presses and is the `switch` assistive technology reads; the
-//!   [`Switch`](rune_kit::Switch) in it only shows the state. The row draws no hover fill.
+//!   [`Switch`] in it only shows the state. The row draws no hover fill.
 //! - [`ManagedRow`]: a switch an organisation holds off, with the note that says so.
 //!
 //! A row is named by its title and, with a description, describes itself with it; the texts

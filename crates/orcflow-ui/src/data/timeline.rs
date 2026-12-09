@@ -8,7 +8,7 @@
 //!     .build(t)
 //! ```
 //!
-//! - **Event**: a [`StatusDot`](crate::elements::status::StatusDot) in the event's tone, then
+//! - **Event**: a [`StatusDot`] in the event's tone, then
 //!   its title ([`TextRole::Row`], wrapping) with its time trailing (tabular, faint), and the
 //!   detail under them (muted, wrapping). The dot sits on the title's first line.
 //! - **Rail**: a `t.hair` wide line in the strong border (a quieter one vanishes between dots) joins each dot to the next one down. It runs
