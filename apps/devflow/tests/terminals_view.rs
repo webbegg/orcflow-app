@@ -130,3 +130,12 @@ fn devflow_terminals_view_a_permission_request_still_shows_under_a_terminal() {
     assert!(shown(&rt, "devflow-session-term-screen"));
     assert!(shown(&rt, "devflow-session-permission"), "an approval can't wait unseen behind a terminal");
 }
+
+#[test]
+fn devflow_terminals_view_a_question_still_shows_under_a_terminal() {
+    let mut rt = scene(scenes::question);
+    with_terminals(&mut rt, |t| t.add(canned("scene", None)));
+    assert!(shown(&rt, "devflow-session-term-screen"));
+    assert!(shown(&rt, "devflow-session-question"), "a question can't wait unseen behind a terminal");
+    assert!(!shown(&rt, "devflow-session-composer"));
+}
