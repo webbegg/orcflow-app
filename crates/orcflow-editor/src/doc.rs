@@ -94,8 +94,9 @@ pub struct CodeDoc {
     cursor: u32,
     /// The heights wrapped rows were laid out at, by line.
     heights: Rc<RefCell<HashMap<u32, f32>>>,
-    /// Where the view's scroll was last laid out: its offset down and its height, in points
-    /// (shared with the view, which sets it as it scrolls).
+    /// Where the view's scroll was last laid out: its offset down and its height, in points.
+    /// Shared by clones, as `heights` is: the view sets it through the clone it holds. A doc
+    /// shown in two views at once judges sight by the one laid out last.
     seen: Rc<Cell<[f32; 2]>>,
 }
 

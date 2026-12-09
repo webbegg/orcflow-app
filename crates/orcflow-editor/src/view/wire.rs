@@ -25,8 +25,9 @@ pub fn gutter_drag(doc: &mut CodeDoc, n: u32, d: &Drag, tx: &mut Tx) {
 /// band indices Rune reports): scrolled away from it, the cursor moves to a line in sight, so Tab
 /// still reaches the view (a row that is not built takes no focus). With two bands or more in
 /// sight that is the second's first line, whose top is then inside the view (the band above it
-/// ends in sight); with one, its first line, which may sit above the view, so Tab scrolls up to
-/// it (less than a band). The selected lines stay. Whether the cursor moved (the view then runs
+/// ends in sight); with one, its first line, which may sit above the view: Tab then reaches the
+/// first line in sight instead ([`line_focus`]), or in a wrapped view scrolls up to it (less than
+/// a band). The selected lines stay. Whether the cursor moved (the view then runs
 /// again).
 pub fn keep_cursor_in(doc: &mut CodeDoc, bands: Range<usize>) -> bool {
     if bands.is_empty() || bands.contains(&band_of(doc.cursor() as usize)) {
@@ -50,7 +51,8 @@ pub fn line_focus(doc: &mut CodeDoc, view: &str, n: u32, gained: bool, tx: &mut 
     if !gained || !tx.focus_visible() || doc.cursor() != n || doc.in_sight(n) {
         return;
     }
-    let Some(first) = doc.first_in_sight() else { return };
+    // A view shorter than a line has none wholly in sight: the one partly in sight may be this.
+    let Some(first) = doc.first_in_sight().filter(|&first| first != n) else { return };
     doc.set_cursor(first);
     // Rune skips its reveal of the row Tab reached when focus moves on from here
     // (anomalyco/rune#4548), and the row it moves to is in sight.
