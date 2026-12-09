@@ -128,9 +128,9 @@ fn demo(t: Theme, state: &LongState) -> El {
         .center_y()
         .child(control(t, "long-add", "Add 100", |st, _| st.added += BATCH))
         .child(control(t, "long-reset", "Reset", |st, tx| {
-            // A new conversation, not an edit of this one: it lands at once. (Animated, the
-            // rows a long shrink brings back grow in under the pinned end and leave the view
-            // short of it; not reduced outside this page yet, so not reported upstream.)
+            // A new conversation, not an edit of this one: it lands at once. (Animated, a pinned
+            // view over virtual rows leaves its end while rows go and reports it left, so the
+            // page detaches short of the end: anomalyco/rune#5043.)
             tx.instant();
             *st = LongState { resets: st.resets + 1, ..LongState::default() };
         }))
