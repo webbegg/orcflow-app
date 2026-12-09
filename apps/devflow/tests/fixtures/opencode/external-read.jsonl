@@ -1,0 +1,26 @@
+{"type":"session.created","data":{"sessionID":"<session-7>","slug":"silent-garden","version":"2.4.3","projectID":"<project-1>","location":{"directory":"<repo>"},"subpath":""}}
+{"type":"session.model.selected","data":{"sessionID":"<session-7>","model":{"id":"sonnet","providerID":"claude-agent"}}}
+{"type":"session.inbox.enqueued","data":{"inboxID":"<message-18>","sessionID":"<session-7>","item":{"type":"user","payload":{"text":"Read the file <tmp>/other/.scratch/demo/issues/01-x.md and tell me its first line.","metadata":{"model":{"providerID":"claude-agent","modelID":"sonnet"}}},"delivery":"steer"}}}
+{"type":"session.execution.started","data":{"sessionID":"<session-7>"}}
+{"type":"session.instructions.updated","data":{"sessionID":"<session-7>","delta":{"core/codemode":"16f5908742f291740137db31af2fae51c7cc57352763b4b0086a8677a0f2ac5e","core/skill-guidance":"9941e3693e0ca63e19b58414c71d1e8e7228996bb14c7051774ef3921c65c606","core/instructions":"26af0925661472d303b8141755bbd0627a13aae55a700dfdf1d7d6ff4690bb57","core/date":"85031910ff06ae8a7bd72390c77ec04ed444b5654edf57d8edbb3130f2a4db4d","core/environment":"e8d6fb22ece3d23d9f6471028ab49515ac4b7cc4260ab98d8021587ec63348a3"}}}
+{"type":"session.inbox.delivered","data":{"sessionID":"<session-7>","inboxID":"<message-18>"}}
+{"type":"session.step.started","data":{"sessionID":"<session-7>","agent":"build","model":{"id":"sonnet","providerID":"claude-agent","variant":"default"},"assistantMessageID":"<message-19>","snapshot":"<project-3>","started":16}}
+{"type":"session.usage.updated","data":{"sessionID":"<session-7>","cost":0,"tokens":{"input":2,"output":14,"reasoning":0,"cache":{"read":605,"write":985}}}}
+{"type":"session.renamed","data":{"sessionID":"<session-7>","title":"Reading first line of 01-x.md"}}
+{"type":"session.step.first-token","data":{"sessionID":"<session-7>","assistantMessageID":"<message-19>"}}
+{"type":"session.tool.input.started","data":{"sessionID":"<session-7>","assistantMessageID":"<message-19>","id":"<tool-call-7>","name":"read"}}
+{"type":"session.tool.input.ended","data":{"sessionID":"<session-7>","assistantMessageID":"<message-19>","id":"<tool-call-7>","text":""}}
+{"type":"session.tool.called","data":{"sessionID":"<session-7>","assistantMessageID":"<message-19>","id":"<tool-call-7>","input":{"path":"<tmp>/other/.scratch/demo/issues/01-x.md","limit":5},"executed":false,"native":{"sessionID":"03119250-a14a-4f7d-877a-b44afa51c585","messageID":"e5dc4fb6-eb0e-4b83-a5c7-4d56cf834c6a"}}}
+{"type":"session.step.streamed","data":{"sessionID":"<session-7>","assistantMessageID":"<message-19>"}}
+{"type":"session.tool.success","data":{"sessionID":"<session-7>","assistantMessageID":"<message-19>","id":"<tool-call-7>","content":[{"type":"text","text":"Read file <tmp>/other/.scratch/demo/issues/01-x.md, lines 1-1\n1: ticket one"}],"metadata":{"truncated":false},"executed":false}}
+{"type":"session.step.ended","data":{"sessionID":"<session-7>","assistantMessageID":"<message-19>","finish":"tool-calls","rawFinish":"tool_use","tokens":{"input":2,"output":142,"reasoning":0,"cache":{"read":44785,"write":1130}},"cost":0,"snapshot":"<project-3>","files":[]}}
+{"type":"session.usage.updated","data":{"sessionID":"<session-7>","cost":0,"tokens":{"input":4,"output":156,"reasoning":0,"cache":{"read":45390,"write":2115}}}}
+{"type":"session.step.started","data":{"sessionID":"<session-7>","agent":"build","model":{"id":"sonnet","providerID":"claude-agent","variant":"default"},"assistantMessageID":"<message-20>","snapshot":"<project-3>","started":17}}
+{"type":"session.step.first-token","data":{"sessionID":"<session-7>","assistantMessageID":"<message-20>"}}
+{"type":"session.text.started","data":{"sessionID":"<session-7>","assistantMessageID":"<message-20>","ordinal":0}}
+{"type":"session.text.delta","data":{"sessionID":"<session-7>","assistantMessageID":"<message-20>","ordinal":0,"delta":"The first line is `ticket one`."}}
+{"type":"session.text.ended","data":{"sessionID":"<session-7>","assistantMessageID":"<message-20>","ordinal":0,"text":"The first line is `ticket one`.","native":{"sessionID":"03119250-a14a-4f7d-877a-b44afa51c585","messageID":"6bdfc830-8cd9-41f2-89c8-ab796a019ab7"}}}
+{"type":"session.step.streamed","data":{"sessionID":"<session-7>","assistantMessageID":"<message-20>"}}
+{"type":"session.step.ended","data":{"sessionID":"<session-7>","assistantMessageID":"<message-20>","finish":"stop","rawFinish":"end_turn","native":{"rateLimit":"<rate-limit>"},"tokens":{"input":2,"output":13,"reasoning":0,"cache":{"read":45915,"write":232}},"cost":0,"snapshot":"<project-3>","files":[]}}
+{"type":"session.usage.updated","data":{"sessionID":"<session-7>","cost":0,"tokens":{"input":6,"output":169,"reasoning":0,"cache":{"read":91305,"write":2347}}}}
+{"type":"session.execution.succeeded","data":{"sessionID":"<session-7>"}}
