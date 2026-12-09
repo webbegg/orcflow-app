@@ -41,6 +41,22 @@ pub fn keep_cursor_in(doc: &mut CodeDoc, bands: Range<usize>) -> bool {
     moved
 }
 
+/// Line `n`'s row took the focus (`gained`). Reached from the keyboard from outside the list
+/// (Tab, Shift+Tab: the line keys move it with the cursor already there) while out of sight, which
+/// happens when the reader scrolls within a band after [`keep_cursor_in`] put the cursor on its
+/// first line: the cursor moves to the first line in sight and that row takes the focus, so the
+/// view stays where the reader left it. Wrapped rows keep the band's line: their heights vary.
+pub fn line_focus(doc: &mut CodeDoc, view: &str, n: u32, gained: bool, tx: &mut Tx) {
+    if !gained || !tx.focus_visible() || doc.cursor() != n || doc.in_sight(n) {
+        return;
+    }
+    let Some(first) = doc.first_in_sight() else { return };
+    doc.set_cursor(first);
+    // Rune skips its reveal of the row Tab reached when focus moves on from here
+    // (anomalyco/rune#4548), and the row it moves to is in sight.
+    tx.focus(row_key(view, first), true);
+}
+
 /// A key on line `n`'s row, which has the focus: the doc's line keys. A move brings the new
 /// line's row into view (its band first, so it is built) and gives it the focus; Escape clears
 /// the selected lines; the primary modifier with C copies them. Whether the key was taken.

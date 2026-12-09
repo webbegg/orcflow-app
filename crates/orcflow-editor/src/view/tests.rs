@@ -306,6 +306,37 @@ fn editor_view_keep_cursor_in_moves_it_only_off_screen_to_the_first_line_in_sigh
 }
 
 #[test]
+fn editor_view_scrolled_into_the_middle_of_a_band_tab_reaches_a_line_in_sight_without_scrolling() {
+    for mods in [Mods::default(), shift()] {
+        // Only band 10 in sight, half-way down it: the cursor moved to its first line, which is
+        // far above the view.
+        let mut rt = mount_doc(both()[0], numbered(5_000));
+        let band = LINE_H * BAND_LINES as f32;
+        rt.update(|_, tx| tx.scroll_to_y(scroll_key("v"), 10.0 * band + band / 2.0));
+        settle(&mut rt);
+        let view = info(&rt, &scroll_key("v")).rect;
+        let in_sight = |rt: &Runtime<Demo>, key: &str| {
+            let r = info(rt, key).rect;
+            r[1] >= view[1] - 0.5 && r[1] + r[3] <= view[1] + view[3] + 0.5
+        };
+        let mark = "v-line-1350";
+        assert!(in_sight(&rt, mark), "the test scrolled where it meant to");
+        let before = info(&rt, mark).rect[1];
+        if mods.shift {
+            // Back into the list from the control after it.
+            rt.update(|_, tx| tx.focus("after", true));
+            settle(&mut rt);
+        }
+        press_with(&mut rt, Key::Tab, mods);
+        let row = focused_row(&rt).unwrap_or_default();
+        assert!(row.starts_with("v-line-") && in_sight(&rt, &row), "{mods:?}: Tab reaches a line in sight, not {row:?}");
+        assert_eq!(info(&rt, mark).rect[1], before, "{mods:?}: and the view stays where the reader left it");
+        let n: u32 = row.strip_prefix("v-line-").and_then(|n| n.parse().ok()).unwrap_or(0);
+        assert_eq!(rt.state.doc.cursor(), n, "{mods:?}: the line Tab reached is the cursor's");
+    }
+}
+
+#[test]
 fn editor_view_scrolled_away_from_its_cursor_row_the_view_is_still_reached_by_tab() {
     let mut rt = mount_doc(both()[0], numbered(5_000));
     assert_eq!(rt.state.doc.cursor(), 1);
