@@ -28,8 +28,9 @@
 //! window's drum therefore starts at rest on its first frame, whatever other windows or earlier
 //! runtimes showed under the same key. The shelf forgets by age: once it holds more than
 //! `MAX_KEPT` drums, those not built for `STALE_AFTER` of the window's commits go
-//! (`rune::runtime_commit_generation` counts them), never one built in the latest commit. A drum in a subtree Rune keeps without building (`memo`) ages like any
-//! other, and one that comes back after being forgotten starts at rest instead of rolling.
+//! (`rune::runtime_commit_generation` counts them), never one built in the latest commit. A
+//! drum in a subtree Rune keeps without building (`memo`) ages like any other, and one that
+//! comes back after being forgotten starts at rest instead of rolling.
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -601,6 +602,49 @@ mod tests {
         assert!(has(&rt, "status", "face1") && !has(&rt, "status", "face2"), "one word rolled in");
         settle(&mut rt);
         assert!((face_y(&rt, "status", "face1") - WORD_PAD).abs() < 0.05);
+    }
+
+    #[test]
+    fn typography_drum_a_windows_memory_goes_with_it() {
+        type Kept = std::rc::Weak<std::cell::RefCell<Shelf<Memory>>>;
+        struct Probe {
+            t: Theme<'static>,
+            shelf: std::cell::RefCell<Kept>,
+        }
+        fn probe(s: &Probe, _: &mut Cx<Probe>) -> El {
+            let drum = Drum::new("status", "Thinking").build(s.t);
+            *s.shelf.borrow_mut() = Rc::downgrade(&rune::runtime_slot(Shelf::<Memory>::default, None));
+            drum
+        }
+        let t = both()[0];
+        let mut rt = Runtime::new(Probe { t, shelf: Default::default() }, probe, (240.0, 120.0), Env::new(t.dark(), 2.0));
+        rt.frame(0.0);
+        let shelf = rt.state.shelf.borrow().clone();
+        assert_eq!(shelf.upgrade().map(|s| s.borrow().len()), Some(1), "the window's shelf holds its drum");
+        drop(rt);
+        assert!(shelf.upgrade().is_none(), "and goes with the window");
+    }
+
+    #[test]
+    fn typography_drum_and_a_swap_under_one_key_keep_their_own_memory() {
+        struct Pair {
+            t: Theme<'static>,
+            count: String,
+        }
+        fn pair(s: &Pair, _: &mut Cx<Pair>) -> El {
+            let drum = Drum::new("k", "Thinking").build(s.t);
+            let swap = super::super::inline_swap::InlineSwap::new("k", s.count.clone()).build(s.t);
+            col().child(col().key("a").child(drum)).child(col().key("b").child(swap))
+        }
+        let t = both()[0];
+        let mut rt = Runtime::new(Pair { t, count: "3 files".into() }, pair, (480.0, 360.0), Env::new(t.dark(), 2.0));
+        rt.frame(0.0);
+        rt.update(|s, _| s.count = "4 files".into());
+        rt.frame(1.0 / 60.0);
+        let drum = info(&rt, "a").path;
+        let rolled = rt.elements().iter().any(|e| e.key.as_deref() == Some("face1") && e.path.starts_with(&drum));
+        assert!(!rolled, "the swap's new words did not roll the drum");
+        assert_eq!(inside(&rt, "a", "word").text.as_deref(), Some("Thinking"));
     }
 
     #[test]
