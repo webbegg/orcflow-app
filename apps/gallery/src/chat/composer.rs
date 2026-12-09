@@ -70,7 +70,7 @@ fn composer(t: Theme, st: &ComposerState, reduced: bool) -> El {
         .variant(IconButtonVariant::GhostMuted)
         .control_size(ControlSize::Large)
         .label("Add")
-        .on_press_tx(|_: &mut App, _: &mut Tx| {})
+        .on_press(|_: &mut App, _: &mut Tx| {})
         .build(t.k)
         .key("composer-plus");
     Composer::new("composer", &st.edit)
@@ -109,7 +109,7 @@ fn busy_toggle(t: Theme, busy: bool) -> El {
     Button::new(label)
         .variant(ButtonVariant::Neutral)
         .pressed(busy)
-        .on_press_tx(|s: &mut App, _: &mut Tx| {
+        .on_press(|s: &mut App, _: &mut Tx| {
             let st = state(s);
             st.busy = !st.busy;
         })

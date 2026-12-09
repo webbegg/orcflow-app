@@ -430,7 +430,7 @@ impl PermissionDock {
 fn pressing<S: 'static>(f: Rc<impl Fn(&mut S, &mut Tx) + 'static>) -> Apply {
     Rc::new(move |button: El, gate: &Gate| {
         let (f, gate) = (Rc::clone(&f), gate.clone());
-        button.on_press_tx(move |s: &mut S, tx: &mut Tx| {
+        button.on_press(move |s: &mut S, tx: &mut Tx| {
             gate.answer(s, tx, &*f);
         })
     })

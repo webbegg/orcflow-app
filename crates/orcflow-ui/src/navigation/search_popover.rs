@@ -151,7 +151,7 @@ impl Bind {
         Self {
             ty: TypeId::of::<S>(),
             keys: |e, keys| e.on_key_preview(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| keys.handle(s, ev, tx)),
-            press: |e, pick, id| e.on_press_tx(move |s: &mut S, tx: &mut Tx| pick(s, &id, tx)),
+            press: |e, pick, id| e.on_press(move |s: &mut S, tx: &mut Tx| pick(s, &id, tx)),
             escape: |e, done| e.on_escape(move |s: &mut S, tx: &mut Tx| done(s, tx)),
             watch: |e, outside| e.on_any_press(move |s: &mut S, _: PointerButton, p: PointerEvent, tx: &mut Tx| outside.press(s, &p, tx)),
         }

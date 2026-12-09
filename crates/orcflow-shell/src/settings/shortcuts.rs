@@ -216,7 +216,7 @@ pub fn view(s: &App, p: &Pal, layer: &mut Vec<El>) -> El {
         .border(1.0, p.border_muted)
         .hover(p.hover)
         .hover_motion(HOVER_FADE, HOVER_FADE)
-        .on_press_tx(|s: &mut App, tx: &mut Tx| {
+        .on_press(|s: &mut App, tx: &mut Tx| {
             tx.instant();
             reset(s);
         })
@@ -278,7 +278,7 @@ fn keys_button(p: &Pal, key: &str, title: &str, shown: String, ink: Color, recor
         .border(1.0, if recording { p.text } else { Color::TRANSPARENT })
         .hover(p.layer3)
         .hover_motion(HOVER_FADE, HOVER_FADE)
-        .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+        .on_press(move |s: &mut App, tx: &mut Tx| {
             tx.instant();
             dispatch(s, Event::Toggle(id));
         })

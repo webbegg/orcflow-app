@@ -185,7 +185,11 @@ fn draw(s: &App, p: &Pal, id: &'static str, layer: &mut Vec<El>) -> Option<Drawn
     let render_once = |part: &str, f: &rune_psychoscript::JsFn| {
         let surface = format!("settings-{part}:{id}");
         rune::memo::memo_with_hash(format!("{}{surface}", script.memo_prefix()), version, || {
-            Meter::timed(&plugin.meter, || script.render_fn::<App>(&surface, version, p.dark, f, &[]))
+            // A render that returns nothing draws nothing; one that throws draws Rune's error card.
+            Meter::timed(&plugin.meter, || match script.render_fn::<App>(&surface, version, p.dark, f, &[]) {
+                Ok(body) => body.unwrap_or_else(el),
+                Err(err) => script.error_card::<App>(&err, p.dark),
+            })
         })
     };
     let body = render_once("page", &render);

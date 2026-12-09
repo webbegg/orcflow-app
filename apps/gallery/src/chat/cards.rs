@@ -111,7 +111,7 @@ fn with_state(s: &mut App, f: impl FnOnce(&mut CardsState)) {
 
 /// A button that changes the page's state.
 fn control(t: Theme, key: &str, label: &str, f: impl Fn(&mut CardsState) + 'static) -> El {
-    Button::new(label).variant(ButtonVariant::Neutral).on_press_tx(move |s: &mut App, _: &mut Tx| with_state(s, &f)).build(t.k).key(key.to_owned())
+    Button::new(label).variant(ButtonVariant::Neutral).on_press(move |s: &mut App, _: &mut Tx| with_state(s, &f)).build(t.k).key(key.to_owned())
 }
 
 /// A card under its caption, at the page's card width.

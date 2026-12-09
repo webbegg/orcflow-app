@@ -156,7 +156,7 @@ fn searching_toggle(t: Theme, on: bool) -> El {
     Button::new(label)
         .variant(ButtonVariant::Neutral)
         .pressed(on)
-        .on_press_tx(|s: &mut App, _: &mut Tx| {
+        .on_press(|s: &mut App, _: &mut Tx| {
             let st = state(s);
             st.searching = !st.searching;
         })

@@ -85,7 +85,7 @@ pub fn segmented(p: &Pal, key: &str, options: &[(&'static str, String)], current
                 .fill(if on { p.bg_base } else { Color::TRANSPARENT })
                 .hover(if on { p.bg_base } else { p.hover })
                 .hover_motion(HOVER_FADE, HOVER_FADE)
-                .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+                .on_press(move |s: &mut App, tx: &mut Tx| {
                     // Colours and motion settings take effect at once, not through a fade.
                     tx.instant();
                     pick(s, id);

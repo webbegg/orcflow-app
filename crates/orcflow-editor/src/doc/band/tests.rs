@@ -92,11 +92,11 @@ fn ends_coloured(band: &Band, lines: &Lines, n: usize) -> bool {
 fn editor_doc_band_rune_kit_colours_at_most_highlight_max_of_a_source() {
     // What `Band` works around: if rune-kit colours more one day, the bands can be one call again.
     let code = "let v = 1;\n".repeat(HIGHLIGHT_MAX / 10);
-    let found = highlight(Some("rust"), &code);
+    let found = Highlighter::builtin().highlight(Some("rust"), &code);
     let last = found.last().map_or(0, |(r, _)| r.end);
     assert!(code.len() > HIGHLIGHT_MAX && last <= HIGHLIGHT_MAX, "coloured to {last} of {}", code.len());
     let dense = "1,".repeat(HIGHLIGHT_RANGES);
-    let found = highlight(Some("rust"), &dense);
+    let found = Highlighter::builtin().highlight(Some("rust"), &dense);
     assert_eq!(found.len(), HIGHLIGHT_RANGES, "and at most HIGHLIGHT_RANGES ranges, of {} tokens", 2 * HIGHLIGHT_RANGES);
 }
 

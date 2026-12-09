@@ -138,7 +138,7 @@ fn plugin_row(p: &Pal, plugin: &Loaded, approval: Approval) -> El {
         .center_y()
         .fill(p.q.submit)
         .border(1.0, p.q.submit_ring)
-        .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+        .on_press(move |s: &mut App, tx: &mut Tx| {
             tx.instant();
             let (id, digest) = (approve_id.clone(), digest.clone());
             s.change_settings(|p| {
@@ -159,7 +159,7 @@ fn plugin_row(p: &Pal, plugin: &Loaded, approval: Approval) -> El {
         .border(1.0, p.border_muted)
         .hover(p.hover)
         .hover_motion(HOVER_FADE, HOVER_FADE)
-        .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+        .on_press(move |s: &mut App, tx: &mut Tx| {
             tx.instant();
             s.plugins.reload(&reload_id);
         })

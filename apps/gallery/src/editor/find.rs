@@ -178,7 +178,7 @@ fn toggle(t: Theme, open_now: bool) -> El {
     Button::new("Find")
         .variant(ButtonVariant::Neutral)
         .pressed(open_now)
-        .on_press_tx(|s: &mut App, tx: &mut Tx| {
+        .on_press(|s: &mut App, tx: &mut Tx| {
             let st = state(s);
             if st.open {
                 st.open = false;

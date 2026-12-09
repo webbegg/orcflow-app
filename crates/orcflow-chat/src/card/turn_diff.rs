@@ -83,7 +83,7 @@ impl TurnDiff {
 
     /// The Show all or Show less link was pressed: the app flips its flag.
     pub fn on_show_all<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
-        self.on_show_all = Some(Box::new(move |link| link.on_press_tx(f)));
+        self.on_show_all = Some(Box::new(move |link| link.on_press(f)));
         self
     }
 

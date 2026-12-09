@@ -283,7 +283,7 @@ fn disc_view(s: &Disc, _: &mut Cx<Disc>) -> El {
             if i != DISC {
                 return el().key(format!("row{i}")).w_full().h(ROW_H);
             }
-            let header = el().key("hdr").w_full().h(ROW_H).sticky_top(0.0).on_press_tx(|s: &mut Disc, tx: &mut Tx| {
+            let header = el().key("hdr").w_full().h(ROW_H).sticky_top(0.0).on_press(|s: &mut Disc, tx: &mut Tx| {
                 s.open = !s.open;
                 if s.keep {
                     follow::disclose(tx, &mut s.follow, s.open, "disc", "hdr");

@@ -78,7 +78,7 @@ fn with_state(s: &mut App, f: impl FnOnce(&mut ActivityState)) {
 
 /// A button that changes the page's state.
 fn control(t: Theme, key: &str, label: &str, f: impl Fn(&mut ActivityState) + 'static) -> El {
-    Button::new(label).variant(ButtonVariant::Neutral).on_press_tx(move |s: &mut App, _: &mut Tx| with_state(s, &f)).build(t.k).key(key.to_owned())
+    Button::new(label).variant(ButtonVariant::Neutral).on_press(move |s: &mut App, _: &mut Tx| with_state(s, &f)).build(t.k).key(key.to_owned())
 }
 
 /// A caption over a demo.

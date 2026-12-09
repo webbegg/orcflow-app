@@ -75,7 +75,7 @@ fn live(t: Theme, decided: Option<Decision>) -> El {
         .build(t);
     let reset = Button::new("Reset")
         .variant(ButtonVariant::Neutral)
-        .on_press_tx(|s: &mut App, tx: &mut Tx| {
+        .on_press(|s: &mut App, tx: &mut Tx| {
             with_state(s, |n| *n = PermissionState::default());
             PermissionDock::focus(tx, "permission-live");
         })

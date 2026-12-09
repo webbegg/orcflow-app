@@ -560,7 +560,7 @@ fn option<S: 'static>(t: Theme, id: &str, line: &PaletteRow, lit: bool, hooks: H
     }
     if let Some(f) = hooks.pick {
         let id = id.to_owned();
-        option = option.on_press_tx(move |s: &mut S, tx: &mut Tx| f(s, &id, tx));
+        option = option.on_press(move |s: &mut S, tx: &mut Tx| f(s, &id, tx));
     }
     option.child(title).children(keys).children(place)
 }

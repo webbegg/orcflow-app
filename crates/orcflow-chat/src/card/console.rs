@@ -64,7 +64,7 @@ use orcflow_ui::feedback::copied::SIZE as COPY_SIZE;
 use orcflow_ui::foundations::{RADIUS, SPACE, TextRole, Theme, motion};
 use orcflow_ui::scroller::{Bar, scroller};
 use orcflow_ui::style::hover_reveal;
-use rune::{Anim, Color, Direction, El, Tx, col, el};
+use rune::{Anim, Color, Direction, El, Tx, TxHandler, col, el};
 
 use super::{log, plain};
 
@@ -236,7 +236,7 @@ impl Console {
         let button = match self.on_copy[part as usize].take() {
             Some(attach) => attach(button, copy),
             // Without a handler the press still copies: the app only needs to hear of it to show the tick.
-            None => button.on_press_tx_any(move |tx: &mut Tx| tx.copy(&*copy)),
+            None => button.on_press(TxHandler::any(move |tx: &mut Tx| tx.copy(&*copy))),
         };
         // The holder is the section's fill behind the button, so text under it stays readable.
         hover_reveal(
@@ -254,7 +254,7 @@ fn words(t: Theme, key: String, text: String, ink: Color) -> El {
 /// The press of Copy: put `text` on the clipboard, then tell the app.
 fn copy_with<S: 'static>(f: impl Fn(&mut S, &mut Tx) + 'static) -> OnCopy {
     Box::new(move |button, text| {
-        button.on_press_tx(move |s: &mut S, tx: &mut Tx| {
+        button.on_press(move |s: &mut S, tx: &mut Tx| {
             tx.copy(&*text);
             f(s, tx);
         })

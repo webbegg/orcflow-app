@@ -209,7 +209,7 @@ fn with_state(s: &mut App, f: impl FnOnce(&mut StreamingState)) {
 fn controls(t: Theme, state: &StreamingState) -> El {
     let play = Button::new("Play")
         .variant(ButtonVariant::Contrast)
-        .on_press_tx(|s: &mut App, tx: &mut Tx| {
+        .on_press(|s: &mut App, tx: &mut Tx| {
             with_state(s, StreamingState::play);
             tx.wake_after(Duration::ZERO);
         })
@@ -217,7 +217,7 @@ fn controls(t: Theme, state: &StreamingState) -> El {
         .key("streaming-play");
     let reset = Button::new("Reset")
         .variant(ButtonVariant::Neutral)
-        .on_press_tx(|s: &mut App, _: &mut Tx| with_state(s, StreamingState::reset))
+        .on_press(|s: &mut App, _: &mut Tx| with_state(s, StreamingState::reset))
         .build(t.k)
         .key("streaming-reset");
     let status = t.typeset(TextRole::Description, state.status()).key("streaming-status");

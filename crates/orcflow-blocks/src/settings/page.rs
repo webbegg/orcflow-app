@@ -175,7 +175,7 @@ impl Bind {
             ty: TypeId::of::<S>(),
             keys: |e, keys| e.on_key_preview(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| keys.handle(s, ev, tx)),
             page: |item, pick, id| item.on_select(move |s: &mut S, tx: &mut Tx| pick(s, &id, tx)),
-            press: |e, pick, id| e.on_press_tx(move |s: &mut S, tx: &mut Tx| pick(s, &id, tx)),
+            press: |e, pick, id| e.on_press(move |s: &mut S, tx: &mut Tx| pick(s, &id, tx)),
             // The pointer's own movement, not its entering: rows that slide under a pointer at
             // rest (the keys scroll the lit one into view) are entered once the motion settles,
             // and must not take the light from the keys.

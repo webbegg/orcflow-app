@@ -29,7 +29,7 @@
 //! or shuts the row:
 //!
 //! ```ignore
-//! header.on_press_tx(|s: &mut App, tx: &mut Tx| {
+//! header.on_press(|s: &mut App, tx: &mut Tx| {
 //!     s.open = !s.open;
 //!     follow::disclose(tx, &mut s.follow, s.open, "call-3", "call-3-header");
 //! })

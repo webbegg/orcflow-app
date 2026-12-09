@@ -9,7 +9,7 @@
 use std::ops::Range;
 use std::rc::Rc;
 
-use rune_kit::syntax::{Highlight, highlight};
+use rune_kit::syntax::{Highlight, Highlighter};
 
 use super::text::{Lines, drawn};
 
@@ -19,13 +19,14 @@ pub const BAND_LINES: usize = 128;
 /// [`HIGHLIGHT_MAX`] of a source). A comment opened further above than this draws plain in the
 /// band.
 pub const CONTEXT_BYTES: usize = 32 * 1024;
-/// The most bytes of a source rune-kit's `highlight` colours (its `MAX_SOURCE`); past it the
-/// source is plain. A band longer than fits beside its context is coloured in parts.
+/// The most bytes of a source rune-kit's `Highlighter` colours (its `MAX_SOURCE`): it colours up
+/// to the last line end within them and leaves the rest plain. A band longer than fits beside
+/// its context is coloured in parts.
 pub const HIGHLIGHT_MAX: usize = 128 * 1024;
 /// The most bytes of a band's own lines coloured in one call, so they and their context fit.
 const PART_BYTES: usize = HIGHLIGHT_MAX - CONTEXT_BYTES;
-/// The most ranges rune-kit's `highlight` gives a source (its `MAX_TOKENS`); past them the
-/// source is plain. A part that reaches it is coloured again in halves.
+/// The most ranges rune-kit's `Highlighter` gives a source (its `MAX_TOKENS`); past them the
+/// rest of the source is plain. A part that reaches it is coloured again in halves.
 pub const HIGHLIGHT_RANGES: usize = 32 * 1024;
 /// The most bands a document keeps coloured; past it the cache starts again.
 pub const KEPT_BANDS: usize = 64;
@@ -57,10 +58,10 @@ pub struct Band {
 impl Band {
     /// Band `band` of `lines`, coloured as `lang`; plain when it has none.
     ///
-    /// Its lines are coloured in parts that fit rune-kit's `highlight` limits, each after the lines before
-    /// it (the band's own, for a part after the first): most bands are one part; one of long
-    /// lines (up to [`DRAW_MAX`](super::text::DRAW_MAX) each) is several, so it is coloured to
-    /// its last line. As across bands, a comment or string opened more than [`CONTEXT_BYTES`]
+    /// Its lines are coloured in parts that fit rune-kit's `Highlighter` limits, each after the
+    /// lines before it (the band's own, for a part after the first): most bands are one part;
+    /// one of long lines (up to [`DRAW_MAX`](super::text::DRAW_MAX) each) is several, so it is
+    /// coloured to its last line. As across bands, a comment or string opened more than [`CONTEXT_BYTES`]
     /// before a part draws plain in it.
     pub fn new(lang: Option<&str>, lines: &Lines, band: usize) -> Band {
         let range = band_lines(band, lines.len());
@@ -143,7 +144,7 @@ fn colour_once(lang: &str, lines: &Lines, range: Range<usize>, budget: usize) ->
         code.push('\n');
     }
     starts.push(code.len());
-    (highlight(Some(lang), &code), starts)
+    (Highlighter::builtin().highlight(Some(lang), &code), starts)
 }
 
 /// `found` (byte ranges of a text) cut at the lines `starts` gives (each line's start, then the

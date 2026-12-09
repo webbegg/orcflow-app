@@ -68,7 +68,7 @@ impl SelectionBar {
 
     /// Clear pressed: `f` empties the app's selection.
     pub fn on_clear<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
-        self.clear = Some(Box::new(move |b: Button| b.on_press_tx(f)));
+        self.clear = Some(Box::new(move |b: Button| b.on_press(f)));
         self
     }
 
