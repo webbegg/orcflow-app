@@ -23,7 +23,7 @@ pub mod keys;
 pub mod select;
 pub mod text;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::fmt;
 use std::rc::Rc;
@@ -43,6 +43,8 @@ use crate::look::LINE_H;
 /// Lines kept above the one `scroll_to_line` brings to the top of the view, so it is not
 /// flush against the edge.
 pub const LINES_ABOVE: u32 = 3;
+/// How far past the view's edge, in points, a row still counts as in sight: layout rounding.
+const SIGHT_SLOP: f32 = 0.5;
 
 /// What a doc holds.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -92,6 +94,10 @@ pub struct CodeDoc {
     cursor: u32,
     /// The heights wrapped rows were laid out at, by line.
     heights: Rc<RefCell<HashMap<u32, f32>>>,
+    /// Where the view's scroll was last laid out: its offset down and its height, in points.
+    /// Shared by clones, as `heights` is: the view sets it through the clone it holds. A doc
+    /// shown in two views at once judges sight by the one laid out last.
+    seen: Rc<Cell<[f32; 2]>>,
 }
 
 impl fmt::Debug for CodeDoc {
@@ -114,6 +120,7 @@ impl CodeDoc {
             sel: LineSelection::default(),
             cursor: 1,
             heights: Rc::default(),
+            seen: Rc::default(),
         }
     }
 
@@ -269,6 +276,34 @@ impl CodeDoc {
         }
         kept.insert(at, made.clone());
         Some(made)
+    }
+
+    /// Where the view's scroll was last laid out, shared with the view that sets it.
+    pub(crate) fn seen(&self) -> Rc<Cell<[f32; 2]>> {
+        self.seen.clone()
+    }
+
+    /// The first line wholly in sight (the one partly in sight when none is wholly), from where
+    /// the view was last laid out; none when wrapped (rows of many heights) or before a layout.
+    pub(crate) fn first_in_sight(&self) -> Option<u32> {
+        let [top, height] = self.seen.get();
+        if self.wrap || height <= 0.0 || self.line_count() == 0 {
+            return None;
+        }
+        let whole = (top / LINE_H).ceil();
+        let first = if (whole + 1.0) * LINE_H <= top + height { whole } else { (top / LINE_H).floor() };
+        Some((first as u32 + 1).min(self.line_count() as u32))
+    }
+
+    /// Whether line `n` is wholly in sight, from where the view was last laid out; true when that
+    /// is not known ([`first_in_sight`](Self::first_in_sight)).
+    pub(crate) fn in_sight(&self, n: u32) -> bool {
+        let [top, height] = self.seen.get();
+        if self.wrap || height <= 0.0 {
+            return true;
+        }
+        let y = (n.saturating_sub(1)) as f32 * LINE_H;
+        y >= top - SIGHT_SLOP && y + LINE_H <= top + height + SIGHT_SLOP
     }
 
     /// The row heights laid out so far, shared with the rows that report them.

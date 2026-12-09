@@ -126,6 +126,33 @@ fn editor_doc_wrap_is_a_setting_the_heights_forget() {
 }
 
 #[test]
+fn editor_doc_sight_comes_from_where_the_scroll_was_last_laid_out() {
+    let doc = CodeDoc::with_text("n.txt", &(1..=100).map(|i| i.to_string()).collect::<Vec<_>>().join("\n"));
+    assert_eq!(doc.first_in_sight(), None, "before a layout");
+    assert!(doc.in_sight(50), "not known: in sight");
+    doc.seen().set([10.0 * LINE_H, 5.0 * LINE_H]);
+    assert_eq!(doc.first_in_sight(), Some(11));
+    assert!(doc.in_sight(11) && doc.in_sight(15), "the five lines in sight");
+    assert!(!doc.in_sight(10) && !doc.in_sight(16), "and not the ones beside them");
+    doc.seen().set([10.5 * LINE_H, 5.0 * LINE_H]);
+    assert_eq!(doc.first_in_sight(), Some(12), "a row half scrolled away: the next is the first wholly in sight");
+    assert!(!doc.in_sight(11), "the half row is not");
+    doc.seen().set([10.5 * LINE_H, 0.5 * LINE_H]);
+    assert_eq!(doc.first_in_sight(), Some(11), "shorter than a line: the one partly in sight");
+    assert!(!doc.in_sight(11));
+    doc.seen().set([500.0 * LINE_H, 5.0 * LINE_H]);
+    assert_eq!(doc.first_in_sight(), Some(100), "past the end: the last line");
+
+    let view = doc.clone();
+    view.seen().set([0.0, 5.0 * LINE_H]);
+    assert_eq!(doc.first_in_sight(), Some(1), "the view sets it through the clone it holds");
+    let mut wrapped = doc.clone();
+    wrapped.set_wrap(true);
+    assert_eq!(wrapped.first_in_sight(), None, "wrapped rows vary in height: not known");
+    assert!(wrapped.in_sight(1));
+}
+
+#[test]
 fn editor_doc_scroll_top_keeps_a_few_rows_above_the_line() {
     for (line, count, want) in
         [(1, 100, 0.0), (3, 100, 0.0), (4, 100, 0.0), (5, 100, 24.0), (50, 100, 46.0 * 24.0), (500, 100, 96.0 * 24.0), (0, 100, 0.0), (9, 0, 0.0)]
