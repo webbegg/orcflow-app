@@ -16,7 +16,7 @@
 //!   language ([`label`], `editor.diff.view.*`); a label rune-kit adds later is `None` there, so
 //!   its English shows until a string is added;
 //! - our scroll bar, the one [`CodeView`](crate::view::CodeView) has;
-//! - one focus stop, and the keys of rune-kit's [`DiffState::key`] on it;
+//! - one focus stop, with rune-kit's keys and its line cursor on it;
 //! - with [`find`](DiffViewer::find), a [`DiffFind`]'s matches washed in the code view's
 //!   [`CodeLook`] colours (the active one stronger, and keyed `<key>-found`), through rune-kit's
 //!   `DiffView::text_highlights` (anomalyco/rune#4319). The app opens a `FindBar` over the
@@ -34,12 +34,24 @@
 //!
 //! The whole viewer is one Tab stop: a `group` named `t!("editor.diff.view.label")` ("Changes")
 //! around the list, keyed `<key>`, focusable, with the library's focus ring inside its edge.
-//! Keys on it go to [`DiffState::key`]: `j` and `k` move between hunks, `]` and `[` between
-//! files, Escape clears the line selection and the primary modifier with C copies the selected
-//! lines. rune-kit scopes them: they also work from a control inside the diff that passes them
+//! Keys on it go to rune-kit's [`DiffState::handle_key`] (anomalyco/rune#4322):
+//!
+//! - Up and Down move a line cursor, Home and End to the first and last line, Page Up and Page
+//!   Down by a view's worth, and Left and Right between the halves of a split row;
+//! - with Shift they select from the cursor, Space selects its line and Escape clears the
+//!   selection, each told to [`on_select`](DiffViewer::on_select);
+//! - Enter comments on the cursor's line, or on the selection holding it, through
+//!   [`on_comment`](DiffViewer::on_comment) where the [`comment_filter`](DiffViewer::comment_filter)
+//!   allows the cursor's line. (rune-kit's own stop also tries an unchanged line's other side in
+//!   unified view; that lookup is private to it, so here such a line is left to the app.)
+//! - `j` and `k` move between hunks, `]` and `[` between files, and the primary modifier with C
+//!   copies the selected lines.
+//!
+//! The stop names the cursor's row as its active descendant, so assistive technology reads the
+//! line. rune-kit scopes the keys: they also work from a control inside the diff that passes them
 //! on (a file's header), but not from a text field or from inside an annotation (a comment's
-//! card or composer), where only the copy does. What is not taken bubbles to the app's own
-//! handlers. The header rows, the fold rows' buttons and the "+" keep their own stops, as
+//! card or composer), where only the copy does. A cursor key from a control inside moves the
+//! focus to the stop. What is not taken bubbles to the app's own handlers. The header rows, the fold rows' buttons and the "+" keep their own stops, as
 //! rune-kit makes them.
 //!
 //! Keyed `<key>` (the stop), `<key>-rows` (rune-kit's view: its list is `<key>-rows/rows`, its
@@ -49,7 +61,7 @@
 //! so does the stop.
 //!
 //! The rows are rune-kit's in our colours (`diff_look`, through `DiffView::look`,
-//! anomalyco/rune#4320) and syntax colours, at its 20 pt height. It has no arrow keys (#4322).
+//! anomalyco/rune#4320) and syntax colours, at its 20 pt height.
 
 use std::rc::Rc;
 
@@ -60,15 +72,18 @@ use crate::look::CodeLook;
 use orcflow_ui::content::diff::{DiffState, DiffView, diff_view};
 use orcflow_ui::focus::FocusExt;
 use orcflow_ui::foundations::Theme;
-use rune::{Direction, El, KeyEvent, TextHighlight, Tx, col};
+use rune::{Direction, El, Key, KeyEvent, TextHighlight, Tx, col};
 use rune_kit::ScrollBarStyle;
-use rune_kit::diff::{Annotation, DiffLabel, FileStatus, FoldRow, LineKind, LineRange, LineRef};
+use rune_kit::diff::{Annotation, DiffAction, DiffLabel, FileStatus, FoldRow, LineKind, LineRange, LineRef};
 
 type Get<S> = Rc<dyn Fn(&S) -> &DiffState>;
 type GetMut<S> = Rc<dyn Fn(&mut S) -> &mut DiffState>;
 /// A setter of the rune-kit view, kept until the view is built (its header needs the theme).
 type Setter<S> = Box<dyn FnOnce(DiffView<S>) -> DiffView<S>>;
 type GetFind<S> = Rc<dyn Fn(&S) -> &DiffFind>;
+type OnSelect<S> = Rc<dyn Fn(&mut S, Option<LineRange>, &mut Tx)>;
+type OnComment<S> = Rc<dyn Fn(&mut S, LineRange, &mut Tx)>;
+type Filter = Rc<dyn Fn(usize, LineRef) -> bool>;
 
 /// What follows the viewer's key in the key of rune-kit's view.
 const ROWS: &str = "rows";
@@ -82,13 +97,26 @@ pub struct DiffViewer<S: 'static> {
     get_mut: GetMut<S>,
     setters: Vec<Setter<S>>,
     find: Option<GetFind<S>>,
+    // Kept here as well as on rune-kit's view: the stop's keys call them too.
+    on_select: Option<OnSelect<S>>,
+    on_comment: Option<OnComment<S>>,
+    filter: Option<Filter>,
 }
 
 impl<S: 'static> DiffViewer<S> {
     /// A viewer keyed `key` over the [`DiffState`] `get` finds in the app's state (and `get_mut`
     /// for what the view changes: folding, selecting, expanding).
     pub fn new(key: impl Into<String>, get: impl Fn(&S) -> &DiffState + 'static, get_mut: impl Fn(&mut S) -> &mut DiffState + 'static) -> Self {
-        Self { key: key.into(), get: Rc::new(get), get_mut: Rc::new(get_mut), setters: Vec::new(), find: None }
+        Self {
+            key: key.into(),
+            get: Rc::new(get),
+            get_mut: Rc::new(get_mut),
+            setters: Vec::new(),
+            find: None,
+            on_select: None,
+            on_comment: None,
+            filter: None,
+        }
     }
 
     fn set(mut self, f: impl FnOnce(DiffView<S>) -> DiffView<S> + 'static) -> Self {
@@ -96,22 +124,26 @@ impl<S: 'static> DiffViewer<S> {
         self
     }
 
-    /// Called when a click, Shift+click or drag on the line numbers ends, with the selection
-    /// (rune-kit's `DiffView::on_select`).
-    pub fn on_select(self, f: impl Fn(&mut S, Option<LineRange>, &mut Tx) + 'static) -> Self {
-        self.set(|v| v.on_select(f))
+    /// Called when a click, Shift+click or drag on the line numbers ends, and when a key changes
+    /// the selection, with the selection (rune-kit's `DiffView::on_select`).
+    pub fn on_select(mut self, f: impl Fn(&mut S, Option<LineRange>, &mut Tx) + 'static) -> Self {
+        self.on_select = Some(Rc::new(f));
+        self
     }
 
     /// Shows a "+" by the hovered line's numbers and calls `f` with the lines it stands for when
-    /// pressed: the selection when the line is in it, else that line (`DiffView::on_comment`).
-    pub fn on_comment(self, f: impl Fn(&mut S, LineRange, &mut Tx) + 'static) -> Self {
-        self.set(|v| v.on_comment(f))
+    /// pressed, or Enter on the cursor's line: the selection when the line is in it, else that
+    /// line (`DiffView::on_comment`).
+    pub fn on_comment(mut self, f: impl Fn(&mut S, LineRange, &mut Tx) + 'static) -> Self {
+        self.on_comment = Some(Rc::new(f));
+        self
     }
 
     /// Which lines show the "+" and can use it: the file's index and the line
     /// (`DiffView::comment_filter`).
-    pub fn comment_filter(self, f: impl Fn(usize, LineRef) -> bool + 'static) -> Self {
-        self.set(|v| v.comment_filter(f))
+    pub fn comment_filter(mut self, f: impl Fn(usize, LineRef) -> bool + 'static) -> Self {
+        self.filter = Some(Rc::new(f));
+        self
     }
 
     /// What is drawn under an annotated line, built on every commit so it may read the app's
@@ -137,8 +169,8 @@ impl<S: 'static> DiffViewer<S> {
 
     /// The viewer over the app's state `s`, in `t`'s tokens.
     pub fn build(self, s: &S, t: Theme) -> El {
-        let Self { key, get, get_mut, setters, find } = self;
-        let (read, write, keys) = (get, get_mut.clone(), get_mut);
+        let Self { key, get, get_mut, setters, find, on_select, on_comment, filter } = self;
+        let (read, write, keys) = (get.clone(), get_mut.clone(), get_mut);
         let mut view = diff_view(t, key.clone(), move |s: &S| read(s), move |s: &mut S| write(s))
             // `diff_view` keys the headers by the key it is given; the view takes another.
             .key(format!("{key}-{ROWS}"))
@@ -148,9 +180,22 @@ impl<S: 'static> DiffViewer<S> {
         if let Some(find) = find {
             view = view.text_highlights(washes(t, &key, find));
         }
+        if let Some(f) = on_select.clone() {
+            view = view.on_select(move |s: &mut S, sel, tx: &mut Tx| f(s, sel, tx));
+        }
+        if let Some(f) = on_comment.clone() {
+            view = view.on_comment(move |s: &mut S, lines, tx: &mut Tx| f(s, lines, tx));
+        }
+        if let Some(f) = filter.clone() {
+            view = view.comment_filter(move |file, at| f(file, at));
+        }
         for set in setters {
             view = set(view);
         }
+        let rows = view.build(s, t.k);
+        // After the build: the row's key depends on whether the view has annotations.
+        let cursor = get(s).cursor_key().unwrap_or_default();
+        let stop = key.clone();
         col()
             .key(key)
             .dir(Direction::Ltr)
@@ -161,9 +206,38 @@ impl<S: 'static> DiffViewer<S> {
             .label(t!("editor.diff.view.label"))
             .focusable(true)
             .focus_inset(t.p)
-            .on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| keys(s).key(ev, tx))
-            .child(view.build(s, t.k))
+            .active_descendant(cursor)
+            .on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
+                let handled = match keys(s).handle_key(ev, tx) {
+                    DiffAction::Ignored => false,
+                    DiffAction::Select(sel) => {
+                        if let Some(f) = &on_select {
+                            f(s, sel, tx);
+                        }
+                        true
+                    }
+                    DiffAction::Comment(lines) => match (&on_comment, keys(s).cursor()) {
+                        (Some(f), Some(c)) if filter.as_ref().is_none_or(|allow| allow(c.file, c.at)) => {
+                            f(s, lines, tx);
+                            true
+                        }
+                        _ => false,
+                    },
+                    _ => true,
+                };
+                // As rune-kit's own stop does: the cursor shows on the stop, not on a header.
+                if handled && !tx.key_on_focused() && moves_cursor(&ev.key) {
+                    tx.focus(stop.clone(), true);
+                }
+                handled
+            })
+            .child(rows)
     }
+}
+
+/// Whether `key` moves the line cursor.
+fn moves_cursor(key: &Key) -> bool {
+    matches!(key, Key::Up | Key::Down | Key::Left | Key::Right | Key::Home | Key::End | Key::PageUp | Key::PageDown)
 }
 
 /// What a line shows of a [`DiffFind`]'s matches: each washed in the code view's colours, the

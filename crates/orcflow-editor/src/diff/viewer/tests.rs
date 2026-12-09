@@ -326,6 +326,86 @@ fn editor_diff_viewer_keys_from_a_header_drive_the_diff_and_from_an_annotation_a
     assert_eq!(board.text().unwrap_or_default().as_str(), "line ten", "the copy still works from a note");
 }
 
+fn shift() -> Mods {
+    Mods { shift: true, ..Mods::default() }
+}
+
+/// The line the cursor is on, which must be set.
+fn cursor(rt: &Runtime<Demo>) -> rune_kit::diff::DiffLine {
+    rt.state.diff.cursor().expect("a line cursor")
+}
+
+/// With the stop focused the arrows move a line cursor (anomalyco/rune#4322), which the stop
+/// names as its active descendant; a key from a header inside moves the focus to the stop.
+#[test]
+fn editor_diff_viewer_arrow_keys_move_a_line_cursor_the_stop_names() {
+    let mut rt = demo(both()[0]);
+    press(&mut rt, Key::Tab);
+    press(&mut rt, Key::Down);
+    let first = cursor(&rt);
+    assert_eq!(first.file, 0, "the first Down lands on the first line in sight");
+    press(&mut rt, Key::Down);
+    assert_eq!(cursor(&rt).at.line, first.at.line + 1, "the next Down goes one line on");
+    press(&mut rt, Key::Up);
+    assert_eq!(cursor(&rt), first, "Up back");
+    assert!(rt.state.bubbled.is_empty(), "the diff took them: {:?}", rt.state.bubbled);
+    let named = rt.state.diff.cursor_key().expect("the cursor's row");
+    let n = a11y(&rt, "diff").unwrap_or_default();
+    assert_eq!(n["activeDescendant"].as_str(), named.rsplit('/').next(), "the stop names the cursor's row");
+
+    let mut rt = demo(both()[0]);
+    press(&mut rt, Key::Tab);
+    press(&mut rt, Key::Tab);
+    assert!(info(&rt, "diff-file-0").focused, "a header has the focus");
+    press(&mut rt, Key::Down);
+    assert!(rt.state.diff.cursor().is_some(), "Down from a header moves the cursor");
+    assert_eq!(focused(&rt).as_deref(), Some("diff"), "and the focus to the stop, which shows it");
+}
+
+#[test]
+fn editor_diff_viewer_shift_arrows_space_and_escape_select_lines_and_say_so() {
+    let mut rt = demo(both()[0]);
+    press(&mut rt, Key::Tab);
+    press(&mut rt, Key::Down);
+    let from = cursor(&rt);
+    press_with(&mut rt, Key::Down, shift());
+    let to = cursor(&rt);
+    let range = LineRange { file: 0, start: from.at, end: to.at };
+    assert_eq!(rt.state.diff.selection(), Some(range));
+    assert_eq!(rt.state.selected.last(), Some(&Some(range)), "Shift+Down says what it selected");
+    press(&mut rt, Key::Escape);
+    assert_eq!(rt.state.selected.last(), Some(&None), "Escape says the selection is gone");
+    typed(&mut rt, " ");
+    assert_eq!(rt.state.selected.last(), Some(&Some(LineRange::line(0, to.at))), "Space selects the cursor's line");
+    assert!(rt.state.bubbled.is_empty(), "{:?}", rt.state.bubbled);
+}
+
+#[test]
+fn editor_diff_viewer_enter_comments_on_the_cursor_line_or_the_selection_holding_it() {
+    let mut rt = demo(both()[0]);
+    press(&mut rt, Key::Tab);
+    press(&mut rt, Key::Down);
+    let at = cursor(&rt).at;
+    press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.commented, [LineRange::line(0, at)], "Enter comments on the cursor's line");
+    press_with(&mut rt, Key::Down, shift());
+    press(&mut rt, Key::Enter);
+    let range = LineRange { file: 0, start: at, end: cursor(&rt).at };
+    assert_eq!(rt.state.commented.last(), Some(&range), "and on the selection that holds it");
+    assert!(rt.state.bubbled.is_empty(), "{:?}", rt.state.bubbled);
+}
+
+#[test]
+fn editor_diff_viewer_enter_where_the_comment_filter_says_no_is_the_apps() {
+    let mut rt = demo_of(both()[0], files(), Some(1));
+    press(&mut rt, Key::Tab);
+    press(&mut rt, Key::Down);
+    assert_eq!(cursor(&rt).file, 0, "on a file whose lines can't be commented on");
+    press(&mut rt, Key::Enter);
+    assert!(rt.state.commented.is_empty(), "{:?}", rt.state.commented);
+    assert_eq!(rt.state.bubbled, [Key::Enter], "Enter goes on to the app");
+}
+
 /// The elements keyed `key`, in tree order.
 fn all(rt: &Runtime<Demo>, key: &str) -> Vec<rune::ElementInfo> {
     rt.elements().into_iter().filter(|e| e.key.as_deref() == Some(key) && !e.exiting).collect()
