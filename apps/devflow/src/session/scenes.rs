@@ -3,11 +3,13 @@
 //!
 //! - `session`: the `tool` scenario, done;
 //! - `session-permission`: the `permission` scenario, waiting on its first shell request;
-//! - `session-failed`: the `failed` scenario, with Retry.
+//! - `session-failed`: the `failed` scenario, with Retry;
+//! - `session-question`: the `form` scenario, waiting on its question in the dock (S8).
 
 use orcflow_shell::{App, views};
 use serde_json::Value;
 
+use super::form::{Form, Round};
 use super::hub::{Request, SessionUi};
 use super::run_state::{RunState, Wait};
 use super::view::VIEW;
@@ -17,6 +19,14 @@ use crate::state::STATE;
 const TOOL: &str = include_str!("../../tests/fixtures/opencode/tool.messages.json");
 const PERMISSION: &str = include_str!("../../tests/fixtures/opencode/permission.messages.json");
 const FAILED: &str = include_str!("../../tests/fixtures/opencode/failed.messages.json");
+const FORM: &str = include_str!("../../tests/fixtures/opencode/form.messages.json");
+const FORM_EVENTS: &str = include_str!("../../tests/fixtures/opencode/form.jsonl");
+
+/// The `form` scenario's `form.created` data, as recorded.
+pub fn recorded_form() -> Option<Form> {
+    let created = FORM_EVENTS.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).find(|e| e["type"] == "form.created")?;
+    Form::from_event(&created["data"])
+}
 /// The `permission` scenario's first `permission.asked`, as recorded.
 const ASKED: &str = r#"{"id":"<permission-1>","sessionID":"<session-3>","action":"shell","resources":["tail -c 50 README.md","od -c","tail -3"],"save":["tail *","od *","tail *"]}"#;
 
@@ -52,6 +62,16 @@ pub fn permission(s: &mut App) {
     let request = serde_json::from_str(ASKED).ok().as_ref().and_then(Request::from_event);
     let state = RunState::WaitingUser(Wait::Approval);
     open(s, "t02 · implementer", Role::Implementer, until_first_answer(messages(PERMISSION)), state, request.into_iter().collect());
+}
+
+pub fn question(s: &mut App) {
+    let prompt = messages(FORM).into_iter().filter(|m| m["type"] == "user").collect();
+    open(s, "export-csv · planning", Role::Planning, prompt, RunState::WaitingUser(Wait::Answer), Vec::new());
+    let round = recorded_form().map(|form| Round::new(&form));
+    let sessions = &mut s.kernel.slots.get_mut(&STATE).sessions;
+    if let Some(ui) = sessions.list.get_mut("scene") {
+        ui.forms.extend(round);
+    }
 }
 
 pub fn failed(s: &mut App) {

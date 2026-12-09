@@ -123,6 +123,7 @@ pub const SCENES: &[Scene] = &[
     ("session", session::scenes::done),
     ("session-permission", session::scenes::permission),
     ("session-failed", session::scenes::failed),
+    ("session-question", session::scenes::question),
 ];
 
 fn unsupported_version() -> Problem {

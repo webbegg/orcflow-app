@@ -33,7 +33,7 @@ pub enum Outcome {
 
 /// The state of a dock's questions. Made once for a list of questions with
 /// [`new`](Self::new); [`apply`](Self::apply) and the setters change it.
-#[derive(Clone, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Answers {
     at: usize,
     /// The highlighted row of the question on show, none until one is chosen.
@@ -133,6 +133,12 @@ impl Answers {
         }
         let text = self.drafts.get(q)?.text.trim();
         (!text.is_empty()).then(|| text.to_owned())
+    }
+
+    /// The custom answer's text of question `q` (trimmed) when it counts: chosen, on a question
+    /// that has the row, and not blank.
+    pub fn typed_text(&self, questions: &[Question], q: usize) -> Option<String> {
+        self.custom_text(questions.get(q)?, q)
     }
 
     /// Whether question `q` has an answer: an option picked, or a custom answer with text.

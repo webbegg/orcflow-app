@@ -17,7 +17,7 @@
 //! ```
 //!
 //! - **The face**: the question's *prompt*, a faint "Pick any" under it for a question that takes
-//!   several, then the *options* as rows: a number mark (1-9, the key that picks it), the label,
+//!   several (with the question's `hint`, `Pick any · <hint>`; a hint alone for a single choice), then the *options* as rows: a number mark (1-9, the key that picks it), the label,
 //!   a muted description and, once picked, a check. The picked row is raised on an accent wash;
 //!   the highlighted one (the keys' place) has the hover fill. An optional "Type your own
 //!   answer" row holds a text field (rune-kit's `TextArea` on our tokens; a question with no
@@ -407,8 +407,15 @@ impl Face<'_> {
         let t = self.t;
         let mut head = col().key(self.part("head")).w_full().px(PAD).pt(PAD).gap(HEAD_GAP);
         head = head.child(t.typeset(TextRole::Strong, self.question.prompt.clone()).key(self.part("prompt")).wrap().selectable(true));
-        if self.question.many {
-            head = head.child(t.typeset(TextRole::Meta, t!("chat.dock.question.many")).key(self.part("hint")));
+        // "Pick any" and the app's hint share the one line: `Pick any · <hint>`.
+        let hint = self.question.hint.as_deref().map(str::trim).filter(|h| !h.is_empty());
+        let line = match (self.question.many, hint) {
+            (true, Some(hint)) => Some(format!("{} · {hint}", t!("chat.dock.question.many"))),
+            (true, None) => Some(t!("chat.dock.question.many").to_owned()),
+            (false, hint) => hint.map(str::to_owned),
+        };
+        if let Some(line) = line {
+            head = head.child(t.typeset(TextRole::Meta, line).key(self.part("hint")).wrap());
         }
         let viewport = col().w_full().shrink().min_h(0.0).px(PAD - LIST_PAD).py(PAD - LIST_PAD);
         let scroll = scroller(self.part("scroll")).bar(Bar::ScrollView).build::<()>(t.p, viewport, self.options());

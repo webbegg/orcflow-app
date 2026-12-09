@@ -1,5 +1,5 @@
 use super::*;
-use crate::dock::question::{Choice, Question};
+use crate::dock::question::{Choice, Outcome, Question};
 use rune::{Ime, Key, KeyEvent, Mods};
 
 /// Three options and a custom row; a "Pick any" with two options and none; and one with no
@@ -91,6 +91,24 @@ fn chat_dock_question_keys_can_submit_once_the_question_on_show_has_a_pick_or_te
     a.draft_mut(2).insert("yes");
     assert!(can_submit(&a, &qs));
     assert!(!can_submit(&Answers::default(), &[]), "no questions, nothing to submit");
+}
+
+#[test]
+fn chat_dock_question_keys_an_optional_question_can_go_on_with_no_answer() {
+    let qs = vec![
+        Question::new("Database?", vec![Choice::new("Postgres"), Choice::new("SQLite")]).optional(),
+        Question::new("Extras?", vec![Choice::new("Auth")]).many(),
+    ];
+    let mut a = Answers::new(&qs);
+    assert!(can_submit(&a, &qs), "optional: nothing picked, and it can go on");
+    assert_eq!(route(&a, &qs, &press(Key::Enter)), None, "a stray Enter answers nothing, even on an optional question");
+    assert_eq!(route(&a, &qs, &with(Key::Enter, primary())), Some(Action::Next), "the primary modifier with Enter goes on");
+    assert_eq!(a.apply(&qs, Action::Next), Outcome::Stay);
+    assert_eq!(a.at(), 1, "it went on");
+    assert!(!can_submit(&a, &qs), "a question that is not optional still needs its answer");
+    assert_eq!(a.apply(&qs, Action::Next), Outcome::Stay, "and does not submit");
+    assert!(!Question::new("Q", vec![Choice::new("A")]).optional, "required unless asked");
+    assert_eq!(a.answer(&qs, 0), Vec::<String>::new(), "an optional question left alone has no answer");
 }
 
 #[test]

@@ -56,6 +56,17 @@ pub fn stop(client: &Client, session: &str) -> Result<(), Error> {
     client.interrupt(session)
 }
 
+/// The dock's Submit (S8): sends `answer` to form `form` of `session`. A reply the server refuses
+/// is the message to show (`Err`), which opens the dock on the question it names.
+pub fn answer_form(client: &Client, session: &str, form: &str, answer: &Value) -> Result<(), String> {
+    client.reply_form(session, form, answer).map_err(|e| super::form::refusal(&e))
+}
+
+/// The dock's (or the card's) Dismiss (S8): turns form `form` of `session` down.
+pub fn dismiss_form(client: &Client, session: &str, form: &str) -> Result<(), String> {
+    client.dismiss_form(session, form).map_err(|e| super::form::refusal(&e))
+}
+
 /// A user's run started on `session` (S5): its ticket, if waiting or failed, goes back to
 /// running; its flow, if waiting, goes on with its phase. Returns whether anything changed.
 pub fn back_to_running(flow: &mut FlowRecord, session: &str) -> bool {
@@ -152,6 +163,7 @@ pub fn snapshots(client: &Client, roots: &[(String, Vec<String>)], since_ms: u64
             for form in client.forms(&session)? {
                 if let Some(id) = form["id"].as_str() {
                     snapshot.answers.push((session.clone(), id.to_owned()));
+                    snapshot.forms.push(form.clone());
                 }
             }
         }

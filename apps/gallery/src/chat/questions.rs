@@ -1,8 +1,9 @@
 //! Questions.
 //!
 //! The assistant asks, the user picks an answer, in the composer's place. One live
-//! [`QuestionDock`] of two questions: a single choice whose options carry descriptions, then a
-//! "Pick any" with the "Type your own answer" row. It rests on the first question with no option
+//! [`QuestionDock`] of two questions: a single choice whose options carry descriptions, with a
+//! hint line under its prompt (a suggestion; where a refused answer's reason shows too), then a
+//! "Pick any" with the "Type your own answer" row and a hint beside "Pick any". It rests on the first question with no option
 //! highlighted (no answer is the default: an Enter typed for the composer it replaces answers
 //! nothing), and takes the keys of the table (1-9, arrows, Space, Enter, Cmd+Enter, Escape) as
 //! well as presses. Submit, or Dismiss, puts a [`QuestionRow`], the line the
@@ -65,10 +66,12 @@ fn asked() -> Vec<Question> {
                 Choice::described("SQLite", "One file next to the app; nothing to run."),
                 Choice::described("MySQL", "A server, widely hosted."),
             ],
-        ),
+        )
+        .hint("Suggested: SQLite, and you can change it later"),
         Question::new("Which extras should it set up?", vec![Choice::new("Authentication"), Choice::new("Full-text search"), Choice::new("Mail")])
             .many()
-            .custom(),
+            .custom()
+            .hint("Full-text search needs Postgres or SQLite"),
     ]
 }
 
@@ -188,6 +191,15 @@ mod tests {
         assert!(shown(&rt, "questions-dock-option-0-description"), "its options carry descriptions");
         assert!(!shown(&rt, "questions-row") && !shown(&rt, "questions-dock-custom"), "nothing answered, no custom row on the first");
         assert!(rt.state.kernel.slots.try_get(&QUESTIONS).is_none(), "no slot until the first press");
+    }
+
+    #[test]
+    fn gallery_chat_questions_a_hint_shows_under_the_prompt_and_beside_pick_any() {
+        let mut rt = opened();
+        assert_eq!(of(&rt, "questions-dock-hint").text.as_deref(), Some("Suggested: SQLite, and you can change it later"));
+        pressed(&mut rt, "questions-dock-option-1");
+        pressed(&mut rt, "questions-dock-next");
+        assert_eq!(of(&rt, "questions-dock-hint").text.as_deref(), Some("Pick any · Full-text search needs Postgres or SQLite"));
     }
 
     #[test]

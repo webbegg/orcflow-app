@@ -35,6 +35,13 @@ pub enum Msg {
         old: String,
         new: String,
     },
+    /// The server refused a form's reply, or the reply failed (S8): the dock opens again on the
+    /// question the message names.
+    Refused {
+        session: String,
+        form: String,
+        message: String,
+    },
     /// A server call failed: logged.
     Failed(String),
 }
@@ -192,6 +199,22 @@ impl Link {
                 Action::Reply { request, reply } => {
                     self.call("devflow-reply", move |client, _| client.reply_permission(&request.session, &request.id, reply));
                 }
+                Action::Answer { session, form, answer } => {
+                    self.call("devflow-form-reply", move |client, out| {
+                        if let Err(message) = control::answer_form(client, &session, &form, &answer) {
+                            out.send(Msg::Refused { session, form, message });
+                        }
+                        Ok(())
+                    });
+                }
+                Action::Dismiss { session, form } => {
+                    self.call("devflow-form-dismiss", move |client, out| {
+                        if let Err(message) = control::dismiss_form(client, &session, &form) {
+                            out.send(Msg::Refused { session, form, message });
+                        }
+                        Ok(())
+                    });
+                }
                 Action::Retry { session } => {
                     let Some(model) = model_of(sessions, settings, &session) else { continue };
                     let Some((dir, role_prompt)) = retry_inputs(sessions, skills_dir, &session) else { continue };
@@ -261,6 +284,10 @@ pub fn drain(link: &mut Link, sessions: &mut Sessions, settings: &Settings, skil
                 sessions.replace(&old, &new);
                 link.save(sessions);
                 link.fetch(new);
+            }
+            Msg::Refused { session, form, message } => {
+                orcflow_shell::log::warn(format_args!("opencode refused form {form}: {message}"));
+                sessions.form_refused(&session, &form, &message);
             }
             Msg::Failed(e) => orcflow_shell::log::warn(format_args!("opencode: {e}")),
         }

@@ -7,12 +7,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use orcflow_chat::dock::question::Answers;
 use orcflow_chat::timeline::Follow;
 use rune::TextEdit;
 use serde_json::Value;
 
 use super::control::{Resumes, apply_snapshots, back_to_running};
-use super::run_state::{RunState, Snapshot, Tracker};
+use super::form::{Answered, Form, Round};
+use super::run_state::{RunState, Snapshot, Tracker, session_of};
 use super::saved::{self, Saved};
 use super::steps::Steps;
 use super::transcript::{self, Entry};
@@ -62,6 +64,10 @@ pub struct SessionUi {
     pub requests: Vec<Request>,
     /// The dock's request was answered, and the reply is on its way: its buttons are off.
     pub claimed: bool,
+    /// Its open forms (its own and its sub-sessions'), oldest first: the dock shows the first (S8).
+    pub forms: Vec<Round>,
+    /// The forms answered or dismissed, as the timeline keeps them, oldest first.
+    pub answered: Vec<Answered>,
     pub edit: TextEdit,
     pub follow: Follow,
     /// The turns whose activity group is open, by transcript index.
@@ -79,6 +85,8 @@ impl SessionUi {
             steps: Steps::new(),
             requests: Vec::new(),
             claimed: false,
+            forms: Vec::new(),
+            answered: Vec::new(),
             edit: TextEdit::new(""),
             follow: Follow::default(),
             open_groups: BTreeSet::new(),
@@ -116,6 +124,10 @@ pub enum Action {
     Reply { request: Request, reply: PermissionReply },
     /// Retry (D26).
     Retry { session: String },
+    /// The dock's Submit (S8): the reply to form `form`, sent on the session that asked.
+    Answer { session: String, form: String, answer: Value },
+    /// The dock's (or the card's) Dismiss (S8).
+    Dismiss { session: String, form: String },
 }
 
 /// Every role session devflow knows, and the one the session view shows.
@@ -130,8 +142,23 @@ pub struct Sessions {
     pub actions: Vec<Action>,
     /// The composer's field when no session is open (it shows only with one open).
     pub spare: TextEdit,
+    /// The dock's answers when no form is open (the dock only shows with one).
+    pub spare_answers: Answers,
     /// What `flows.json` holds: the flows and their sessions' last states.
     pub saved: Saved,
+}
+
+/// The forms the server lists, keeping the round of one already open (what the user has answered
+/// in it stays).
+fn merge_forms(listed: &[Value], mut have: Vec<Round>) -> Vec<Round> {
+    listed
+        .iter()
+        .filter_map(Form::from_value)
+        .map(|form| match have.iter().position(|r| r.id == form.id) {
+            Some(at) => have.swap_remove(at),
+            None => Round::new(&form),
+        })
+        .collect()
 }
 
 /// A saved state key as the run state a restored session shows.
@@ -177,6 +204,7 @@ impl Sessions {
             if let Some(ui) = self.list.get_mut(id) {
                 ui.state = RunState::Interrupted;
                 ui.requests.clear();
+                ui.forms.clear();
                 ui.claimed = false;
             }
             self.tracker.mark_interrupted(id);
@@ -194,6 +222,7 @@ impl Sessions {
         ui.id = new.to_owned();
         ui.transcript.clear();
         ui.requests.clear();
+        ui.forms.clear();
         self.add(ui);
         // Its run's `session.execution.started` comes after this (the worker hands the id over
         // before it prompts), and puts its ticket or flow back to running.
@@ -264,6 +293,7 @@ impl Sessions {
         for (root, snapshot) in &snapshots {
             if let Some(ui) = self.list.get_mut(root) {
                 ui.requests = snapshot.asked.iter().filter_map(Request::from_event).collect();
+                ui.forms = merge_forms(&snapshot.forms, std::mem::take(&mut ui.forms));
                 ui.claimed = false;
                 out.push(Change::Messages { session: root.clone() });
             }
@@ -276,6 +306,60 @@ impl Sessions {
         }
         self.changes_since(&olds, &mut out);
         out
+    }
+
+    /// A form event (S8): a form opens, or is answered or turned down (by anyone). A form with
+    /// nothing to ask (every field hidden) is answered at once with an empty reply, so the server
+    /// uses its defaults.
+    fn form_event(&mut self, event: &Event) {
+        let Some(session) = session_of(&event.kind, &event.data) else { return };
+        let Some(root) = self.tracker.root_of(&session).map(str::to_owned) else { return };
+        // A run the server resumed after a shutdown shows nothing (S5).
+        if self.resumes.is_resume(&root) {
+            return;
+        }
+        let Some(ui) = self.list.get_mut(&root) else { return };
+        match event.kind.as_str() {
+            "form.created" => {
+                let Some(form) = Form::from_event(&event.data) else { return };
+                if ui.forms.iter().any(|r| r.id == form.id) {
+                    return;
+                }
+                let mut round = Round::new(&form);
+                if round.is_empty() {
+                    round.sent = true;
+                    self.actions.push(Action::Answer {
+                        session: round.session.clone(),
+                        form: round.id.clone(),
+                        answer: Value::Object(Default::default()),
+                    });
+                }
+                ui.forms.push(round);
+            }
+            "form.replied" | "form.cancelled" => {
+                let id = event.data["id"].as_str().unwrap_or_default();
+                let Some(at) = ui.forms.iter().position(|r| r.id == id) else { return };
+                let round = ui.forms.remove(at);
+                let after = ui.transcript.len();
+                if event.kind == "form.replied" {
+                    if !round.questions.is_empty() {
+                        ui.answered.push(round.answered(&event.data["answer"], after));
+                    }
+                } else {
+                    ui.answered.push(round.dismissed(after));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The server refused the reply to form `form` of `session` (or the call failed) with
+    /// `message`: the dock opens again on the question it names (S8).
+    pub fn form_refused(&mut self, session: &str, form: &str, message: &str) {
+        let rounds = self.list.values_mut().flat_map(|ui| ui.forms.iter_mut());
+        for round in rounds.filter(|r| r.session == session && r.id == form) {
+            round.refused(message);
+        }
     }
 
     /// The run states that differ from `olds`, recorded for `flows.json`.
@@ -313,6 +397,9 @@ impl Sessions {
             if saved {
                 out.push(Change::Saved);
             }
+        }
+        if event.kind.starts_with("form.") {
+            self.form_event(event);
         }
         let olds: BTreeMap<String, RunState> = self.list.iter().map(|(id, ui)| (id.clone(), ui.state.clone())).collect();
         for (session, state) in self.tracker.apply(event) {

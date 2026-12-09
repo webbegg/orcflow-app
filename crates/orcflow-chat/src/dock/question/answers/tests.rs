@@ -123,6 +123,23 @@ fn chat_dock_question_answers_text_is_the_picks_then_the_custom_answer_joined_by
 }
 
 #[test]
+fn chat_dock_question_answers_typed_text_is_the_custom_answer_when_it_counts() {
+    let (qs, mut a) = fresh();
+    assert_eq!(a.typed_text(&qs, 0), None, "nothing typed");
+    type_in(&mut a, &qs, 0, "  Oracle ");
+    assert_eq!(a.typed_text(&qs, 0).as_deref(), Some("Oracle"), "trimmed");
+    type_in(&mut a, &qs, 1, "   ");
+    assert_eq!(a.typed_text(&qs, 1), None, "blanks are none");
+    a.apply(&qs, Action::Pick(1));
+    assert_eq!(a.typed_text(&qs, 0), None, "a pick replaces it on a single choice");
+    let no_row = vec![Question::new("One?", vec![Choice::new("A")])];
+    let mut b = Answers::new(&no_row);
+    type_in(&mut b, &no_row, 0, "x");
+    assert_eq!(b.typed_text(&no_row, 0), None, "a question with no custom row has no typed answer");
+    assert_eq!(b.typed_text(&no_row, 3), None, "and one that is not there");
+}
+
+#[test]
 fn chat_dock_question_answers_an_option_that_is_no_longer_there_is_no_answer() {
     let (qs, mut a) = fresh();
     a.apply(&qs, Action::Pick(2));

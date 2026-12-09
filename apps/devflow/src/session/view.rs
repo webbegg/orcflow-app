@@ -13,7 +13,9 @@
 
 use orcflow_chat::activity::{ActivityGroup, Step, Thoughts};
 use orcflow_chat::composer::Composer;
+use orcflow_chat::dock::DockFrame;
 use orcflow_chat::dock::permission::PermissionDock;
+use orcflow_chat::dock::question::{Answers, QuestionDock, QuestionRow};
 use orcflow_chat::message::{Reply, UserBubble};
 use orcflow_chat::timeline::{Timeline, step};
 use orcflow_chat::tool::{Phase, ToolCall};
@@ -26,6 +28,7 @@ use orcflow_ui::icons;
 use orcflow_ui::palette::Pal;
 use rune::{Cx, El, Tx, col, row};
 
+use super::form::{Invalid, Round};
 use super::hub::{Action, Request, SessionUi, Sessions};
 use super::run_state::{Ended, RunState, Wait};
 use super::transcript::{Entry, ToolStatus, Turn};
@@ -55,9 +58,11 @@ pub fn session_view(s: &App, p: &Pal, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
     let Some(ui) = s.kernel.slots.get(&STATE).sessions.shown() else {
         return EmptyState::new(KEY, &icons::FOLDER, t!("session.none")).hint(t!("session.none.hint")).build(t);
     };
-    let dock = match ui.requests.first() {
-        Some(request) => permission(t, request, ui.claimed),
-        None => composer(t, ui, reduced),
+    // A permission request first, then a form, else the composer.
+    let dock = match (ui.requests.first(), ui.forms.first()) {
+        (Some(request), _) => permission(t, request, ui.claimed),
+        (None, Some(round)) => form(t, round),
+        (None, None) => composer(t, ui, reduced),
     };
     col().key(KEY).w_full().grow(1.0).shrink().child(head(t, ui)).child(timeline(t, ui, reduced)).child(dock)
 }
@@ -125,12 +130,31 @@ fn timeline(t: Theme, ui: &SessionUi, reduced: bool) -> El {
 pub fn rows(t: Theme, ui: &SessionUi, reduced: bool) -> Vec<El> {
     let mut rows = Vec::new();
     let mut prev = None;
-    let last = ui.transcript.len().saturating_sub(1);
+    let len = ui.transcript.len();
+    let last = len.saturating_sub(1);
     let put = |rows: &mut Vec<El>, prev: &mut Option<Part>, part: Part, key: String, el: El| {
         rows.push(col().key(key).w_full().mt(gap_before(*prev, part)).child(el));
         *prev = Some(part);
     };
+    // The answered forms sit before the transcript entry they were answered ahead of (S8).
+    let forms = |rows: &mut Vec<El>, prev: &mut Option<Part>, at: usize| {
+        for (j, answered) in ui.answered.iter().enumerate().filter(|(_, a)| a.after.min(len) == at) {
+            let key = format!("{TIMELINE}-form-{j}");
+            let row = QuestionRow::new(key.clone(), &answered.questions, &answered.texts)
+                .dismissed(answered.dismissed)
+                .open(answered.open)
+                .reduced_motion(reduced)
+                .on_toggle(move |s: &mut App, _: &mut Tx| {
+                    if let Some(answered) = shown(s).and_then(|ui| ui.answered.get_mut(j)) {
+                        answered.open = !answered.open;
+                    }
+                })
+                .build(t);
+            put(rows, prev, Part::Tool, format!("{key}-row"), row);
+        }
+    };
     for (i, entry) in ui.transcript.iter().enumerate() {
+        forms(&mut rows, &mut prev, i);
         let key = format!("{TIMELINE}-{i}");
         match entry {
             Entry::User(text) => put(&mut rows, &mut prev, Part::User, format!("{key}-row"), UserBubble::new(key, text.clone()).build(t)),
@@ -166,6 +190,7 @@ pub fn rows(t: Theme, ui: &SessionUi, reduced: bool) -> Vec<El> {
             }
         }
     }
+    forms(&mut rows, &mut prev, len);
     rows
 }
 
@@ -244,6 +269,77 @@ fn permission(t: Theme, request: &Request, claimed: bool) -> El {
         .on_always(|s: &mut App, _: &mut Tx| answer(s, PermissionReply::Always))
         .on_once(|s: &mut App, _: &mut Tx| answer(s, PermissionReply::Once))
         .build(t)
+}
+
+/// The dock's answers: those of the form it shows (a spare when none is open).
+fn round_answers(s: &mut App) -> &mut Answers {
+    let Sessions { list, open, spare_answers, .. } = sessions(s);
+    match open.as_ref().and_then(|id| list.get_mut(id)).and_then(|ui| ui.forms.first_mut()) {
+        Some(round) => &mut round.answers,
+        None => spare_answers,
+    }
+}
+
+/// The dock's Submit (S8): a number that fails its check keeps the dock on its question with the
+/// reason as the hint; else the reply goes out, and the dock waits for the server's word.
+fn submit(s: &mut App, _: &mut Tx) {
+    let st = sessions(s);
+    let Some(round) = st.shown_mut().and_then(|ui| ui.forms.first_mut()) else { return };
+    if round.sent {
+        return;
+    }
+    match round.reply() {
+        Ok(answer) => {
+            round.sent = true;
+            let (session, form) = (round.session.clone(), round.id.clone());
+            st.actions.push(Action::Answer { session, form, answer });
+        }
+        Err(Invalid { index, reason }) => round.open_on(index, &reason),
+    }
+}
+
+/// Dismiss, on the dock or the card (S8).
+fn dismiss(s: &mut App, _: &mut Tx) {
+    let st = sessions(s);
+    let Some(round) = st.shown_mut().and_then(|ui| ui.forms.first_mut()) else { return };
+    if round.sent {
+        return;
+    }
+    round.sent = true;
+    let (session, form) = (round.session.clone(), round.id.clone());
+    st.actions.push(Action::Dismiss { session, form });
+}
+
+/// The open form: in the dock, or a card when the dock cannot show it.
+fn form(t: Theme, round: &Round) -> El {
+    if let Some(field) = round.card() {
+        return card(t, field, round.sent);
+    }
+    let dock = QuestionDock::new(format!("{KEY}-question"), &round.questions, &round.answers);
+    // Once sent it is a picture: the server's word (answered, or a refusal) comes next.
+    if round.sent {
+        return dock.build(t);
+    }
+    dock.on_answers(round_answers).on_submit(submit).on_dismiss(dismiss).build(t)
+}
+
+/// "A question needs an answer the dock can't show", naming the field, with Dismiss.
+fn card(t: Theme, field: &str, sent: bool) -> El {
+    let key = format!("{KEY}-card");
+    let mut button = Button::new(t!("session.form.dismiss")).variant(ButtonVariant::Neutral).disabled(sent);
+    if !sent {
+        button = button.on_press(dismiss);
+    }
+    let face = col()
+        .key(format!("{key}-face"))
+        .w_full()
+        .px(SPACE.md)
+        .py(SPACE.md)
+        .gap(SPACE.sm)
+        .child(t.typeset(TextRole::Strong, t!("session.form.card.title")).key(format!("{key}-title")).wrap())
+        .child(t.typeset(TextRole::Description, t!("session.form.card.field", field = field)).key(format!("{key}-field")).color(t.muted()).wrap())
+        .child(row().key(format!("{key}-actions")).child(button.build(t.k).key(format!("{key}-dismiss"))));
+    DockFrame::new(key, t!("session.form.card.title")).child(face).build(t)
 }
 
 /// Send: the trimmed text becomes a steer, and the field empties.

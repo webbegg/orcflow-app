@@ -64,9 +64,12 @@ pub fn initial_focus(state: &Answers, questions: &[Question], q: usize) -> Optio
 }
 
 /// Whether the question on show can go on (and, the last, submit): something is picked or
-/// typed. The Next and Submit buttons, Enter and the primary modifier with Enter all ask it.
+/// typed, or the question is [`optional`](Question::optional). The Next and Submit buttons and
+/// the primary modifier with Enter ask it; a plain Enter with no row highlighted goes on only
+/// when the question is answered.
 pub fn can_submit(state: &Answers, questions: &[Question]) -> bool {
-    state.is_answered(questions, state.at())
+    let q = state.at();
+    questions.get(q).is_some_and(|question| question.optional) || state.is_answered(questions, q)
 }
 
 /// What `ev` asks of the dock in a locale that reads `rtl` or not.
@@ -84,10 +87,12 @@ pub fn route_in(state: &Answers, questions: &[Question], ev: &KeyEvent, rtl: boo
         Key::Escape => Some(Action::Dismiss),
         Key::Enter if m.primary() && !m.alt => can_submit(state, questions).then_some(Action::Next),
         _ if m.primary() || m.ctrl || m.alt || m.logo => None,
-        // With no row highlighted Enter chooses nothing: it goes on only with what is answered.
+        // With no row highlighted Enter chooses nothing: it goes on only with what is answered,
+        // so a stray Enter never skips a question, not even an optional one (the Next or Submit
+        // button, or the primary modifier with Enter, does).
         Key::Enter if !m.shift => match focus {
             Some(row) => Some(Action::Choose(row)),
-            None => can_submit(state, questions).then_some(Action::Next),
+            None => state.is_answered(questions, q).then_some(Action::Next),
         },
         Key::Enter => None,
         Key::Up => Some(Action::Move(focus.map_or(n - 1, |f| f.saturating_sub(1)))),

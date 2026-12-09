@@ -141,6 +141,8 @@ pub struct Snapshot {
     pub answers: Vec<(String, String)>,
     /// The open permission requests as the server lists them (the dock shows them).
     pub asked: Vec<Value>,
+    /// The open forms as the server lists them (the dock shows them).
+    pub forms: Vec<Value>,
     /// The root's subagent jobs: id, status, child session.
     pub jobs: Vec<(String, String, Option<String>)>,
     /// When not running: how its last run ended, from its newest `idle` message; `None` when
@@ -353,7 +355,7 @@ impl Tracker {
 }
 
 /// The session an event is about: `data.sessionID`, or the one in the request it carries.
-fn session_of(kind: &str, data: &Value) -> Option<String> {
+pub fn session_of(kind: &str, data: &Value) -> Option<String> {
     let nested = || {
         let key = if kind.starts_with("permission.") { "permission" } else { "form" };
         data[key]["sessionID"].as_str()
