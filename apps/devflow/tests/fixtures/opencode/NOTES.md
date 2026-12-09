@@ -16,7 +16,7 @@ the client's event reader passes them on; paths, ids and timestamps are scrubbed
 | scenario | events | tool | permission | form | sub-sessions | end |
 | --- | --- | --- | --- | --- | --- | --- |
 | tool | 26 | 4 | 0 | 0 | 0 | `session.execution.succeeded` |
-| permission | 42 | 9 | 2 | 0 | 0 | `session.execution.succeeded` |
+| permission | 43 | 10 | 4 | 0 | 0 | `session.execution.succeeded` |
 | form | 28 | 4 | 0 | 2 | 0 | `session.execution.succeeded` |
 | subagent | 46 | 9 | 2 | 0 | 1 | `session.execution.succeeded` |
 | interrupt | 16 | 0 | 0 | 0 | 0 | `session.execution.interrupted` |
@@ -34,36 +34,36 @@ the client's event reader passes them on; paths, ids and timestamps are scrubbed
 ### permission
 
 - Prompt: "Append a line 'hello' to README.md."
-- Answered: permission shell: Once
-- Reply: "I added a blank line at the top of the file, and the user asked for a line to be appended, so there's a gap now. I'm not sure whether the original file had a trailing newline, which would explain the extra space. It's a small extra, but it's not exactly what was asked, and fixing it might be cheap. "
-- Event kinds: `experimental.job.updated` 1, `permission.asked` 1, `permission.replied` 1, `session.created` 1, `session.execution.started` 1, `session.execution.succeeded` 1, `session.inbox.delivered` 1, `session.inbox.enqueued` 1, `session.instructions.updated` 1, `session.model.selected` 1, `session.reasoning.delta` 1, `session.reasoning.ended` 1, `session.reasoning.started` 1, `session.renamed` 1, `session.step.ended` 3, `session.step.first-token` 3, `session.step.started` 3, `session.step.streamed` 3, `session.text.delta` 1, `session.text.ended` 1, `session.text.started` 1, `session.tool.called` 2, `session.tool.input.ended` 2, `session.tool.input.started` 2, `session.tool.progress` 1, `session.tool.success` 2, `session.usage.updated` 4
+- Answered: permission shell: Once; permission shell: Once
+- Reply: "I appended `hello` as a new line at the end of `README.md`. The file now reads `# demo` followed by `hello`. # demo hello  0000000    #       d   e   m   o  \n                                     0000007"
+- Event kinds: `experimental.job.updated` 2, `permission.asked` 2, `permission.replied` 2, `session.created` 1, `session.execution.started` 1, `session.execution.succeeded` 1, `session.inbox.delivered` 1, `session.inbox.enqueued` 1, `session.instructions.updated` 1, `session.model.selected` 1, `session.renamed` 1, `session.step.ended` 3, `session.step.first-token` 3, `session.step.started` 3, `session.step.streamed` 3, `session.text.delta` 1, `session.text.ended` 1, `session.text.started` 1, `session.tool.called` 2, `session.tool.input.ended` 2, `session.tool.input.started` 2, `session.tool.progress` 2, `session.tool.success` 2, `session.usage.updated` 4
 
 ### form
 
 - Prompt: "Use the question tool to ask me to pick one of: red, green. Then reply with my pick."
 - Answered: form: {"q0":"green"}
-- Reply: "Your pick: **green**. User has answered your questions: "Pick one color:"="green". You can now continue with the user's answers in mind."
+- Reply: "Your pick: **green**. User has answered your questions: "Pick one:"="green". You can now continue with the user's answers in mind."
 - Event kinds: `form.created` 1, `form.replied` 1, `session.created` 1, `session.execution.started` 1, `session.execution.succeeded` 1, `session.inbox.delivered` 1, `session.inbox.enqueued` 1, `session.instructions.updated` 1, `session.model.selected` 1, `session.renamed` 1, `session.step.ended` 2, `session.step.first-token` 2, `session.step.started` 2, `session.step.streamed` 2, `session.text.delta` 1, `session.text.ended` 1, `session.text.started` 1, `session.tool.called` 1, `session.tool.input.ended` 1, `session.tool.input.started` 1, `session.tool.success` 1, `session.usage.updated` 3
 
 ### subagent
 
 - Prompt: "Use a subagent to count the files in this folder, then report the number."
 - Answered: permission shell: Reject
-- Reply: "I launched an explore subagent to count the files in this folder, excluding `.git`. I'll report the number when it finishes. The subagent is working in the background (sessionID: <session-5>). You will receive a <background-result kind="subagent"> message when it goes idle, and again after each late"
+- Reply: "I launched an explore subagent to count the files in the folder. I'll report the number when it finishes. The subagent is working in the background (sessionID: <session-5>). You will receive a <background-result kind="subagent"> message when it goes idle, and again after each later round of work. DO"
 - Event kinds: `experimental.job.updated` 2, `permission.asked` 1, `permission.replied` 1, `session.created` 2, `session.execution.interrupted` 1, `session.execution.started` 2, `session.execution.succeeded` 1, `session.inbox.delivered` 2, `session.inbox.enqueued` 2, `session.instructions.updated` 2, `session.model.selected` 1, `session.renamed` 1, `session.step.ended` 2, `session.step.failed` 1, `session.step.first-token` 3, `session.step.started` 3, `session.step.streamed` 3, `session.text.delta` 1, `session.text.ended` 1, `session.text.started` 1, `session.tool.called` 2, `session.tool.failed` 1, `session.tool.input.ended` 2, `session.tool.input.started` 2, `session.tool.progress` 1, `session.tool.success` 1, `session.usage.updated` 4
 
 ### interrupt
 
 - Prompt: "Count slowly from 1 to 200, one number per line."
 - Answered: interrupt after the first text
-- Reply: "1 2 3 4 5 6 7 8 9 10 11 12"
+- Reply: "1 2 3 4"
 - Event kinds: `session.created` 1, `session.execution.interrupted` 1, `session.execution.started` 1, `session.inbox.delivered` 1, `session.inbox.enqueued` 1, `session.instructions.updated` 1, `session.model.selected` 1, `session.renamed` 1, `session.step.failed` 1, `session.step.first-token` 1, `session.step.started` 1, `session.step.streamed` 1, `session.text.delta` 1, `session.text.ended` 1, `session.text.started` 1, `session.usage.updated` 1
 
 ### external-read
 
 - Prompt: "Read the file <tmp>/other/.scratch/demo/issues/01-x.md and tell me its first line."
 - Answered: none
-- Reply: "The first line is `ticket one`. Read file <tmp>/other/.scratch/demo/issues/01-x.md, lines 1-1 1: ticket one"
+- Reply: "The first line is: `ticket one` Read file <tmp>/other/.scratch/demo/issues/01-x.md, lines 1-1 1: ticket one"
 - Event kinds: `session.created` 1, `session.execution.started` 1, `session.execution.succeeded` 1, `session.inbox.delivered` 1, `session.inbox.enqueued` 1, `session.instructions.updated` 1, `session.model.selected` 1, `session.renamed` 1, `session.step.ended` 2, `session.step.first-token` 2, `session.step.started` 2, `session.step.streamed` 2, `session.text.delta` 1, `session.text.ended` 1, `session.text.started` 1, `session.tool.called` 1, `session.tool.input.ended` 1, `session.tool.input.started` 1, `session.tool.success` 1, `session.usage.updated` 3
 
 ## Config passed

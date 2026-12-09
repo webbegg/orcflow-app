@@ -1,7 +1,7 @@
 //! Scrubbing a recorded event before it is committed: paths, ids and timestamps become stable
 //! placeholders, so a fixture names nothing of the machine it was recorded on.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use serde_json::Value;
 
@@ -14,8 +14,9 @@ pub struct Scrubber {
     ids: HashMap<String, String>,
     /// How many ids of each kind have been named.
     counts: HashMap<String, usize>,
-    /// Timestamps seen, by value, and the next number in the sequence.
-    times: HashMap<u64, u64>,
+    /// Timestamps, by value, and their rank among all of them: [`Scrubber::learn`] ranks them
+    /// in time order, so a later time keeps a larger number.
+    times: BTreeMap<u64, u64>,
 }
 
 impl Scrubber {
@@ -25,7 +26,29 @@ impl Scrubber {
         let mut paths: Vec<(String, String)> =
             paths.iter().filter(|(text, _)| !text.is_empty()).map(|(text, name)| (text.clone(), (*name).to_owned())).collect();
         paths.sort_by_key(|(text, _)| std::cmp::Reverse(text.len()));
-        Self { paths, ids: HashMap::new(), counts: HashMap::new(), times: HashMap::new() }
+        Self { paths, ids: HashMap::new(), counts: HashMap::new(), times: BTreeMap::new() }
+    }
+
+    /// Notes every timestamp in `value` and ranks all the ones noted so far in time order. Call
+    /// it on everything before scrubbing, so the sequence keeps the times' order across a whole
+    /// recording.
+    pub fn learn(&mut self, value: &Value) {
+        fn walk(v: &Value, out: &mut BTreeMap<u64, u64>) {
+            match v {
+                Value::Number(n) => {
+                    if let Some(t) = n.as_u64().filter(|t| is_timestamp(*t)) {
+                        out.insert(t, 0);
+                    }
+                }
+                Value::Array(items) => items.iter().for_each(|i| walk(i, out)),
+                Value::Object(map) => map.values().for_each(|i| walk(i, out)),
+                _ => {}
+            }
+        }
+        walk(value, &mut self.times);
+        for (rank, t) in self.times.values_mut().enumerate() {
+            *t = rank as u64 + 1;
+        }
     }
 
     /// `value` with every string's paths and ids, and every timestamp, replaced.
@@ -85,6 +108,7 @@ impl Scrubber {
         name
     }
 
+    /// A learned time's rank; one not learned comes after all of them.
     fn time(&mut self, t: u64) -> u64 {
         let next = self.times.len() as u64 + 1;
         *self.times.entry(t).or_insert(next)
@@ -101,39 +125,54 @@ fn is_timestamp(n: u64) -> bool {
 /// digits, the provider's `toolu_` ids 24.
 const ID_BODY: std::ops::RangeInclusive<usize> = 20..=32;
 
-/// The first id in `s` as `(start, len)`: 2 to 5 lowercase letters, `_`, then [`ID_BODY`]
-/// letters and digits with a digit among them, not inside a longer word. A project's 40-hex id
-/// is one too.
+/// The first id in `s` as `(start, len)`, not inside a longer word: 2 to 5 lowercase letters,
+/// `_`, then [`ID_BODY`] letters and digits with a digit among them (`ses_…`, `toolu_…`); a
+/// UUID (the provider's own session and message ids); or 40 lowercase hex digits (a project id
+/// or a git hash).
 fn find_id(s: &str) -> Option<(usize, usize)> {
     let b = s.as_bytes();
-    let word = |i: usize| b.get(i).is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_');
-    for (i, &c) in b.iter().enumerate() {
-        if c != b'_' {
-            continue;
-        }
-        let prefix = b[..i].iter().rev().take_while(|c| c.is_ascii_lowercase()).count();
-        let body = b[i + 1..].iter().take_while(|c| c.is_ascii_alphanumeric()).count();
-        let start = i - prefix;
-        let digit = b[i + 1..i + 1 + body].iter().any(u8::is_ascii_digit);
-        if (2..=5).contains(&prefix) && ID_BODY.contains(&body) && digit && (start == 0 || !word(start - 1)) {
-            return Some((start, prefix + 1 + body));
-        }
+    let word = |i: usize| b.get(i).is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_' || *c == b'-');
+    (0..b.len()).filter(|&i| i == 0 || !word(i - 1)).find_map(|i| {
+        let len = prefixed_at(&b[i..]).or_else(|| uuid_at(&b[i..])).or_else(|| hex_at(&b[i..], 40))?;
+        (!word(i + len)).then_some((i, len))
+    })
+}
+
+fn prefixed_at(b: &[u8]) -> Option<usize> {
+    let prefix = b.iter().take_while(|c| c.is_ascii_lowercase()).count();
+    if !(2..=5).contains(&prefix) || b.get(prefix) != Some(&b'_') {
+        return None;
     }
-    // A project id: 40 hex digits on their own.
-    let mut i = 0;
-    while i < b.len() {
-        let run = b[i..].iter().take_while(|&&c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()).count();
-        if run == 40 && (i == 0 || !word(i - 1)) && !word(i + run) {
-            return Some((i, run));
+    let body = &b[prefix + 1..];
+    let len = body.iter().take_while(|c| c.is_ascii_alphanumeric()).count();
+    (ID_BODY.contains(&len) && body[..len].iter().any(u8::is_ascii_digit)).then_some(prefix + 1 + len)
+}
+
+/// `8-4-4-4-12` lowercase hex digits.
+fn uuid_at(b: &[u8]) -> Option<usize> {
+    let mut at = 0;
+    for (n, group) in [8, 4, 4, 4, 12].into_iter().enumerate() {
+        if n > 0 {
+            (b.get(at) == Some(&b'-')).then_some(())?;
+            at += 1;
         }
-        i += run.max(1);
+        at += hex_at(&b[at.min(b.len())..], group)?;
     }
-    None
+    Some(at)
+}
+
+/// Exactly `len` lowercase hex digits at the start of `b` (more is no match).
+fn hex_at(b: &[u8], len: usize) -> Option<usize> {
+    let run = b.iter().take_while(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(c)).count();
+    (run == len).then_some(len)
 }
 
 /// The placeholder name for an id: its kind spelled out where known.
 fn id_kind(id: &str) -> String {
-    let Some((prefix, _)) = id.split_once('_') else { return "project".to_owned() };
+    if id.len() == 36 && id.contains('-') {
+        return "uuid".to_owned();
+    }
+    let Some((prefix, _)) = id.split_once('_') else { return "sha".to_owned() };
     match prefix {
         "ses" => "session",
         "msg" => "message",
@@ -173,7 +212,7 @@ mod tests {
         });
         let out = s.value(&event);
         assert_eq!(out["data"]["sessionID"], "<session-1>");
-        assert_eq!(out["data"]["projectID"], "<project-1>");
+        assert_eq!(out["data"]["projectID"], "<sha-1>");
         assert_eq!(out["data"]["dir"], "<repo>/src");
         assert_eq!(out["data"]["other"], "<tmp>/other/.scratch");
         assert_eq!(out["data"]["home"], "<home>/.config");
@@ -189,6 +228,27 @@ mod tests {
     }
 
     #[test]
+    fn devflow_fixtures_scrub_replaces_uuids_and_every_id_in_a_string() {
+        let mut s = Scrubber::new(&[]);
+        let native = json!({ "sessionID": "bcb935a0-1691-412e-9d2b-175078cb08c7", "messageID": "fd14ed67-ffb5-4518-87a8-712bb5c48bc0" });
+        assert_eq!(s.value(&native), json!({ "sessionID": "<uuid-1>", "messageID": "<uuid-2>" }));
+        // A hash before an id, and a UUID after it, in one string.
+        let mixed = "ffcd23b80833aa577d889838385c70a4652667c3 then ses_da6779565ffeKM08W4J0Wus2cc then bcb935a0-1691-412e-9d2b-175078cb08c7";
+        assert_eq!(s.text(mixed), "<sha-1> then <session-1> then <uuid-1>");
+    }
+
+    #[test]
+    fn devflow_fixtures_scrub_keeps_the_order_of_times() {
+        let mut s = Scrubber::new(&[]);
+        let (late, early) = (json!({ "completed": 1_796_798_449_686_u64 }), json!({ "started": 1_796_798_442_480_u64 }));
+        s.learn(&late);
+        s.learn(&early);
+        // Met late first, it still gets the larger number.
+        assert_eq!(s.value(&late), json!({ "completed": 2 }));
+        assert_eq!(s.value(&early), json!({ "started": 1 }));
+    }
+
+    #[test]
     fn devflow_fixtures_scrub_leaves_words_that_are_not_ids() {
         let mut s = Scrubber::new(&[]);
         let words = [
@@ -198,6 +258,8 @@ mod tests {
             "ses_short",
             "abc_da6779565ffeKM08W4J0Wus2ccXXXXXXX",
             "get_someVeryLongIdentifierName",
+            "bcb935a0-1691-412e-9d2b-175078cb08c7-extra",
+            "a 1234567890 b",
         ];
         for text in words {
             assert_eq!(s.text(text), text);

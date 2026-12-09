@@ -155,6 +155,11 @@ fn devflow_record_fixtures() {
     stop.store(true, Ordering::Relaxed);
     drop(server);
     let _ = reader.join();
+    // A failed run (a credit or rate limit, say) is no fixture: nothing is written.
+    for (scenario, recording) in &recordings {
+        let want = if scenario.script == Script::Interrupt { "session.execution.interrupted" } else { "session.execution.succeeded" };
+        assert_eq!(recording.end, want, "{} ended {}; reply: {:?}", scenario.name, recording.end, recording.reply);
+    }
 
     let home = std::env::var("HOME").unwrap_or_default();
     let temp = std::env::temp_dir();
@@ -167,11 +172,15 @@ fn devflow_record_fixtures() {
     }
     paths.push((temp.canonicalize().unwrap().to_string_lossy().trim_end_matches('/').to_owned(), "<tmpdir>"));
     paths.push((home, "<home>"));
-    if let Some(host) = &info.hostname {
+    // A short or generic name would be replaced inside ordinary words.
+    if let Some(host) = info.hostname.as_ref().filter(|h| h.len() >= 6 && *h != "localhost") {
         paths.push((host.clone(), "<host>"));
     }
     paths.push((password.clone(), "<password>"));
     let mut scrubber = Scrubber::new(&paths);
+    for (_, recording) in &recordings {
+        recording.events.iter().for_each(|event| scrubber.learn(&event.data));
+    }
 
     let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/opencode");
     std::fs::create_dir_all(&out).unwrap();
@@ -186,6 +195,9 @@ fn devflow_record_fixtures() {
         std::fs::write(out.join(format!("{}.jsonl", scenario.name)), lines).unwrap();
     }
     let notes = notes(&info.version, &password_var, port, &config, &accepted, &recordings, &mut scrubber);
+    // Answers, error text and log lines go into the notes too: scrub all of it.
+    let notes = scrubber.text(&notes);
+    assert!(!notes.contains(&password), "the password is in NOTES.md");
     std::fs::write(out.join("NOTES.md"), notes).unwrap();
 }
 
@@ -213,6 +225,8 @@ fn record(client: &Client, rx: &Receiver<Event>, repo: &Path, scenario: &Scenari
             Err(RecvTimeoutError::Timeout) => break,
             Err(RecvTimeoutError::Disconnected) => panic!("the event reader stopped"),
         };
+        // Events sent while the stream was down are lost: this recording is not complete.
+        assert_ne!(event.kind, "server.connected", "the event stream reconnected during {}; record again", scenario.name);
         if event.kind == "session.created"
             && let Some(child) = event.data["sessionID"].as_str()
             && !tracked.iter().any(|s| s == child)
@@ -417,7 +431,8 @@ fn wait_for_info(client: &Client) -> Option<orcflow_devflow::client::Info> {
 /// `GET path` on the server, its `data` (or the whole reply); `Null` if it failed.
 fn get_json(port: u16, password: &str, path: &str) -> Value {
     let url = format!("http://{}:{port}{path}", serve::HOST);
-    let reply = ureq::get(&url).header("Authorization", auth::basic_header(password)).call();
+    let agent = ureq::Agent::new_with_config(ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(10))).build());
+    let reply = agent.get(&url).header("Authorization", auth::basic_header(password)).call();
     let Ok(mut reply) = reply else { return Value::Null };
     let v: Value = reply.body_mut().read_to_string().ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or(Value::Null);
     if v["data"].is_null() { v } else { v["data"].clone() }
