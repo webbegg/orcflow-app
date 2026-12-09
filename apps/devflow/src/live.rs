@@ -182,7 +182,7 @@ pub fn start(st: &mut State, waker: rune::Waker, inputs: StartInputs) {
 /// The INGEST drain: what the workers and the supervisor sent, then the clock. Whether the home
 /// changed.
 pub fn drain(st: &mut State, now: Instant) -> bool {
-    let State { live, conn, banner, sessions, settings, .. } = st;
+    let State { live, conn, banner, sessions, terminals, settings, .. } = st;
     let Some(live) = live.as_mut() else { return false };
     if live.closed {
         // The app is going away: a worker's late answer must not start a server nothing ends.
@@ -201,7 +201,7 @@ pub fn drain(st: &mut State, now: Instant) -> bool {
             }
         }
     }
-    changed |= live_sessions::drain(&mut live.link, sessions, settings, &live.skills_dir);
+    changed |= live_sessions::drain(&mut live.link, sessions, terminals, settings, &live.skills_dir);
     for event in live.events.drain() {
         changed |= live.event(event, now, conn, banner);
     }
@@ -263,6 +263,7 @@ impl Live {
         }
         let agents = config::agents_dir(&self.skills_dir);
         self.serve_env = serve::serve_env(&self.password, &self.skills_dir, &agents);
+        self.link.set_binary(ready.binary.clone());
         self.binary = Some(ready.binary);
         self.env = env;
         let (policy, actions) = Policy::start(now);

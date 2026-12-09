@@ -16,6 +16,8 @@ orcflow-chat = { path = "../../crates/orcflow-chat" }
 orcflow-kernel = { path = "../../crates/orcflow-kernel" }
 orcflow-settings = { path = "../../crates/orcflow-settings" }
 orcflow-shell = { path = "../../crates/orcflow-shell" }
+# The terminals (S12): the widget and its engine; devflow supplies the source, over a PTY's WebSocket.
+orcflow-terminal = { path = "../../crates/orcflow-terminal" }
 orcflow-ui = { path = "../../crates/orcflow-ui" }
 rune.workspace = true
 rune-i18n.workspace = true
@@ -25,6 +27,8 @@ serde.workspace = true
 serde_json.workspace = true
 # The opencode client: plain HTTP to the sidecar on loopback, so no TLS (S4).
 ureq = { version = "3.4", default-features = false }
+# A PTY's WebSocket (S12): plain `ws://` to the sidecar on loopback, so the handshake and nothing else.
+tungstenite = { version = "0.28", default-features = false, features = ["handshake"] }
 
 [build-dependencies]
 rune-i18n = { workspace = true, features = ["codegen"] }

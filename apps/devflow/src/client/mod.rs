@@ -7,6 +7,7 @@
 
 pub mod auth;
 mod events;
+pub mod pty;
 pub mod sse;
 
 #[cfg(test)]
@@ -243,23 +244,32 @@ impl Client {
     }
 
     /// One request; the reply's JSON (`Null` for an empty body). `body` is sent as JSON on a
-    /// POST, which sends `{}` when there is none, as opencode-kit does.
+    /// POST or PUT, which send `{}` when there is none, as opencode-kit does.
     fn send(&self, method: &str, path: &str, body: Option<Value>, timeout: Duration) -> Result<Value, Error> {
+        self.send_with(method, path, body, timeout, &[])
+    }
+
+    /// [`Self::send`] with more request headers.
+    fn send_with(&self, method: &str, path: &str, body: Option<Value>, timeout: Duration, headers: &[(&str, &str)]) -> Result<Value, Error> {
         let url = format!("{}{path}", self.base);
         let transport = |e: ureq::Error| Error::Transport(e.to_string());
         let mut response = match method {
-            "GET" => self.agent.get(&url).header("Authorization", self.auth.as_str()).config().timeout_global(Some(timeout)).build().call(),
-            "DELETE" => self.agent.delete(&url).header("Authorization", self.auth.as_str()).config().timeout_global(Some(timeout)).build().call(),
+            "GET" => {
+                let request = self.agent.get(&url).header("Authorization", self.auth.as_str());
+                let request = headers.iter().fold(request, |r, (k, v)| r.header(*k, *v));
+                request.config().timeout_global(Some(timeout)).build().call()
+            }
+            "DELETE" => {
+                let request = self.agent.delete(&url).header("Authorization", self.auth.as_str());
+                let request = headers.iter().fold(request, |r, (k, v)| r.header(*k, *v));
+                request.config().timeout_global(Some(timeout)).build().call()
+            }
             _ => {
                 let bytes = body.unwrap_or_else(|| json!({})).to_string();
-                self.agent
-                    .post(&url)
-                    .header("Authorization", self.auth.as_str())
-                    .header("Content-Type", "application/json")
-                    .config()
-                    .timeout_global(Some(timeout))
-                    .build()
-                    .send(bytes.as_bytes())
+                let request = if method == "PUT" { self.agent.put(&url) } else { self.agent.post(&url) };
+                let request = request.header("Authorization", self.auth.as_str()).header("Content-Type", "application/json");
+                let request = headers.iter().fold(request, |r, (k, v)| r.header(*k, *v));
+                request.config().timeout_global(Some(timeout)).build().send(bytes.as_bytes())
             }
         }
         .map_err(transport)?;

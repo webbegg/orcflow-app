@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::TcpListener;
+use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -20,11 +20,63 @@ pub struct Seen {
     pub body: Value,
 }
 
+/// What the fake does with a PTY's WebSocket (`GET …/connect?…`), once [`FakeApi::with_ws`] says it
+/// takes them: the text frames it sends on connecting, and the data frames it receives.
+#[derive(Default)]
+struct Ws {
+    enabled: bool,
+    frames: Vec<String>,
+    received: Vec<Vec<u8>>,
+}
+
 pub struct FakeApi {
     pub client: Client,
+    /// The server's address, `http://127.0.0.1:<port>`.
+    pub url: String,
     routes: Arc<Mutex<HashMap<String, (u16, Value)>>>,
     seen: Arc<Mutex<Vec<Seen>>>,
     stop: Arc<AtomicBool>,
+    ws: Arc<Mutex<Ws>>,
+}
+
+/// Whether the request on `stream` is a PTY's WebSocket upgrade, read without consuming it.
+fn is_pty_connect(stream: &TcpStream) -> bool {
+    stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+    let mut buf = [0u8; 512];
+    for _ in 0..100 {
+        let n = stream.peek(&mut buf).unwrap_or(0);
+        if let Some(end) = buf[..n].iter().position(|b| *b == b'\n') {
+            let line = String::from_utf8_lossy(&buf[..end]);
+            return line.starts_with("GET /api/pty/") && line.contains("/connect?");
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    false
+}
+
+/// Serves one WebSocket: records the request, sends the configured frames, records what comes.
+fn serve_ws(stream: TcpStream, seen: &Mutex<Vec<Seen>>, ws: &Mutex<Ws>, stop: &AtomicBool) {
+    stream.set_read_timeout(Some(Duration::from_millis(50))).unwrap();
+    let mut route = String::new();
+    let record = |req: &tungstenite::handshake::server::Request, resp: tungstenite::handshake::server::Response| {
+        route = format!("GET {}", req.uri());
+        Ok(resp)
+    };
+    let Ok(mut socket) = tungstenite::accept_hdr(stream, record) else { return };
+    seen.lock().unwrap().push(Seen { route, body: Value::Null });
+    for frame in ws.lock().unwrap().frames.clone() {
+        socket.send(tungstenite::Message::text(frame)).unwrap();
+    }
+    while !stop.load(Ordering::SeqCst) {
+        match socket.read() {
+            Ok(tungstenite::Message::Binary(data)) => ws.lock().unwrap().received.push(data.to_vec()),
+            Ok(tungstenite::Message::Text(data)) => ws.lock().unwrap().received.push(data.as_bytes().to_vec()),
+            Ok(tungstenite::Message::Close(_)) | Err(tungstenite::Error::ConnectionClosed | tungstenite::Error::AlreadyClosed) => return,
+            Err(tungstenite::Error::Io(e)) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+            Err(_) => return,
+            Ok(_) => {}
+        }
+    }
 }
 
 impl FakeApi {
@@ -38,7 +90,8 @@ impl FakeApi {
         let routes = Arc::new(Mutex::new(table));
         let seen = Arc::new(Mutex::new(Vec::new()));
         let stop = Arc::new(AtomicBool::new(false));
-        let (r, s, flag) = (routes.clone(), seen.clone(), stop.clone());
+        let ws = Arc::new(Mutex::new(Ws::default()));
+        let (r, s, flag, w) = (routes.clone(), seen.clone(), stop.clone(), ws.clone());
         std::thread::spawn(move || {
             while !flag.load(Ordering::SeqCst) {
                 let Ok((stream, _)) = listener.accept() else {
@@ -46,6 +99,11 @@ impl FakeApi {
                     continue;
                 };
                 stream.set_nonblocking(false).unwrap();
+                if w.lock().unwrap().enabled && is_pty_connect(&stream) {
+                    let (s, w, flag) = (s.clone(), w.clone(), flag.clone());
+                    std::thread::spawn(move || serve_ws(stream, &s, &w, &flag));
+                    continue;
+                }
                 let mut reader = BufReader::new(&stream);
                 let mut first = String::new();
                 reader.read_line(&mut first).unwrap();
@@ -75,7 +133,19 @@ impl FakeApi {
                 let _ = (&stream).write_all(out.as_bytes());
             }
         });
-        FakeApi { client: Client::new(&format!("http://127.0.0.1:{port}"), "pw"), routes, seen, stop }
+        let url = format!("http://127.0.0.1:{port}");
+        FakeApi { client: Client::new(&url, "pw"), url, routes, seen, stop, ws }
+    }
+
+    /// Takes a PTY's WebSocket from now on, sending `frames` (text) when one connects.
+    pub fn with_ws(self, frames: &[&str]) -> FakeApi {
+        *self.ws.lock().unwrap() = Ws { enabled: true, frames: frames.iter().map(|f| (*f).to_owned()).collect(), received: Vec::new() };
+        self
+    }
+
+    /// What the WebSocket clients sent, one entry per frame.
+    pub fn ws_received(&self) -> Vec<Vec<u8>> {
+        self.ws.lock().unwrap().received.clone()
     }
 
     /// Answers `route` with `status` and `reply` from now on.

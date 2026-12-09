@@ -9,6 +9,8 @@
 //!   [`sidecar`] (its logic), [`client`] (its HTTP routes) and [`config`] (the settings file);
 //! - [`session`]: role sessions, their run state from the server's events, and the session view;
 //!   [`live_sessions`] (Unix) links them to the server;
+//! - [`terminal`]: terminals on a session's folder or on opencode's own TUI, over the server's PTY
+//!   routes (S12); [`live_terminals`] (Unix) opens and ends them on the server;
 //! - [`flow`]: a flow's files in the target repo (`FLOW.md` and what lies next to it);
 //! - [`home`]: the main view; [`settings_page`]: Settings › Devflow;
 //! - [`feature`]: the feature that registers all of it.
@@ -26,11 +28,14 @@ pub mod home;
 pub mod live;
 #[cfg(unix)]
 pub mod live_sessions;
+#[cfg(unix)]
+pub mod live_terminals;
 pub mod session;
 pub mod settings_page;
 #[cfg(unix)]
 pub mod sidecar;
 pub mod state;
+pub mod terminal;
 
 use orcflow_shell::settings::{self, Page};
 use orcflow_shell::{AppDef, Config, Scene, View, views};
@@ -124,6 +129,7 @@ pub const SCENES: &[Scene] = &[
     ("session-permission", session::scenes::permission),
     ("session-failed", session::scenes::failed),
     ("session-question", session::scenes::question),
+    ("terminal", terminal::scenes::shell),
 ];
 
 fn unsupported_version() -> Problem {
