@@ -276,9 +276,10 @@ editing surface wraps rune-kit's. Find is pure and the app's: it hands a view or
 matches as byte ranges. P8a ships code; P8b the diff viewer over rune-kit's DiffView (unified
 and split, hunk keys, fold rows, line comments); P8c fits it to us: its header row at our
 header's height (anomalyco/rune#4321), find through `DiffView::text_highlights` (#4319), its
-rows in our colours through `DiffView::look` (#4320). The rows stay rune-kit's 20 pt ones, and
-there are no arrow keys yet (#4322). Its keys are rune-kit's `DiffState::key`, which takes
-them while focus is in its view (anomalyco/rune#4302).
+rows in our colours through `DiffView::look` (#4320). The rows stay rune-kit's 20 pt ones. Its
+keys are rune-kit's `DiffState::handle_key`, which takes them while focus is in its view
+(anomalyco/rune#4302): a line cursor on the arrows, Home/End and Page Up/Down, Shift to select,
+Space and Escape, and Enter to comment (#4322), with the stop naming the cursor's row.
 
 ### Terminal (`orcflow-terminal`, an optional crate)
 
