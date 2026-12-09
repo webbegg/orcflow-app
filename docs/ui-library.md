@@ -233,7 +233,7 @@ public behind `orcflow-ui`'s `testing` feature.
 
 | Component | Source |
 | --- | --- |
-| `timeline`: `follow` (the pure machine: following, detached, anchored to a disclosure), Timeline (a keyed scroll of the app's rows that holds its end while following and keeps the rows above in place otherwise, reporting at-end and far), JumpToLatest (rises in when a screen up) | oc |
+| `timeline`: `follow` (the pure machine: following, detached, anchored to a disclosure), Timeline (a keyed scroll of the app's rows that holds its end while following and keeps the rows above in place otherwise, reporting at-end and far), VirtualTimeline (the same timeline with its rows built from the app's state by index, only those near the view, for a long conversation: an estimate for rows not yet drawn, `append_only` and `version` for which keys changed; rows grow in, and their spacing is top padding, not margin), JumpToLatest (rises in when a screen up) | oc |
 | `message`: UserBubble (end-aligned; a run tightens its corners; pending is muted; a prompt over 12 lines folds to 8 under a fade, Read more / Show less), Reply (Prose at the reading width, no bubble) | oc |
 | `turn`: TurnTail (running: a Drum status word and a LiveTimer; done: Copy and a meta line on hover or focus; interrupted; one polite live region), `rhythm` (the gap before a part by who spoke and what it is) | oc |
 | `composer`: Composer (rune-kit's TextArea in a raised dock, growing to 180 pt then scrolling; Enter sends, never blank or mid-composition; Shift+Enter breaks the line; Escape stops while busy; toolbar slots; attachment chips), SubmitButton (Send and Stop, the glyph swapping by scale) | oc |

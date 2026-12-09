@@ -1,8 +1,10 @@
 use super::*;
+use crate::READING_W;
 use crate::timeline::follow::{self, Follow};
+use crate::timeline::frame::{PAD_Y, SIDE};
 use crate::timeline::jump::JumpToLatest;
 use orcflow_ui::elements::testing::{a11y, both, info};
-use rune::{Cx, Env, Runtime, el};
+use rune::{Cx, Env, Runtime, col, el};
 
 const FRAME: f64 = 1.0 / 60.0;
 const ROW_H: f32 = 40.0;

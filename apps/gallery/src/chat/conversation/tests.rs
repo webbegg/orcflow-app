@@ -215,11 +215,15 @@ fn gallery_chat_conversation_a_group_opened_while_it_runs_shows_its_steps_as_the
     let mut rt = opened(true);
     send_text(&mut rt, "hello");
     let group = format!("conversation-{REPLY}-activity");
+    landed(&mut rt, &format!("{group}-trigger"));
     click(&mut rt, &format!("{group}-trigger"));
     assert!(shown(&rt, &format!("{group}-step-0")) && !shown(&rt, &format!("{group}-step-1")), "only the read has begun");
     assert!(shimmering(&rt, &group));
     for _ in 0..40 {
         rt.frame(FRAME);
+        if shown(&rt, &format!("{group}-step-1")) {
+            break;
+        }
     }
     assert!(shown(&rt, &format!("{group}-step-1")), "the search joins once it starts");
     assert!(shimmering(&rt, &group), "and the group still runs");
@@ -291,6 +295,21 @@ fn gallery_chat_conversation_a_run_of_bubbles_joins_and_the_echo_quotes_every_li
     let gap = second[1] - (first[1] + first[3]);
     assert_eq!(gap, gap_before(Some(Part::User), Part::User), "a run's gap is the rhythm's, paid once");
     assert_eq!(gap, orcflow_chat::turn::rhythm::RUN);
+}
+
+/// Frames until `key` stops moving: a row new to the timeline grows in over its first frames,
+/// and a press lands where it is once it's there.
+fn landed(rt: &mut Runtime<App>, key: &str) {
+    let mut was = rect(rt, key);
+    for _ in 0..120 {
+        rt.frame(FRAME);
+        let now = rect(rt, key);
+        if now == was {
+            return;
+        }
+        was = now;
+    }
+    panic!("{key} does not come to rest");
 }
 
 /// Clicks the field and types `text`, without sending.
