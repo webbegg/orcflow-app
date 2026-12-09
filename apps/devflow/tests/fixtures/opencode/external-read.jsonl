@@ -1,26 +1,26 @@
-{"type":"session.created","data":{"sessionID":"<session-7>","slug":"neon-star","version":"2.4.3","projectID":"<sha-1>","location":{"directory":"<repo>"},"subpath":""}}
-{"type":"session.model.selected","data":{"sessionID":"<session-7>","model":{"id":"sonnet","providerID":"claude-agent"}}}
-{"type":"session.inbox.enqueued","data":{"inboxID":"<message-18>","sessionID":"<session-7>","item":{"type":"user","payload":{"text":"Read the file <tmp>/other/.scratch/demo/issues/01-x.md and tell me its first line.","metadata":{"model":{"providerID":"claude-agent","modelID":"sonnet"}}},"delivery":"steer"}}}
-{"type":"session.execution.started","data":{"sessionID":"<session-7>"}}
-{"type":"session.instructions.updated","data":{"sessionID":"<session-7>","delta":{"core/codemode":"16f5908742f291740137db31af2fae51c7cc57352763b4b0086a8677a0f2ac5e","core/skill-guidance":"9941e3693e0ca63e19b58414c71d1e8e7228996bb14c7051774ef3921c65c606","core/instructions":"26af0925661472d303b8141755bbd0627a13aae55a700dfdf1d7d6ff4690bb57","core/date":"85031910ff06ae8a7bd72390c77ec04ed444b5654edf57d8edbb3130f2a4db4d","core/environment":"e6d681aac4321ec2f2159e968f286b4f00b8cd9741a941c2df9f615e44a8c40c"}}}
-{"type":"session.inbox.delivered","data":{"sessionID":"<session-7>","inboxID":"<message-18>"}}
-{"type":"session.step.started","data":{"sessionID":"<session-7>","agent":"build","model":{"id":"sonnet","providerID":"claude-agent","variant":"default"},"assistantMessageID":"<message-19>","snapshot":"<sha-3>","started":19}}
-{"type":"session.usage.updated","data":{"sessionID":"<session-7>","cost":0,"tokens":{"input":2,"output":8,"reasoning":0,"cache":{"read":605,"write":983}}}}
-{"type":"session.renamed","data":{"sessionID":"<session-7>","title":"Read file first line request"}}
-{"type":"session.step.first-token","data":{"sessionID":"<session-7>","assistantMessageID":"<message-19>"}}
-{"type":"session.tool.input.started","data":{"sessionID":"<session-7>","assistantMessageID":"<message-19>","id":"<tool-call-7>","name":"read"}}
-{"type":"session.tool.input.ended","data":{"sessionID":"<session-7>","assistantMessageID":"<message-19>","id":"<tool-call-7>","text":""}}
-{"type":"session.tool.called","data":{"sessionID":"<session-7>","assistantMessageID":"<message-19>","id":"<tool-call-7>","input":{"path":"<tmp>/other/.scratch/demo/issues/01-x.md","limit":5},"executed":false,"native":{"sessionID":"<uuid-16>","messageID":"<uuid-17>"}}}
-{"type":"session.step.streamed","data":{"sessionID":"<session-7>","assistantMessageID":"<message-19>"}}
-{"type":"session.tool.success","data":{"sessionID":"<session-7>","assistantMessageID":"<message-19>","id":"<tool-call-7>","content":[{"type":"text","text":"Read file <tmp>/other/.scratch/demo/issues/01-x.md, lines 1-1\n1: ticket one"}],"metadata":{"truncated":false},"executed":false}}
-{"type":"session.step.ended","data":{"sessionID":"<session-7>","assistantMessageID":"<message-19>","finish":"tool-calls","rawFinish":"tool_use","tokens":{"input":2,"output":142,"reasoning":0,"cache":{"read":44785,"write":1136}},"cost":0,"snapshot":"<sha-3>","files":[]}}
-{"type":"session.usage.updated","data":{"sessionID":"<session-7>","cost":0,"tokens":{"input":4,"output":150,"reasoning":0,"cache":{"read":45390,"write":2119}}}}
-{"type":"session.step.started","data":{"sessionID":"<session-7>","agent":"build","model":{"id":"sonnet","providerID":"claude-agent","variant":"default"},"assistantMessageID":"<message-20>","snapshot":"<sha-3>","started":20}}
-{"type":"session.step.first-token","data":{"sessionID":"<session-7>","assistantMessageID":"<message-20>"}}
-{"type":"session.text.started","data":{"sessionID":"<session-7>","assistantMessageID":"<message-20>","ordinal":0}}
-{"type":"session.text.delta","data":{"sessionID":"<session-7>","assistantMessageID":"<message-20>","ordinal":0,"delta":"The first line is: `ticket one`"}}
-{"type":"session.text.ended","data":{"sessionID":"<session-7>","assistantMessageID":"<message-20>","ordinal":0,"text":"The first line is: `ticket one`","native":{"sessionID":"<uuid-16>","messageID":"<uuid-18>"}}}
-{"type":"session.step.streamed","data":{"sessionID":"<session-7>","assistantMessageID":"<message-20>"}}
-{"type":"session.step.ended","data":{"sessionID":"<session-7>","assistantMessageID":"<message-20>","finish":"stop","rawFinish":"end_turn","native":{"rateLimit":"<rate-limit>"},"tokens":{"input":2,"output":13,"reasoning":0,"cache":{"read":45921,"write":232}},"cost":0,"snapshot":"<sha-3>","files":[]}}
-{"type":"session.usage.updated","data":{"sessionID":"<session-7>","cost":0,"tokens":{"input":6,"output":163,"reasoning":0,"cache":{"read":91311,"write":2351}}}}
-{"type":"session.execution.succeeded","data":{"sessionID":"<session-7>"}}
+{"type":"session.created","data":{"sessionID":"<session-8>","slug":"quiet-comet","version":"2.4.3","projectID":"<sha-1>","location":{"directory":"<repo>"},"subpath":""}}
+{"type":"session.model.selected","data":{"sessionID":"<session-8>","model":{"id":"sonnet","providerID":"claude-agent"}}}
+{"type":"session.inbox.enqueued","data":{"inboxID":"<message-35>","sessionID":"<session-8>","item":{"type":"user","payload":{"text":"Read the file <tmp>/other/.scratch/demo/issues/01-x.md and tell me its first line.","metadata":{"model":{"providerID":"claude-agent","modelID":"sonnet"}}},"delivery":"steer"}}}
+{"type":"session.execution.started","data":{"sessionID":"<session-8>"}}
+{"type":"session.instructions.updated","data":{"sessionID":"<session-8>","delta":{"core/codemode":"16f5908742f291740137db31af2fae51c7cc57352763b4b0086a8677a0f2ac5e","core/skill-guidance":"9941e3693e0ca63e19b58414c71d1e8e7228996bb14c7051774ef3921c65c606","core/instructions":"26af0925661472d303b8141755bbd0627a13aae55a700dfdf1d7d6ff4690bb57","core/date":"85031910ff06ae8a7bd72390c77ec04ed444b5654edf57d8edbb3130f2a4db4d","core/environment":"9b9cf2d8e537067af644990a154eba316dae1d8b60b8af66bc97aa2a6567957d"}}}
+{"type":"session.inbox.delivered","data":{"sessionID":"<session-8>","inboxID":"<message-35>"}}
+{"type":"session.step.started","data":{"sessionID":"<session-8>","agent":"build","model":{"id":"sonnet","providerID":"claude-agent","variant":"default"},"assistantMessageID":"<message-36>","snapshot":"<sha-3>","started":97}}
+{"type":"session.usage.updated","data":{"sessionID":"<session-8>","cost":0,"tokens":{"input":2,"output":8,"reasoning":0,"cache":{"read":605,"write":984}}}}
+{"type":"session.renamed","data":{"sessionID":"<session-8>","title":"Read file first line request"}}
+{"type":"session.step.first-token","data":{"sessionID":"<session-8>","assistantMessageID":"<message-36>"}}
+{"type":"session.tool.input.started","data":{"sessionID":"<session-8>","assistantMessageID":"<message-36>","id":"<tool-call-7>","name":"read"}}
+{"type":"session.tool.input.ended","data":{"sessionID":"<session-8>","assistantMessageID":"<message-36>","id":"<tool-call-7>","text":""}}
+{"type":"session.tool.called","data":{"sessionID":"<session-8>","assistantMessageID":"<message-36>","id":"<tool-call-7>","input":{"path":"<tmp>/other/.scratch/demo/issues/01-x.md","limit":1},"executed":false,"native":{"sessionID":"<uuid-18>","messageID":"<uuid-19>"}}}
+{"type":"session.step.streamed","data":{"sessionID":"<session-8>","assistantMessageID":"<message-36>"}}
+{"type":"session.tool.success","data":{"sessionID":"<session-8>","assistantMessageID":"<message-36>","id":"<tool-call-7>","content":[{"type":"text","text":"Read file <tmp>/other/.scratch/demo/issues/01-x.md, lines 1-1\n1: ticket one"}],"metadata":{"truncated":false},"executed":false}}
+{"type":"session.step.ended","data":{"sessionID":"<session-8>","assistantMessageID":"<message-36>","finish":"tool-calls","rawFinish":"tool_use","tokens":{"input":2,"output":142,"reasoning":0,"cache":{"read":44785,"write":1135}},"cost":0,"snapshot":"<sha-3>","files":[]}}
+{"type":"session.usage.updated","data":{"sessionID":"<session-8>","cost":0,"tokens":{"input":4,"output":150,"reasoning":0,"cache":{"read":45390,"write":2119}}}}
+{"type":"session.step.started","data":{"sessionID":"<session-8>","agent":"build","model":{"id":"sonnet","providerID":"claude-agent","variant":"default"},"assistantMessageID":"<message-37>","snapshot":"<sha-3>","started":104}}
+{"type":"session.step.first-token","data":{"sessionID":"<session-8>","assistantMessageID":"<message-37>"}}
+{"type":"session.text.started","data":{"sessionID":"<session-8>","assistantMessageID":"<message-37>","ordinal":0}}
+{"type":"session.text.delta","data":{"sessionID":"<session-8>","assistantMessageID":"<message-37>","ordinal":0,"delta":"The first line is: `ticket one`"}}
+{"type":"session.text.ended","data":{"sessionID":"<session-8>","assistantMessageID":"<message-37>","ordinal":0,"text":"The first line is: `ticket one`","native":{"sessionID":"<uuid-18>","messageID":"<uuid-20>"}}}
+{"type":"session.step.streamed","data":{"sessionID":"<session-8>","assistantMessageID":"<message-37>"}}
+{"type":"session.step.ended","data":{"sessionID":"<session-8>","assistantMessageID":"<message-37>","finish":"stop","rawFinish":"end_turn","native":{"rateLimit":"<rate-limit>"},"tokens":{"input":2,"output":13,"reasoning":0,"cache":{"read":45920,"write":232}},"cost":0,"snapshot":"<sha-3>","files":[]}}
+{"type":"session.usage.updated","data":{"sessionID":"<session-8>","cost":0,"tokens":{"input":6,"output":163,"reasoning":0,"cache":{"read":91310,"write":2351}}}}
+{"type":"session.execution.succeeded","data":{"sessionID":"<session-8>"}}

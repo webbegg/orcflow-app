@@ -99,6 +99,8 @@ pub struct State {
     pub waker: Option<rune::Waker>,
     /// The start function was called (once).
     pub started: bool,
+    /// The role sessions, and the one the session view shows (S5).
+    pub sessions: crate::session::Sessions,
     /// The sidecar, once the live gate passed.
     #[cfg(unix)]
     pub live: Option<crate::live::Live>,
@@ -117,6 +119,7 @@ impl Default for State {
             banner: false,
             waker: None,
             started: false,
+            sessions: crate::session::Sessions::default(),
             #[cfg(unix)]
             live: None,
         }

@@ -17,6 +17,7 @@ fn live() -> Live {
     let events = Inbox::new(waker.clone());
     let sup = Supervisor::new(false, events.outbox());
     Live {
+        link: crate::live_sessions::Link::new(waker.clone(), "/nonexistent/data".into()),
         inbox: Inbox::new(waker),
         events,
         sup,

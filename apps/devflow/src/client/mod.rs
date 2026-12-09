@@ -197,6 +197,51 @@ impl Client {
         Ok(v["data"].as_array().or_else(|| v.as_array()).cloned().unwrap_or_default())
     }
 
+    /// `GET /api/session/{s}`: whether the server still has the session (a 404 says it is gone).
+    pub fn session_exists(&self, session: &str) -> Result<bool, Error> {
+        match self.send("GET", &format!("/api/session/{}", segment(session)), None, READ_TIMEOUT) {
+            Ok(_) => Ok(true),
+            Err(Error::Status { status: 404, .. }) => Ok(false),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// `GET /api/session/active`: the ids of the sessions with a run going.
+    pub fn active(&self) -> Result<Vec<String>, Error> {
+        let v = self.send("GET", "/api/session/active", None, READ_TIMEOUT)?;
+        let map = v.get("data").unwrap_or(&v);
+        Ok(map.as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default())
+    }
+
+    /// `GET /api/session/{s}/permission`: the session's open permission requests, each as the
+    /// `permission.asked` event carries it.
+    pub fn permissions(&self, session: &str) -> Result<Vec<Value>, Error> {
+        self.get_list(&format!("/api/session/{}/permission", segment(session)))
+    }
+
+    /// `GET /api/session/{s}/form`: the session's open forms, each as `form.created` carries it.
+    pub fn forms(&self, session: &str) -> Result<Vec<Value>, Error> {
+        self.get_list(&format!("/api/session/{}/form", segment(session)))
+    }
+
+    /// `GET /api/experimental/job`: the server's jobs, each as `experimental.job.updated` carries
+    /// its `info`.
+    pub fn jobs(&self) -> Result<Vec<Value>, Error> {
+        self.get_list("/api/experimental/job")
+    }
+
+    /// `GET /api/session/{s}/message?limit=<n>&order=desc`: the session's newest `n` messages,
+    /// newest first.
+    pub fn recent_messages(&self, session: &str, n: u32) -> Result<Vec<Value>, Error> {
+        self.get_list(&format!("/api/session/{}/message?limit={n}&order=desc", segment(session)))
+    }
+
+    /// A `GET` whose reply is a list: `data` when it is one, else the reply itself.
+    fn get_list(&self, path: &str) -> Result<Vec<Value>, Error> {
+        let v = self.send("GET", path, None, READ_TIMEOUT)?;
+        Ok(v["data"].as_array().or_else(|| v.as_array()).cloned().unwrap_or_default())
+    }
+
     /// One request; the reply's JSON (`Null` for an empty body). `body` is sent as JSON on a
     /// POST, which sends `{}` when there is none, as opencode-kit does.
     fn send(&self, method: &str, path: &str, body: Option<Value>, timeout: Duration) -> Result<Value, Error> {

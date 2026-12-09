@@ -75,6 +75,59 @@ fn devflow_fixtures_hold_each_event_kind() {
     assert!(sessions >= 2, "the subagent scenario started no sub-session");
 }
 
+/// The subagent jobs of `scenario`, by id: each `experimental.job.updated` status in order.
+fn job_statuses(scenario: &str) -> Vec<(usize, String)> {
+    let events = events(scenario);
+    events
+        .iter()
+        .enumerate()
+        .filter(|(_, (k, d))| k == "experimental.job.updated" && d["info"]["kind"] == "subagent")
+        .map(|(i, (_, d))| (i, d["info"]["status"].as_str().unwrap_or_default().to_owned()))
+        .collect()
+}
+
+#[test]
+fn devflow_fixtures_subagent_reports_back_after_its_job_ends() {
+    let events = events("subagent");
+    let statuses = job_statuses("subagent");
+    assert!(statuses.iter().any(|(_, s)| s == "running"), "no subagent job ran");
+    let (ended_at, status) = statuses.iter().find(|(_, s)| s != "running").cloned().expect("the subagent job never ended");
+    assert!(status == "completed" || status == "error", "the subagent job ended {status}, not completed or error");
+    let root = events.iter().find(|(k, _)| k == "session.created").and_then(|(_, d)| d["sessionID"].as_str()).unwrap().to_owned();
+    let again = events[ended_at..].iter().any(|(k, d)| k == "session.execution.started" && d["sessionID"] == root.as_str());
+    assert!(again, "the parent did not run again after its subagent's job ended");
+}
+
+#[test]
+fn devflow_fixtures_failed_run_or_note() {
+    let path = dir().join("failed.jsonl");
+    if path.exists() {
+        assert_eq!(root_end("failed"), "session.execution.failed");
+        let failed = events("failed").into_iter().find(|(k, _)| k == "session.execution.failed").unwrap().1;
+        assert!(failed["error"]["message"].is_string(), "the failure has no error.message: {failed}");
+    } else {
+        let notes = std::fs::read_to_string(dir().join("NOTES.md")).unwrap();
+        assert!(notes.contains("No input made a run fail"), "no failed.jsonl, and NOTES.md does not say why");
+    }
+}
+
+#[test]
+fn devflow_fixtures_routes_hold_each_reconnect_read() {
+    let text = std::fs::read_to_string(dir().join("routes.json")).unwrap();
+    let routes: Value = serde_json::from_str(&text).unwrap();
+    for route in [
+        "GET /api/session/active",
+        "GET /api/session/{session}/permission",
+        "GET /api/session/{session}/form",
+        "GET /api/experimental/job",
+        "GET /api/session/{session}/message?limit=20&order=desc",
+    ] {
+        let reply = &routes[route];
+        assert!(!reply.is_null(), "routes.json has no {route}");
+        assert!(reply.get("error").is_none(), "{route} failed: {reply}");
+    }
+}
+
 #[test]
 fn devflow_fixtures_external_read_needs_no_permission() {
     let events = events("external-read");
@@ -111,9 +164,16 @@ fn has_sha(text: &str) -> bool {
 #[test]
 fn devflow_fixtures_are_scrubbed() {
     let home = std::env::var("HOME").unwrap_or_default();
-    let files = SCENARIOS.iter().map(|s| format!("{s}.jsonl")).chain(["NOTES.md".to_owned()]);
+    let files = SCENARIOS
+        .iter()
+        .chain(&["failed"])
+        .flat_map(|s| [format!("{s}.jsonl"), format!("{s}.messages.json")])
+        .chain(["routes.json", "NOTES.md"].map(str::to_owned));
     for file in files {
-        let text = std::fs::read_to_string(dir().join(&file)).unwrap();
+        let Ok(text) = std::fs::read_to_string(dir().join(&file)) else {
+            assert!(file.starts_with("failed."), "{file} is missing");
+            continue;
+        };
         for leak in ["/var/folders/", "/private/", "/Users/", "/home/", "/tmp/", ".local"] {
             assert!(!text.contains(leak), "{file} names {leak}");
         }

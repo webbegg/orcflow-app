@@ -29,6 +29,7 @@ use orcflow_shell::{Inbox, Outbox, Supervisor, Worker};
 
 use crate::client::Client;
 use crate::config;
+use crate::live_sessions::{self, Link};
 use crate::sidecar::checks::{self, Problem, Ready};
 use crate::sidecar::env::{self, Env, PROBE_TIMEOUT, ProbeCmd};
 use crate::sidecar::policy::{Action, Policy, State as PolicyState, StderrTail};
@@ -93,6 +94,8 @@ pub struct Live {
     cancel: Arc<AtomicBool>,
     /// [`close`] ran: nothing drained afterwards may start a server.
     closed: bool,
+    /// The role sessions' link to the server (S5).
+    link: Link,
 }
 
 impl Live {
@@ -140,6 +143,7 @@ pub fn start(st: &mut State, waker: rune::Waker, inputs: StartInputs) {
     st.conn = Some(Conn::Starting);
 
     let inbox = Inbox::new(waker.clone());
+    let link = Link::new(waker.clone(), data_dir.clone());
     let events = Inbox::new(waker);
     let sup = Supervisor::new(false, events.outbox());
     let (skills, dir) = (skills_dir.clone(), data_dir.clone());
@@ -171,13 +175,14 @@ pub fn start(st: &mut State, waker: rune::Waker, inputs: StartInputs) {
         data_dir,
         cancel: Arc::new(AtomicBool::new(false)),
         closed: false,
+        link,
     });
 }
 
 /// The INGEST drain: what the workers and the supervisor sent, then the clock. Whether the home
 /// changed.
 pub fn drain(st: &mut State, now: Instant) -> bool {
-    let State { live, conn, banner, .. } = st;
+    let State { live, conn, banner, sessions, settings, .. } = st;
     let Some(live) = live.as_mut() else { return false };
     if live.closed {
         // The app is going away: a worker's late answer must not start a server nothing ends.
@@ -189,9 +194,14 @@ pub fn drain(st: &mut State, now: Instant) -> bool {
         changed = true;
         match msg {
             Msg::Prepared { env, outcome } => live.prepared(env, outcome, now, conn, banner),
-            Msg::Answered { port, version } => live.answered(port, version, now, conn),
+            Msg::Answered { port, version } => {
+                if live.answered(port, version, now, conn) {
+                    live.link.connect(&format!("http://{}:{port}", serve::HOST), &live.password, sessions);
+                }
+            }
         }
     }
+    changed |= live_sessions::drain(&mut live.link, sessions, settings, &live.skills_dir);
     for event in live.events.drain() {
         changed |= live.event(event, now, conn, banner);
     }
@@ -226,6 +236,7 @@ pub fn close(st: &mut State) {
     let State { live, conn, .. } = st;
     let Some(live) = live.as_mut() else { return };
     live.closed = true;
+    live.link.close();
     live.cancel.store(true, Ordering::SeqCst);
     live.child = None;
     live.policy = None;
@@ -259,12 +270,14 @@ impl Live {
         self.run(actions, now, conn, banner);
     }
 
-    fn answered(&mut self, port: u16, version: String, now: Instant, conn: &mut Option<Conn>) {
+    /// Whether the answer was the current server's: it is connected.
+    fn answered(&mut self, port: u16, version: String, now: Instant, conn: &mut Option<Conn>) -> bool {
         // An answer from a server that was stopped meanwhile, or from an earlier port, is stale.
         let current = self.child.is_some() && self.port == Some(port);
-        let Some(policy) = self.policy.as_mut().filter(|p| current && matches!(p.state(), PolicyState::Starting { .. })) else { return };
+        let Some(policy) = self.policy.as_mut().filter(|p| current && matches!(p.state(), PolicyState::Starting { .. })) else { return false };
         policy.answered(now);
         *conn = Some(Conn::Connected { version, address: format!("{}:{port}", serve::HOST) });
+        true
     }
 
     fn event(&mut self, event: Event, now: Instant, conn: &mut Option<Conn>, banner: &mut bool) -> bool {
