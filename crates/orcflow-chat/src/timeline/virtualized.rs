@@ -11,7 +11,11 @@
 //! ```ignore
 //! VirtualTimeline::new("chat", s.messages.len(),
 //!     |s: &App, i| s.messages[i].id.as_str().into(),
-//!     |s: &App, i, t| memo(&s.messages[i].id, s.messages[i].rev, || message(s, i, t)))
+//!     |s: &App, i, t| {
+//!         let m = &s.messages[i];
+//!         // The row's handlers find their message by id, never by `i` (see below).
+//!         memo(&m.id, m.rev, || message(m, t))
+//!     })
 //!     .estimate(80.0)
 //!     .append_only()
 //!     .version(s.resets)
@@ -33,9 +37,10 @@
 //! - **A row's handlers find their item by key or id, never by `i`**: a row kept by `memo` keeps
 //!   its handlers while rows land above it.
 //! - **Only built rows exist**: rows away from the view have no elements, so assistive
-//!   technology, Tab and text selection see the built ones. A focused control whose row scrolls
-//!   away hands focus to the viewport (with a [`label`](VirtualTimeline::label), which makes it
-//!   focusable), so the scroll keys keep working.
+//!   technology, Tab and text selection see the built ones. With a
+//!   [`label`](VirtualTimeline::label) (which makes the viewport focusable), a focused control
+//!   whose row scrolls away or goes hands focus to the viewport, so the scroll keys keep
+//!   working; without one, Rune's fallback picks the next control on.
 //! - **Spacing** between rows (`turn::rhythm`) is the app's, from row `i - 1` in its state, and
 //!   is padding at a row's top, not a margin: the rows stack by their heights (Rune's growth
 //!   stack), so a margin outside them takes no room.
@@ -146,9 +151,15 @@ impl<S: 'static> VirtualTimeline<S> {
         let (pal, k, hair, density) = (*t.p, t.k, t.hair, t.density);
         // A focused control whose row leaves the built window hands focus to the viewport, whose
         // scroll keys then keep working; Rune's own fallback would pick the next control on, out
-        // of the conversation.
-        let viewport = scroll_key(&self.frame.key);
-        let build = move |s: &S, i| row(s, i, Theme { p: &pal, k, hair, density }).focus_return(viewport.clone());
+        // of the conversation. Only a labelled viewport can take it.
+        let viewport = self.frame.label.is_some().then(|| scroll_key(&self.frame.key));
+        let build = move |s: &S, i| {
+            let row = row(s, i, Theme { p: &pal, k, hair, density });
+            match &viewport {
+                Some(viewport) => row.focus_return(viewport.clone()),
+                None => row,
+            }
+        };
         let mut rows = self.frame.rows().growth(GrowthSpec::default()).virtual_rows(self.count, self.estimate, move |s: &S, i| row_key(s, i), build);
         if let Some(version) = self.version {
             rows = rows.virtual_rows_version(version);

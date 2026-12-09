@@ -297,14 +297,16 @@ fn gallery_chat_conversation_a_run_of_bubbles_joins_and_the_echo_quotes_every_li
     assert_eq!(gap, orcflow_chat::turn::rhythm::RUN);
 }
 
-/// Frames until `key` stops moving: a row new to the timeline grows in over its first frames,
-/// and a press lands where it is once it's there.
+/// Frames until `key` is there and has held still for two frames: a row new to the timeline
+/// grows in over its first frames, and a press lands where it is once it's there.
 fn landed(rt: &mut Runtime<App>, key: &str) {
-    let mut was = rect(rt, key);
+    let mut was = None;
+    let mut still = 0;
     for _ in 0..120 {
         rt.frame(FRAME);
         let now = rect(rt, key);
-        if now == was {
+        still = if now.is_some() && now == was { still + 1 } else { 0 };
+        if still == 2 {
             return;
         }
         was = now;

@@ -278,12 +278,32 @@ fn activity(t: Theme, st: &ConversationState, i: usize, reduced: bool) -> El {
         .build(t)
 }
 
+/// The parts of a message the transcript draws (it draws no notices).
+#[derive(Clone, Copy)]
+enum Drawn {
+    User,
+    Activity,
+    Reply,
+    Tail,
+}
+
+impl Drawn {
+    fn part(self) -> Part {
+        match self {
+            Drawn::User => Part::User,
+            Drawn::Activity => Part::Tool,
+            Drawn::Reply => Part::Reply,
+            Drawn::Tail => Part::Tail,
+        }
+    }
+}
+
 /// One row of the transcript: which part of message `i` it is, keyed `key`, and the room above
 /// it.
 struct Row {
     key: String,
     i: usize,
-    part: Part,
+    part: Drawn,
     gap: f32,
 }
 
@@ -300,21 +320,21 @@ fn shown(st: &ConversationState, i: usize) -> (&str, bool) {
 fn rows(st: &ConversationState) -> Vec<Row> {
     let mut rows = Vec::new();
     let mut prev = None;
-    let mut push = |rows: &mut Vec<Row>, i: usize, part: Part, suffix: &str| {
-        rows.push(Row { key: format!("conversation-{i}-{suffix}"), i, part, gap: gap_before(prev, part) });
-        prev = Some(part);
+    let mut push = |rows: &mut Vec<Row>, i: usize, part: Drawn, suffix: &str| {
+        rows.push(Row { key: format!("conversation-{i}-{suffix}"), i, part, gap: gap_before(prev, part.part()) });
+        prev = Some(part.part());
     };
     for (i, (who, _)) in st.messages.iter().enumerate() {
         match who {
-            Who::User => push(&mut rows, i, Part::User, "row"),
+            Who::User => push(&mut rows, i, Drawn::User, "row"),
             Who::Assistant => {
                 if st.activity.contains(&i) {
-                    push(&mut rows, i, Part::Tool, "activity-row");
+                    push(&mut rows, i, Drawn::Activity, "activity-row");
                 }
                 if !shown(st, i).0.is_empty() {
-                    push(&mut rows, i, Part::Reply, "row");
+                    push(&mut rows, i, Drawn::Reply, "row");
                 }
-                push(&mut rows, i, Part::Tail, "tail-row");
+                push(&mut rows, i, Drawn::Tail, "tail-row");
             }
         }
     }
@@ -326,19 +346,17 @@ fn row_view(t: Theme, st: &ConversationState, row: &Row, reduced: bool) -> El {
     let i = row.i;
     let key = format!("conversation-{i}");
     let body = match row.part {
-        Part::User => {
+        Drawn::User => {
             let above = i > 0 && st.messages[i - 1].0 == Who::User;
             let below = st.messages.get(i + 1).is_some_and(|(next, _)| *next == Who::User);
             UserBubble::new(key, st.messages[i].1.clone()).joins(above, below).build(t)
         }
-        Part::Tool => activity(t, st, i, reduced),
-        Part::Reply => {
+        Drawn::Activity => activity(t, st, i, reduced),
+        Drawn::Reply => {
             let (words, arriving) = shown(st, i);
             Reply::new(key, words).streaming(arriving).build(t)
         }
-        // The transcript draws no notices.
-        Part::Notice => rune::el(),
-        Part::Tail => {
+        Drawn::Tail => {
             let tail = if st.turn.as_ref().is_some_and(|turn| turn.reply == i) {
                 TurnTail::new(format!("{key}-tail")).state(Tail::working())
             } else {
@@ -381,12 +399,12 @@ fn demo(t: Theme, st: &ConversationState, reduced: bool, layer: &mut Vec<El>) ->
             jump_to_end(tx, "conversation");
         })
         .build(t);
-    let rows = Rc::new(rows(st));
-    let projected = rows.clone();
+    let projection = Rc::new(rows(st));
+    let keyed = projection.clone();
     let timeline = VirtualTimeline::new(
         "conversation",
-        rows.len(),
-        move |_: &App, j| Cow::Owned(projected[j].key.clone()),
+        projection.len(),
+        move |_: &App, j| Cow::Owned(keyed[j].key.clone()),
         move |s: &App, j, t| {
             let start;
             let st = match s.kernel.slots.try_get(&CONVERSATION) {
@@ -396,7 +414,7 @@ fn demo(t: Theme, st: &ConversationState, reduced: bool, layer: &mut Vec<El>) ->
                     &start
                 }
             };
-            row_view(t, st, &rows[j], reduced)
+            row_view(t, st, &projection[j], reduced)
         },
     )
     .label("Conversation")

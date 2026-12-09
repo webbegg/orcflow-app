@@ -278,8 +278,8 @@ fn chat_vtimeline_without_rows_it_shows_its_empty_slot_until_the_first_lands() {
     assert!(at_end(&rt));
 }
 
-/// Rune's focus fallback, not this builder, does it; this pins that the labelled viewport is
-/// what takes it.
+/// The builder's `focus_return` does it: without it, Rune's fallback hands focus to the next
+/// control on, the Add button after the timeline.
 #[test]
 fn chat_vtimeline_a_focused_control_that_scrolls_out_hands_focus_to_the_viewport() {
     let mut rt = mount(LONG);
