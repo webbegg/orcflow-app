@@ -54,12 +54,14 @@ fn devflow_is_called_devflow_in_the_sidebar_and_about() {
     assert!(!has_text(&rt, "Orcflow"), "{:?}", texts(&rt));
 }
 
+/// A test run is never live, so the home shows the fixture's connected server, with no flows.
 #[test]
 fn devflow_home_view_is_open_at_launch() {
     let rt = devflow();
     assert!(shown(&rt, "devflow-home") && shown(&rt, "sidebar-view-home"));
-    assert!(has_text(&rt, "Devflow is getting ready."), "{:?}", texts(&rt));
-    assert!(!shown(&rt, "devflow-tip"), "tips are off by default");
+    assert!(has_text(&rt, "opencode 2.4.3") && has_text(&rt, "Connected on 127.0.0.1:4096"), "{:?}", texts(&rt));
+    assert!(has_text(&rt, "No flows yet"), "{:?}", texts(&rt));
+    assert!(!shown(&rt, "devflow-starting") && !shown(&rt, "devflow-banner"));
 }
 
 /// `mod+1` is its "Go home" in the main window, and the first settings page in its settings
@@ -107,23 +109,23 @@ fn devflow_strings_follow_the_language_setting_and_keep_english_for_one_they_lac
     rt.frame(0.0);
     assert_eq!(orcflow_devflow::I18N.info().id(), "en");
     assert!(!orcflow_devflow::set_locale("qq"), "already English");
-    assert!(has_text(&rt, "Devflow is getting ready."), "{:?}", texts(&rt));
+    assert!(has_text(&rt, "No flows yet"), "{:?}", texts(&rt));
 }
 
+/// Search finds a Devflow setting by its name, reveals its row, and the field changes it.
 #[test]
 fn devflow_search_finds_its_setting() {
     let mut rt = settings_window();
     click(&mut rt, "settings-search-input");
-    type_text(&mut rt, "tip");
+    type_text(&mut rt, "opencodePath");
     let list = search::shown(&rt.state).0;
-    let i = list.iter().position(|e| e.row.as_deref() == Some("setting-devflow-tips")).expect("its row");
+    let i = list.iter().position(|e| e.row.as_deref() == Some("setting-devflow-opencode-path")).expect("its row");
     click(&mut rt, &format!("settings-result-{i}"));
     assert_eq!(state(&rt.state).page, Page::App("devflow"));
-    assert!(shown(&rt, "setting-devflow-tips"), "{:?}", texts(&rt));
-    click(&mut rt, "setting-devflow-tips-switch");
-    assert!(rt.state.kernel.slots.get(&STATE).tips);
-    // The main window draws the state the settings window changed.
-    let state = std::mem::replace(&mut rt.state, App::new(&DEF));
-    let main = runtime_for(state, true);
-    assert!(shown(&main, "devflow-tip"), "{:?}", texts(&main));
+    assert!(shown(&rt, "setting-devflow-opencode-path"), "{:?}", texts(&rt));
+    click(&mut rt, "settings-devflow-opencode-path");
+    press(&mut rt, Key::Command('a'), primary());
+    type_text(&mut rt, "/opt/oc/opencode");
+    rt.frame(0.0);
+    assert_eq!(rt.state.kernel.slots.get(&STATE).settings.opencode_path, "/opt/oc/opencode");
 }

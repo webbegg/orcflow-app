@@ -2,19 +2,34 @@
 //! and triage, a grill only when it lacks information, a spec and tickets, and then parallel
 //! agents on an opencode server, tracked on a board.
 //!
-//! This is its scaffold, copied from `apps/starter`: its own strings (`locales/app/en.json`,
-//! read with [`t!`]), one main view, [`home`], a feature, [`Devflow`], with its state in
-//! [`STATE`] and a command, and a settings page, [`settings_page`], in its settings window.
-//! The home view and the "Show tips" switch are placeholders until the opencode connection.
+//! This is the app's table; the parts are modules:
+//!
+//! - [`state`]: [`STATE`], the settings in memory and the opencode connection the home shows;
+//! - [`live`] (Unix): the live gate and the start of Devflow's own `opencode serve`, built on
+//!   [`sidecar`] (its logic), [`client`] (its HTTP routes) and [`config`] (the settings file);
+//! - [`home`]: the main view; [`settings_page`]: Settings › Devflow;
+//! - [`feature`]: the feature that registers all of it.
+//!
+//! Its own strings are `locales/app/en.json`, read with [`t!`].
 
 #![forbid(unsafe_code)]
 
-use orcflow_kernel::{CommandEntry, CommandTitle, Feature, KernelBuilder, Slot};
-use orcflow_shell::settings::{self, Page, widgets};
-use orcflow_shell::{App, AppDef, Config, Scene, SearchRow, SettingsPage, View, views};
-use orcflow_ui::palette::Pal;
-use orcflow_ui::style::{H2, UI};
-use rune::{Cx, El, col, text};
+pub mod client;
+pub mod config;
+pub mod feature;
+pub mod home;
+#[cfg(unix)]
+pub mod live;
+pub mod settings_page;
+#[cfg(unix)]
+pub mod sidecar;
+pub mod state;
+
+use orcflow_shell::settings::{self, Page};
+use orcflow_shell::{AppDef, Config, Scene, View, views};
+
+pub use feature::Devflow;
+pub use state::{Conn, Problem, STATE, State};
 
 // --- strings ---
 
@@ -25,11 +40,15 @@ pub use rune_i18n::Key;
 /// Devflow's translator.
 pub static I18N: rune_i18n::I18n = rune_i18n::I18n::new(&CATALOG);
 
-/// The message for a key of Devflow's catalog, checked at compile time.
+/// The message for a key of Devflow's catalog, checked at compile time; with `name = value`
+/// arguments for a message's `{{name}}` slots.
 #[macro_export]
 macro_rules! t {
     ($key:literal) => {
         $crate::I18N.text($crate::key!($key))
+    };
+    ($key:literal, $($name:ident = $value:expr),+ $(,)?) => {
+        $crate::I18N.format($crate::key!($key), &[$((stringify!($name), &$value as &dyn ::core::fmt::Display)),+])
     };
 }
 
@@ -57,17 +76,12 @@ pub static DEF: AppDef = AppDef {
     scenes: SCENES,
     bundled: Vec::new,
     features: &[&Devflow],
-    views: &[View::new("home", || t!("home.title"), home)],
-    settings_pages: &[SettingsPage {
-        id: "devflow",
+    views: &[View::new(home::VIEW, || t!("home.title"), home::home)],
+    settings_pages: &[orcflow_shell::SettingsPage {
+        id: home::SETTINGS_PAGE,
         title: || t!("settings.title"),
-        rows: &[SearchRow {
-            key: "devflow-tips",
-            title: || t!("settings.tips"),
-            description: || t!("settings.tips.desc"),
-            keywords: "tip hint help",
-        }],
-        render: settings_page,
+        rows: settings_page::ROWS,
+        render: settings_page::settings_page,
     }],
     set_locale: Some(set_locale),
     tray_icon: None,
@@ -75,55 +89,33 @@ pub static DEF: AppDef = AppDef {
     tray_text: None,
 };
 
-/// Named starting states for `--snap out.png --scene NAME`.
+/// A fixed stderr tail for the "server stopped" scene.
+const STOPPED_TAIL: &str = "error: Failed to start server. Is port 4096 in use?\nerror: listen EADDRINUSE: address already in use 127.0.0.1:4096";
+
+/// A home with `conn`, as a scene starts it.
+fn home_with(s: &mut orcflow_shell::App, conn: Conn) {
+    home::show(s, Some(conn));
+}
+
+/// Named starting states for `--snap out.png --scene NAME`. `start` and `home` show the fixture's
+/// connected state; each of the others fixes the connection.
 pub const SCENES: &[Scene] = &[
-    ("home", |s| views::open(s, "home")),
+    ("home", |s| views::open(s, home::VIEW)),
     ("settings", |s| {
         settings::open(s);
-        settings::show_page(s, Page::App("devflow"));
+        settings::show_page(s, Page::App(home::SETTINGS_PAGE));
     }),
+    ("starting", |s| home_with(s, Conn::Starting)),
+    ("state-no-binary", |s| home_with(s, Conn::Problem(Problem::NoBinary { looked_for: "opencode".into() }))),
+    ("state-unsupported-version", |s| home_with(s, Conn::Problem(unsupported_version()))),
+    ("state-missing-skills", |s| home_with(s, Conn::Problem(missing_skills()))),
+    ("state-server-stopped", |s| home_with(s, Conn::Stopped { tail: STOPPED_TAIL.into() })),
 ];
 
-/// Devflow's own state, kept in a kernel slot its feature registers.
-#[derive(Default)]
-pub struct State {
-    /// Whether the home view shows its tip (a placeholder setting).
-    pub tips: bool,
+fn unsupported_version() -> Problem {
+    Problem::UnsupportedVersion { found: "2.3.0".into() }
 }
 
-pub static STATE: Slot<State> = Slot::new();
-
-/// Devflow's feature: its state and its command.
-pub struct Devflow;
-
-impl Feature<App> for Devflow {
-    fn id(&self) -> &'static str {
-        "devflow"
-    }
-
-    fn register(&self, b: &mut KernelBuilder<App>) {
-        b.register_slot(&STATE);
-        b.add_command(
-            CommandEntry::new("devflow.home", CommandTitle::Fn(|| t!("command.home")), 30, |s: &mut App, _| views::open(s, "home"))
-                .keybind("mod+1")
-                .section("view"),
-        );
-    }
-}
-
-/// The main view: a placeholder line, and a tip when the setting asks for one.
-pub fn home(s: &App, p: &Pal, _: &mut Cx<App>, _: &mut Vec<El>) -> El {
-    let view = col().key("devflow-home").padding(32.0).gap(8.0).child(text(t!("home.hello")).key("devflow-hello").font(H2).color(p.text));
-    if s.kernel.slots.get(&STATE).tips { view.child(text(t!("home.tip")).key("devflow-tip").font(UI).color(p.muted).wrap()) } else { view }
-}
-
-/// Settings › Devflow: one switch, drawn with the shell's row builders so search can reveal it.
-pub fn settings_page(s: &App, p: &Pal, _: &mut Vec<El>) -> El {
-    let tips = s.kernel.slots.get(&STATE).tips;
-    let flip = widgets::switch(p, "devflow-tips", tips, |s| {
-        let st = s.kernel.slots.get_mut(&STATE);
-        st.tips = !st.tips;
-    });
-    let row = widgets::setting(p, "devflow-tips", t!("settings.tips"), t!("settings.tips.desc"), flip);
-    widgets::page(p, "settings-devflow", t!("settings.title"), t!("settings.desc"), vec![widgets::section(p, "devflow-main", None, vec![row])])
+fn missing_skills() -> Problem {
+    Problem::MissingSkills { path: "/Users/ada/projects/_proto/marcsh/marcsh-matt/skills".into() }
 }

@@ -10,11 +10,17 @@ name = "devflow"
 path = "src/main.rs"
 
 [dependencies]
+orcflow-blocks = { path = "../../crates/orcflow-blocks" }
 orcflow-kernel = { path = "../../crates/orcflow-kernel" }
+orcflow-settings = { path = "../../crates/orcflow-settings" }
 orcflow-shell = { path = "../../crates/orcflow-shell" }
 orcflow-ui = { path = "../../crates/orcflow-ui" }
 rune.workspace = true
 rune-i18n.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# The opencode client: plain HTTP to the sidecar on loopback, so no TLS (S4).
+ureq = { version = "3.4", default-features = false }
 
 [build-dependencies]
 rune-i18n = { workspace = true, features = ["codegen"] }

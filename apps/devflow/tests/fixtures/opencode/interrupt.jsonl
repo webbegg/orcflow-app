@@ -1,0 +1,16 @@
+{"type":"session.created","data":{"sessionID":"<session-6>","slug":"hidden-sailor","version":"2.4.3","projectID":"<sha-1>","location":{"directory":"<repo>"},"subpath":""}}
+{"type":"session.model.selected","data":{"sessionID":"<session-6>","model":{"id":"sonnet","providerID":"claude-agent"}}}
+{"type":"session.inbox.enqueued","data":{"inboxID":"<message-16>","sessionID":"<session-6>","item":{"type":"user","payload":{"text":"Count slowly from 1 to 200, one number per line.","metadata":{"model":{"providerID":"claude-agent","modelID":"sonnet"}}},"delivery":"steer"}}}
+{"type":"session.execution.started","data":{"sessionID":"<session-6>"}}
+{"type":"session.instructions.updated","data":{"sessionID":"<session-6>","delta":{"core/codemode":"16f5908742f291740137db31af2fae51c7cc57352763b4b0086a8677a0f2ac5e","core/skill-guidance":"9941e3693e0ca63e19b58414c71d1e8e7228996bb14c7051774ef3921c65c606","core/instructions":"26af0925661472d303b8141755bbd0627a13aae55a700dfdf1d7d6ff4690bb57","core/date":"85031910ff06ae8a7bd72390c77ec04ed444b5654edf57d8edbb3130f2a4db4d","core/environment":"e6d681aac4321ec2f2159e968f286b4f00b8cd9741a941c2df9f615e44a8c40c"}}}
+{"type":"session.inbox.delivered","data":{"sessionID":"<session-6>","inboxID":"<message-16>"}}
+{"type":"session.step.started","data":{"sessionID":"<session-6>","agent":"build","model":{"id":"sonnet","providerID":"claude-agent","variant":"default"},"assistantMessageID":"<message-17>","snapshot":"<sha-3>","started":18}}
+{"type":"session.step.first-token","data":{"sessionID":"<session-6>","assistantMessageID":"<message-17>"}}
+{"type":"session.text.started","data":{"sessionID":"<session-6>","assistantMessageID":"<message-17>","ordinal":0}}
+{"type":"session.text.delta","data":{"sessionID":"<session-6>","assistantMessageID":"<message-17>","ordinal":0,"delta":"1\n2\n3\n4"}}
+{"type":"session.text.ended","data":{"sessionID":"<session-6>","assistantMessageID":"<message-17>","ordinal":0,"text":"1\n2\n3\n4"}}
+{"type":"session.step.streamed","data":{"sessionID":"<session-6>","assistantMessageID":"<message-17>"}}
+{"type":"session.step.failed","data":{"sessionID":"<session-6>","assistantMessageID":"<message-17>","error":{"type":"aborted","message":"Step interrupted"},"snapshot":"<sha-3>","files":[]}}
+{"type":"session.execution.interrupted","data":{"sessionID":"<session-6>","reason":"user"}}
+{"type":"session.usage.updated","data":{"sessionID":"<session-6>","cost":0,"tokens":{"input":2,"output":12,"reasoning":0,"cache":{"read":833,"write":699}}}}
+{"type":"session.renamed","data":{"sessionID":"<session-6>","title":"Counting to 200 one per line"}}

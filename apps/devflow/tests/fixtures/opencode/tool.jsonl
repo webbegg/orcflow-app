@@ -1,0 +1,26 @@
+{"type":"session.created","data":{"sessionID":"<session-1>","slug":"quick-planet","version":"2.4.3","projectID":"<sha-1>","location":{"directory":"<repo>"},"subpath":""}}
+{"type":"session.model.selected","data":{"sessionID":"<session-1>","model":{"id":"sonnet","providerID":"claude-agent"}}}
+{"type":"session.inbox.enqueued","data":{"inboxID":"<message-1>","sessionID":"<session-1>","item":{"type":"user","payload":{"text":"Read README.md and tell me its first line.","metadata":{"model":{"providerID":"claude-agent","modelID":"sonnet"}}},"delivery":"steer"}}}
+{"type":"session.execution.started","data":{"sessionID":"<session-1>"}}
+{"type":"session.instructions.updated","data":{"sessionID":"<session-1>","delta":{"core/codemode":"16f5908742f291740137db31af2fae51c7cc57352763b4b0086a8677a0f2ac5e","core/skill-guidance":"9941e3693e0ca63e19b58414c71d1e8e7228996bb14c7051774ef3921c65c606","core/instructions":"26af0925661472d303b8141755bbd0627a13aae55a700dfdf1d7d6ff4690bb57","core/date":"85031910ff06ae8a7bd72390c77ec04ed444b5654edf57d8edbb3130f2a4db4d","core/environment":"e6d681aac4321ec2f2159e968f286b4f00b8cd9741a941c2df9f615e44a8c40c"}}}
+{"type":"session.inbox.delivered","data":{"sessionID":"<session-1>","inboxID":"<message-1>"}}
+{"type":"session.step.started","data":{"sessionID":"<session-1>","agent":"build","model":{"id":"sonnet","providerID":"claude-agent","variant":"default"},"assistantMessageID":"<message-2>","snapshot":"<sha-2>","started":2}}
+{"type":"session.step.first-token","data":{"sessionID":"<session-1>","assistantMessageID":"<message-2>"}}
+{"type":"session.tool.input.started","data":{"sessionID":"<session-1>","assistantMessageID":"<message-2>","id":"<tool-call-1>","name":"read"}}
+{"type":"session.tool.input.ended","data":{"sessionID":"<session-1>","assistantMessageID":"<message-2>","id":"<tool-call-1>","text":""}}
+{"type":"session.tool.called","data":{"sessionID":"<session-1>","assistantMessageID":"<message-2>","id":"<tool-call-1>","input":{"path":"<repo>/README.md","limit":3},"executed":false,"native":{"sessionID":"<uuid-1>","messageID":"<uuid-2>"}}}
+{"type":"session.tool.success","data":{"sessionID":"<session-1>","assistantMessageID":"<message-2>","id":"<tool-call-1>","content":[{"type":"text","text":"Read file <repo>/README.md, lines 1-1\n1: # demo"}],"metadata":{"truncated":false},"executed":false}}
+{"type":"session.step.streamed","data":{"sessionID":"<session-1>","assistantMessageID":"<message-2>"}}
+{"type":"session.usage.updated","data":{"sessionID":"<session-1>","cost":0,"tokens":{"input":2,"output":7,"reasoning":0,"cache":{"read":828,"write":697}}}}
+{"type":"session.renamed","data":{"sessionID":"<session-1>","title":"Read README first line"}}
+{"type":"session.step.ended","data":{"sessionID":"<session-1>","assistantMessageID":"<message-2>","finish":"tool-calls","rawFinish":"tool_use","tokens":{"input":2,"output":130,"reasoning":0,"cache":{"read":44785,"write":1066}},"cost":0,"snapshot":"<sha-2>","files":[]}}
+{"type":"session.usage.updated","data":{"sessionID":"<session-1>","cost":0,"tokens":{"input":4,"output":137,"reasoning":0,"cache":{"read":45613,"write":1763}}}}
+{"type":"session.step.started","data":{"sessionID":"<session-1>","agent":"build","model":{"id":"sonnet","providerID":"claude-agent","variant":"default"},"assistantMessageID":"<message-3>","snapshot":"<sha-2>","started":3}}
+{"type":"session.step.first-token","data":{"sessionID":"<session-1>","assistantMessageID":"<message-3>"}}
+{"type":"session.text.started","data":{"sessionID":"<session-1>","assistantMessageID":"<message-3>","ordinal":0}}
+{"type":"session.text.delta","data":{"sessionID":"<session-1>","assistantMessageID":"<message-3>","ordinal":0,"delta":"The first line of `README.md` is `# demo`."}}
+{"type":"session.text.ended","data":{"sessionID":"<session-1>","assistantMessageID":"<message-3>","ordinal":0,"text":"The first line of `README.md` is `# demo`.","native":{"sessionID":"<uuid-1>","messageID":"<uuid-3>"}}}
+{"type":"session.step.streamed","data":{"sessionID":"<session-1>","assistantMessageID":"<message-3>"}}
+{"type":"session.step.ended","data":{"sessionID":"<session-1>","assistantMessageID":"<message-3>","finish":"stop","rawFinish":"end_turn","native":{"rateLimit":"<rate-limit>"},"tokens":{"input":2,"output":18,"reasoning":0,"cache":{"read":45851,"write":207}},"cost":0,"snapshot":"<sha-2>","files":[]}}
+{"type":"session.usage.updated","data":{"sessionID":"<session-1>","cost":0,"tokens":{"input":6,"output":155,"reasoning":0,"cache":{"read":91464,"write":1970}}}}
+{"type":"session.execution.succeeded","data":{"sessionID":"<session-1>"}}
