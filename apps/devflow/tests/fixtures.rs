@@ -102,6 +102,12 @@ fn has_uuid(text: &str) -> bool {
     })
 }
 
+/// Whether `text` holds exactly 40 hex digits in a row (a project id or a git hash). The
+/// 64-digit content hashes of `session.instructions.updated` stay: they name no machine.
+fn has_sha(text: &str) -> bool {
+    text.as_bytes().split(|c| !c.is_ascii_hexdigit()).any(|run| run.len() == 40)
+}
+
 #[test]
 fn devflow_fixtures_are_scrubbed() {
     let home = std::env::var("HOME").unwrap_or_default();
@@ -116,6 +122,7 @@ fn devflow_fixtures_are_scrubbed() {
             assert!(!text.contains(prefix), "{file} has an unscrubbed id ({prefix})");
         }
         assert!(!has_uuid(&text), "{file} has an unscrubbed UUID");
+        assert!(!has_sha(&text), "{file} has an unscrubbed hash");
         for account in ["utilization", "overage", "resetsAt"] {
             assert!(!text.contains(account), "{file} holds the account's rate-limit state ({account})");
         }
