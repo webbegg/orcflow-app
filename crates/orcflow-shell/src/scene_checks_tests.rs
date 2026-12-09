@@ -20,7 +20,7 @@ fn home(_: &App, p: &Pal, _: &mut Cx<App>, _: &mut Vec<El>) -> El {
 
 /// A button with nothing that names it.
 fn bare(_: &App, _: &Pal, _: &mut Cx<App>, _: &mut Vec<El>) -> El {
-    row().key("bare-button").role("button").focusable(true).w(40.0).h(20.0).on_press_tx(|_: &mut App, _: &mut Tx| {})
+    row().key("bare-button").role("button").focusable(true).w(40.0).h(20.0).on_press(|_: &mut App, _: &mut Tx| {})
 }
 
 const HOME: Scene = ("home", |s| views::open(s, "home"));

@@ -296,9 +296,9 @@ impl<S: 'static> InlineRename<S> {
         if let Some(h) = self.hooks {
             let title = self.title;
             root = if self.on_press {
-                root.on_press_tx(move |s: &mut S, tx: &mut Tx| h.begin(s, tx, &title))
+                root.on_press(move |s: &mut S, tx: &mut Tx| h.begin(s, tx, &title))
             } else {
-                root.on_double_press_tx(move |s: &mut S, tx: &mut Tx| h.begin(s, tx, &title))
+                root.on_double_press(move |s: &mut S, tx: &mut Tx| h.begin(s, tx, &title))
             };
         }
         root

@@ -201,7 +201,7 @@ mod tests {
                     .role("button")
                     .label("Add")
                     .focusable(true)
-                    .on_press_tx(|s: &mut Layered, _: &mut Tx| s.log.push("add")),
+                    .on_press(|s: &mut Layered, _: &mut Tx| s.log.push("add")),
             )
             .rows((0..ROWS).map(|i| el().key(format!("r{i}")).w(360.0).h(ROW_H).focusable(true)))
             .on_toggle(|s: &mut Layered, open, _: &mut Tx| {

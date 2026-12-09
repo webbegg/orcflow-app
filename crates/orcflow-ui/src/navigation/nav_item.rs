@@ -87,7 +87,7 @@ impl NavItem {
     /// should store it as the app's selected place. A press runs it once, not again on release.
     pub fn on_select<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         self.select = Some(Box::new(move |row: El| {
-            row.press_on_down().press_on_return().on_press_tx(move |s: &mut S, tx: &mut Tx| {
+            row.press_on_down().press_on_return().on_press(move |s: &mut S, tx: &mut Tx| {
                 tx.instant();
                 f(s, tx)
             })

@@ -130,7 +130,7 @@ fn failures(t: Theme, state: &ToolsState, reduced: bool) -> El {
 fn controls(t: Theme) -> El {
     let reset = Button::new("Reset")
         .variant(ButtonVariant::Neutral)
-        .on_press_tx(|s: &mut App, _: &mut Tx| with_state(s, ToolsState::reset))
+        .on_press(|s: &mut App, _: &mut Tx| with_state(s, ToolsState::reset))
         .build(t.k)
         .key("tools-reset");
     row().key("tools-controls").gap(SPACE.sm).child(reset)

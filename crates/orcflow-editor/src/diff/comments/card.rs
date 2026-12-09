@@ -58,7 +58,7 @@ impl CommentCard {
     pub fn on_delete<S: 'static>(mut self, f: impl Fn(&mut S, &str, &mut Tx) + 'static) -> Self {
         self.delete = Some(Box::new(move |button, id| {
             let id = id.to_owned();
-            button.on_press_tx(move |s: &mut S, tx: &mut Tx| f(s, &id, tx))
+            button.on_press(move |s: &mut S, tx: &mut Tx| f(s, &id, tx))
         }));
         self
     }

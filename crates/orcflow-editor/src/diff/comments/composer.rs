@@ -198,7 +198,7 @@ impl CommentComposer {
         let calls = self.calls::<S>();
         calls.borrow_mut().save = Some(Rc::new(f));
         self.save.push(Box::new(move |button| {
-            button.on_press_tx(move |s: &mut S, tx: &mut Tx| {
+            button.on_press(move |s: &mut S, tx: &mut Tx| {
                 Calls::save(&calls, s, tx);
             })
         }));
@@ -210,7 +210,7 @@ impl CommentComposer {
         let calls = self.calls::<S>();
         calls.borrow_mut().cancel = Some(Rc::new(f));
         self.cancel.push(Box::new(move |button| {
-            button.on_press_tx(move |s: &mut S, tx: &mut Tx| {
+            button.on_press(move |s: &mut S, tx: &mut Tx| {
                 Calls::cancel(&calls, s, tx);
             })
         }));

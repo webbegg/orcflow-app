@@ -203,7 +203,7 @@ impl Tabs {
         self.wire = Some(Wire {
             press: Box::new(move |tab: El, id: &str| {
                 let (f, id) = (Rc::clone(&on_press), id.to_owned());
-                tab.press_on_down().on_press_tx(move |s: &mut S, tx: &mut Tx| {
+                tab.press_on_down().on_press(move |s: &mut S, tx: &mut Tx| {
                     tx.instant();
                     f(s, &id, tx);
                 })

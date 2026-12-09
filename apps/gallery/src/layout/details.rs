@@ -74,7 +74,7 @@ fn lab(t: Theme, i: usize, name: &str) -> El {
         .fill(if on { t.p.row_active } else { Color::TRANSPARENT })
         .hover(c.hover)
         .hover_motion(motion::INSTANT, motion::INSTANT)
-        .on_press_tx(nop)
+        .on_press(nop)
         .child(t.typeset(TextRole::Row, name).truncate().a11y_hidden())
 }
 
@@ -131,12 +131,7 @@ fn captures(t: Theme, key: &str, open: bool) -> El {
         .open(open)
         .count(CAPTURES.len())
         .accessory(
-            IconButton::new(&icons::PLUS)
-                .variant(IconButtonVariant::Ghost)
-                .label("Add capture")
-                .build(t.k)
-                .key(format!("{key}-add"))
-                .on_press_tx(nop),
+            IconButton::new(&icons::PLUS).variant(IconButtonVariant::Ghost).label("Add capture").build(t.k).key(format!("{key}-add")).on_press(nop),
         )
         .rows(CAPTURES.iter().enumerate().map(|(i, (name, length))| capture(t, &format!("{key}-row{i}"), name, length)))
         .on_toggle(nop_toggle)

@@ -61,7 +61,7 @@ use orcflow_ui::foundations::{RADIUS, SPACE, TextRole, Theme, Tone, motion};
 use orcflow_ui::icons;
 use orcflow_ui::scroller::{Bar, scroller};
 use orcflow_ui::style::hover_reveal;
-use rune::{Direction, El, Tx, col, icon, row, text};
+use rune::{Direction, El, Tx, TxHandler, col, icon, row, text};
 
 use super::{BODY_TOP, ERROR_H, RepeatBadge, WORDS_GAP, inset};
 use crate::card::plain::{LINE_MAX, ellipsize, one_line_max};
@@ -167,7 +167,7 @@ impl ToolError {
     /// gets the state the card should take (`open`), which the app holds and passes back with
     /// [`open`](Self::open). Without it the card has nothing to open.
     pub fn on_toggle<S: 'static>(mut self, f: impl Fn(&mut S, bool, &mut Tx) + 'static) -> Self {
-        self.on_toggle = Some(Box::new(move |trigger, open| trigger.on_press_tx(move |s: &mut S, tx: &mut Tx| f(s, !open, tx))));
+        self.on_toggle = Some(Box::new(move |trigger, open| trigger.on_press(move |s: &mut S, tx: &mut Tx| f(s, !open, tx))));
         self
     }
 
@@ -264,7 +264,7 @@ impl ToolError {
                 Some(wire) => wire(tick, Rc::clone(&error)).build(t),
                 None => {
                     let text = Rc::clone(&error);
-                    tick.build(t).on_press_tx_any(move |tx| tx.copy(clean_error(&text)))
+                    tick.build(t).on_press(TxHandler::any(move |tx| tx.copy(clean_error(&text))))
                 }
             };
             let line = row()

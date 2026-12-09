@@ -49,7 +49,7 @@ fn current(s: &App) -> (bool, bool) {
 fn control(t: Theme, key: &str, label: &str, step: fn(&mut FlightsState)) -> El {
     Button::new(label)
         .variant(ButtonVariant::Neutral)
-        .on_press_tx(move |s: &mut App, _: &mut Tx| step(s.kernel.slots.get_or_default(&FLIGHTS)))
+        .on_press(move |s: &mut App, _: &mut Tx| step(s.kernel.slots.get_or_default(&FLIGHTS)))
         .build(t.k)
         .key(key.to_owned())
 }

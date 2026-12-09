@@ -209,7 +209,7 @@ impl ToolCall {
     /// gets the state the call should take (`open`), which the app holds and passes back with
     /// [`open`](Self::open). Without it the call has nothing to open.
     pub fn on_toggle<S: 'static>(mut self, f: impl Fn(&mut S, bool, &mut Tx) + 'static) -> Self {
-        self.on_toggle = Some(Box::new(move |trigger, open| trigger.on_press_tx(move |s: &mut S, tx: &mut Tx| f(s, !open, tx))));
+        self.on_toggle = Some(Box::new(move |trigger, open| trigger.on_press(move |s: &mut S, tx: &mut Tx| f(s, !open, tx))));
         self
     }
 

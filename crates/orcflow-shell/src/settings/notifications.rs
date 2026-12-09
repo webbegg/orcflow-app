@@ -99,7 +99,7 @@ fn button(p: &Pal, key: &'static str, label: &str, run: fn(&mut App)) -> El {
         .border(1.0, p.border_muted)
         .hover(p.hover)
         .hover_motion(HOVER_FADE, HOVER_FADE)
-        .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+        .on_press(move |s: &mut App, tx: &mut Tx| {
             tx.instant();
             run(s);
         })

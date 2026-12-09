@@ -50,7 +50,7 @@ fn current(s: &App) -> (&'static str, &'static str) {
 fn next(t: Theme, key: &str, label: &str, step: fn(&mut WordsState)) -> El {
     Button::new(label)
         .variant(ButtonVariant::Neutral)
-        .on_press_tx(move |s: &mut App, _: &mut Tx| step(s.kernel.slots.get_or_default(&WORDS)))
+        .on_press(move |s: &mut App, _: &mut Tx| step(s.kernel.slots.get_or_default(&WORDS)))
         .build(t.k)
         .key(key.to_owned())
 }

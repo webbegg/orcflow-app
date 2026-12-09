@@ -103,7 +103,8 @@ impl Saved {
     pub fn options_on(self, displays: &[rune::Display]) -> WindowOptions {
         let (position, size) = self.restore.unwrap_or((self.position, self.content_size));
         let reachable = displays.is_empty() || displays.iter().any(|d| title_bar_on(position, size.0, d));
-        WindowOptions { position: reachable.then_some(position), physical_size: Some(size), ..WindowOptions::default() }
+        let options = WindowOptions::default().physical_size(size);
+        if reachable { options.position(position) } else { options }
     }
 }
 

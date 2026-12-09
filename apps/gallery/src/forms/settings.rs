@@ -23,7 +23,7 @@ const PANEL_W: f32 = 480.0;
 const NARROW_W: f32 = 220.0;
 
 fn choose(t: Theme, key: &str, label: &str) -> El {
-    Button::new(label).variant(ButtonVariant::Neutral).on_press_tx(nop).build(t.k).key(key.to_owned())
+    Button::new(label).variant(ButtonVariant::Neutral).on_press(nop).build(t.k).key(key.to_owned())
 }
 
 /// `sections` stacked in a panel `w` wide.

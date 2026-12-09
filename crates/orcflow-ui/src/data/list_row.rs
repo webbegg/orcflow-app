@@ -63,7 +63,7 @@ pub(super) type Press = Box<dyn FnOnce(El, bool) -> El>;
 /// end press the row they stay on, and a click on it has nothing to choose.
 pub(super) fn select_on_press<S: 'static>(f: impl Fn(&mut S, &mut Tx) + 'static) -> Press {
     Box::new(move |row: El, settled: bool| {
-        row.press_on_down().press_on_return().on_press_tx(move |s: &mut S, tx: &mut Tx| {
+        row.press_on_down().press_on_return().on_press(move |s: &mut S, tx: &mut Tx| {
             if !settled {
                 tx.instant();
                 f(s, tx)

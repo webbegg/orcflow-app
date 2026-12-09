@@ -128,7 +128,7 @@ fn version_row(s: &App, p: &Pal) -> El {
         .center_y()
         .hover(p.layer1)
         .hover_motion(HOVER_FADE, HOVER_FADE)
-        .on_press_tx(|s: &mut App, tx: &mut Tx| {
+        .on_press(|s: &mut App, tx: &mut Tx| {
             tx.instant();
             show_page(s, Page::About);
         })
@@ -147,7 +147,7 @@ fn quit_row(s: &App, p: &Pal) -> El {
         .center_y()
         .hover(p.layer1)
         .hover_motion(HOVER_FADE, HOVER_FADE)
-        .on_press_tx(|s: &mut App, tx: &mut Tx| {
+        .on_press(|s: &mut App, tx: &mut Tx| {
             crate::commands::run(s, crate::quit::ID, tx);
         })
         .child(text(crate::quit::text(s)).font(UI).color(p.muted).truncate())
