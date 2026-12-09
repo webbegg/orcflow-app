@@ -10,7 +10,7 @@
 //!   [`TextRole::Code`](orcflow_ui::foundations::TextRole) on the code ground, one cell
 //!   [`TermLook::cell_w`] by [`TermLook::cell_h`]. ANSI colours come from the theme
 //!   ([`crate::look`]); bold, italic, dim, inverse, underline, strikethrough, wide and emoji
-//!   cells are drawn ([`crate::rows`]). The view is as big as the space it is given, and the
+//!   cells are drawn (the crate's `rows` module). The view is as big as the space it is given, and the
 //!   terminal is made as many cells as fit it (after the first layout, then on every resize).
 //! - **Cursor**: a filled block while the terminal has the keyboard, an outline when it has
 //!   not, or the bar or underline the program asked for; none while the program hides it or
