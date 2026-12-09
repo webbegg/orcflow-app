@@ -9,6 +9,7 @@
 //!   [`sidecar`] (its logic), [`client`] (its HTTP routes) and [`config`] (the settings file);
 //! - [`session`]: role sessions, their run state from the server's events, and the session view;
 //!   [`live_sessions`] (Unix) links them to the server;
+//! - [`flow`]: a flow's files in the target repo (`FLOW.md` and what lies next to it);
 //! - [`home`]: the main view; [`settings_page`]: Settings › Devflow;
 //! - [`feature`]: the feature that registers all of it.
 //!
@@ -19,6 +20,7 @@
 pub mod client;
 pub mod config;
 pub mod feature;
+pub mod flow;
 pub mod home;
 #[cfg(unix)]
 pub mod live;
