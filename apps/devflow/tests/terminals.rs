@@ -52,7 +52,8 @@ fn server(ptys: &[(&str, &str)]) -> FakeApi {
         let q = encoded(dir);
         routes.push((format!("POST /api/pty?location%5Bdirectory%5D={q}"), json!({ "data": { "id": id, "status": "running" } })));
         routes.push((format!("PUT /api/pty/{id}?location%5Bdirectory%5D={q}"), json!({ "data": { "id": id } })));
-        routes.push((format!("POST /api/pty/{id}/connect-token?location%5Bdirectory%5D={q}"), json!({ "data": { "ticket": "tk", "expires_in": 60 } })));
+        routes
+            .push((format!("POST /api/pty/{id}/connect-token?location%5Bdirectory%5D={q}"), json!({ "data": { "ticket": "tk", "expires_in": 60 } })));
         routes.push((format!("DELETE /api/pty/{id}?location%5Bdirectory%5D={q}"), json!(true)));
     }
     let routes: Vec<(&str, u16, Value)> = routes.iter().map(|(r, v)| (r.as_str(), 200, v.clone())).collect();
@@ -223,7 +224,10 @@ fn devflow_terminals_closing_removes_every_open_pty() {
     removed.sort();
     assert_eq!(
         removed,
-        [format!("DELETE /api/pty/pty_1?location%5Bdirectory%5D={}", encoded("/work/t01")), format!("DELETE /api/pty/pty_2?location%5Bdirectory%5D={}", encoded("/work/t02"))]
+        [
+            format!("DELETE /api/pty/pty_1?location%5Bdirectory%5D={}", encoded("/work/t01")),
+            format!("DELETE /api/pty/pty_2?location%5Bdirectory%5D={}", encoded("/work/t02"))
+        ]
     );
 }
 
@@ -296,6 +300,9 @@ fn devflow_terminals_a_pty_made_while_the_app_closes_is_removed_by_its_own_worke
     let err = open::open(&api.client, &registry, request).err().unwrap();
     assert!(err.contains("closing"), "{err}");
     let q = encoded("/work/t01");
-    assert_eq!(pty_routes(&api), [format!("POST /api/pty?location%5Bdirectory%5D={q}"), format!("DELETE /api/pty/pty_1?location%5Bdirectory%5D={q}")]);
+    assert_eq!(
+        pty_routes(&api),
+        [format!("POST /api/pty?location%5Bdirectory%5D={q}"), format!("DELETE /api/pty/pty_1?location%5Bdirectory%5D={q}")]
+    );
     assert!(registry.open().is_empty());
 }
