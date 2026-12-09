@@ -50,10 +50,10 @@ fn server(ptys: &[(&str, &str)]) -> FakeApi {
     let mut routes = Vec::new();
     for (dir, id) in ptys {
         let q = encoded(dir);
-        routes.push((format!("POST /api/pty?directory={q}"), json!({ "data": { "id": id, "status": "running" } })));
-        routes.push((format!("PUT /api/pty/{id}?directory={q}"), json!({ "data": { "id": id } })));
-        routes.push((format!("POST /api/pty/{id}/connect-token?directory={q}"), json!({ "data": { "ticket": "tk", "expires_in": 60 } })));
-        routes.push((format!("DELETE /api/pty/{id}?directory={q}"), json!(true)));
+        routes.push((format!("POST /api/pty?location%5Bdirectory%5D={q}"), json!({ "data": { "id": id, "status": "running" } })));
+        routes.push((format!("PUT /api/pty/{id}?location%5Bdirectory%5D={q}"), json!({ "data": { "id": id } })));
+        routes.push((format!("POST /api/pty/{id}/connect-token?location%5Bdirectory%5D={q}"), json!({ "data": { "ticket": "tk", "expires_in": 60 } })));
+        routes.push((format!("DELETE /api/pty/{id}?location%5Bdirectory%5D={q}"), json!(true)));
     }
     let routes: Vec<(&str, u16, Value)> = routes.iter().map(|(r, v)| (r.as_str(), 200, v.clone())).collect();
     FakeApi::new(&routes)
@@ -148,15 +148,15 @@ fn devflow_terminals_open_terminal_makes_the_pty_sizes_it_gets_a_ticket_and_conn
     assert_eq!(
         pty_routes(&api),
         [
-            format!("POST /api/pty?directory={q}"),
-            format!("PUT /api/pty/pty_1?directory={q}"),
-            format!("POST /api/pty/pty_1/connect-token?directory={q}"),
-            format!("GET /api/pty/pty_1/connect?directory={q}&ticket=tk"),
+            format!("POST /api/pty?location%5Bdirectory%5D={q}"),
+            format!("PUT /api/pty/pty_1?location%5Bdirectory%5D={q}"),
+            format!("POST /api/pty/pty_1/connect-token?location%5Bdirectory%5D={q}"),
+            format!("GET /api/pty/pty_1/connect?location%5Bdirectory%5D={q}&ticket=tk"),
         ]
     );
     // A shell names no program (the server starts the user's own), and the size is the start size.
-    assert_eq!(body_of(&api, &format!("POST /api/pty?directory={q}")), json!({}));
-    assert_eq!(body_of(&api, &format!("PUT /api/pty/pty_1?directory={q}")), json!({ "size": { "cols": 80, "rows": 24 } }));
+    assert_eq!(body_of(&api, &format!("POST /api/pty?location%5Bdirectory%5D={q}")), json!({}));
+    assert_eq!(body_of(&api, &format!("PUT /api/pty/pty_1?location%5Bdirectory%5D={q}")), json!({ "size": { "cols": 80, "rows": 24 } }));
     let term = &rig.terminals.list[0];
     assert_eq!((term.kind, term.session.as_str()), (Kind::Shell, "s1"));
     assert_eq!(term.pty, Some(Pty { dir: "/work/t01".into(), id: "pty_1".into() }));
@@ -179,7 +179,7 @@ fn devflow_terminals_input_and_the_size_reach_the_server() {
     wait("the input", || api.ws_received() == [b"ls\r".to_vec()]);
     // The client owns the size: a resize is a PUT.
     terminal.resize(100, 30).unwrap();
-    let put = format!("PUT /api/pty/pty_1?directory={q}");
+    let put = format!("PUT /api/pty/pty_1?location%5Bdirectory%5D={q}");
     wait("the resize", || api.seen().iter().any(|s| s.route == put && s.body == json!({ "size": { "cols": 100, "rows": 30 } })));
     rig.link.close();
 }
@@ -193,7 +193,7 @@ fn devflow_terminals_raw_view_runs_opencode_on_the_session_with_the_password_in_
     rig.add("ses_7", Role::Planning, "/work/p");
     rig.ask(Action::RawView { session: "ses_7".into() });
     rig.until("the raw view to open", |r| !r.terminals.list.is_empty());
-    let body = body_of(&api, &format!("POST /api/pty?directory={}", encoded("/work/p")));
+    let body = body_of(&api, &format!("POST /api/pty?location%5Bdirectory%5D={}", encoded("/work/p")));
     assert_eq!(
         body,
         json!({
@@ -223,7 +223,7 @@ fn devflow_terminals_closing_removes_every_open_pty() {
     removed.sort();
     assert_eq!(
         removed,
-        [format!("DELETE /api/pty/pty_1?directory={}", encoded("/work/t01")), format!("DELETE /api/pty/pty_2?directory={}", encoded("/work/t02"))]
+        [format!("DELETE /api/pty/pty_1?location%5Bdirectory%5D={}", encoded("/work/t01")), format!("DELETE /api/pty/pty_2?location%5Bdirectory%5D={}", encoded("/work/t02"))]
     );
 }
 
@@ -236,7 +236,7 @@ fn devflow_terminals_a_pty_the_user_closed_is_removed_and_not_again_at_close() {
     rig.until("the terminal to open", |r| !r.terminals.list.is_empty());
     rig.terminals.close(0);
     assert!(rig.terminals.list.is_empty() && rig.terminals.shown.is_none());
-    let delete = format!("DELETE /api/pty/pty_1?directory={}", encoded("/work/t01"));
+    let delete = format!("DELETE /api/pty/pty_1?location%5Bdirectory%5D={}", encoded("/work/t01"));
     rig.until("the removal", |_| api.routes().contains(&delete));
     rig.link.close();
     assert_eq!(api.routes().iter().filter(|r| **r == delete).count(), 1);
@@ -251,7 +251,7 @@ fn devflow_terminals_a_connect_that_fails_removes_the_pty_it_made() {
     rig.ask(Action::OpenTerminal { session: "s1".into() });
     rig.until("the failure", |r| r.terminals.error.is_some());
     assert!(rig.terminals.list.is_empty() && rig.terminals.pending == 0);
-    let delete = format!("DELETE /api/pty/pty_1?directory={}", encoded("/work/t01"));
+    let delete = format!("DELETE /api/pty/pty_1?location%5Bdirectory%5D={}", encoded("/work/t01"));
     wait("the removal", || api.routes().contains(&delete));
     rig.link.close();
     assert_eq!(api.routes().iter().filter(|r| **r == delete).count(), 1, "removed once, and not again at close");
@@ -259,7 +259,7 @@ fn devflow_terminals_a_connect_that_fails_removes_the_pty_it_made() {
 
 #[test]
 fn devflow_terminals_a_refused_create_says_why() {
-    let api = FakeApi::new(&[("POST /api/pty?directory=%2Fwork%2Ft01", 500, json!("no shell"))]);
+    let api = FakeApi::new(&[("POST /api/pty?location%5Bdirectory%5D=%2Fwork%2Ft01", 500, json!("no shell"))]);
     let mut rig = Rig::new(&api);
     rig.add("s1", Role::Implementer, "/work/t01");
     rig.ask(Action::OpenTerminal { session: "s1".into() });
@@ -296,6 +296,6 @@ fn devflow_terminals_a_pty_made_while_the_app_closes_is_removed_by_its_own_worke
     let err = open::open(&api.client, &registry, request).err().unwrap();
     assert!(err.contains("closing"), "{err}");
     let q = encoded("/work/t01");
-    assert_eq!(pty_routes(&api), [format!("POST /api/pty?directory={q}"), format!("DELETE /api/pty/pty_1?directory={q}")]);
+    assert_eq!(pty_routes(&api), [format!("POST /api/pty?location%5Bdirectory%5D={q}"), format!("DELETE /api/pty/pty_1?location%5Bdirectory%5D={q}")]);
     assert!(registry.open().is_empty());
 }

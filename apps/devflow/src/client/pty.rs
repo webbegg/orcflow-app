@@ -1,7 +1,10 @@
 //! The server's plain PTY routes (S12), adapted from opencode-rune's `opencode-kit` `pty.rs`
 //! (MIT, credited in `NOTICE`): create a PTY, set its size (the client owns it), mint a connect
 //! ticket and name the WebSocket it opens, remove it. Not the `experimental` persistent PTY
-//! (D17). Every route takes the folder as `?directory=`, as the server scopes PTYs by it.
+//! (D17). Every route takes the folder as `?location[directory]=`: the server scopes PTYs by it
+//! and starts them there. opencode 2.4.3 reads only that query (or the `x-opencode-directory`
+//! header) and otherwise falls back to its own working directory; a plain `?directory=` is
+//! ignored.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -50,13 +53,13 @@ impl PtyCreate {
     }
 }
 
-/// `?directory=<dir>`, as one query value.
+/// `?location[directory]=<dir>` (the brackets encoded), as one query value.
 fn query(directory: &Path) -> String {
-    format!("?directory={}", segment(&directory.to_string_lossy()))
+    format!("?location%5Bdirectory%5D={}", segment(&directory.to_string_lossy()))
 }
 
 impl Client {
-    /// `POST /api/pty?directory=…`: starts a PTY in `directory`; returns its id.
+    /// `POST /api/pty?location[directory]=…`: starts a PTY in `directory`; returns its id.
     pub fn pty_create(&self, directory: &Path, create: &PtyCreate) -> Result<String, Error> {
         let v = self.send("POST", &format!("/api/pty{}", query(directory)), Some(create.body()), WRITE_TIMEOUT)?;
         v.get("data").unwrap_or(&v)["id"]
@@ -66,16 +69,16 @@ impl Client {
             .ok_or_else(|| Error::Decode("no PTY id in the reply".into()))
     }
 
-    /// `PUT /api/pty/{id}?directory=…` with `{"size": {"cols", "rows"}}`: the PTY's size, which
+    /// `PUT /api/pty/{id}?location[directory]=…` with `{"size": {"cols", "rows"}}`: the PTY's size, which
     /// the client owns.
     pub fn pty_resize(&self, directory: &Path, pty: &str, cols: u16, rows: u16) -> Result<(), Error> {
         let path = format!("/api/pty/{}{}", segment(pty), query(directory));
         self.send("PUT", &path, Some(json!({ "size": { "cols": cols, "rows": rows } })), WRITE_TIMEOUT).map(|_| ())
     }
 
-    /// `POST /api/pty/{id}/connect-token?directory=…` (with the `x-opencode-ticket: 1` header the
+    /// `POST /api/pty/{id}/connect-token?location[directory]=…` (with the `x-opencode-ticket: 1` header the
     /// server asks for) and the WebSocket URL the ticket opens:
-    /// `ws://…/api/pty/{id}/connect?directory=…&ticket=…`. A ticket is single use.
+    /// `ws://…/api/pty/{id}/connect?location[directory]=…&ticket=…`. A ticket is single use.
     pub fn pty_connect_url(&self, directory: &Path, pty: &str) -> Result<String, Error> {
         let path = format!("/api/pty/{}/connect-token{}", segment(pty), query(directory));
         let v = self.send_with("POST", &path, None, WRITE_TIMEOUT, &[("x-opencode-ticket", "1")])?;
@@ -85,7 +88,7 @@ impl Client {
         Ok(format!("ws://{base}/api/pty/{}/connect{}&ticket={}", segment(pty), query(directory), segment(ticket)))
     }
 
-    /// `DELETE /api/pty/{id}?directory=…`: ends the PTY's program and forgets it. Waits at most
+    /// `DELETE /api/pty/{id}?location[directory]=…`: ends the PTY's program and forgets it. Waits at most
     /// [`REMOVE_TIMEOUT`]: the app's close calls it for each PTY.
     pub fn pty_remove(&self, directory: &Path, pty: &str) -> Result<(), Error> {
         self.send("DELETE", &format!("/api/pty/{}{}", segment(pty), query(directory)), None, REMOVE_TIMEOUT).map(|_| ())

@@ -438,7 +438,7 @@ fn devflow_terminals_client_create_sends_the_command_args_and_env_in_the_directo
     let raw = PtyCreate::program("/opt/oc/opencode", vec!["--server".into(), "http://127.0.0.1:4096".into(), "-s".into(), "ses_1".into()], env);
     assert_eq!(client.pty_create(std::path::Path::new("/work/my repo"), &raw).unwrap(), "pty_1");
     let seen = seen_one(&rx);
-    assert_eq!((seen.method.as_str(), seen.path.as_str()), ("POST", "/api/pty?directory=%2Fwork%2Fmy%20repo"));
+    assert_eq!((seen.method.as_str(), seen.path.as_str()), ("POST", "/api/pty?location%5Bdirectory%5D=%2Fwork%2Fmy%20repo"));
     assert_eq!(seen.header("authorization"), Some(AUTH));
     assert_eq!(
         seen.json(),
@@ -451,7 +451,7 @@ fn devflow_terminals_client_create_sends_the_command_args_and_env_in_the_directo
     // A shell names nothing: the server starts the user's own.
     assert_eq!(client.pty_create(std::path::Path::new("/work/p"), &PtyCreate::shell()).unwrap(), "pty_2");
     let seen = seen_one(&rx);
-    assert_eq!((seen.method.as_str(), seen.path.as_str(), seen.json()), ("POST", "/api/pty?directory=%2Fwork%2Fp", json!({})));
+    assert_eq!((seen.method.as_str(), seen.path.as_str(), seen.json()), ("POST", "/api/pty?location%5Bdirectory%5D=%2Fwork%2Fp", json!({})));
 }
 
 #[test]
@@ -467,7 +467,7 @@ fn devflow_terminals_client_size_is_put_as_cols_and_rows() {
     let (client, rx) = fake(vec![ok(json!({ "data": { "id": "pty_1" } }))]);
     client.pty_resize(std::path::Path::new("/work/p"), "pty_1", 100, 30).unwrap();
     let seen = seen_one(&rx);
-    assert_eq!((seen.method.as_str(), seen.path.as_str()), ("PUT", "/api/pty/pty_1?directory=%2Fwork%2Fp"));
+    assert_eq!((seen.method.as_str(), seen.path.as_str()), ("PUT", "/api/pty/pty_1?location%5Bdirectory%5D=%2Fwork%2Fp"));
     assert_eq!(seen.header("content-type"), Some("application/json"));
     assert_eq!(seen.json(), json!({ "size": { "cols": 100, "rows": 30 } }));
 }
@@ -477,12 +477,12 @@ fn devflow_terminals_client_connect_token_names_the_websocket_url() {
     let (client, rx) = fake(vec![ok(json!({ "data": { "ticket": "t-1 2", "expires_in": 60 } })), ok(json!({ "data": {} }))]);
     let url = client.pty_connect_url(std::path::Path::new("/work/p"), "pty_1").unwrap();
     let seen = seen_one(&rx);
-    assert_eq!((seen.method.as_str(), seen.path.as_str()), ("POST", "/api/pty/pty_1/connect-token?directory=%2Fwork%2Fp"));
+    assert_eq!((seen.method.as_str(), seen.path.as_str()), ("POST", "/api/pty/pty_1/connect-token?location%5Bdirectory%5D=%2Fwork%2Fp"));
     assert_eq!(seen.header("x-opencode-ticket"), Some("1"));
     assert_eq!(seen.header("authorization"), Some(AUTH));
     // `ws://`, the same host, the same folder, and the ticket (encoded).
     let host = client.base.strip_prefix("http://").unwrap();
-    assert_eq!(url, format!("ws://{host}/api/pty/pty_1/connect?directory=%2Fwork%2Fp&ticket=t-1%202"));
+    assert_eq!(url, format!("ws://{host}/api/pty/pty_1/connect?location%5Bdirectory%5D=%2Fwork%2Fp&ticket=t-1%202"));
     assert!(matches!(client.pty_connect_url(std::path::Path::new("/p"), "pty_1"), Err(Error::Decode(_))), "no ticket");
 }
 
@@ -491,5 +491,5 @@ fn devflow_terminals_client_remove_deletes_the_pty() {
     let (client, rx) = fake(vec![Reply(204, "text/plain", String::new())]);
     client.pty_remove(std::path::Path::new("/work/p"), "pty_1").unwrap();
     let seen = seen_one(&rx);
-    assert_eq!((seen.method.as_str(), seen.path.as_str()), ("DELETE", "/api/pty/pty_1?directory=%2Fwork%2Fp"));
+    assert_eq!((seen.method.as_str(), seen.path.as_str()), ("DELETE", "/api/pty/pty_1?location%5Bdirectory%5D=%2Fwork%2Fp"));
 }

@@ -18,7 +18,7 @@ use super::socket::{self, Resize};
 /// after them when `close` says so, and forwards what the client sends. Returns its `ws://` URL.
 fn serve(frames: Vec<Message>, close: bool) -> (String, Receiver<Message>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("ws://{}/api/pty/pty_1/connect?directory=%2Fp&ticket=t", listener.local_addr().unwrap());
+    let url = format!("ws://{}/api/pty/pty_1/connect?location%5Bdirectory%5D=%2Fp&ticket=t", listener.local_addr().unwrap());
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
         let Ok((stream, _)) = listener.accept() else { return };
