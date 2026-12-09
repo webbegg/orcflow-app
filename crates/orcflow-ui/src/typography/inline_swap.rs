@@ -24,11 +24,10 @@
 //! Ported from opencode-ui's `inline.rs` (MIT, Copyright (c) 2026 Anomaly; see `NOTICE`),
 //! keyed in `new`, themed by [`TextRole`] and [`Tone`], with Reduce Motion left to Rune. What
 //! a swap remembers across builds (its words and the two fades) is kept as a [`Drum`](super::drum::Drum)'s
-//! is: in a thread-local shelf by the window and the swap's key, so build every swap of a window
-//! under a key of its own; a window's swap starts at rest, and the shelf forgets swaps that
-//! have not been built for a while.
+//! is: in a shelf the window keeps (`rune::runtime_slot`), by the swap's key, so build every
+//! swap of a window under a key of its own; a window's swap starts at rest, and the shelf
+//! forgets swaps that have not been built for a while.
 
-use std::cell::RefCell;
 use std::time::Duration;
 
 use rune::{Anim, Curve, Easing, El, Live, Transition, el, row, text};
@@ -90,10 +89,6 @@ impl Default for Memory {
             applied: Applied::default(),
         }
     }
-}
-
-thread_local! {
-    static SWAPS: RefCell<Shelf<Memory>> = RefCell::default();
 }
 
 /// Takes `text` into the memory: the first lands; a word that grows or shrinks at its end
@@ -211,11 +206,9 @@ impl InlineSwap {
         // advance at the lead, the word and the trail.
         let box_w = self.lead + measure(&self.text) + self.trail + EDGE_X;
 
-        let m = SWAPS.with_borrow_mut(|shelf| {
-            shelf.update(&self.key, |m| {
-                advance(m, &self.text, self.extend, measure);
-                m.clone()
-            })
+        let m = Shelf::update(&self.key, |m: &mut Memory| {
+            advance(m, &self.text, self.extend, measure);
+            m.clone()
         });
         let fade_in = if m.suffix { FADE_SUFFIX } else { FADE_IN };
         let base_w = measure(&m.base);
