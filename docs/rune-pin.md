@@ -28,3 +28,5 @@ Things Orcflow uses that Rune doesn't promise to keep:
 - `rune::image::png_rgba_bytes` (doc-hidden): decodes the golden PNGs in
   `orcflow_shell::testing::golden` and the tray icon (`crates/orcflow-shell/src/def.rs`,
   `tray.rs`).
+- `rune::runtime_slot` and `runtime_commit_generation` (doc-hidden): per-runtime state for
+  `Drum` and `InlineSwap` (`crates/orcflow-ui/src/typography/drum.rs`, `inline_swap.rs`).
