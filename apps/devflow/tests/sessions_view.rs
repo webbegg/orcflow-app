@@ -262,6 +262,36 @@ fn devflow_sessions_view_shows_the_transcript() {
     assert!(!shown(&rt, "devflow-session-retry"), "nothing to retry");
 }
 
+/// How many times the `done` scene's prompt and turn repeat in a long session.
+const LONG_REPEATS: usize = 300;
+/// Far more rows than the session's view holds, mounted margin included.
+const BUILT_AT_MOST: usize = 120;
+
+/// The `done` scene's session, its prompt and turn repeated [`LONG_REPEATS`] times.
+fn long_session(s: &mut App) {
+    scenes::done(s);
+    if let Some(ui) = s.kernel.slots.get_mut(&STATE).sessions.shown_mut() {
+        let once = ui.transcript.clone();
+        ui.transcript = (0..LONG_REPEATS).flat_map(|_| once.iter().cloned()).collect();
+    }
+}
+
+fn row_built(rt: &Runtime<App>, i: usize) -> bool {
+    rt.elements().iter().any(|e| e.key.as_deref().is_some_and(|k| k.starts_with(&format!("devflow-session-timeline-{i}-")) && k.ends_with("row")))
+}
+
+#[test]
+fn devflow_sessions_view_builds_only_the_rows_near_the_end_of_a_long_session() {
+    let rt = scene(long_session);
+    let last = 2 * LONG_REPEATS - 1;
+    assert!(row_built(&rt, last), "the last turn shows");
+    assert!(!row_built(&rt, 0), "the first prompt is not built");
+    let built =
+        rt.elements().iter().filter(|e| e.key.as_deref().is_some_and(|k| k.starts_with("devflow-session-timeline-") && k.ends_with("row"))).count();
+    assert!(built < BUILT_AT_MOST, "{built} rows built of {}", 2 * LONG_REPEATS);
+    assert!(has_text(&rt, "Idle"));
+}
+
 #[test]
 fn devflow_sessions_view_composer_steers_the_open_session() {
     let mut rt = scene(scenes::done);
