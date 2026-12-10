@@ -88,12 +88,8 @@ fn message(t: Theme, i: usize) -> El {
         .child(t.typeset(TextRole::Body, LINES[i % LINES.len()]).wrap().w_full().key(format!("{key}-text")))
 }
 
-fn control(t: Theme, key: &str, label: &str, f: impl Fn(&mut LongState, &mut Tx) + 'static) -> El {
-    Button::new(label)
-        .variant(ButtonVariant::Neutral)
-        .on_press(move |s: &mut App, tx: &mut Tx| with_state(s, |st| f(st, tx)))
-        .build(t.k)
-        .key(key.to_owned())
+fn control(t: Theme, key: &str, label: &str, f: impl Fn(&mut LongState) + 'static) -> El {
+    Button::new(label).variant(ButtonVariant::Neutral).on_press(move |s: &mut App, _: &mut Tx| with_state(s, &f)).build(t.k).key(key.to_owned())
 }
 
 fn demo(t: Theme, state: &LongState) -> El {
@@ -126,14 +122,8 @@ fn demo(t: Theme, state: &LongState) -> El {
         .key("long-controls")
         .gap(SPACE.sm)
         .center_y()
-        .child(control(t, "long-add", "Add 100", |st, _| st.added += BATCH))
-        .child(control(t, "long-reset", "Reset", |st, tx| {
-            // A new conversation, not an edit of this one: it lands at once. (Animated, a pinned
-            // view over virtual rows leaves its end while rows go and reports it left, so the
-            // page detaches short of the end: anomalyco/rune#5043.)
-            tx.instant();
-            *st = LongState { resets: st.resets + 1, ..LongState::default() };
-        }))
+        .child(control(t, "long-add", "Add 100", |st| st.added += BATCH))
+        .child(control(t, "long-reset", "Reset", |st| *st = LongState { resets: st.resets + 1, ..LongState::default() }))
         .child(t.typeset(TextRole::Description, status(&state.follow)).key("long-status"));
     col().key("long-demo").w_full().gap(SPACE.md).child(frame).child(controls)
 }
