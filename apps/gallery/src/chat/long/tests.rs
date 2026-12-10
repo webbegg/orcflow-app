@@ -8,6 +8,8 @@ const FRAME: f64 = 1.0 / 60.0;
 const FAR_UP: f32 = 6000.0;
 /// Far more rows than the page's timeline holds, mounted margin included.
 const BUILT_AT_MOST: usize = 200;
+/// Frames a Reset moves for at least when it animates: an instant one comes to rest in fewer.
+const ANIMATED_AT_LEAST: usize = 10;
 
 fn settle(rt: &mut Runtime<App>) {
     rt.frame(0.0);
@@ -76,6 +78,23 @@ fn gallery_chat_long_reset_after_adding_lands_on_the_end_and_still_follows() {
     settle(&mut rt);
     assert!(row_at_end(&rt, START_ROWS - 1), "the two thousandth is at the bottom");
     assert!(has_text(&rt, "Following the end"), "and the page did not detach");
+}
+
+#[test]
+fn gallery_chat_long_reset_animates_and_follows_the_end_on_every_frame() {
+    let mut rt = opened(false);
+    click(&mut rt, "long-add");
+    settle(&mut rt);
+    click(&mut rt, "long-reset");
+    rt.frame(0.0);
+    let mut moving = 0;
+    while moving < 600 && rt.frame(FRAME) {
+        moving += 1;
+        // A pinned view over virtual rows once left its end while rows went (anomalyco/rune#5043).
+        assert!(has_text(&rt, "Following the end"), "frame {moving}: the page detached");
+    }
+    assert!(moving >= ANIMATED_AT_LEAST, "Reset animates: it moved for {moving} frames");
+    assert!(row_at_end(&rt, START_ROWS - 1), "the two thousandth is at the bottom");
 }
 
 #[test]
