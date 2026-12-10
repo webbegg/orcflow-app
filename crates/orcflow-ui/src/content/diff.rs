@@ -592,6 +592,12 @@ mod tests {
         rt.instances.iter().filter(|i| i.params[1] == rune::render::KIND_RECT && (0..4).all(|c| (i.fill[c] - want[c]).abs() < 1e-3)).count()
     }
 
+    /// A word's tint as rune-kit paints it: flattened onto its line's fill, opaque (since
+    /// anomalyco/rune#5018 every diff change fill is).
+    fn on_row(word: rune::Color, row: rune::Color) -> rune::Color {
+        rune::Color { a: 1.0, ..row.mix(word, word.a) }
+    }
+
     #[test]
     fn content_diff_view_paints_its_rows_in_our_diff_tokens() {
         for t in both() {
@@ -603,7 +609,7 @@ mod tests {
                 ("a removed line", d.del_row),
                 ("an added line's bar", d.add_bar),
                 ("a removed line's bar", d.del_bar),
-                ("a changed word", d.add_word),
+                ("a changed word", on_row(d.add_word, d.add_row)),
             ] {
                 assert!(painted(&rt, fill) > 0, "{what}: {fill:?}, dark {}", t.dark());
             }
@@ -614,7 +620,7 @@ mod tests {
             rt.frame(2.0 / 60.0);
             rt.frame(3.0 / 60.0);
             assert!(painted(&rt, d.empty) > 0, "a split row's empty side, dark {}", t.dark());
-            assert!(painted(&rt, d.del_word) > 0, "a removed word, dark {}", t.dark());
+            assert!(painted(&rt, on_row(d.del_word, d.del_row)) > 0, "a removed word, dark {}", t.dark());
         }
     }
 
