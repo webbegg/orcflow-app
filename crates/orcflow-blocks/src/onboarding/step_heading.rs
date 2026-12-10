@@ -54,7 +54,7 @@ pub fn lead_style() -> TextStyle {
 
 /// `s` as the screen's title: [`title_style`] in the text ink, a level-1 heading.
 pub fn title_text(t: Theme, key: impl Into<String>, s: impl Into<String>) -> El {
-    text(s).key(key).font(title_style(t)).color(t.text()).role("heading").level(1)
+    text(s.into()).key(key.into()).font(title_style(t)).color(t.text()).role("heading").level(1)
 }
 
 fn part(key: &str, name: &str) -> String {

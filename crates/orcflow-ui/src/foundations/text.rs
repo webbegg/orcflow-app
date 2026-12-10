@@ -118,6 +118,6 @@ impl Theme<'_> {
 
     /// `s` as `role`: its style and its usual ink.
     pub fn typeset(self, role: TextRole, s: impl Into<String>) -> El {
-        text(s).font(self.font(role)).color(self.ink(role))
+        text(s.into()).font(self.font(role)).color(self.ink(role))
     }
 }

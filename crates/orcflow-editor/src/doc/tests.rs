@@ -36,7 +36,8 @@ fn editor_doc_knows_its_lines_digits_and_widest_line() {
 #[test]
 fn editor_doc_the_language_comes_from_the_name_unless_told() {
     assert_eq!(CodeDoc::new("src/main.rs").language(), Some("rust"));
-    assert_eq!(CodeDoc::new("notes.unknownext").language(), None);
+    assert_eq!(CodeDoc::new("notes.txt").language(), None);
+    assert_eq!(CodeDoc::new("view.odin").language(), Some("auto"), "other code, generic colours");
     let mut d = CodeDoc::with_text("main.rs", "a");
     let before = d.version();
     d.set_language(None);

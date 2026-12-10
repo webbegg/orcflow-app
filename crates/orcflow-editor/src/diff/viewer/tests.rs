@@ -667,10 +667,12 @@ fn editor_diff_viewer_find_washes_an_unchanged_line_on_both_sides_in_split_keyed
 #[test]
 fn editor_diff_viewer_a_jump_to_a_last_file_that_cannot_reach_the_top_still_names_that_file() {
     const FILES: usize = 6;
-    let short = (1..=30).map(|n| format!("x{n}\n")).collect::<String>();
-    let many = (0..FILES).map(|i| FileDiff::between(None, Some(format!("f{i}.rs")), "", &short)).collect();
-    let mut rt = demo_of(both()[0], many, None);
+    let lines = |n: usize| (1..=n).map(|n| format!("x{n}\n")).collect::<String>();
     let last = FILES - 1;
+    // 30 lines are taller than the viewport; the last file's 10 are not, so it stops below the top.
+    let count = |i: usize| if i == last { 10 } else { 30 };
+    let many = (0..FILES).map(|i| FileDiff::between(None, Some(format!("f{i}.rs")), "", &lines(count(i)))).collect();
+    let mut rt = demo_of(both()[0], many, None);
     let mut spot = FileInSight::default();
     spot.jump(last);
     rt.update(|s, tx| s.diff.scroll_to_file(last, tx));
