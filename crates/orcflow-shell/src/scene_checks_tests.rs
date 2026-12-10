@@ -1,5 +1,5 @@
-//! `testing::check_scenes` on test defs: a clean app passes, a scene with an unnamed control
-//! fails naming it.
+//! `testing::check_scenes` on test defs: a clean app passes, a scene with an unnamed control or
+//! two siblings keyed alike fails naming it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -21,6 +21,11 @@ fn home(_: &App, p: &Pal, _: &mut Cx<App>, _: &mut Vec<El>) -> El {
 /// A button with nothing that names it.
 fn bare(_: &App, _: &Pal, _: &mut Cx<App>, _: &mut Vec<El>) -> El {
     row().key("bare-button").role("button").focusable(true).w(40.0).h(20.0).on_press(|_: &mut App, _: &mut Tx| {})
+}
+
+/// Two siblings with one key: Rune repairs the second (`twin#dup1`), so it loses its state.
+fn twins(_: &App, p: &Pal, _: &mut Cx<App>, _: &mut Vec<El>) -> El {
+    row().key("twins-row").child(text("One").key("twin").color(p.text)).child(text("Two").key("twin").color(p.text))
 }
 
 const HOME: Scene = ("home", |s| views::open(s, "home"));
@@ -130,6 +135,18 @@ fn check_scenes_fails_naming_a_scene_with_an_unnamed_button() {
     let err = std::panic::catch_unwind(|| check_scenes(&UNNAMED, &[])).expect_err("an unnamed button fails");
     let msg = err.downcast_ref::<String>().cloned().unwrap_or_default();
     assert!(msg.contains("bare: button bare-button"), "{msg}");
+    assert!(!msg.contains("home:"), "only the failing scene: {msg}");
+}
+
+const TWIN_VIEWS: &[View] =
+    &[View { id: "home", title: || "Home", render: home, group: None }, View { id: "twins", title: || "Twins", render: twins, group: None }];
+static TWINNED: AppDef = AppDef { views: TWIN_VIEWS, scenes: &[HOME, ("twins", |s| views::open(s, "twins"))], ..BASE };
+
+#[test]
+fn check_scenes_fails_naming_a_scene_with_duplicate_sibling_keys() {
+    let msg = panic_of(|| check_scenes(&TWINNED, &[]));
+    assert!(msg.contains("twins: duplicate key \"twin\""), "{msg}");
+    assert!(msg.contains("twins-row"), "names the parent: {msg}");
     assert!(!msg.contains("home:"), "only the failing scene: {msg}");
 }
 

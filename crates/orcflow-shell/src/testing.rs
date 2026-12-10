@@ -2,6 +2,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, dead_code)]
 
+use std::collections::BTreeSet;
+
 use orcflow_plugin::{Plugin, Tier};
 use rune::{Color, Env, Key, KeyEvent, Mods, Runtime};
 
@@ -175,6 +177,8 @@ fn starting(rt: &Runtime<App>) -> Vec<String> {
 /// - it mounts without a panic;
 /// - every control (a button, switch, field, link, … or anything clickable) has a name a
 ///   reader can say;
+/// - no two siblings share a key (Rune repairs the second, `key#dup1`, so it loses its state
+///   and motion), from the mount through every frame that follows;
 /// - with Reduce motion on (the app's and the system's), it stops asking for frames within
 ///   600 frames: no motion, input or timer wake left (`wake_after` loops included), unless
 ///   `may_keep_running` lists the scene (`start` for the start) with its reason (a caret
@@ -187,7 +191,8 @@ fn starting(rt: &Runtime<App>) -> Vec<String> {
 ///
 /// # Panics
 ///
-/// Listing every failure, one per line: `<scene>: <role> <key>` for an unnamed control.
+/// Listing every failure, one per line: `<scene>: <role> <key>` for an unnamed control,
+/// `<scene>: duplicate key "<key>" among the children of <parent>` for twin siblings.
 pub fn check_scenes(def: &'static AppDef, may_keep_running: &[(&str, &str)]) {
     let mut failures = Vec::new();
     for (name, reason) in may_keep_running {
@@ -235,15 +240,25 @@ fn mount(label: &str, make: impl FnOnce() -> Runtime<App>, failures: &mut Vec<St
     }
 }
 
-/// [`check_scenes`]' naming and resting checks on one window.
+/// [`check_scenes`]' naming, sibling key and resting checks on one window.
 fn check_one(label: &str, mut rt: Runtime<App>, may_keep_running: bool, failures: &mut Vec<String>) {
     let mut unnamed = Vec::new();
     unnamed_controls(&rt.accessibility_json(), &mut unnamed);
     failures.extend(unnamed.into_iter().map(|(role, key)| format!("{label}: {role} {key}")));
 
+    // Rune keeps the duplicates of the latest commit (the mount's, until a frame commits again),
+    // so take them now and after every frame that follows.
+    let mut twins = BTreeSet::new();
+    let mut take = |rt: &mut Runtime<App>| twins.extend(rt.take_duplicate_keys().into_iter().map(|d| (d.key, d.parent_path)));
+    take(&mut rt);
     rt.update(|s, _| s.settings.reduce_motion = orcflow_settings::ReduceMotion::On);
     rt.set_system_reduced_motion(true);
-    let settled = (0..SETTLE_FRAMES).any(|_| !rt.frame(FRAME) && !rt.has_pending_input() && !rt.live_pending() && rt.wake_deadline().is_none());
+    let settled = (0..SETTLE_FRAMES).any(|_| {
+        let moving = rt.frame(FRAME);
+        take(&mut rt);
+        !moving && !rt.has_pending_input() && !rt.live_pending() && rt.wake_deadline().is_none()
+    });
+    failures.extend(twins.into_iter().map(|(key, parent)| format!("{label}: duplicate key {key:?} among the children of {parent}")));
     if !settled && !may_keep_running {
         failures.push(format!("{label}: still asking for frames after {SETTLE_FRAMES} with Reduce motion on"));
     }

@@ -32,7 +32,8 @@ settings, toasts, tray and the plugin host.
 - `AppDef` fields: `config`, `version`, `scenes` (for `--snap`), `bundled` plugins,
   `features`, `views`, `settings_pages`, `set_locale`, `tray_icon`, `tray_state`.
 - Every app's tests call `AppDef::check`, `testing::check_scenes(&DEF, &[])` (its start and
-  every scene mount, name every control, and come to rest with Reduce motion on) and
+  every scene mount, name every control, give no two siblings one key, and come to rest with
+  Reduce motion on) and
   `testing::golden::goldens` (in `tests/goldens.rs`, test `goldens_<app>`), and
   `testing::golden::snap_writes_nothing` (in `tests/snap.rs`, test `snap_writes_nothing_<app>`:
   a `--snap` of every scene leaves an empty `ORCFLOW_DATA_DIR` empty).
