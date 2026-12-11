@@ -230,11 +230,12 @@ reports go through [SECURITY.md](SECURITY.md), not public issues.
 
 ## License
 
-[MIT](LICENSE). Orcflow includes code adapted from opencode-rune, also MIT; see
+[MIT](LICENSE). Orcflow includes code adapted from
+[opencode-rune](https://github.com/anomalyco/opencode-rune), also MIT; see
 [NOTICE](NOTICE).
 
 ## Acknowledgements
 
 Orcflow stands on [Rune](https://github.com/anomalyco/rune) and rune-kit, and borrows pieces
-and taste from opencode-rune. The terminal uses
+and taste from [opencode-rune](https://github.com/anomalyco/opencode-rune). The terminal uses
 [alacritty_terminal](https://github.com/alacritty/alacritty).
