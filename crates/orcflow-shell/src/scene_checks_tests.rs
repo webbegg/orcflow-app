@@ -25,6 +25,10 @@ fn bare(_: &App, _: &Pal, _: &mut Cx<App>, _: &mut Vec<El>) -> El {
 
 /// Two siblings with one key: Rune repairs the second (`twin#dup1`), so it loses its state.
 fn twins(_: &App, p: &Pal, _: &mut Cx<App>, _: &mut Vec<El>) -> El {
+    twins_row(p)
+}
+
+fn twins_row(p: &Pal) -> El {
     row().key("twins-row").child(text("One").key("twin").color(p.text)).child(text("Two").key("twin").color(p.text))
 }
 
@@ -162,6 +166,54 @@ fn check_scenes_fails_a_scene_with_duplicate_keys_only_before_it_is_applied() {
     let msg = panic_of(|| check_scenes(&TWINNED_FIRST, &[]));
     assert!(msg.contains("start: duplicate key \"twin\""), "{msg}");
     assert!(msg.contains("home: duplicate key \"twin\""), "from the mount, before the scene: {msg}");
+}
+
+/// Opens the twins on the first frame after Reduce motion is turned on: only while
+/// `check_scenes` waits for the scene to rest.
+struct TwinsLater;
+
+impl Feature<App> for TwinsLater {
+    fn id(&self) -> &'static str {
+        "twins-later"
+    }
+
+    fn register(&self, b: &mut KernelBuilder<App>) {
+        b.schedule(stage::REACT, "twins-later.open", |s: &mut App, _: f64, _: &mut Tx| {
+            let late = s.settings.reduce_motion == orcflow_settings::ReduceMotion::On && *s.view != Some("twins");
+            if late {
+                views::open(s, "twins");
+            }
+            late
+        });
+    }
+}
+
+static TWINNED_LATER: AppDef = AppDef { views: TWIN_VIEWS, features: &[&TwinsLater], scenes: &[HOME], ..BASE };
+
+#[test]
+fn check_scenes_fails_a_scene_with_duplicate_keys_only_in_a_later_frame() {
+    let rt = scene_runtime(&TWINNED_LATER, Some("home"), true);
+    assert!(shown(&rt, "home-view") && !shown(&rt, "twins-row"), "the scene mounts without the twins");
+    let msg = panic_of(|| check_scenes(&TWINNED_LATER, &[]));
+    assert!(msg.contains("start: duplicate key \"twin\"") && msg.contains("home: duplicate key \"twin\""), "{msg}");
+}
+
+fn twins_page(_: &App, p: &Pal, _: &mut Vec<El>) -> El {
+    twins_row(p)
+}
+
+/// [`BESIDE`] with a settings page holding the twins.
+static TWINNED_BESIDE: AppDef = AppDef {
+    settings_pages: &[SettingsPage { id: "twins", title: || "Twins", rows: &[], render: twins_page }],
+    scenes: &[("twins-page", |s| settings::show_page(s, Page::App("twins")))],
+    ..BESIDE
+};
+
+#[test]
+fn check_scenes_names_duplicate_keys_in_the_settings_window() {
+    let msg = panic_of(|| check_scenes(&TWINNED_BESIDE, &[]));
+    assert!(msg.contains("twins-page (settings window): duplicate key \"twin\""), "{msg}");
+    assert!(!msg.contains("start"), "the start shows General: {msg}");
 }
 
 #[test]
