@@ -4,7 +4,8 @@
 # Locally: `cargo install cargo-deny --locked && cargo deny check advisories bans sources`.
 
 [graph]
-# Every platform's dependencies (winit, accesskit, windows…), not only the host's.
+# Every feature's dependencies. No `targets` list, so every platform's
+# dependencies (winit, accesskit, windows…) are checked too, not only the host's.
 all-features = true
 
 [advisories]

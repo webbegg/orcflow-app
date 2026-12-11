@@ -19,7 +19,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: security-${{ github.ref }}
+  # The event too, so a push to main never cancels the weekly scan, or the reverse.
+  group: security-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

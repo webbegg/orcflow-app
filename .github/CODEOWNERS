@@ -17,6 +17,7 @@
 /apps/*/Cargo.toml                  @webbegg
 /crates/*/Cargo.toml                @webbegg
 /crates/*/build.rs                  @webbegg
+/apps/*/build.rs                    @webbegg
 /crates/sleipnir-plugin/            @webbegg
 /crates/sleipnir-shell/src/plugins/ @webbegg
 /crates/sleipnir-window-list/       @webbegg
