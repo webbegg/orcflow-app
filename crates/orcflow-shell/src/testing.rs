@@ -2,6 +2,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, dead_code)]
 
+use std::collections::BTreeSet;
+
 use orcflow_plugin::{Plugin, Tier};
 use rune::{Color, Env, Key, KeyEvent, Mods, Runtime};
 
@@ -124,7 +126,7 @@ const CONTROL_ROLES: &[&str] = &[
 /// When a bundled plugin is still starting after 300 frames or failed to start (naming it),
 /// and on a scene `def` hasn't (listing those it has).
 pub fn scene_runtime(def: &'static AppDef, scene: Option<&str>, dark: bool) -> Runtime<App> {
-    scene_in(def, scene, dark, runtime_for)
+    scene_in(def, scene, dark, runtime_for, &mut |_| {})
 }
 
 /// [`scene_runtime`] for the settings window beside `def`'s main one ([`settings_runtime_for`]):
@@ -134,10 +136,18 @@ pub fn scene_runtime(def: &'static AppDef, scene: Option<&str>, dark: bool) -> R
 ///
 /// As [`scene_runtime`] does, and when `def` has no such window.
 pub fn settings_scene_runtime(def: &'static AppDef, scene: Option<&str>, dark: bool) -> Runtime<App> {
-    scene_in(def, scene, dark, settings_runtime_for)
+    scene_in(def, scene, dark, settings_runtime_for, &mut |_| {})
 }
 
-fn scene_in(def: &'static AppDef, scene: Option<&str>, dark: bool, window: fn(App, bool) -> Runtime<App>) -> Runtime<App> {
+/// The runtime [`scene_runtime`] makes in `window`, calling `committed` after each commit it
+/// makes (Rune keeps what a commit found only until the next one).
+fn scene_in(
+    def: &'static AppDef,
+    scene: Option<&str>,
+    dark: bool,
+    window: fn(App, bool) -> Runtime<App>,
+    committed: &mut dyn FnMut(&mut Runtime<App>),
+) -> Runtime<App> {
     let apply = scene.map(|name| {
         def.scenes.iter().find(|(n, _)| *n == name).map(|(_, f)| *f).unwrap_or_else(|| {
             let names: Vec<_> = def.scenes.iter().map(|(n, _)| *n).collect();
@@ -146,11 +156,13 @@ fn scene_in(def: &'static AppDef, scene: Option<&str>, dark: bool, window: fn(Ap
     });
     let app = App { plugins: crate::plugins::load(def, None, None), ..App::new(def) };
     let mut rt = window(app, dark);
+    committed(&mut rt);
     for _ in 0..PLUGIN_FRAMES {
         if starting(&rt).is_empty() {
             break;
         }
         rt.frame(FRAME);
+        committed(&mut rt);
     }
     let left = starting(&rt);
     assert!(left.is_empty(), "{}: plugins still starting after {PLUGIN_FRAMES} frames: {}", def.id(), left.join(", "));
@@ -158,9 +170,12 @@ fn scene_in(def: &'static AppDef, scene: Option<&str>, dark: bool, window: fn(Ap
     assert!(failed.is_empty(), "{}: plugins failed to start: {}", def.id(), failed.join(", "));
     if let Some(f) = apply {
         rt.update(move |s, _| f(s));
+        committed(&mut rt);
     }
     rt.settle_all();
+    committed(&mut rt);
     rt.frame(FRAME);
+    committed(&mut rt);
     rt
 }
 
@@ -175,6 +190,8 @@ fn starting(rt: &Runtime<App>) -> Vec<String> {
 /// - it mounts without a panic;
 /// - every control (a button, switch, field, link, … or anything clickable) has a name a
 ///   reader can say;
+/// - no two siblings share a key (Rune repairs the second, `key#dup1`, so it loses its state
+///   and motion), from the mount through every frame that follows;
 /// - with Reduce motion on (the app's and the system's), it stops asking for frames within
 ///   600 frames: no motion, input or timer wake left (`wake_after` loops included), unless
 ///   `may_keep_running` lists the scene (`start` for the start) with its reason (a caret
@@ -187,7 +204,8 @@ fn starting(rt: &Runtime<App>) -> Vec<String> {
 ///
 /// # Panics
 ///
-/// Listing every failure, one per line: `<scene>: <role> <key>` for an unnamed control.
+/// Listing every failure, one per line: `<scene>: <role> <key>` for an unnamed control,
+/// `<scene>: duplicate key "<key>" among the children of <parent>` for twin siblings.
 pub fn check_scenes(def: &'static AppDef, may_keep_running: &[(&str, &str)]) {
     let mut failures = Vec::new();
     for (name, reason) in may_keep_running {
@@ -200,12 +218,15 @@ pub fn check_scenes(def: &'static AppDef, may_keep_running: &[(&str, &str)]) {
     for scene in scenes_of(def) {
         let name = scene.unwrap_or("start");
         let allowed = may_keep_running.iter().any(|(n, _)| *n == name);
-        let Some(rt) = mount(name, || scene_runtime(def, scene, true), &mut failures) else { continue };
-        check_one(name, rt, allowed, &mut failures);
+        let mut windows = vec![(name.to_owned(), runtime_for as fn(App, bool) -> Runtime<App>)];
         if has_settings_window(def) {
-            let label = format!("{name} (settings window)");
-            if let Some(rt) = mount(&label, || settings_scene_runtime(def, scene, true), &mut failures) {
-                check_one(&label, rt, allowed, &mut failures);
+            windows.push((format!("{name} (settings window)"), settings_runtime_for));
+        }
+        for (label, window) in windows {
+            let mut twins = Twins::new();
+            let make = || scene_in(def, scene, true, window, &mut |rt| take_twins(rt, &mut twins));
+            if let Some(rt) = mount(&label, make, &mut failures) {
+                check_one(&label, rt, twins, allowed, &mut failures);
             }
         }
     }
@@ -235,15 +256,31 @@ fn mount(label: &str, make: impl FnOnce() -> Runtime<App>, failures: &mut Vec<St
     }
 }
 
-/// [`check_scenes`]' naming and resting checks on one window.
-fn check_one(label: &str, mut rt: Runtime<App>, may_keep_running: bool, failures: &mut Vec<String>) {
+/// Twin siblings Rune repaired: `(key, parent path)`.
+type Twins = BTreeSet<(String, String)>;
+
+/// Adds the twins `rt`'s latest commit repaired to `twins`: Rune keeps them only until the next
+/// commit, so this runs after every one.
+fn take_twins(rt: &mut Runtime<App>, twins: &mut Twins) {
+    twins.extend(rt.take_duplicate_keys().into_iter().map(|d| (d.key, d.parent_path)));
+}
+
+/// [`check_scenes`]' naming, sibling key and resting checks on one window, whose mount found
+/// `twins`.
+fn check_one(label: &str, mut rt: Runtime<App>, mut twins: Twins, may_keep_running: bool, failures: &mut Vec<String>) {
     let mut unnamed = Vec::new();
     unnamed_controls(&rt.accessibility_json(), &mut unnamed);
     failures.extend(unnamed.into_iter().map(|(role, key)| format!("{label}: {role} {key}")));
 
     rt.update(|s, _| s.settings.reduce_motion = orcflow_settings::ReduceMotion::On);
+    take_twins(&mut rt, &mut twins);
     rt.set_system_reduced_motion(true);
-    let settled = (0..SETTLE_FRAMES).any(|_| !rt.frame(FRAME) && !rt.has_pending_input() && !rt.live_pending() && rt.wake_deadline().is_none());
+    let settled = (0..SETTLE_FRAMES).any(|_| {
+        let moving = rt.frame(FRAME);
+        take_twins(&mut rt, &mut twins);
+        !moving && !rt.has_pending_input() && !rt.live_pending() && rt.wake_deadline().is_none()
+    });
+    failures.extend(twins.into_iter().map(|(key, parent)| format!("{label}: duplicate key {key:?} among the children of {parent}")));
     if !settled && !may_keep_running {
         failures.push(format!("{label}: still asking for frames after {SETTLE_FRAMES} with Reduce motion on"));
     }
