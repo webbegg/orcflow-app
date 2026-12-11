@@ -1,9 +1,12 @@
 # The UI library
 
 Orcflow's UI is built from pieces that fit together like Lego, organised as Nuxt UI or shadcn
-organise theirs. They are extracted from two Rune apps whose look we want: opencode-rune
-(dense and web-like: hairline rings, stacked shadows, instant hover) and hex (native macOS:
-two text rails, concentric radii, six type sizes, nothing moving when content changes).
+organise theirs. They are extracted from two Rune apps whose look we want:
+[opencode-rune](https://github.com/anomalyco/opencode-rune) (dense and web-like: hairline rings,
+stacked shadows, instant hover) and hex, a native macOS app on Rune that is not public (two
+text rails, concentric radii, six type sizes, nothing moving when content changes). Where this
+document says a piece or rule comes from hex, that is its source; the rules themselves are
+written out here in full.
 
 See every piece in light and dark in the gallery: `cargo run -p orcflow-gallery`.
 
