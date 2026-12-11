@@ -7,10 +7,10 @@
 
 mod support;
 
-use orcflow_devflow::Conn;
-use orcflow_devflow::config::{Role, Settings};
-use orcflow_devflow::session::RunState;
-use orcflow_devflow::session::saved::{self, FlowRecord, Saved, SessionRecord, TicketRecord, TicketState};
+use sleipnir_devflow::Conn;
+use sleipnir_devflow::config::{Role, Settings};
+use sleipnir_devflow::session::RunState;
+use sleipnir_devflow::session::saved::{self, FlowRecord, Saved, SessionRecord, TicketRecord, TicketState};
 use support::*;
 
 #[test]

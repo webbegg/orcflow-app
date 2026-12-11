@@ -1,10 +1,10 @@
 //! Choices: checkboxes, radios, switches, a slider, segments and a select.
 
-use orcflow_shell::App;
-use orcflow_ui::forms::{Checkbox, RadioGroup, RadioItem, SegmentedControl, Select, SelectAppearance, Slider, Switch};
-use orcflow_ui::foundations::Theme;
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El};
+use sleipnir_shell::App;
+use sleipnir_ui::forms::{Checkbox, RadioGroup, RadioItem, SegmentedControl, Select, SelectAppearance, Slider, Switch};
+use sleipnir_ui::foundations::Theme;
+use sleipnir_ui::palette::Pal;
 
 use crate::elements::{specimen, specimens};
 use crate::page::{page, section};

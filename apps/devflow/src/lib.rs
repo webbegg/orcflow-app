@@ -1,4 +1,4 @@
-//! Devflow: a dev-session orchestrator on the Orcflow shell. A ticket goes through research
+//! Devflow: a dev-session orchestrator on the Sleipnir shell. A ticket goes through research
 //! and triage, a grill only when it lacks information, a spec and tickets, and then parallel
 //! agents on an opencode server, tracked on a board.
 //!
@@ -37,8 +37,8 @@ pub mod sidecar;
 pub mod state;
 pub mod terminal;
 
-use orcflow_shell::settings::{self, Page};
-use orcflow_shell::{AppDef, Config, Scene, View, views};
+use sleipnir_shell::settings::{self, Page};
+use sleipnir_shell::{AppDef, Config, Scene, View, views};
 
 pub use feature::Devflow;
 pub use state::{Conn, Problem, STATE, State};
@@ -83,7 +83,7 @@ pub fn set_locale(id: &str) -> bool {
 
 /// Devflow.
 pub static DEF: AppDef = AppDef {
-    config: Config::new(include_str!("../orcflow.json")),
+    config: Config::new(include_str!("../sleipnir.json")),
     version: env!("CARGO_PKG_VERSION"),
     scenes: SCENES,
     bundled: Vec::new,
@@ -92,7 +92,7 @@ pub static DEF: AppDef = AppDef {
         View::new(home::VIEW, || t!("home.title"), home::home),
         View::new(session::view::VIEW, || t!("session.title"), session::view::session_view),
     ],
-    settings_pages: &[orcflow_shell::SettingsPage {
+    settings_pages: &[sleipnir_shell::SettingsPage {
         id: home::SETTINGS_PAGE,
         title: || t!("settings.title"),
         rows: settings_page::ROWS,
@@ -108,7 +108,7 @@ pub static DEF: AppDef = AppDef {
 const STOPPED_TAIL: &str = "error: Failed to start server. Is port 4096 in use?\nerror: listen EADDRINUSE: address already in use 127.0.0.1:4096";
 
 /// A home with `conn`, as a scene starts it.
-fn home_with(s: &mut orcflow_shell::App, conn: Conn) {
+fn home_with(s: &mut sleipnir_shell::App, conn: Conn) {
     home::show(s, Some(conn));
 }
 

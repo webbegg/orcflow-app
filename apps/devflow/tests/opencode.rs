@@ -11,15 +11,15 @@ use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use orcflow_devflow::config::Settings;
-use orcflow_devflow::live::{self, is_live};
-use orcflow_devflow::sidecar::checks::Problem;
-use orcflow_devflow::sidecar::env::ProbeCmd;
-use orcflow_devflow::sidecar::group;
-use orcflow_devflow::sidecar::policy::State as PolicyState;
-use orcflow_devflow::sidecar::stale::{self, PidFile};
-use orcflow_devflow::{Conn, STATE};
-use orcflow_shell::testing::{has_text, shown, texts};
+use sleipnir_devflow::config::Settings;
+use sleipnir_devflow::live::{self, is_live};
+use sleipnir_devflow::sidecar::checks::Problem;
+use sleipnir_devflow::sidecar::env::ProbeCmd;
+use sleipnir_devflow::sidecar::group;
+use sleipnir_devflow::sidecar::policy::State as PolicyState;
+use sleipnir_devflow::sidecar::stale::{self, PidFile};
+use sleipnir_devflow::{Conn, STATE};
+use sleipnir_shell::testing::{has_text, shown, texts};
 use support::*;
 
 /// The gate is the app's handle and a run that is not headless: `handle` alone is also set
@@ -196,7 +196,7 @@ fn devflow_opencode_restart_on_the_stopped_page_starts_a_fresh_run() {
     wait_for(&mut rt, "the stopped page", |rt| matches!(state(rt).conn, Some(Conn::Stopped { .. })));
     assert_eq!(std::fs::read_to_string(&counter).unwrap().lines().count(), 3);
 
-    orcflow_shell::testing::click(&mut rt, "devflow-stopped-action");
+    sleipnir_shell::testing::click(&mut rt, "devflow-stopped-action");
     wait_for(&mut rt, "the second run to stop", |_| std::fs::read_to_string(&counter).is_ok_and(|c| c.lines().count() == 6));
     wait_for(&mut rt, "the stopped page again", |rt| matches!(state(rt).conn, Some(Conn::Stopped { .. })));
     close(&mut rt);

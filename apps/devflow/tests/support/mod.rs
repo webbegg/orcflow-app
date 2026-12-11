@@ -12,12 +12,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
-use orcflow_devflow::live::{self, StartInputs};
-use orcflow_devflow::sidecar::env::ProbeCmd;
-use orcflow_devflow::{DEF, STATE, State};
-use orcflow_shell::App;
-use orcflow_shell::testing::{runtime_for, texts};
 use rune::Runtime;
+use sleipnir_devflow::live::{self, StartInputs};
+use sleipnir_devflow::sidecar::env::ProbeCmd;
+use sleipnir_devflow::{DEF, STATE, State};
+use sleipnir_shell::App;
+use sleipnir_shell::testing::{runtime_for, texts};
 
 /// A fresh folder under the system temp folder, removed on drop.
 pub struct Tmp(pub PathBuf);

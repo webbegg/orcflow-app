@@ -1,5 +1,5 @@
 //! Forms from the server (S8, D22), the pure side: a `form.created`'s fields become the
-//! [`Question`]s of orcflow-chat's `QuestionDock`, and what the dock holds becomes the reply's
+//! [`Question`]s of sleipnir-chat's `QuestionDock`, and what the dock holds becomes the reply's
 //! `answer`, in the shapes of opencode's `packages/schema/src/form.ts` (recorded with 2.4.3: a
 //! question tool's field is `string` with `options` and `custom: true`, answered `{"q0": "green"}`).
 //!
@@ -26,8 +26,8 @@
 //!
 //! Nothing here talks to the server or draws.
 
-use orcflow_chat::dock::question::{Answers, Choice, Question, keys::Action};
 use serde_json::{Map, Number, Value};
+use sleipnir_chat::dock::question::{Answers, Choice, Question, keys::Action};
 
 use crate::client::Error;
 use crate::t;

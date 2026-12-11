@@ -4,7 +4,7 @@
 //! before it writes, it reads the file again and writes only if the bytes are the same (the
 //! mtime is not trusted: two writes can share a tick). If they differ, it applies its edit once
 //! more, to the new bytes; if those change too, it gives up and reports it. The write itself goes
-//! through `orcflow_settings::durable`, so a crash leaves the old file or the new one.
+//! through `sleipnir_settings::durable`, so a crash leaves the old file or the new one.
 
 use std::hash::{DefaultHasher, Hasher};
 use std::io;
@@ -72,7 +72,7 @@ pub fn save_with(path: &Path, read: &Read, mut edit: impl FnMut(&mut FlowDoc), m
         between();
         let now = std::fs::read(path)?;
         if now == base.bytes {
-            orcflow_settings::durable::write(path, text.as_bytes())?;
+            sleipnir_settings::durable::write(path, text.as_bytes())?;
             return Ok(Read::new(text.into_bytes())?);
         }
         base = Read::new(now)?;

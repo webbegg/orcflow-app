@@ -1,19 +1,19 @@
-//! Orcflow's own window and built-in plugins (`welcome`, `windows`) on the shell.
+//! Sleipnir's own window and built-in plugins (`welcome`, `windows`) on the shell.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use orcflow_desktop::{DEF, bundled};
-use orcflow_plugin::{Life, Plugin};
-use orcflow_shell::config::Layout;
-use orcflow_shell::plugins::Plugins;
-use orcflow_shell::plugins::windows::{Lister, Snapshot, Window};
-use orcflow_shell::settings::{Page, search, state};
-use orcflow_shell::testing::*;
-use orcflow_shell::{App, spec};
 use rune::{Key, Runtime};
+use sleipnir_desktop::{DEF, bundled};
+use sleipnir_plugin::{Life, Plugin};
+use sleipnir_shell::config::Layout;
+use sleipnir_shell::plugins::Plugins;
+use sleipnir_shell::plugins::windows::{Lister, Snapshot, Window};
+use sleipnir_shell::settings::{Page, search, state};
+use sleipnir_shell::testing::*;
+use sleipnir_shell::{App, spec};
 
-/// Orcflow with `plugins` (and nothing from disk).
-fn orcflow_with(plugins: Vec<Plugin>) -> App {
+/// Sleipnir with `plugins` (and nothing from disk).
+fn sleipnir_with(plugins: Vec<Plugin>) -> App {
     App { plugins: Plugins::new(&DEF, plugins, None), ..App::new(&DEF) }
 }
 
@@ -23,17 +23,17 @@ fn check_scenes_desktop() {
     check_scenes(&DEF, &[]);
 }
 
-/// Orcflow keeps its name, version and data folder (`…/orcflow/`, `…/orcflow-dev/` in debug builds).
+/// Sleipnir keeps its name, version and data folder (`…/sleipnir/`, `…/sleipnir-dev/` in debug builds).
 #[test]
-fn orcflow_is_orcflow() {
-    assert_eq!((DEF.id(), DEF.name(), DEF.version), ("orcflow", "Orcflow", env!("CARGO_PKG_VERSION")));
+fn sleipnir_is_sleipnir() {
+    assert_eq!((DEF.id(), DEF.name(), DEF.version), ("sleipnir", "Sleipnir", env!("CARGO_PKG_VERSION")));
 }
 
-/// Its `orcflow.json`: one shell window, 1280×800, no smaller than 1050×640.
+/// Its `sleipnir.json`: one shell window, 1280×800, no smaller than 1050×640.
 #[test]
 fn its_config_mounts_one_shell_window() {
     let w = DEF.window();
-    assert_eq!((w.label.as_str(), w.layout, w.title.as_str(), w.create), ("main", Layout::Shell, "Orcflow", true));
+    assert_eq!((w.label.as_str(), w.layout, w.title.as_str(), w.create), ("main", Layout::Shell, "Sleipnir", true));
     assert_eq!((w.size(), w.min_size()), ((1280.0, 800.0), (1050.0, 640.0)));
     assert!(DEF.config.get().tray.is_none());
 }
@@ -52,8 +52,8 @@ fn the_window_keeps_room_for_settings_and_fits_a_small_screen() {
 }
 
 #[test]
-fn orcflow_launches_with_its_built_in_plugins() {
-    let plugins = orcflow_shell::plugins::load(&DEF, None, None);
+fn sleipnir_launches_with_its_built_in_plugins() {
+    let plugins = sleipnir_shell::plugins::load(&DEF, None, None);
     let ids: Vec<&str> = plugins.iter().map(|p| p.id()).collect();
     assert_eq!(ids, ["welcome", "windows"]);
 }
@@ -63,7 +63,7 @@ fn the_built_in_plugins_start_cleanly() {
     let bundled = bundled();
     assert!(!bundled.is_empty());
     let ids: Vec<String> = bundled.iter().map(|p| p.manifest.id.clone()).collect();
-    let rt = runtime_for(orcflow_with(bundled), true);
+    let rt = runtime_for(sleipnir_with(bundled), true);
     for id in ids {
         let p = rt.state.plugins.get(&id).unwrap();
         assert_eq!(p.life, Life::Running, "{id}: {:?}", p.error);
@@ -74,7 +74,7 @@ fn the_built_in_plugins_start_cleanly() {
 
 #[test]
 fn the_example_page_says_hello_from_its_header() {
-    let mut rt = runtime_for(orcflow_with(bundled()), true);
+    let mut rt = runtime_for(sleipnir_with(bundled()), true);
     press(&mut rt, Key::Command(','), primary());
     click(&mut rt, "settings-nav-welcome.settings");
     click(&mut rt, "welcome-hello");
@@ -83,14 +83,14 @@ fn the_example_page_says_hello_from_its_header() {
 
 #[test]
 fn the_built_in_example_has_a_working_page() {
-    let mut rt = runtime_for(orcflow_with(bundled()), true);
+    let mut rt = runtime_for(sleipnir_with(bundled()), true);
     press(&mut rt, Key::Command(','), primary());
     click(&mut rt, "settings-nav-welcome.settings");
     assert!(has_text(&rt, "Counted to 0"));
     click(&mut rt, "welcome-announce");
     assert_eq!(rt.state.plugins.get("welcome").unwrap().store_value("announce"), Some(serde_json::json!(false)));
-    click(&mut rt, "welcome-name-Orcflow");
-    assert_eq!(rt.state.plugins.get("welcome").unwrap().store_value("name"), Some(serde_json::json!("Orcflow")));
+    click(&mut rt, "welcome-name-Sleipnir");
+    assert_eq!(rt.state.plugins.get("welcome").unwrap().store_value("name"), Some(serde_json::json!("Sleipnir")));
     click(&mut rt, "welcome-signoff");
     type_text(&mut rt, "Bye");
     assert_eq!(rt.state.plugins.get("welcome").unwrap().store_value("signoff"), Some(serde_json::json!("Bye")));
@@ -101,7 +101,7 @@ fn the_built_in_example_has_a_working_page() {
 
 #[test]
 fn a_plugin_page_is_found_by_settings_search() {
-    let mut rt = runtime_for(orcflow_with(bundled()), true);
+    let mut rt = runtime_for(sleipnir_with(bundled()), true);
     press(&mut rt, Key::Command(','), primary());
     click(&mut rt, "settings-search-input");
     type_text(&mut rt, "welcome");
@@ -154,7 +154,7 @@ fn on_windows_page(lister: fn() -> Result<Snapshot, String>) -> Runtime<App> {
     LISTED.with(|l| l.set(0));
     let windows: Vec<Plugin> = bundled().into_iter().filter(|p| p.manifest.id == "windows").collect();
     assert_eq!(windows.len(), 1, "Windows is built in");
-    let mut app = orcflow_with(windows);
+    let mut app = sleipnir_with(windows);
     app.plugins.lister = Lister(lister);
     let mut rt = runtime_for(app, true);
     press(&mut rt, Key::Command(','), primary());

@@ -10,8 +10,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use orcflow_settings::durable;
 use serde::{Deserialize, Serialize};
+use sleipnir_settings::durable;
 
 use super::{group, serve};
 

@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use orcflow_shell::{Outbox, Worker};
+use sleipnir_shell::{Outbox, Worker};
 
 use super::store::hash;
 

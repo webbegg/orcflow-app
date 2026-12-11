@@ -8,10 +8,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use orcflow_chat::dock::question::Answers;
-use orcflow_chat::timeline::Follow;
 use rune::TextEdit;
 use serde_json::Value;
+use sleipnir_chat::dock::question::Answers;
+use sleipnir_chat::timeline::Follow;
 
 use super::control::{Resumes, apply_snapshots, back_to_running};
 use super::form::{Answered, Form, Round};

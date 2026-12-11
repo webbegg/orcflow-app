@@ -6,17 +6,17 @@
 //! and the toggling is pinned by the library's tests. Kept to one window's height, so every
 //! section shows in the page's golden.
 
-use orcflow_shell::App;
-use orcflow_ui::elements::{IconButton, IconButtonVariant};
-use orcflow_ui::feedback::EmptyState;
-use orcflow_ui::focus::FocusExt;
-use orcflow_ui::forms::search::SearchField;
-use orcflow_ui::foundations::{Density, RADIUS, SPACE, TextRole, Theme, motion};
-use orcflow_ui::icons;
-use orcflow_ui::layout::fold_card::FoldCard;
-use orcflow_ui::layout::master_detail::MasterDetail;
-use orcflow_ui::palette::Pal;
 use rune::{Color, Cx, El, TextEdit, Tx, col, el, row};
+use sleipnir_shell::App;
+use sleipnir_ui::elements::{IconButton, IconButtonVariant};
+use sleipnir_ui::feedback::EmptyState;
+use sleipnir_ui::focus::FocusExt;
+use sleipnir_ui::forms::search::SearchField;
+use sleipnir_ui::foundations::{Density, RADIUS, SPACE, TextRole, Theme, motion};
+use sleipnir_ui::icons;
+use sleipnir_ui::layout::fold_card::FoldCard;
+use sleipnir_ui::layout::master_detail::MasterDetail;
+use sleipnir_ui::palette::Pal;
 
 use crate::elements::{specimen, specimens};
 use crate::page::{page, section};

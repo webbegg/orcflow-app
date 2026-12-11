@@ -1,11 +1,11 @@
 //! Keys: flat keycap chips for menus and hints, rune-kit's keybind, and physical keycaps in a tray.
 
-use orcflow_shell::App;
-use orcflow_ui::elements::kbd::{Kbd, KeySize, KeyTray, Keycap};
-use orcflow_ui::elements::{Keybind, KeybindVariant};
-use orcflow_ui::foundations::Theme;
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El};
+use sleipnir_shell::App;
+use sleipnir_ui::elements::kbd::{Kbd, KeySize, KeyTray, Keycap};
+use sleipnir_ui::elements::{Keybind, KeybindVariant};
+use sleipnir_ui::foundations::Theme;
+use sleipnir_ui::palette::Pal;
 
 use super::{specimen, specimens};
 use crate::page::{page, section};

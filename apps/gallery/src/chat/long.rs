@@ -11,13 +11,13 @@
 
 use std::borrow::Cow;
 
-use orcflow_chat::timeline::{JumpToLatest, VirtualTimeline, follow, jump_to_end};
-use orcflow_kernel::Slot;
-use orcflow_shell::App;
-use orcflow_ui::elements::{Button, ButtonVariant};
-use orcflow_ui::foundations::{RADIUS, SPACE, TextRole, Theme};
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, Tx, col, row};
+use sleipnir_chat::timeline::{JumpToLatest, VirtualTimeline, follow, jump_to_end};
+use sleipnir_kernel::Slot;
+use sleipnir_shell::App;
+use sleipnir_ui::elements::{Button, ButtonVariant};
+use sleipnir_ui::foundations::{RADIUS, SPACE, TextRole, Theme};
+use sleipnir_ui::palette::Pal;
 
 use crate::page::{page, section};
 

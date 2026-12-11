@@ -1,0 +1,19 @@
+[package]
+name = "sleipnir-blocks"
+description = "Sleipnir's page-level blocks on sleipnir-ui: onboarding, feature store, setup screens, what's new, state pages and app screens"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+sleipnir-i18n = { path = "../sleipnir-i18n" }
+sleipnir-ui = { path = "../sleipnir-ui" }
+rune.workspace = true
+rune-kit.workspace = true
+
+[dev-dependencies]
+sleipnir-ui = { path = "../sleipnir-ui", features = ["testing"] }
+serde_json.workspace = true
+
+[lints]
+workspace = true

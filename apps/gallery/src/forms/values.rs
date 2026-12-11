@@ -1,13 +1,13 @@
 //! Search & values.
 
-use orcflow_shell::App;
-use orcflow_ui::forms::SegmentedControl;
-use orcflow_ui::forms::search::{FilterField, SearchField};
-use orcflow_ui::forms::segmented::ReservedSegmented;
-use orcflow_ui::forms::value::{QuietSelect, ValueButton};
-use orcflow_ui::foundations::Theme;
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, TextEdit, Tx};
+use sleipnir_shell::App;
+use sleipnir_ui::forms::SegmentedControl;
+use sleipnir_ui::forms::search::{FilterField, SearchField};
+use sleipnir_ui::forms::segmented::ReservedSegmented;
+use sleipnir_ui::forms::value::{QuietSelect, ValueButton};
+use sleipnir_ui::foundations::Theme;
+use sleipnir_ui::palette::Pal;
 
 use crate::elements::{specimen, specimens};
 use crate::page::{page, section};
@@ -118,7 +118,7 @@ pub fn page_view(_: &App, p: &Pal, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El 
                 t,
                 "value-long",
                 "Long value",
-                vec![ValueButton::new("Folder", "Projects / Orcflow / Gallery").on_press(nop).build(t).key("value-folder")],
+                vec![ValueButton::new("Folder", "Projects / Sleipnir / Gallery").on_press(nop).build(t).key("value-folder")],
             ),
         ],
     );

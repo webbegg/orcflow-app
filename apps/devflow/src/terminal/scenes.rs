@@ -2,8 +2,8 @@
 //! bytes, so `--snap` and the golden show it with no server and no process (`Terminal::canned`
 //! parses on the spot, so the picture is the same every time).
 
-use orcflow_shell::App;
-use orcflow_terminal::Terminal;
+use sleipnir_shell::App;
+use sleipnir_terminal::Terminal;
 
 use super::hub::{Kind, Term};
 use crate::session;

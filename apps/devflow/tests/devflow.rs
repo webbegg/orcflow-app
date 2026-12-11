@@ -3,12 +3,12 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use orcflow_devflow::{DEF, STATE};
-use orcflow_shell::App;
-use orcflow_shell::config::Layout;
-use orcflow_shell::settings::{Page, search, state};
-use orcflow_shell::testing::*;
 use rune::{Key, Runtime};
+use sleipnir_devflow::{DEF, STATE};
+use sleipnir_shell::App;
+use sleipnir_shell::config::Layout;
+use sleipnir_shell::settings::{Page, search, state};
+use sleipnir_shell::testing::*;
 
 fn devflow() -> Runtime<App> {
     runtime_for(App::new(&DEF), true)
@@ -19,7 +19,7 @@ fn settings_window() -> Runtime<App> {
     settings_runtime_for(App::new(&DEF), true)
 }
 
-/// Its `orcflow.json`: who it is, a shell window, 1100×720, no smaller than 1050×640, and its
+/// Its `sleipnir.json`: who it is, a shell window, 1100×720, no smaller than 1050×640, and its
 /// settings window beside it, opened by `mod+,`.
 #[test]
 fn devflow_config_mounts_a_shell_window_and_a_settings_window() {
@@ -51,7 +51,7 @@ fn devflow_is_called_devflow_in_the_sidebar_and_about() {
     let mut rt = settings_window();
     click(&mut rt, "settings-nav-about");
     assert!(has_text(&rt, DEF.version));
-    assert!(!has_text(&rt, "Orcflow"), "{:?}", texts(&rt));
+    assert!(!has_text(&rt, "Sleipnir"), "{:?}", texts(&rt));
 }
 
 /// A test run is never live, so the home shows the fixture's connected server, with no flows.
@@ -107,8 +107,8 @@ fn devflow_strings_follow_the_language_setting_and_keep_english_for_one_they_lac
     let mut rt = devflow();
     rt.update(|s, _| s.change_settings(|p| p.language = Some("qq".into())));
     rt.frame(0.0);
-    assert_eq!(orcflow_devflow::I18N.info().id(), "en");
-    assert!(!orcflow_devflow::set_locale("qq"), "already English");
+    assert_eq!(sleipnir_devflow::I18N.info().id(), "en");
+    assert!(!sleipnir_devflow::set_locale("qq"), "already English");
     assert!(has_text(&rt, "No flows yet"), "{:?}", texts(&rt));
 }
 

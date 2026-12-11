@@ -1,8 +1,8 @@
 use super::*;
 use crate::DEF;
-use orcflow_shell::testing::{click, press, primary, runtime_for, shown, type_text};
-use orcflow_shell::views;
 use rune::{ElementInfo, Key, KeyEvent, Mods, Runtime};
+use sleipnir_shell::testing::{click, press, primary, runtime_for, shown, type_text};
+use sleipnir_shell::views;
 
 /// Frames for the page to open and the bar's presence to rest.
 const SETTLE: usize = 90;

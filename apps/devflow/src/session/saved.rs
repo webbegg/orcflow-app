@@ -135,7 +135,7 @@ pub fn save(dir: &Path, saved: &Saved) -> io::Result<()> {
     std::fs::create_dir_all(dir)?;
     let mut json = serde_json::to_vec_pretty(saved).map_err(io::Error::other)?;
     json.push(b'\n');
-    orcflow_settings::durable::write(&path(dir), &json)
+    sleipnir_settings::durable::write(&path(dir), &json)
 }
 
 /// S5's restore rule: each session saved busy becomes `interrupted`; its ticket fails, or its

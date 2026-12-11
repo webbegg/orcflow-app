@@ -7,8 +7,8 @@
 
 use std::path::PathBuf;
 
-use orcflow_kernel::Slot;
 use rune::TextEdit;
+use sleipnir_kernel::Slot;
 
 use crate::config::{self, Role, Settings};
 
@@ -191,7 +191,7 @@ impl State {
         let Some(dir) = &self.data_dir else { return };
         self.dirty = false;
         if let Err(e) = self.settings.save(dir) {
-            orcflow_shell::log::warn(format_args!("couldn't save {}: {e}", config::path(dir).display()));
+            sleipnir_shell::log::warn(format_args!("couldn't save {}: {e}", config::path(dir).display()));
         }
     }
 }

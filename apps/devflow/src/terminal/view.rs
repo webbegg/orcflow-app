@@ -1,4 +1,4 @@
-//! A session's terminals in the session view (S12): the shown terminal on `orcflow-terminal`'s
+//! A session's terminals in the session view (S12): the shown terminal on `sleipnir-terminal`'s
 //! widget takes the transcript's place, under a row with a button for the transcript, one for each
 //! of the session's terminals, and Close, which ends the terminal and removes its PTY from the
 //! server. A note under the header says that a terminal is being opened, or why it could not be.
@@ -9,11 +9,11 @@
 //! screen `devflow-session-term` (its parts `devflow-session-term-screen`, …), the note
 //! `devflow-session-terms-note` (`-dismiss`).
 
-use orcflow_shell::App;
-use orcflow_terminal::{Pane, TerminalView};
-use orcflow_ui::elements::{Button, ButtonVariant};
-use orcflow_ui::foundations::{SPACE, TextRole, Theme};
 use rune::{Tx, col, row};
+use sleipnir_shell::App;
+use sleipnir_terminal::{Pane, TerminalView};
+use sleipnir_ui::elements::{Button, ButtonVariant};
+use sleipnir_ui::foundations::{SPACE, TextRole, Theme};
 
 use super::hub::{Kind, Term, Terminals};
 use crate::state::STATE;

@@ -5,16 +5,16 @@
 //! a stage that leaves them room; a popover's surface and a sheet's panel are drawn in place.
 //! Kept to one window's height, so every section shows in the page's golden.
 
-use orcflow_shell::App;
-use orcflow_ui::elements::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant};
-use orcflow_ui::foundations::{RADIUS, SPACE, TextRole, Theme};
-use orcflow_ui::icons;
-use orcflow_ui::overlay::menu::{menu, more_button};
-use orcflow_ui::overlay::popover::{PopoverPanel, hover_card, tooltip_style};
-use orcflow_ui::overlay::sheet::{Sheet, SheetEdge, SheetSize};
-use orcflow_ui::overlay::{MenuItem, Placement, Tooltip};
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, Tx, col, el, row};
+use sleipnir_shell::App;
+use sleipnir_ui::elements::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant};
+use sleipnir_ui::foundations::{RADIUS, SPACE, TextRole, Theme};
+use sleipnir_ui::icons;
+use sleipnir_ui::overlay::menu::{menu, more_button};
+use sleipnir_ui::overlay::popover::{PopoverPanel, hover_card, tooltip_style};
+use sleipnir_ui::overlay::sheet::{Sheet, SheetEdge, SheetSize};
+use sleipnir_ui::overlay::{MenuItem, Placement, Tooltip};
+use sleipnir_ui::palette::Pal;
 
 use crate::page::{page, section, tiles};
 

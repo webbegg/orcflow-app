@@ -1,11 +1,11 @@
 //! The foundations pages: colours, typography, spacing and radius, elevation, motion.
 
-use orcflow_shell::App;
-use orcflow_ui::foundations::motion::TOKENS;
-use orcflow_ui::foundations::radius::{CAPSULE_CHIP_INSET, CAPSULE_ROW_INSET, inner};
-use orcflow_ui::foundations::{Density, Elevation, RADIUS, SPACE, TextRole, Theme, Tone};
-use orcflow_ui::palette::Pal;
 use rune::{Color, Cx, El, col, el, row, text};
+use sleipnir_shell::App;
+use sleipnir_ui::foundations::motion::TOKENS;
+use sleipnir_ui::foundations::radius::{CAPSULE_CHIP_INSET, CAPSULE_ROW_INSET, inner};
+use sleipnir_ui::foundations::{Density, Elevation, RADIUS, SPACE, TextRole, Theme, Tone};
+use sleipnir_ui::palette::Pal;
 
 use crate::page::{page, section, tiles};
 
@@ -64,7 +64,7 @@ fn sample(role: TextRole) -> &'static str {
         TextRole::Headline => "Weekly planning",
         TextRole::Display => "1,284 runs",
         TextRole::Clock => "12:04:59",
-        TextRole::Code => "cargo run -p orcflow-gallery",
+        TextRole::Code => "cargo run -p sleipnir-gallery",
         TextRole::Group => "YESTERDAY",
         _ => "The quick brown fox jumps over the lazy dog",
     }

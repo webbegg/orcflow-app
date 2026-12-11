@@ -1,4 +1,4 @@
-//! The grill UI (S8, D22, T10): a server's forms in orcflow-chat's `QuestionDock` on the session
+//! The grill UI (S8, D22, T10): a server's forms in sleipnir-chat's `QuestionDock` on the session
 //! view. The form-to-dock mapping and the reply (`session::form`), the rounds in the hub, the
 //! dock on the view, and the calls to the server (fake).
 
@@ -8,18 +8,18 @@
 mod fake_api;
 
 use fake_api::FakeApi;
-use orcflow_chat::dock::question::keys::{self, Action as Key};
-use orcflow_devflow::client::{Error, Event};
-use orcflow_devflow::config::Role;
-use orcflow_devflow::session::control;
-use orcflow_devflow::session::form::{Form, Invalid, Round, refusal};
-use orcflow_devflow::session::hub::Action;
-use orcflow_devflow::session::{RunState, SessionUi, Sessions, Snapshot, Wait, scenes};
-use orcflow_devflow::{DEF, STATE};
-use orcflow_shell::App;
-use orcflow_shell::testing::{click, has_text, runtime_for, shown, type_text};
 use rune::Runtime;
 use serde_json::{Value, json};
+use sleipnir_chat::dock::question::keys::{self, Action as Key};
+use sleipnir_devflow::client::{Error, Event};
+use sleipnir_devflow::config::Role;
+use sleipnir_devflow::session::control;
+use sleipnir_devflow::session::form::{Form, Invalid, Round, refusal};
+use sleipnir_devflow::session::hub::Action;
+use sleipnir_devflow::session::{RunState, SessionUi, Sessions, Snapshot, Wait, scenes};
+use sleipnir_devflow::{DEF, STATE};
+use sleipnir_shell::App;
+use sleipnir_shell::testing::{click, has_text, runtime_for, shown, type_text};
 
 const RECORDED: &str = include_str!("fixtures/opencode/form.jsonl");
 
@@ -448,7 +448,7 @@ fn devflow_grill_a_resync_brings_back_the_open_forms_and_keeps_the_answers() {
     assert!(sessions.list["<session-4>"].forms.is_empty(), "a form the server no longer lists is gone");
 }
 
-fn form_questions(sessions: &Sessions) -> Vec<orcflow_chat::dock::question::Question> {
+fn form_questions(sessions: &Sessions) -> Vec<sleipnir_chat::dock::question::Question> {
     sessions.list["<session-4>"].forms[0].questions.clone()
 }
 
@@ -535,7 +535,7 @@ fn devflow_grill_the_view_keeps_the_dock_open_for_a_missing_answer_and_a_bad_num
     // Fix it: the reply goes out.
     click(&mut rt, "devflow-session-question-custom");
     for _ in 0..2 {
-        orcflow_shell::testing::press(&mut rt, rune::Key::Backspace, rune::Mods::default());
+        sleipnir_shell::testing::press(&mut rt, rune::Key::Backspace, rune::Mods::default());
     }
     type_text(&mut rt, "4");
     settle(&mut rt);
@@ -554,7 +554,7 @@ fn devflow_grill_an_optional_question_is_skipped_from_the_view() {
 fn devflow_grill_a_stray_enter_answers_nothing_on_an_optional_question() {
     // The question tool's fields carry no `required`, so every one is optional.
     let mut rt = scene_with(json!([{ "key": "n", "type": "string", "options": options(&["a", "b"]) }]));
-    orcflow_shell::testing::press(&mut rt, rune::Key::Enter, rune::Mods::default());
+    sleipnir_shell::testing::press(&mut rt, rune::Key::Enter, rune::Mods::default());
     settle(&mut rt);
     assert!(actions(&rt).is_empty(), "no reply");
     assert!(shown(&rt, "devflow-session-question"), "the dock stays open");

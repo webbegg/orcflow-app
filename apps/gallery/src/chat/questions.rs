@@ -14,13 +14,13 @@
 //! draws its start values. Nothing ticks by itself, so a still of the page, its golden, shows
 //! everything at rest.
 
-use orcflow_chat::dock::question::{Answers, Choice, Question, QuestionDock, QuestionRow};
-use orcflow_kernel::Slot;
-use orcflow_shell::App;
-use orcflow_ui::elements::{Button, ButtonVariant};
-use orcflow_ui::foundations::{SPACE, TextRole, Theme};
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, Tx, col, row};
+use sleipnir_chat::dock::question::{Answers, Choice, Question, QuestionDock, QuestionRow};
+use sleipnir_kernel::Slot;
+use sleipnir_shell::App;
+use sleipnir_ui::elements::{Button, ButtonVariant};
+use sleipnir_ui::foundations::{SPACE, TextRole, Theme};
+use sleipnir_ui::palette::Pal;
 
 use crate::page::{page, section};
 
@@ -136,9 +136,9 @@ pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El
 #[cfg(test)]
 mod tests {
     use super::*;
-    use orcflow_shell::testing::{click, runtime_for, shown};
-    use orcflow_shell::views;
     use rune::{Key, KeyEvent, Mods, Runtime};
+    use sleipnir_shell::testing::{click, runtime_for, shown};
+    use sleipnir_shell::views;
 
     /// Frames for the page to lay out, and for the frame's arrival to rest.
     const SETTLE: usize = 120;

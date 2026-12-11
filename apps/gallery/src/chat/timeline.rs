@@ -12,13 +12,13 @@
 //! The state sits in a kernel slot (`TIMELINE`) that the first report or press fills: until then
 //! the page draws its start values.
 
-use orcflow_chat::timeline::{JumpToLatest, Timeline, follow, jump_to_end};
-use orcflow_kernel::Slot;
-use orcflow_shell::App;
-use orcflow_ui::elements::{Button, ButtonVariant};
-use orcflow_ui::foundations::{RADIUS, SPACE, TextRole, Theme};
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, Tx, col, row};
+use sleipnir_chat::timeline::{JumpToLatest, Timeline, follow, jump_to_end};
+use sleipnir_kernel::Slot;
+use sleipnir_shell::App;
+use sleipnir_ui::elements::{Button, ButtonVariant};
+use sleipnir_ui::foundations::{RADIUS, SPACE, TextRole, Theme};
+use sleipnir_ui::palette::Pal;
 
 use crate::page::{page, section};
 
@@ -138,9 +138,9 @@ pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El
 #[cfg(test)]
 mod tests {
     use super::*;
-    use orcflow_shell::testing::{click, runtime_for, shown};
-    use orcflow_shell::views;
     use rune::Runtime;
+    use sleipnir_shell::testing::{click, runtime_for, shown};
+    use sleipnir_shell::views;
 
     const FRAME: f64 = 1.0 / 60.0;
     /// A wheel turn that takes the view more than a screen up, and short of the top.
@@ -176,7 +176,7 @@ mod tests {
     }
 
     fn status_is(rt: &Runtime<App>, words: &str) -> bool {
-        orcflow_shell::testing::has_text(rt, words)
+        sleipnir_shell::testing::has_text(rt, words)
     }
 
     /// Whether row `i`'s bottom sits at the bottom of the timeline's viewport (within its padding).
@@ -212,7 +212,7 @@ mod tests {
     fn gallery_chat_timeline_reading_above_holds_still_while_messages_land() {
         let mut rt = opened(false);
         wheel(&mut rt, A_LITTLE);
-        assert!(status_is(&rt, "Reading above"), "{:?}", orcflow_shell::testing::texts(&rt));
+        assert!(status_is(&rt, "Reading above"), "{:?}", sleipnir_shell::testing::texts(&rt));
         let place = rect(&rt, "timeline-row-30")[1];
         click(&mut rt, "timeline-add");
         settle(&mut rt);

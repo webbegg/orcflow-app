@@ -4,17 +4,17 @@
 //! Kept to one window's height: each section's pieces share rows where they fit, so every
 //! section shows in the page's golden.
 
-use orcflow_shell::App;
-use orcflow_ui::elements::button_group::{ButtonGroup, GroupItem};
-use orcflow_ui::elements::disclosure::{DisclosureArrow, DisclosureLink};
-use orcflow_ui::elements::divider::LabeledDivider;
-use orcflow_ui::elements::link::Link;
-use orcflow_ui::elements::split_button::SplitButton;
-use orcflow_ui::elements::{Button, ButtonVariant, IconButton, IconButtonVariant};
-use orcflow_ui::foundations::{SPACE, TextRole, Theme};
-use orcflow_ui::icons;
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, Tx, row};
+use sleipnir_shell::App;
+use sleipnir_ui::elements::button_group::{ButtonGroup, GroupItem};
+use sleipnir_ui::elements::disclosure::{DisclosureArrow, DisclosureLink};
+use sleipnir_ui::elements::divider::LabeledDivider;
+use sleipnir_ui::elements::link::Link;
+use sleipnir_ui::elements::split_button::SplitButton;
+use sleipnir_ui::elements::{Button, ButtonVariant, IconButton, IconButtonVariant};
+use sleipnir_ui::foundations::{SPACE, TextRole, Theme};
+use sleipnir_ui::icons;
+use sleipnir_ui::palette::Pal;
 
 use super::{specimen, specimens};
 use crate::page::{page, section};

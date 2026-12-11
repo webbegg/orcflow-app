@@ -1,8 +1,8 @@
 use super::*;
-use orcflow_chat::activity::label::label;
-use orcflow_shell::testing::{click, press, runtime_for, shown, texts, type_text};
-use orcflow_shell::views;
 use rune::{ElementInfo, Key, Mods, Runtime};
+use sleipnir_chat::activity::label::label;
+use sleipnir_shell::testing::{click, press, runtime_for, shown, texts, type_text};
+use sleipnir_shell::views;
 
 use crate::DEF;
 
@@ -198,7 +198,7 @@ fn gallery_chat_conversation_opening_the_group_shows_its_tool_rows() {
     settle(&mut rt);
     assert_eq!(info(&rt, &format!("{group}-trigger")).and_then(|e| e.expanded), Some(true));
     assert!(shown(&rt, &read) && shown(&rt, &search), "open, a read and a search");
-    assert_eq!(label_of(&rt, &format!("{read}-trigger")).as_deref(), Some("Read crates/orcflow-chat/src/timeline/follow.rs"));
+    assert_eq!(label_of(&rt, &format!("{read}-trigger")).as_deref(), Some("Read crates/sleipnir-chat/src/timeline/follow.rs"));
     assert!(texts(&rt).iter().any(|t| t.contains("3 matches")), "the search says what it found");
     assert!(!shown(&rt, &format!("{read}-body")), "the read is shut");
     click(&mut rt, &format!("{read}-trigger"));
@@ -294,7 +294,7 @@ fn gallery_chat_conversation_a_run_of_bubbles_joins_and_the_echo_quotes_every_li
     };
     let gap = second[1] - (first[1] + first[3]);
     assert_eq!(gap, gap_before(Some(Part::User), Part::User), "a run's gap is the rhythm's, paid once");
-    assert_eq!(gap, orcflow_chat::turn::rhythm::RUN);
+    assert_eq!(gap, sleipnir_chat::turn::rhythm::RUN);
 }
 
 /// Frames until `key` is there and has held still for two frames: a row new to the timeline
@@ -351,7 +351,7 @@ fn gallery_chat_conversation_sending_clear_empties_the_transcript_and_answers_no
 fn gallery_chat_conversation_an_at_sign_opens_files_to_mention() {
     let mut rt = opened(true);
     typed(&mut rt, "see @do");
-    assert!(shown(&rt, "conversation-suggest-option-crates/orcflow-chat/src/composer/dock.rs"));
+    assert!(shown(&rt, "conversation-suggest-option-crates/sleipnir-chat/src/composer/dock.rs"));
     press(&mut rt, Key::Tab, Mods::default());
     settle(&mut rt);
     assert_eq!(st(&rt).edit.text, "see @dock.rs ");

@@ -1,0 +1,19 @@
+[package]
+name = "sleipnir-editor"
+description = "Sleipnir's code surfaces on sleipnir-ui: a virtualised read-only code view, find in it, an editable code editor and its status line"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+sleipnir-i18n = { path = "../sleipnir-i18n" }
+sleipnir-ui = { path = "../sleipnir-ui" }
+rune.workspace = true
+rune-kit.workspace = true
+unicode-segmentation.workspace = true
+
+[dev-dependencies]
+sleipnir-ui = { path = "../sleipnir-ui", features = ["testing"] }
+
+[lints]
+workspace = true

@@ -6,18 +6,18 @@
 
 use std::path::PathBuf;
 
-use orcflow_devflow::client::{Event, PermissionReply};
-use orcflow_devflow::config::Role;
-use orcflow_devflow::session::control::run_end;
-use orcflow_devflow::session::hub::Action;
-use orcflow_devflow::session::saved::{FlowRecord, Saved, SessionRecord, TicketRecord, TicketState};
-use orcflow_devflow::session::transcript::{self, Entry, Part, ToolStatus, Turn};
-use orcflow_devflow::session::{Change, Ended, Request, RunState, SessionUi, Sessions, Snapshot, Wait, scenes};
-use orcflow_devflow::{DEF, STATE};
-use orcflow_shell::App;
-use orcflow_shell::testing::{click, has_text, runtime_for, shown, type_text};
 use rune::{Key, Mods, Runtime};
 use serde_json::{Value, json};
+use sleipnir_devflow::client::{Event, PermissionReply};
+use sleipnir_devflow::config::Role;
+use sleipnir_devflow::session::control::run_end;
+use sleipnir_devflow::session::hub::Action;
+use sleipnir_devflow::session::saved::{FlowRecord, Saved, SessionRecord, TicketRecord, TicketState};
+use sleipnir_devflow::session::transcript::{self, Entry, Part, ToolStatus, Turn};
+use sleipnir_devflow::session::{Change, Ended, Request, RunState, SessionUi, Sessions, Snapshot, Wait, scenes};
+use sleipnir_devflow::{DEF, STATE};
+use sleipnir_shell::App;
+use sleipnir_shell::testing::{click, has_text, runtime_for, shown, type_text};
 
 fn fixture_messages(scenario: &str) -> Vec<Value> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("tests/fixtures/opencode/{scenario}.messages.json"));
@@ -339,7 +339,7 @@ fn devflow_sessions_view_composer_steers_the_open_session() {
     for ch in "use v2".chars() {
         type_text(&mut rt, &ch.to_string());
     }
-    orcflow_shell::testing::press(&mut rt, Key::Enter, Mods::default());
+    sleipnir_shell::testing::press(&mut rt, Key::Enter, Mods::default());
     assert_eq!(actions(&rt), [Action::Steer { session: "scene".into(), text: "use v2".into() }]);
 }
 

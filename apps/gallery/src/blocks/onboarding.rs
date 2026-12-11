@@ -12,19 +12,19 @@
 //! fixed and no clock moves it. Keys: `onboarding-preview`, the frame `flow`, the actions
 //! `flow-actions` (`-continue`, `-skip`), the steps `flow-welcome`, `flow-perms` and `flow-ready`.
 
-use orcflow_blocks::onboarding::frame::OnboardingFrame;
-use orcflow_blocks::onboarding::permission_step::{PermissionRow, PermissionStep};
-use orcflow_blocks::onboarding::ready_finale::ReadyFinale;
-use orcflow_blocks::onboarding::step_actions::StepActions;
-use orcflow_blocks::onboarding::step_heading::StepHeading;
-use orcflow_kernel::{Feature, KernelBuilder, Slot};
-use orcflow_shell::App;
-use orcflow_ui::elements::icon_tile::{IconTile, TILE_LG};
-use orcflow_ui::feedback::permission::Permission;
-use orcflow_ui::foundations::{RADIUS, TextRole, Theme, Tone};
-use orcflow_ui::icons;
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, Icon, Tx, col};
+use sleipnir_blocks::onboarding::frame::OnboardingFrame;
+use sleipnir_blocks::onboarding::permission_step::{PermissionRow, PermissionStep};
+use sleipnir_blocks::onboarding::ready_finale::ReadyFinale;
+use sleipnir_blocks::onboarding::step_actions::StepActions;
+use sleipnir_blocks::onboarding::step_heading::StepHeading;
+use sleipnir_kernel::{Feature, KernelBuilder, Slot};
+use sleipnir_shell::App;
+use sleipnir_ui::elements::icon_tile::{IconTile, TILE_LG};
+use sleipnir_ui::feedback::permission::Permission;
+use sleipnir_ui::foundations::{RADIUS, TextRole, Theme, Tone};
+use sleipnir_ui::icons;
+use sleipnir_ui::palette::Pal;
 
 use crate::page::{page, section};
 
@@ -139,7 +139,7 @@ fn actions(t: Theme) -> El {
 
 fn permissions(t: Theme, state: &OnboardingState) -> El {
     let rows = ASKS.iter().zip(state.perms).map(|(a, st)| PermissionRow::new(a.0, a.1, a.2, a.3, st));
-    PermissionStep::new("flow-perms", "Allow what Orcflow needs")
+    PermissionStep::new("flow-perms", "Allow what Sleipnir needs")
         .lead("You can change any of these later in System Settings.")
         .rows(rows)
         .on_allow(|s: &mut App, id: &str, _: &mut Tx| allow(s, id))
@@ -147,11 +147,11 @@ fn permissions(t: Theme, state: &OnboardingState) -> El {
 }
 
 fn welcome(t: Theme) -> El {
-    StepHeading::new("flow-welcome", "Welcome to Orcflow").lead("A few things to set up first, and then you are ready to go.").build(t)
+    StepHeading::new("flow-welcome", "Welcome to Sleipnir").lead("A few things to set up first, and then you are ready to go.").build(t)
 }
 
 fn ready(t: Theme) -> El {
-    ReadyFinale::new("flow-ready", "Orcflow")
+    ReadyFinale::new("flow-ready", "Sleipnir")
         .mark(IconTile::new(&icons::CUBE).size(TILE_LG).tone(Tone::Accent).build(t))
         .hint("Press the shortcut anywhere to begin.")
         .place(&icons::WINDOW_CURSOR, "Menu bar", "Click its icon at the top right of the screen.")
@@ -187,9 +187,9 @@ pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El
 mod tests {
     use super::*;
     use crate::DEF;
-    use orcflow_shell::testing::{click, runtime_for, shown};
-    use orcflow_shell::views;
     use rune::Runtime;
+    use sleipnir_shell::testing::{click, runtime_for, shown};
+    use sleipnir_shell::views;
 
     /// Enough frames for the page's rows to lay out and the leaving step to go.
     const SETTLE: usize = 12;

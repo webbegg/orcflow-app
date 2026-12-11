@@ -1,7 +1,7 @@
 use super::*;
-use orcflow_shell::testing::{click, has_text, runtime_for, shown};
-use orcflow_shell::views;
 use rune::Runtime;
+use sleipnir_shell::testing::{click, has_text, runtime_for, shown};
+use sleipnir_shell::views;
 
 const FRAME: f64 = 1.0 / 60.0;
 /// A wheel turn that takes the view many screens up.

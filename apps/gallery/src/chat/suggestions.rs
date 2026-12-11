@@ -20,15 +20,15 @@
 //! `suggest-composer-box`), the list `suggest` (rows `suggest-option-<id>`), the toggle
 //! `suggest-searching`, the sent list `suggest-sent` with rows `suggest-sent-<n>`.
 
-use orcflow_chat::composer::Composer;
-use orcflow_chat::suggest::{Item, Kind, Menu, Suggestions, Trigger, filter};
-use orcflow_kernel::Slot;
-use orcflow_shell::App;
-use orcflow_ui::elements::{Button, ButtonVariant};
-use orcflow_ui::foundations::{RADIUS, SPACE, TextRole, Theme};
-use orcflow_ui::icons;
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, KeyEvent, TextEdit, Tx, col, row};
+use sleipnir_chat::composer::Composer;
+use sleipnir_chat::suggest::{Item, Kind, Menu, Suggestions, Trigger, filter};
+use sleipnir_kernel::Slot;
+use sleipnir_shell::App;
+use sleipnir_ui::elements::{Button, ButtonVariant};
+use sleipnir_ui::foundations::{RADIUS, SPACE, TextRole, Theme};
+use sleipnir_ui::icons;
+use sleipnir_ui::palette::Pal;
 
 use crate::page::{page, section};
 
@@ -55,11 +55,11 @@ fn commands() -> Vec<Item> {
 fn files() -> Vec<Item> {
     [
         ("main.rs", "apps/desktop/src"),
-        ("lib.rs", "crates/orcflow-chat/src"),
-        ("dock.rs", "crates/orcflow-chat/src/composer"),
+        ("lib.rs", "crates/sleipnir-chat/src"),
+        ("dock.rs", "crates/sleipnir-chat/src/composer"),
         ("README.md", "docs"),
-        ("Cargo.toml", "crates/orcflow-chat"),
-        ("mod.rs", "crates/orcflow-chat/src/suggest"),
+        ("Cargo.toml", "crates/sleipnir-chat"),
+        ("mod.rs", "crates/sleipnir-chat/src/suggest"),
     ]
     .into_iter()
     .map(|(name, folder)| Item::new(format!("{folder}/{name}"), name).detail(folder).icon(&icons::FILE_DOCUMENT))
@@ -222,9 +222,9 @@ pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El 
 mod tests {
     use super::*;
     use crate::DEF;
-    use orcflow_shell::testing::{click, press, runtime_for, shown, type_text};
-    use orcflow_shell::views;
     use rune::{Ime, Key, Mods, Runtime};
+    use sleipnir_shell::testing::{click, press, runtime_for, shown, type_text};
+    use sleipnir_shell::views;
 
     /// Enough frames for the list to open and the rows to lay out.
     const SETTLE: usize = 90;
@@ -410,7 +410,7 @@ mod tests {
         for (path, name) in [(MAIN_RS, "main.rs"), ("docs/README.md", "README.md")] {
             assert_eq!(label_of(&rt, &option(path)).as_deref(), Some(name), "a file's row is its name, without a sign");
         }
-        assert!(rt.accessibility_json().to_string().contains("crates/orcflow-chat/src/composer"), "its folder is read");
+        assert!(rt.accessibility_json().to_string().contains("crates/sleipnir-chat/src/composer"), "its folder is read");
         typed(&mut rt, "ma");
         assert!(shown(&rt, &option(MAIN_RS)) && !shown(&rt, &option("docs/README.md")), "the query narrows the files too");
         key(&mut rt, Key::Enter);

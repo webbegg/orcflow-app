@@ -1,0 +1,33 @@
+[package]
+name = "sleipnir-shell"
+description = "The app shell (window, sidebar, palette, settings, plugins) apps build on, on the Rune GPU UI framework"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+# `sleipnir_shell::testing`: the headless runtime and helpers, for apps' own tests.
+testing = []
+
+[dependencies]
+sleipnir-i18n = { path = "../sleipnir-i18n" }
+sleipnir-kernel = { path = "../sleipnir-kernel" }
+sleipnir-plugin = { path = "../sleipnir-plugin" }
+sleipnir-settings = { path = "../sleipnir-settings" }
+sleipnir-ui = { path = "../sleipnir-ui" }
+sleipnir-window-list = { path = "../sleipnir-window-list" }
+rune.workspace = true
+rune-kit.workspace = true
+# A toast also goes to the system's notifications while no window is open (`shell::toast`).
+rune-notify.workspace = true
+rune-psychoscript.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rune-theme-opencode.workspace = true
+
+# The taskbar's light or dark theme for the tray icon (`tray_icon`), as Rune reads it.
+[target.'cfg(windows)'.dependencies]
+windows-registry = "0.6"
+
+[lints]
+workspace = true

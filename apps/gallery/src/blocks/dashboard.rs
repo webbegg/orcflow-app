@@ -13,25 +13,25 @@
 //! shell `dash` (`dash-brand`, `dash-nav-overview`, `-reports`, `-team`, `dash-foot`,
 //! `dash-title`, `dash-actions`) and the pages `dash-home`, `dash-reports` and `dash-team`.
 
-use orcflow_blocks::dashboard::{DashboardPage, DashboardShell, Panel};
-use orcflow_kernel::{Feature, KernelBuilder, Slot};
-use orcflow_shell::App;
-use orcflow_ui::data::activity_feed::{ActivityEvent, ActivityFeed};
-use orcflow_ui::data::daily_bars::DailyBars;
-use orcflow_ui::data::description_list::DescriptionList;
-use orcflow_ui::data::list_row::ListRow;
-use orcflow_ui::data::stat_strip::StatStrip;
-use orcflow_ui::data::stat_tiles::Stat;
-use orcflow_ui::elements::icon_tile::{IconTile, TILE_SM};
-use orcflow_ui::elements::{Button, ButtonVariant, Link};
-use orcflow_ui::foundations::{RADIUS, SPACE, TextRole, Theme, Tone};
-use orcflow_ui::icons;
-use orcflow_ui::layout::app_shell::INSET;
-use orcflow_ui::layout::page::is_narrow;
-use orcflow_ui::navigation::nav_item::NavItem;
-use orcflow_ui::navigation::sidebar_nav::{NavSection, SidebarNav};
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, Icon, Tx, col};
+use sleipnir_blocks::dashboard::{DashboardPage, DashboardShell, Panel};
+use sleipnir_kernel::{Feature, KernelBuilder, Slot};
+use sleipnir_shell::App;
+use sleipnir_ui::data::activity_feed::{ActivityEvent, ActivityFeed};
+use sleipnir_ui::data::daily_bars::DailyBars;
+use sleipnir_ui::data::description_list::DescriptionList;
+use sleipnir_ui::data::list_row::ListRow;
+use sleipnir_ui::data::stat_strip::StatStrip;
+use sleipnir_ui::data::stat_tiles::Stat;
+use sleipnir_ui::elements::icon_tile::{IconTile, TILE_SM};
+use sleipnir_ui::elements::{Button, ButtonVariant, Link};
+use sleipnir_ui::foundations::{RADIUS, SPACE, TextRole, Theme, Tone};
+use sleipnir_ui::icons;
+use sleipnir_ui::layout::app_shell::INSET;
+use sleipnir_ui::layout::page::is_narrow;
+use sleipnir_ui::navigation::nav_item::NavItem;
+use sleipnir_ui::navigation::sidebar_nav::{NavSection, SidebarNav};
+use sleipnir_ui::palette::Pal;
 
 use crate::page::{page, section};
 
@@ -155,7 +155,7 @@ fn overview(t: Theme) -> El {
         .stat(Stat::new("Streak", "12 days"))
         .build(t);
     DashboardPage::new("dash-home", "Good morning")
-        .lead("Here is how Orcflow did this week.")
+        .lead("Here is how Sleipnir did this week.")
         .stats(stats)
         .panel(Panel::new("dash-recent-panel", "Recent").accessory(Link::new("View all").build(t)).child(recent(t)))
         .panel(Panel::new("dash-week-panel", "This week").child(week(t)))
@@ -190,7 +190,7 @@ fn preview(t: Theme, place: Place) -> El {
     };
     let mark = IconTile::new(&icons::CUBE).size(TILE_SM).tone(Tone::Accent).build(t);
     let new = Button::new("New report").variant(ButtonVariant::Neutral).build(t.k);
-    let shell = DashboardShell::new("dash", "Orcflow")
+    let shell = DashboardShell::new("dash", "Sleipnir")
         .mark(mark)
         .nav(nav(t, place))
         .foot(foot(t))
@@ -218,13 +218,13 @@ pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El
 mod tests {
     use super::*;
     use crate::DEF;
-    use orcflow_shell::testing::{click, runtime_for, shown};
-    use orcflow_shell::views;
     use rune::Runtime;
+    use sleipnir_shell::testing::{click, runtime_for, shown};
+    use sleipnir_shell::views;
 
     /// Enough frames for the page to lay out and the leaving page to go.
     const SETTLE: usize = 12;
-    /// The gallery window's size (`orcflow.json`): the golden draws only what is inside it.
+    /// The gallery window's size (`sleipnir.json`): the golden draws only what is inside it.
     const WINDOW_W: f32 = 1100.0;
     const WINDOW_H: f32 = 760.0;
 
@@ -279,7 +279,7 @@ mod tests {
             assert!(shown(&rt, key), "{key} on the page");
         }
         assert_eq!(text(&rt, "dash-title").as_deref(), Some("Overview"));
-        assert_eq!(text(&rt, "dash-name").as_deref(), Some("Orcflow"));
+        assert_eq!(text(&rt, "dash-name").as_deref(), Some("Sleipnir"));
     }
 
     #[test]

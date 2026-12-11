@@ -13,16 +13,16 @@
 //! [`PreviewPalette`]), its preview `clip-preview` holding `clip-text`, `clip-swatch`, `clip-link`
 //! or `clip-image`.
 
-use orcflow_blocks::palette::{PreviewPalette, PreviewRow};
-use orcflow_kernel::{Feature, KernelBuilder, Slot};
-use orcflow_shell::App;
-use orcflow_ui::elements::icon_tile::{IconTile, TILE_LG};
-use orcflow_ui::elements::{Button, ButtonVariant, Link};
-use orcflow_ui::foundations::{RADIUS, SPACE, TextRole, Theme};
-use orcflow_ui::icons;
-use orcflow_ui::palette::Pal;
-use orcflow_ui::widgets::dialog_window;
 use rune::{Color, Cx, El, Tx, col, el};
+use sleipnir_blocks::palette::{PreviewPalette, PreviewRow};
+use sleipnir_kernel::{Feature, KernelBuilder, Slot};
+use sleipnir_shell::App;
+use sleipnir_ui::elements::icon_tile::{IconTile, TILE_LG};
+use sleipnir_ui::elements::{Button, ButtonVariant, Link};
+use sleipnir_ui::foundations::{RADIUS, SPACE, TextRole, Theme};
+use sleipnir_ui::icons;
+use sleipnir_ui::palette::Pal;
+use sleipnir_ui::widgets::dialog_window;
 
 use crate::page::{page, section};
 
@@ -220,9 +220,9 @@ pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El 
 mod tests {
     use super::*;
     use crate::DEF;
-    use orcflow_shell::testing::{click, press, runtime_for, scene_runtime, shown};
-    use orcflow_shell::views;
     use rune::{Key, Mods, Runtime};
+    use sleipnir_shell::testing::{click, press, runtime_for, scene_runtime, shown};
+    use sleipnir_shell::views;
 
     /// Enough frames for the palette to grow in, or to leave.
     const SETTLE: usize = 60;

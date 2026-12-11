@@ -8,8 +8,8 @@
 
 use std::path::PathBuf;
 
-use orcflow_shell::{App, views};
 use serde_json::Value;
+use sleipnir_shell::{App, views};
 
 use super::form::{Form, Round};
 use super::hub::{Request, SessionUi};

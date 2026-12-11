@@ -17,7 +17,7 @@ use std::net::{Shutdown, TcpStream, ToSocketAddrs};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use orcflow_terminal::{Control, Source};
+use sleipnir_terminal::{Control, Source};
 use tungstenite::protocol::Role;
 use tungstenite::{Error as WsError, Message, WebSocket};
 

@@ -1,5 +1,5 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 fn main() {
-    orcflow_shell::run(&orcflow_menubar::DEF);
+    sleipnir_shell::run(&sleipnir_menubar::DEF);
 }

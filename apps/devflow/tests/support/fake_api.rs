@@ -10,8 +10,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use orcflow_devflow::client::Client;
 use serde_json::Value;
+use sleipnir_devflow::client::Client;
 
 /// One request the fake saw: `"POST /api/session/s1/prompt"` and its JSON body.
 #[derive(Clone, Debug, PartialEq)]

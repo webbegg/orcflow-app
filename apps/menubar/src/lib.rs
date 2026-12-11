@@ -1,7 +1,7 @@
-//! Menubar: a menu-bar app on the Orcflow shell, and the one to copy for an app that lives in
+//! Menubar: a menu-bar app on the Sleipnir shell, and the one to copy for an app that lives in
 //! the menu bar instead of a window.
 //!
-//! Its `orcflow.json` does the mounting: one window, `"layout": "settings"` and
+//! Its `sleipnir.json` does the mounting: one window, `"layout": "settings"` and
 //! `"create": false`, so nothing opens at launch, and a `tray` whose menu opens that window
 //! ("Settings…"), runs the app's own command, and quits. On macOS it has no Dock icon; closing
 //! its window leaves it running. The rest is Rust, as in any app:
@@ -21,13 +21,13 @@
 
 #![forbid(unsafe_code)]
 
-use orcflow_kernel::{CommandEntry, CommandTitle, Feature, KernelBuilder, Slot};
-use orcflow_shell::settings::{self, Page, widgets};
-use orcflow_shell::shell::toast::{self, Notice};
-use orcflow_shell::tray::TrayState;
-use orcflow_shell::{App, AppDef, Config, Scene, SearchRow, SettingsPage};
-use orcflow_ui::palette::Pal;
 use rune::El;
+use sleipnir_kernel::{CommandEntry, CommandTitle, Feature, KernelBuilder, Slot};
+use sleipnir_shell::settings::{self, Page, widgets};
+use sleipnir_shell::shell::toast::{self, Notice};
+use sleipnir_shell::tray::TrayState;
+use sleipnir_shell::{App, AppDef, Config, Scene, SearchRow, SettingsPage};
+use sleipnir_ui::palette::Pal;
 
 // --- strings ---
 
@@ -77,7 +77,7 @@ pub fn tray_text(key: &str) -> Option<String> {
 
 /// Menubar.
 pub static DEF: AppDef = AppDef {
-    config: Config::new(include_str!("../orcflow.json")),
+    config: Config::new(include_str!("../sleipnir.json")),
     version: env!("CARGO_PKG_VERSION"),
     scenes: SCENES,
     bundled: Vec::new,

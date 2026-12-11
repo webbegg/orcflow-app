@@ -1,13 +1,13 @@
 //! Pages & sections.
 
-use orcflow_shell::App;
-use orcflow_ui::elements::{Button, ButtonVariant, Link};
-use orcflow_ui::foundations::{Elevation, RADIUS, SPACE, TextRole, Theme};
-use orcflow_ui::layout::page::{PageHeader, Section, is_narrow};
-use orcflow_ui::layout::scroll_area::ScrollArea;
-use orcflow_ui::palette::Pal;
-use orcflow_ui::scroller::Bar;
 use rune::{Cx, El, Tx, col, row};
+use sleipnir_shell::App;
+use sleipnir_ui::elements::{Button, ButtonVariant, Link};
+use sleipnir_ui::foundations::{Elevation, RADIUS, SPACE, TextRole, Theme};
+use sleipnir_ui::layout::page::{PageHeader, Section, is_narrow};
+use sleipnir_ui::layout::scroll_area::ScrollArea;
+use sleipnir_ui::palette::Pal;
+use sleipnir_ui::scroller::Bar;
 
 use crate::elements::{specimen, specimens};
 use crate::page::{page, section};

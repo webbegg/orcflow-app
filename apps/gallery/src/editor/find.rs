@@ -1,6 +1,6 @@
 //! Find.
 //!
-//! Find text in what is shown, a match at a time: the bar `orcflow_editor::find::FindBar` over
+//! Find text in what is shown, a match at a time: the bar `sleipnir_editor::find::FindBar` over
 //! the state `Find` the app holds.
 //!
 //! The first section is the bar at rest in four states side by side, each over the code ground:
@@ -24,15 +24,15 @@
 //! tile `<key>-tile`, its host `<key>-host`), the live bar `find-live-bar` in `find-live`, the
 //! Find button `find-toggle`, the text `find-text` (its body `find-body`).
 
-use orcflow_editor::find::{FIND_MAX, Find, FindBar, opens};
-use orcflow_editor::look::CodeLook;
-use orcflow_kernel::Slot;
-use orcflow_shell::App;
-use orcflow_ui::elements::{Button, ButtonVariant};
-use orcflow_ui::focus::FocusExt;
-use orcflow_ui::foundations::{RADIUS, SPACE, TextRole, Theme};
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, KeyEvent, Span, TextEdit, Tx, col, rich};
+use sleipnir_editor::find::{FIND_MAX, Find, FindBar, opens};
+use sleipnir_editor::look::CodeLook;
+use sleipnir_kernel::Slot;
+use sleipnir_shell::App;
+use sleipnir_ui::elements::{Button, ButtonVariant};
+use sleipnir_ui::focus::FocusExt;
+use sleipnir_ui::foundations::{RADIUS, SPACE, TextRole, Theme};
+use sleipnir_ui::palette::Pal;
 
 use crate::page::{page, section, tiles};
 

@@ -1,22 +1,22 @@
 [package]
-name = "orcflow-desktop"
-description = "Orcflow desktop app on the Rune GPU UI framework"
+name = "sleipnir-desktop"
+description = "Sleipnir desktop app on the Rune GPU UI framework"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [[bin]]
-name = "orcflow"
+name = "sleipnir"
 path = "src/main.rs"
 
 [dependencies]
-orcflow-plugin = { path = "../../crates/orcflow-plugin" }
-orcflow-settings = { path = "../../crates/orcflow-settings" }
-orcflow-shell = { path = "../../crates/orcflow-shell" }
+sleipnir-plugin = { path = "../../crates/sleipnir-plugin" }
+sleipnir-settings = { path = "../../crates/sleipnir-settings" }
+sleipnir-shell = { path = "../../crates/sleipnir-shell" }
 rune.workspace = true
 
 [dev-dependencies]
-orcflow-shell = { path = "../../crates/orcflow-shell", features = ["testing"] }
+sleipnir-shell = { path = "../../crates/sleipnir-shell", features = ["testing"] }
 serde_json.workspace = true
 
 [lints]

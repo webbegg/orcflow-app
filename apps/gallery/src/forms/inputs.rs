@@ -1,11 +1,11 @@
 //! Inputs: text, long text and numbers, each in a FormField with its label above and its help
 //! or error below.
 
-use orcflow_shell::App;
-use orcflow_ui::forms::{FormField, NumberField, NumberFieldState, TextArea, TextInput};
-use orcflow_ui::foundations::Theme;
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, TextEdit, col};
+use sleipnir_shell::App;
+use sleipnir_ui::forms::{FormField, NumberField, NumberFieldState, TextArea, TextInput};
+use sleipnir_ui::foundations::Theme;
+use sleipnir_ui::palette::Pal;
 
 use crate::page::{page, section, tiles};
 

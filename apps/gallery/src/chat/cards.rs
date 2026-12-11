@@ -15,23 +15,23 @@
 
 use std::cell::Cell;
 
-use orcflow_chat::card::{Console, FileChanges, FileRow, TurnDiff};
-use orcflow_kernel::Slot;
-use orcflow_shell::App;
-use orcflow_ui::content::diff::{DiffState, FileDiff, FileStatus, diff_view};
-use orcflow_ui::elements::{Button, ButtonVariant};
-use orcflow_ui::foundations::{SPACE, TextRole, Theme};
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, Tx, col};
+use sleipnir_chat::card::{Console, FileChanges, FileRow, TurnDiff};
+use sleipnir_kernel::Slot;
+use sleipnir_shell::App;
+use sleipnir_ui::content::diff::{DiffState, FileDiff, FileStatus, diff_view};
+use sleipnir_ui::elements::{Button, ButtonVariant};
+use sleipnir_ui::foundations::{SPACE, TextRole, Theme};
+use sleipnir_ui::palette::Pal;
 
 use crate::page::{page, section};
 
 /// The cards' width.
 const CARD_W: f32 = 560.0;
 /// The command the console ran.
-const COMMAND: &str = "cargo test -q -p orcflow-chat chat_cards";
+const COMMAND: &str = "cargo test -q -p sleipnir-chat chat_cards";
 /// What it printed: colour codes, and the CRLF line ends of a terminal.
-const OUTPUT: &str = "\u{1b}[1m\u{1b}[32m   Compiling\u{1b}[0m orcflow-chat v0.1.0 (crates/orcflow-chat)\r\n\
+const OUTPUT: &str = "\u{1b}[1m\u{1b}[32m   Compiling\u{1b}[0m sleipnir-chat v0.1.0 (crates/sleipnir-chat)\r\n\
 \u{1b}[1m\u{1b}[32m    Finished\u{1b}[0m `test` profile in 4.21s\r\n\
 running 4 tests\r\n\
 test card::log::tail ... \u{1b}[32mok\u{1b}[0m\r\n\
@@ -48,11 +48,11 @@ const OLD_NOTES: &str = "# Notes\n\nThe diff column is not ported.\n";
 
 /// The turn's seven files, as a turn diff lists them: path, status, lines added and removed.
 const TURN: [(&str, FileStatus, usize, usize); 7] = [
-    ("crates/orcflow-chat/src/card/console.rs", FileStatus::Added, 248, 0),
-    ("crates/orcflow-chat/src/card/files.rs", FileStatus::Added, 188, 0),
-    ("crates/orcflow-chat/src/card/log.rs", FileStatus::Added, 142, 0),
-    ("crates/orcflow-chat/src/card/mod.rs", FileStatus::Modified, 14, 1),
-    ("crates/orcflow-i18n/locales/app/en.json", FileStatus::Modified, 17, 0),
+    ("crates/sleipnir-chat/src/card/console.rs", FileStatus::Added, 248, 0),
+    ("crates/sleipnir-chat/src/card/files.rs", FileStatus::Added, 188, 0),
+    ("crates/sleipnir-chat/src/card/log.rs", FileStatus::Added, 142, 0),
+    ("crates/sleipnir-chat/src/card/mod.rs", FileStatus::Modified, 14, 1),
+    ("crates/sleipnir-i18n/locales/app/en.json", FileStatus::Modified, 17, 0),
     ("apps/gallery/src/chat/cards.rs", FileStatus::Modified, 120, 9),
     ("docs/chat-notes.md", FileStatus::Deleted, 0, 31),
 ];
@@ -69,8 +69,8 @@ pub struct CardsState {
 impl Default for CardsState {
     fn default() -> Self {
         let files = [
-            FileDiff::from_texts("crates/orcflow-chat/src/card/console.rs", OLD_CONSOLE, NEW_CONSOLE),
-            FileDiff::between(None, Some("crates/orcflow-chat/src/card/files.rs".into()), "", NEW_FILES),
+            FileDiff::from_texts("crates/sleipnir-chat/src/card/console.rs", OLD_CONSOLE, NEW_CONSOLE),
+            FileDiff::between(None, Some("crates/sleipnir-chat/src/card/files.rs".into()), "", NEW_FILES),
             FileDiff::between(Some("docs/chat-notes.md".into()), None, OLD_NOTES, ""),
         ];
         let open = vec![true, false, false];
@@ -200,15 +200,15 @@ pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El
 #[cfg(test)]
 mod tests {
     use super::*;
-    use orcflow_chat::card::DIFF_H;
-    use orcflow_shell::testing::{click, runtime_for, shown};
-    use orcflow_shell::views;
     use rune::{ElementInfo, Key, KeyEvent, Mods, Runtime};
+    use sleipnir_chat::card::DIFF_H;
+    use sleipnir_shell::testing::{click, runtime_for, shown};
+    use sleipnir_shell::views;
 
     /// Frames for the page's rows to lay out, and for a fade to rest.
     const SETTLE: usize = 60;
     const FRAME: f64 = 1.0 / 60.0;
-    /// The gallery's window height (`orcflow.json`).
+    /// The gallery's window height (`sleipnir.json`).
     const WINDOW_H: f32 = 760.0;
     /// One wheel turn of `reveal`.
     const SCROLL_STEP: f32 = 200.0;
@@ -279,10 +279,10 @@ mod tests {
     fn gallery_chat_cards_the_console_is_finished_and_its_output_has_no_colour_codes() {
         let rt = opened();
         let group = rt.accessibility_json().to_string();
-        assert!(group.contains("Console: cargo test -q -p orcflow-chat chat_cards"), "the console is named by its command");
+        assert!(group.contains("Console: cargo test -q -p sleipnir-chat chat_cards"), "the console is named by its command");
         let text = of(&rt, "cards-console-output-text").text.unwrap_or_default();
         assert!(!text.contains('\u{1b}') && !text.contains('\r'), "{text:?}");
-        assert!(text.starts_with("   Compiling orcflow-chat v0.1.0") && text.ends_with("4 passed; 0 failed; 0 ignored"), "{text:?}");
+        assert!(text.starts_with("   Compiling sleipnir-chat v0.1.0") && text.ends_with("4 passed; 0 failed; 0 ignored"), "{text:?}");
         assert_eq!(of(&rt, "cards-console-command-text").text.as_deref(), Some(COMMAND));
         assert!(!shown(&rt, "cards-console-output-cut"), "all of it shows");
         assert_eq!(of(&rt, "cards-console-scroll").scroll_axes, [false, true]);

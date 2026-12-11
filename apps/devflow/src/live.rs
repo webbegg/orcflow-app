@@ -23,9 +23,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use orcflow_shell::log::Level;
-use orcflow_shell::supervisor::{ChildId, Event, Stream};
-use orcflow_shell::{Inbox, Outbox, Supervisor, Worker};
+use sleipnir_shell::log::Level;
+use sleipnir_shell::supervisor::{ChildId, Event, Stream};
+use sleipnir_shell::{Inbox, Outbox, Supervisor, Worker};
 
 use crate::client::Client;
 use crate::config;
@@ -336,7 +336,7 @@ impl Live {
         if let Some(pgid) = self.sup.pid(id)
             && let Err(e) = stale::write_pid(&self.data_dir, PidFile { pgid, port })
         {
-            orcflow_shell::log::warn(format_args!("couldn't record the opencode server: {e}"));
+            sleipnir_shell::log::warn(format_args!("couldn't record the opencode server: {e}"));
         }
         self.poll(port);
         Ok(())
@@ -358,7 +358,7 @@ impl Live {
         let client = Client::new(&format!("http://{}:{port}", serve::HOST), &self.password);
         let worker = Worker::spawn("devflow-poll", self.inbox.outbox(), move |out: Outbox<Msg>| poll_info(&client, port, &cancel, &out));
         if let Err(e) = worker {
-            orcflow_shell::log::warn(format_args!("couldn't start the opencode poller: {e}"));
+            sleipnir_shell::log::warn(format_args!("couldn't start the opencode poller: {e}"));
         }
     }
 }
@@ -368,7 +368,7 @@ impl Live {
 fn log_stale(outcome: &Stale) {
     let Some(note) = stale::note(outcome) else { return };
     let level = if matches!(outcome, Stale::Stuck(_)) { Level::Warn } else { Level::Info };
-    orcflow_shell::log::write(level, note);
+    sleipnir_shell::log::write(level, note);
 }
 
 /// Asks `/api/info` until it answers, `cancel` is set or [`POLL_FOR`] has passed.

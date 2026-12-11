@@ -2,13 +2,13 @@
 //! by side in bordered boxes. Handlers do nothing; the blocks' behaviour is pinned by their own
 //! tests.
 
-use orcflow_blocks::feed::state_page::StatePage;
-use orcflow_blocks::feed::whats_new::{Entry, WhatsNew};
-use orcflow_shell::App;
-use orcflow_ui::foundations::{RADIUS, Theme};
-use orcflow_ui::icons;
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, Tx, col};
+use sleipnir_blocks::feed::state_page::StatePage;
+use sleipnir_blocks::feed::whats_new::{Entry, WhatsNew};
+use sleipnir_shell::App;
+use sleipnir_ui::foundations::{RADIUS, Theme};
+use sleipnir_ui::icons;
+use sleipnir_ui::palette::Pal;
 
 use crate::page::{page, section, tiles};
 
@@ -94,8 +94,8 @@ pub fn page_view(_: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El
 mod tests {
     use super::*;
     use crate::DEF;
-    use orcflow_shell::testing::{runtime_for, shown};
-    use orcflow_shell::views;
+    use sleipnir_shell::testing::{runtime_for, shown};
+    use sleipnir_shell::views;
 
     #[test]
     fn gallery_whats_new_page_shows_the_feed_and_the_three_states_within_one_window() {

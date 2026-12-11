@@ -6,8 +6,8 @@ use std::io::{self, Read};
 use std::net::{Ipv4Addr, TcpListener};
 use std::path::Path;
 
-use orcflow_shell::supervisor::Spec;
 use serde_json::json;
+use sleipnir_shell::supervisor::Spec;
 
 /// Names the sidecar's threads and log lines.
 pub const NAME: &str = "opencode";

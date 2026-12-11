@@ -1,11 +1,11 @@
 //! Command palette: the dialog the shell opens with ⌘K, drawn in place (no scrim; nothing is
 //! modal here) at rest, searching and with nothing found.
 
-use orcflow_shell::App;
-use orcflow_ui::foundations::Theme;
-use orcflow_ui::overlay::palette::{CommandPalette, PaletteItem, PaletteRow, search_input};
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, TextEdit};
+use sleipnir_shell::App;
+use sleipnir_ui::foundations::Theme;
+use sleipnir_ui::overlay::palette::{CommandPalette, PaletteItem, PaletteRow, search_input};
+use sleipnir_ui::palette::Pal;
 
 use crate::elements::{specimen, specimens};
 use crate::page::{page, section};

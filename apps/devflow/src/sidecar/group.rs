@@ -1,13 +1,13 @@
 //! Process groups ended by signal, for what the `Supervisor` does not own: a server a dead app
 //! left behind (the stale step) and a probe that overran its timeout.
 //!
-//! Like `orcflow_shell::supervisor`, signals go through `/bin/kill -<SIG> -- -<pgid>`, so no
+//! Like `sleipnir_shell::supervisor`, signals go through `/bin/kill -<SIG> -- -<pgid>`, so no
 //! `unsafe`, and an absolute path so the app's `PATH` can't change the program.
 
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use orcflow_shell::supervisor::GRACE;
+use sleipnir_shell::supervisor::GRACE;
 
 const KILL: &str = "/bin/kill";
 const POLL: Duration = Duration::from_millis(20);

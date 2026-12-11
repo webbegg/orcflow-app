@@ -1,13 +1,13 @@
 //! Avatars & chips: faces and stacks of them, icon tiles, and filter chips.
 
-use orcflow_shell::App;
-use orcflow_ui::elements::avatar::{Avatar, AvatarGroup, AvatarSize};
-use orcflow_ui::elements::chip::Chip;
-use orcflow_ui::elements::icon_tile::{IconTile, TILE_LG, TILE_MD, TILE_SM};
-use orcflow_ui::foundations::{SPACE, Theme, Tone};
-use orcflow_ui::icons;
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, Tx, row};
+use sleipnir_shell::App;
+use sleipnir_ui::elements::avatar::{Avatar, AvatarGroup, AvatarSize};
+use sleipnir_ui::elements::chip::Chip;
+use sleipnir_ui::elements::icon_tile::{IconTile, TILE_LG, TILE_MD, TILE_SM};
+use sleipnir_ui::foundations::{SPACE, Theme, Tone};
+use sleipnir_ui::icons;
+use sleipnir_ui::palette::Pal;
 
 use super::{specimen, specimens};
 use crate::page::{page, section};
@@ -55,7 +55,7 @@ pub fn page_view(_: &App, p: &Pal, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
                 t,
                 "avatars-square",
                 "Square",
-                sizes.map(|s| Avatar::new("Orcflow").size(s).square().build(t).key(format!("square-{}", slug(s)))).into(),
+                sizes.map(|s| Avatar::new("Sleipnir").size(s).square().build(t).key(format!("square-{}", slug(s)))).into(),
             ),
         ],
     );

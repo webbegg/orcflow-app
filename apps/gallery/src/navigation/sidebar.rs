@@ -6,14 +6,14 @@
 //! the specimens show how a piece looks, and its presses, arrows and reveal are pinned by the
 //! library's tests. Kept to one window's height, so every section shows in the page's golden.
 
-use orcflow_shell::App;
-use orcflow_ui::elements::StatusDot;
-use orcflow_ui::foundations::{RADIUS, SPACE, Theme, Tone};
-use orcflow_ui::icons;
-use orcflow_ui::navigation::nav_item::NavItem;
-use orcflow_ui::navigation::sidebar_nav::{NavSection, SidebarNav};
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, Tx, col};
+use sleipnir_shell::App;
+use sleipnir_ui::elements::StatusDot;
+use sleipnir_ui::foundations::{RADIUS, SPACE, Theme, Tone};
+use sleipnir_ui::icons;
+use sleipnir_ui::navigation::nav_item::NavItem;
+use sleipnir_ui::navigation::sidebar_nav::{NavSection, SidebarNav};
+use sleipnir_ui::palette::Pal;
 
 use crate::elements::{specimen, specimens};
 use crate::page::{page, section};
@@ -40,7 +40,7 @@ fn sections(t: Theme) -> El {
         NavItem::new("snav-search", "Search").icon(&icons::MAGNIFYING_GLASS).on_select(nop),
     ]);
     let projects = NavSection::new("snav-projects").heading("Projects").items([
-        NavItem::new("snav-orcflow", "Orcflow").icon(&icons::FOLDER).on_select(nop),
+        NavItem::new("snav-sleipnir", "Sleipnir").icon(&icons::FOLDER).on_select(nop),
         NavItem::new("snav-gallery", "Gallery").icon(&icons::CUBE).accessory(StatusDot::new(Tone::Success).build(t)).on_select(nop),
         NavItem::new("snav-trash", "Trash").icon(&icons::TRASH).on_select(nop),
     ]);

@@ -1,8 +1,8 @@
 use super::*;
 use crate::DEF;
-use orcflow_shell::testing::{click, press, primary, runtime_for, shown, type_text};
-use orcflow_shell::views;
 use rune::{ElementInfo, Key, Mods, Runtime};
+use sleipnir_shell::testing::{click, press, primary, runtime_for, shown, type_text};
+use sleipnir_shell::views;
 
 /// Frames for the page to open and everything on it to rest.
 const SETTLE: usize = 90;
@@ -84,7 +84,7 @@ fn gallery_editor_code_view_starts_with_the_imports_selected_and_the_states_smal
 #[test]
 fn gallery_editor_code_view_the_starting_selection_is_filled_and_the_rest_is_on_the_ground() {
     let rt = opened();
-    let look = CodeLook::new(Theme::new(orcflow_ui::palette::pal(true), 1.0));
+    let look = CodeLook::new(Theme::new(sleipnir_ui::palette::pal(true), 1.0));
     let from = line_of(SAMPLE, SELECTED_FROM).expect("the imports");
     assert!(shown(&rt, &format!("code-view-line-{from}")), "the selection is in sight as the page opens");
     assert_eq!(fill(&rt, from), look.selected);
@@ -120,7 +120,7 @@ fn gallery_editor_code_view_a_press_on_a_number_selects_its_line_and_says_so() {
     assert_eq!(selection(&rt), Some((2, 2)));
     assert_eq!(said(&rt), "Line 2 selected");
     assert!(rt.state.kernel.slots.try_get(&CODE_VIEW).is_some(), "the press filled the slot");
-    assert_eq!(fill(&rt, 2), CodeLook::new(Theme::new(orcflow_ui::palette::pal(true), 1.0)).selected);
+    assert_eq!(fill(&rt, 2), CodeLook::new(Theme::new(sleipnir_ui::palette::pal(true), 1.0)).selected);
     click(&mut rt, "code-view-gutter-2");
     settle(&mut rt);
     assert_eq!(said(&rt), "No lines selected", "a second press clears it");

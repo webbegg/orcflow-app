@@ -11,14 +11,14 @@
 //! The page's state sits in a kernel slot ([`FLIGHTS`]) that the first press fills: until then
 //! the page draws its first places, so the page needs no feature in `lib.rs`.
 
-use orcflow_kernel::Slot;
-use orcflow_shell::App;
-use orcflow_ui::elements::{Button, ButtonVariant, Tag};
-use orcflow_ui::foundations::{RADIUS, SPACE, TextRole, Theme, Tone};
-use orcflow_ui::motion::flight::Flight;
-use orcflow_ui::motion::presence;
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, Transition, Tx, col, el, row};
+use sleipnir_kernel::Slot;
+use sleipnir_shell::App;
+use sleipnir_ui::elements::{Button, ButtonVariant, Tag};
+use sleipnir_ui::foundations::{RADIUS, SPACE, TextRole, Theme, Tone};
+use sleipnir_ui::motion::flight::Flight;
+use sleipnir_ui::motion::presence;
+use sleipnir_ui::palette::Pal;
 
 use crate::page::{page, section, tiles};
 
@@ -143,9 +143,9 @@ pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El
 #[cfg(test)]
 mod tests {
     use super::*;
-    use orcflow_shell::testing::{click, runtime_for, shown};
-    use orcflow_shell::views;
     use rune::Runtime;
+    use sleipnir_shell::testing::{click, runtime_for, shown};
+    use sleipnir_shell::views;
 
     const FRAME: f64 = 1.0 / 60.0;
     /// Frames for the page's rows to lay out, and for a flight or a presence to rest.

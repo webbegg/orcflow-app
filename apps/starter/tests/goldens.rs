@@ -1,11 +1,11 @@
 //! Starter's golden images: its start and every scene, dark and light
-//! (`orcflow_shell::testing::golden`). `ORCFLOW_UPDATE_GOLDENS=1 scripts/check goldens` rewrites
+//! (`sleipnir_shell::testing::golden`). `SLEIPNIR_UPDATE_GOLDENS=1 scripts/check goldens` rewrites
 //! them after a change to what it draws.
 
 use std::path::Path;
 
-use orcflow_shell::testing::golden::goldens;
-use orcflow_starter::DEF;
+use sleipnir_shell::testing::golden::goldens;
+use sleipnir_starter::DEF;
 
 #[test]
 fn goldens_starter() {

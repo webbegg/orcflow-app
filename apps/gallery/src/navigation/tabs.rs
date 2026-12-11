@@ -5,15 +5,15 @@
 //! nothing: the specimens show how a piece looks, and the keys and presses are pinned by the
 //! library's tests. Kept to one window's height, so every section shows in the page's golden.
 
-use orcflow_shell::App;
-use orcflow_ui::foundations::{RADIUS, SPACE, TextRole, Theme};
-use orcflow_ui::icons;
-use orcflow_ui::navigation::breadcrumb::Breadcrumb;
-use orcflow_ui::navigation::tab_strip::{EDGE_INSET, tab_strip};
-use orcflow_ui::navigation::tabs::{TabSpec, Tabs, TabsLook};
-use orcflow_ui::navigation::{TabItem, TabItemStatus};
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, Tx, col, row};
+use sleipnir_shell::App;
+use sleipnir_ui::foundations::{RADIUS, SPACE, TextRole, Theme};
+use sleipnir_ui::icons;
+use sleipnir_ui::navigation::breadcrumb::Breadcrumb;
+use sleipnir_ui::navigation::tab_strip::{EDGE_INSET, tab_strip};
+use sleipnir_ui::navigation::tabs::{TabSpec, Tabs, TabsLook};
+use sleipnir_ui::navigation::{TabItem, TabItemStatus};
+use sleipnir_ui::palette::Pal;
 
 use crate::elements::{specimen, specimens};
 use crate::page::{page, section};
@@ -67,7 +67,7 @@ fn strip(t: Theme) -> El {
 }
 
 fn short(t: Theme) -> El {
-    Breadcrumb::new("crumbs-short").crumb("Home", nop).crumb("Projects", nop).current("Orcflow").build(t)
+    Breadcrumb::new("crumbs-short").crumb("Home", nop).crumb("Projects", nop).current("Sleipnir").build(t)
 }
 
 fn folded(t: Theme) -> El {

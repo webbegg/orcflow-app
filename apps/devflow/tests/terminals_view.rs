@@ -4,15 +4,15 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use orcflow_devflow::session::hub::Action;
-use orcflow_devflow::session::scenes;
-use orcflow_devflow::terminal::scenes::{BYTES, shell};
-use orcflow_devflow::terminal::{Kind, Pty, Term, Terminals};
-use orcflow_devflow::{DEF, STATE};
-use orcflow_shell::App;
-use orcflow_shell::testing::{click, has_text, runtime_for, shown};
-use orcflow_terminal::Terminal;
 use rune::Runtime;
+use sleipnir_devflow::session::hub::Action;
+use sleipnir_devflow::session::scenes;
+use sleipnir_devflow::terminal::scenes::{BYTES, shell};
+use sleipnir_devflow::terminal::{Kind, Pty, Term, Terminals};
+use sleipnir_devflow::{DEF, STATE};
+use sleipnir_shell::App;
+use sleipnir_shell::testing::{click, has_text, runtime_for, shown};
+use sleipnir_terminal::Terminal;
 
 const FRAME: f64 = 1.0 / 60.0;
 

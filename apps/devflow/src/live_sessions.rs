@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use orcflow_shell::{Inbox, Outbox, Worker};
 use serde_json::Value;
+use sleipnir_shell::{Inbox, Outbox, Worker};
 
 use crate::client::{Client, Event};
 use crate::config::{Role, Settings};
@@ -113,7 +113,7 @@ impl Link {
             client.events(&stop, |event| out.send(Msg::Event(event)) && !stop.load(Ordering::SeqCst));
         });
         if let Err(e) = reader {
-            orcflow_shell::log::warn(format_args!("couldn't read opencode's events: {e}"));
+            sleipnir_shell::log::warn(format_args!("couldn't read opencode's events: {e}"));
         }
         if !self.restored {
             self.restored = true;
@@ -139,7 +139,7 @@ impl Link {
         if let Some(client) = self.client.take() {
             for pty in open {
                 if let Err(e) = client.pty_remove(&pty.dir, &pty.id) {
-                    orcflow_shell::log::warn(format_args!("couldn't remove terminal {}: {e}", pty.id));
+                    sleipnir_shell::log::warn(format_args!("couldn't remove terminal {}: {e}", pty.id));
                 }
             }
         }
@@ -150,7 +150,7 @@ impl Link {
             Ok(loaded) => loaded,
             Err(e) => {
                 // A broken file is kept as it is, and nothing is written over it.
-                orcflow_shell::log::warn(format_args!("couldn't read {}: {e}", saved::path(&self.data_dir).display()));
+                sleipnir_shell::log::warn(format_args!("couldn't read {}: {e}", saved::path(&self.data_dir).display()));
                 self.restored = false;
                 return;
             }
@@ -173,7 +173,7 @@ impl Link {
             }
         });
         if let Err(e) = worker {
-            orcflow_shell::log::warn(format_args!("couldn't start {name}: {e}"));
+            sleipnir_shell::log::warn(format_args!("couldn't start {name}: {e}"));
         }
     }
 
@@ -190,7 +190,7 @@ impl Link {
             return;
         }
         if let Err(e) = saved::save(&self.data_dir, &sessions.saved) {
-            orcflow_shell::log::warn(format_args!("couldn't save {}: {e}", saved::path(&self.data_dir).display()));
+            sleipnir_shell::log::warn(format_args!("couldn't save {}: {e}", saved::path(&self.data_dir).display()));
         }
     }
 
@@ -347,16 +347,16 @@ pub fn drain(link: &mut Link, sessions: &mut Sessions, terminals: &mut Terminals
                 link.fetch(new);
             }
             Msg::Refused { session, form, message } => {
-                orcflow_shell::log::warn(format_args!("opencode refused form {form}: {message}"));
+                sleipnir_shell::log::warn(format_args!("opencode refused form {form}: {message}"));
                 sessions.form_refused(&session, &form, &message);
             }
             Msg::Terminal(opened) => {
                 let Opened { source, pty, kind, session } = opened;
-                let terminal = orcflow_terminal::Terminal::new(source, START.0, START.1, link.waker.clone());
+                let terminal = sleipnir_terminal::Terminal::new(source, START.0, START.1, link.waker.clone());
                 terminals.add(Term::new(kind, &session, Some(pty), terminal));
             }
             Msg::TerminalFailed(why) => terminals.failed(why),
-            Msg::Failed(e) => orcflow_shell::log::warn(format_args!("opencode: {e}")),
+            Msg::Failed(e) => sleipnir_shell::log::warn(format_args!("opencode: {e}")),
         }
     }
     if !sessions.actions.is_empty() {

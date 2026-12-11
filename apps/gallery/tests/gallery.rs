@@ -3,15 +3,15 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use orcflow_gallery::{DEF, VIEWS};
-use orcflow_shell::App;
-use orcflow_shell::testing::*;
-use orcflow_shell::views;
+use sleipnir_gallery::{DEF, VIEWS};
+use sleipnir_shell::App;
+use sleipnir_shell::testing::*;
+use sleipnir_shell::views;
 
 #[test]
 fn gallery_def_checks_out() {
     DEF.check();
-    assert_eq!((DEF.id(), DEF.name()), ("orcflow-gallery", "Gallery"));
+    assert_eq!((DEF.id(), DEF.name()), ("sleipnir-gallery", "Gallery"));
 }
 
 /// Its start and every scene mount, name their controls and come to rest ([`check_scenes`]).
@@ -153,17 +153,17 @@ fn gallery_foundations_show_every_role_tone_level_and_token() {
     }
     rt.update(|s, _| views::open(s, "type"));
     rt.frame(0.0);
-    for role in orcflow_ui::foundations::TextRole::ALL {
+    for role in sleipnir_ui::foundations::TextRole::ALL {
         assert!(shown(&rt, &format!("type-{}", role.name().to_lowercase())), "{}", role.name());
     }
     rt.update(|s, _| views::open(s, "elevation"));
     rt.frame(0.0);
-    for level in orcflow_ui::foundations::Elevation::ALL {
+    for level in sleipnir_ui::foundations::Elevation::ALL {
         assert!(has_text(&rt, level.name()), "{}", level.name());
     }
     rt.update(|s, _| views::open(s, "motion"));
     rt.frame(0.0);
-    for (name, _, _) in orcflow_ui::foundations::motion::TOKENS {
+    for (name, _, _) in sleipnir_ui::foundations::motion::TOKENS {
         assert!(has_text(&rt, name), "{name}");
     }
 }

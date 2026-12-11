@@ -5,10 +5,10 @@
 //! The header's parts are keyed `page-header`, `page-title` and `page-lead`; a section's label
 //! is `<key>-label`.
 
-use orcflow_shell::App;
-use orcflow_ui::foundations::{SPACE, Theme};
-use orcflow_ui::layout::page::{Page, PageHeader, Section};
 use rune::{El, row};
+use sleipnir_shell::App;
+use sleipnir_ui::foundations::{SPACE, Theme};
+use sleipnir_ui::layout::page::{Page, PageHeader, Section};
 
 /// The key every gallery page's header is built under: `page-header`, `page-title`, `page-lead`.
 const HEADER: &str = "page";

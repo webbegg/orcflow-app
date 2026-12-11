@@ -2,13 +2,13 @@
 //!
 //! Alerts in each tone, banners, callouts, and what a page shows when it has nothing.
 
-use orcflow_shell::App;
-use orcflow_ui::feedback::alert::{Alert, Banner, Callout};
-use orcflow_ui::feedback::empty::{EmptyState, UnavailableReason, UnavailableState};
-use orcflow_ui::foundations::{RADIUS, SPACE, Theme, Tone};
-use orcflow_ui::icons;
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, Tx, col, row};
+use sleipnir_shell::App;
+use sleipnir_ui::feedback::alert::{Alert, Banner, Callout};
+use sleipnir_ui::feedback::empty::{EmptyState, UnavailableReason, UnavailableState};
+use sleipnir_ui::foundations::{RADIUS, SPACE, Theme, Tone};
+use sleipnir_ui::icons;
+use sleipnir_ui::palette::Pal;
 
 use crate::page::{page, section};
 

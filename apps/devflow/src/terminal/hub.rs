@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use orcflow_terminal::{Pane, Snapshot, TermEvent, Terminal};
+use sleipnir_terminal::{Pane, Snapshot, TermEvent, Terminal};
 
 /// What a terminal runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

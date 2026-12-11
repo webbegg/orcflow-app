@@ -11,14 +11,14 @@
 //! The state sits in a kernel slot (`NUMBERS`) that the first press fills: until then the page
 //! draws its start values, so the page needs no feature in `lib.rs`.
 
-use orcflow_kernel::Slot;
-use orcflow_shell::App;
-use orcflow_ui::elements::{Button, ButtonVariant};
-use orcflow_ui::foundations::{RADIUS, SPACE, TextRole, Theme, Tone};
-use orcflow_ui::palette::Pal;
-use orcflow_ui::typography::live_timer::{LiveTimer, clock_text};
-use orcflow_ui::typography::rolling_number::RollingNumber;
 use rune::{Cx, El, LiveText, Tx, col, el, row};
+use sleipnir_kernel::Slot;
+use sleipnir_shell::App;
+use sleipnir_ui::elements::{Button, ButtonVariant};
+use sleipnir_ui::foundations::{RADIUS, SPACE, TextRole, Theme, Tone};
+use sleipnir_ui::palette::Pal;
+use sleipnir_ui::typography::live_timer::{LiveTimer, clock_text};
+use sleipnir_ui::typography::rolling_number::RollingNumber;
 
 use crate::page::{page, section, tiles};
 
@@ -203,9 +203,9 @@ pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El
 #[cfg(test)]
 mod tests {
     use super::*;
-    use orcflow_shell::testing::{click, runtime_for, shown};
-    use orcflow_shell::views;
     use rune::Runtime;
+    use sleipnir_shell::testing::{click, runtime_for, shown};
+    use sleipnir_shell::views;
 
     /// Frames for the page's rows to lay out, and for a roll to rest.
     const SETTLE: usize = 120;

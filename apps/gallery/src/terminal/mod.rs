@@ -1,6 +1,6 @@
 //! Terminal.
 //!
-//! A terminal's screen: `orcflow_terminal::TerminalView` over the `Pane` the app holds, which
+//! A terminal's screen: `sleipnir_terminal::TerminalView` over the `Pane` the app holds, which
 //! wraps a `Terminal`. Here the terminal is `Terminal::canned`: bytes parsed on the spot, no
 //! process, so the page is the same every time it is drawn.
 //!
@@ -33,14 +33,14 @@ mod sample;
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use orcflow_kernel::Slot;
-use orcflow_shell::App;
-use orcflow_terminal::look::TermLook;
-use orcflow_terminal::view::PAD;
-use orcflow_terminal::{Control, Pane, Pos, Terminal, TerminalView};
-use orcflow_ui::foundations::{RADIUS, SPACE, TextRole, Theme};
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, col};
+use sleipnir_kernel::Slot;
+use sleipnir_shell::App;
+use sleipnir_terminal::look::TermLook;
+use sleipnir_terminal::view::PAD;
+use sleipnir_terminal::{Control, Pane, Pos, Terminal, TerminalView};
+use sleipnir_ui::foundations::{RADIUS, SPACE, TextRole, Theme};
+use sleipnir_ui::palette::Pal;
 
 use crate::page::{page, section, tiles};
 use sample::{RESULT, SELECTED, bytes};
@@ -51,7 +51,7 @@ const ROWS: u16 = 21;
 /// A cursor tile's, and the width of the scroll bar the live view keeps beside its screen.
 const TILE_COLS: u16 = 22;
 const TILE_ROWS: u16 = 2;
-const BAR_W: f32 = orcflow_terminal::scrollbar::BAR_W;
+const BAR_W: f32 = sleipnir_terminal::scrollbar::BAR_W;
 /// What the line under the terminal says before anything is sent.
 const NOTHING: &str = "Nothing sent yet: press keys, paste or click in the terminal";
 

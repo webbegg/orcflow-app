@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   check:
-    # Orcflow is macOS-first; orcflow-window-list builds only there.
+    # Sleipnir is macOS-first; sleipnir-window-list builds only there.
     runs-on: macos-15
     timeout-minutes: 60
     env:
@@ -22,7 +22,7 @@ jobs:
       NEXTEST_PROFILE: ci
       # GitHub's macOS VMs render on a paravirtual GPU, not the machine the
       # goldens were made on; goldens run locally in scripts/check.
-      ORCFLOW_SKIP_GOLDENS: "1"
+      SLEIPNIR_SKIP_GOLDENS: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

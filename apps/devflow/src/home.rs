@@ -2,16 +2,16 @@
 //! the server and an empty list of flows; starting shows the library's spinner; a failed check
 //! or a stopped server shows a state page naming what was found, with its way out.
 
-use orcflow_blocks::feed::state_page::StatePage;
-use orcflow_shell::settings::{self, Page};
-use orcflow_shell::{App, views};
-use orcflow_ui::feedback::alert::Banner;
-use orcflow_ui::feedback::empty::EmptyState;
-use orcflow_ui::foundations::{Theme, Tone};
-use orcflow_ui::icons;
-use orcflow_ui::palette::Pal;
-use orcflow_ui::style::{H2, UI, activity_ring_sized};
 use rune::{Cx, El, Tx, col, row, text};
+use sleipnir_blocks::feed::state_page::StatePage;
+use sleipnir_shell::settings::{self, Page};
+use sleipnir_shell::{App, views};
+use sleipnir_ui::feedback::alert::Banner;
+use sleipnir_ui::feedback::empty::EmptyState;
+use sleipnir_ui::foundations::{Theme, Tone};
+use sleipnir_ui::icons;
+use sleipnir_ui::palette::Pal;
+use sleipnir_ui::style::{H2, UI, activity_ring_sized};
 
 use crate::state::{Conn, Problem, STATE, State, is_live};
 use crate::t;

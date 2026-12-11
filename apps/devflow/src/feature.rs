@@ -2,10 +2,10 @@
 //! connection (the live start, the INGEST drain, the settings fields and their save) and the
 //! close hook that ends the server.
 
-use orcflow_kernel::{CommandEntry, CommandTitle, Feature, KernelBuilder};
-use orcflow_shell::tick::stage;
-use orcflow_shell::{App, views};
 use rune::Tx;
+use sleipnir_kernel::{CommandEntry, CommandTitle, Feature, KernelBuilder};
+use sleipnir_shell::tick::stage;
+use sleipnir_shell::{App, views};
 
 use crate::state::STATE;
 use crate::t;
@@ -52,7 +52,7 @@ fn ingest(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
     if live_run && !st.started {
         // The data folder is computed here, after the gate, and nowhere before.
-        match (st.waker.clone(), orcflow_settings::app_dir("devflow")) {
+        match (st.waker.clone(), sleipnir_settings::app_dir("devflow")) {
             (Some(waker), Some(dir)) => {
                 live::start(st, waker, StartInputs::from_process(dir));
                 changed = true;

@@ -5,17 +5,17 @@
 //! bordered box. Handlers do nothing: the specimens show how a block looks, and the presses and
 //! keys are pinned by the blocks' tests.
 
-use orcflow_blocks::features::feature_card::FeatureCard;
-use orcflow_blocks::features::feature_group::FeatureGroup;
-use orcflow_blocks::features::feature_setup::FeatureSetup;
-use orcflow_blocks::features::filter_bar::FilterBar;
-use orcflow_shell::App;
-use orcflow_ui::elements::{Button, ButtonVariant};
-use orcflow_ui::forms::setting_row::{SettingRow, ToggleRow};
-use orcflow_ui::foundations::{RADIUS, Theme, Tone};
-use orcflow_ui::icons;
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, Tx, col};
+use sleipnir_blocks::features::feature_card::FeatureCard;
+use sleipnir_blocks::features::feature_group::FeatureGroup;
+use sleipnir_blocks::features::feature_setup::FeatureSetup;
+use sleipnir_blocks::features::filter_bar::FilterBar;
+use sleipnir_shell::App;
+use sleipnir_ui::elements::{Button, ButtonVariant};
+use sleipnir_ui::forms::setting_row::{SettingRow, ToggleRow};
+use sleipnir_ui::foundations::{RADIUS, Theme, Tone};
+use sleipnir_ui::icons;
+use sleipnir_ui::palette::Pal;
 
 use crate::page::{page, section};
 
@@ -121,9 +121,9 @@ pub fn page_view(_: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El
 mod tests {
     use super::*;
     use crate::DEF;
-    use orcflow_shell::testing::{runtime_for, shown};
-    use orcflow_shell::views;
     use rune::Runtime;
+    use sleipnir_shell::testing::{runtime_for, shown};
+    use sleipnir_shell::views;
 
     fn opened() -> Runtime<App> {
         let mut rt = runtime_for(App::new(&DEF), true);
@@ -156,7 +156,7 @@ mod tests {
         assert!(rect(&rt, "meetings-tile")[1] >= frame[1]);
     }
 
-    /// The gallery window's height (`orcflow.json`): the golden draws only what is above it.
+    /// The gallery window's height (`sleipnir.json`): the golden draws only what is above it.
     const WINDOW_H: f32 = 760.0;
 
     #[test]

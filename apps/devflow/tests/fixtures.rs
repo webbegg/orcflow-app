@@ -7,8 +7,8 @@
 
 use std::path::PathBuf;
 
-use orcflow_devflow::client::sse::{MAX_EVENT, Parser};
 use serde_json::Value;
+use sleipnir_devflow::client::sse::{MAX_EVENT, Parser};
 
 const SCENARIOS: [&str; 6] = ["tool", "permission", "form", "subagent", "interrupt", "external-read"];
 

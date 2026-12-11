@@ -1,14 +1,14 @@
 //! Settings rows: a label above a card of rows, each a title on the left and its control on the
 //! right; plain, described, icon, tagged, nested, toggles and managed rows.
 
-use orcflow_shell::App;
-use orcflow_ui::elements::{Button, ButtonVariant, Link, Tag};
-use orcflow_ui::forms::section::FormSection;
-use orcflow_ui::forms::setting_row::{ManagedRow, SettingRow, ToggleRow};
-use orcflow_ui::foundations::{SPACE, TextRole, Theme, Tone};
-use orcflow_ui::icons;
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, Tx, col};
+use sleipnir_shell::App;
+use sleipnir_ui::elements::{Button, ButtonVariant, Link, Tag};
+use sleipnir_ui::forms::section::FormSection;
+use sleipnir_ui::forms::setting_row::{ManagedRow, SettingRow, ToggleRow};
+use sleipnir_ui::foundations::{SPACE, TextRole, Theme, Tone};
+use sleipnir_ui::icons;
+use sleipnir_ui::palette::Pal;
 
 use crate::page::{page, section};
 
