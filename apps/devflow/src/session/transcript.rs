@@ -49,7 +49,17 @@ impl Turn {
     /// The turn's reasoning, joined.
     pub fn thoughts(&self) -> String {
         let texts: Vec<&str> = self.parts.iter().filter_map(|p| if let Part::Reasoning(t) = p { Some(t.trim()) } else { None }).collect();
-        texts.join("\n\n")
+        texts.into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n\n")
+    }
+
+    /// Whether [`reply`](Self::reply) has a word, without joining it.
+    pub fn has_reply(&self) -> bool {
+        self.parts.iter().any(|p| matches!(p, Part::Text(t) if !t.trim().is_empty()))
+    }
+
+    /// Whether [`thoughts`](Self::thoughts) has a word, without joining them.
+    pub fn has_thoughts(&self) -> bool {
+        self.parts.iter().any(|p| matches!(p, Part::Reasoning(t) if !t.trim().is_empty()))
     }
 }
 

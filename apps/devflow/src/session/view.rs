@@ -1,6 +1,7 @@
 //! The session view (S5): one role session on `orcflow-chat`. A header names the session and its
-//! run state (with Retry once it failed or was interrupted); the [`Timeline`] holds its
-//! transcript, each prompt a [`UserBubble`] and each turn an [`ActivityGroup`] of its tool calls,
+//! run state (with Retry once it failed or was interrupted); the [`VirtualTimeline`] holds its
+//! transcript (building only the rows near the view, so a long session costs what a short one
+//! does), each prompt a [`UserBubble`] and each turn an [`ActivityGroup`] of its tool calls,
 //! its [`Thoughts`], its [`Reply`] and a [`TurnTail`]; under it, the [`PermissionDock`] for its
 //! oldest open request, else the [`Composer`] to steer it (Stop while it runs).
 //!
@@ -12,13 +13,16 @@
 //! `devflow-session-timeline-<i>-activity`), the dock `devflow-session-permission`, the composer
 //! `devflow-session-composer`.
 
+use std::borrow::Cow;
+use std::rc::Rc;
+
 use orcflow_chat::activity::{ActivityGroup, Step, Thoughts};
 use orcflow_chat::composer::Composer;
 use orcflow_chat::dock::DockFrame;
 use orcflow_chat::dock::permission::PermissionDock;
 use orcflow_chat::dock::question::{Answers, QuestionDock, QuestionRow};
 use orcflow_chat::message::{Reply, UserBubble};
-use orcflow_chat::timeline::{Timeline, step};
+use orcflow_chat::timeline::{VirtualTimeline, step};
 use orcflow_chat::tool::{Phase, ToolCall};
 use orcflow_chat::turn::{Part, Tail, TurnTail, gap_before};
 use orcflow_shell::App;
@@ -135,39 +139,128 @@ fn head(t: Theme, ui: &SessionUi) -> El {
         .children(retry)
 }
 
+/// The transcript on a [`VirtualTimeline`]: only the rows near the view are built, so a long
+/// session costs what a short one does. Its rows are projected from the session each build (a
+/// key, what to draw and the room above, no elements), and built from the session by index.
 fn timeline(t: Theme, ui: &SessionUi, reduced: bool) -> El {
-    let rows = rows(t, ui, reduced);
-    let rows = if rows.is_empty() {
-        vec![t.typeset(TextRole::Description, t!("session.empty")).key(format!("{TIMELINE}-empty")).color(t.faint())]
-    } else {
-        rows
-    };
-    Timeline::new(TIMELINE, rows)
-        .label(t!("session.timeline"))
-        .following(ui.follow.following())
-        .on_event(|s: &mut App, ev| {
-            if let Some(ui) = shown(s) {
-                ui.follow = step(std::mem::take(&mut ui.follow), ev).0;
-            }
-        })
-        .build(t)
+    let projection = Rc::new(rows(ui));
+    let keyed = projection.clone();
+    let empty = t.typeset(TextRole::Description, t!("session.empty")).key(format!("{TIMELINE}-empty")).color(t.faint());
+    VirtualTimeline::new(
+        TIMELINE,
+        projection.len(),
+        move |_: &App, j| Cow::Owned(keyed[j].key.clone()),
+        move |s: &App, j, t| match s.kernel.slots.get(&STATE).sessions.shown() {
+            Some(ui) => row_view(t, ui, &projection[j], reduced),
+            None => col().key(projection[j].key.clone()),
+        },
+    )
+    .empty(empty)
+    .label(t!("session.timeline"))
+    .following(ui.follow.following())
+    .on_event(|s: &mut App, ev| {
+        if let Some(ui) = shown(s) {
+            ui.follow = step(std::mem::take(&mut ui.follow), ev).0;
+        }
+    })
+    .build(t)
 }
 
-/// The transcript's rows: each part spaced from the one before it.
-pub fn rows(t: Theme, ui: &SessionUi, reduced: bool) -> Vec<El> {
-    let mut rows = Vec::new();
-    let mut prev = None;
+/// What a transcript row draws: an answered form (by its index in `answered`), or a part of
+/// transcript entry `i`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Drawn {
+    Form(usize),
+    User(usize),
+    Activity(usize),
+    Thoughts(usize),
+    Reply(usize),
+    /// How a turn that ended without a word ended.
+    Ended(usize),
+    Tail(usize),
+}
+
+/// One row of the transcript: keyed `key`, drawing `drawn`, with `gap` points above it.
+struct Row {
+    key: String,
+    drawn: Drawn,
+    gap: f32,
+}
+
+/// Whether turn `i` is the one running: it has no end, it is the last entry, and the session
+/// runs.
+fn running(ui: &SessionUi, i: usize, turn: &Turn) -> bool {
+    turn.end.is_none() && i + 1 == ui.transcript.len() && ui.state.is_active()
+}
+
+/// The rows so far, and the part of the last.
+#[derive(Default)]
+struct Projection {
+    rows: Vec<Row>,
+    prev: Option<Part>,
+}
+
+impl Projection {
+    /// A row drawing `drawn`, a `part`, spaced from the part before it.
+    fn put(&mut self, part: Part, key: String, drawn: Drawn) {
+        self.rows.push(Row { key, drawn, gap: gap_before(self.prev, part) });
+        self.prev = Some(part);
+    }
+}
+
+/// The transcript's rows, each part spaced from the one before it: what [`row_view`] builds.
+fn rows(ui: &SessionUi) -> Vec<Row> {
+    let mut out = Projection::default();
     let len = ui.transcript.len();
-    let last = len.saturating_sub(1);
-    let put = |rows: &mut Vec<El>, prev: &mut Option<Part>, part: Part, key: String, el: El| {
-        rows.push(col().key(key).w_full().mt(gap_before(*prev, part)).child(el));
-        *prev = Some(part);
-    };
     // The answered forms sit before the transcript entry they were answered ahead of (S8).
-    let forms = |rows: &mut Vec<El>, prev: &mut Option<Part>, at: usize| {
-        for (j, answered) in ui.answered.iter().enumerate().filter(|(_, a)| a.after.min(len) == at) {
-            let key = format!("{TIMELINE}-form-{j}");
-            let row = QuestionRow::new(key.clone(), &answered.questions, &answered.texts)
+    let forms = |out: &mut Projection, at: usize| {
+        for (j, _) in ui.answered.iter().enumerate().filter(|(_, a)| a.after.min(len) == at) {
+            out.put(Part::Tool, format!("{TIMELINE}-form-{j}-row"), Drawn::Form(j));
+        }
+    };
+    for (i, entry) in ui.transcript.iter().enumerate() {
+        forms(&mut out, i);
+        let key = format!("{TIMELINE}-{i}");
+        match entry {
+            Entry::User(_) => out.put(Part::User, format!("{key}-row"), Drawn::User(i)),
+            Entry::Turn(turn) => {
+                let live = running(ui, i, turn);
+                if turn.tools().next().is_some() {
+                    out.put(Part::Tool, format!("{key}-activity-row"), Drawn::Activity(i));
+                }
+                // Whether a part has a word, not the joined text: this runs on every turn, every build.
+                if turn.has_thoughts() {
+                    out.put(Part::Tool, format!("{key}-thoughts-row"), Drawn::Thoughts(i));
+                }
+                let silent = !turn.has_reply();
+                if !silent {
+                    out.put(Part::Reply, format!("{key}-reply-row"), Drawn::Reply(i));
+                }
+                if silent && !live {
+                    // Nothing to copy: a turn that ended without a word says how it ended.
+                    if matches!(turn.end, Some(Ended::Failed(_) | Ended::Interrupted)) {
+                        out.put(Part::Notice, format!("{key}-ended-row"), Drawn::Ended(i));
+                    }
+                    continue;
+                }
+                out.put(Part::Tail, format!("{key}-tail-row"), Drawn::Tail(i));
+            }
+        }
+    }
+    forms(&mut out, len);
+    out.rows
+}
+
+/// Row `row`'s element, built from the session it was projected from.
+fn row_view(t: Theme, ui: &SessionUi, row: &Row, reduced: bool) -> El {
+    let turn = |i: usize| match ui.transcript.get(i) {
+        Some(Entry::Turn(turn)) => Some(turn),
+        _ => None,
+    };
+    let entry_key = |i: usize| format!("{TIMELINE}-{i}");
+    let body = match row.drawn {
+        Drawn::Form(j) => ui.answered.get(j).map(|answered| {
+            QuestionRow::new(format!("{TIMELINE}-form-{j}"), &answered.questions, &answered.texts)
                 .dismissed(answered.dismissed)
                 .open(answered.open)
                 .reduced_motion(reduced)
@@ -176,52 +269,31 @@ pub fn rows(t: Theme, ui: &SessionUi, reduced: bool) -> Vec<El> {
                         answered.open = !answered.open;
                     }
                 })
-                .build(t);
-            put(rows, prev, Part::Tool, format!("{key}-row"), row);
-        }
+                .build(t)
+        }),
+        Drawn::User(i) => match ui.transcript.get(i) {
+            Some(Entry::User(text)) => Some(UserBubble::new(entry_key(i), text.clone()).build(t)),
+            _ => None,
+        },
+        Drawn::Activity(i) => turn(i).map(|turn| activity(t, &entry_key(i), turn, i, ui.open_groups.contains(&i), running(ui, i, turn), reduced)),
+        Drawn::Thoughts(i) => turn(i).map(|turn| {
+            Thoughts::new(format!("{}-thoughts", entry_key(i)), turn.thoughts())
+                .running(running(ui, i, turn) && ui.state == RunState::Thinking)
+                .reduced_motion(reduced)
+                .build(t)
+        }),
+        Drawn::Reply(i) => turn(i).map(|turn| Reply::new(format!("{}-reply", entry_key(i)), turn.reply()).build(t)),
+        Drawn::Ended(i) => turn(i)
+            .and_then(ended_text)
+            .map(|end| t.typeset(TextRole::Description, end).key(format!("{}-ended", entry_key(i))).color(t.faint()).wrap()),
+        Drawn::Tail(i) => turn(i)
+            .map(|turn| TurnTail::new(format!("{}-tail", entry_key(i))).state(tail(turn, running(ui, i, turn))).reduced_motion(reduced).build(t)),
     };
-    for (i, entry) in ui.transcript.iter().enumerate() {
-        forms(&mut rows, &mut prev, i);
-        let key = format!("{TIMELINE}-{i}");
-        match entry {
-            Entry::User(text) => put(&mut rows, &mut prev, Part::User, format!("{key}-row"), UserBubble::new(key, text.clone()).build(t)),
-            Entry::Turn(turn) => {
-                // A turn without an end is the one running, if the session runs.
-                let running = turn.end.is_none() && i == last && ui.state.is_active();
-                if turn.tools().next().is_some() {
-                    let group = activity(t, &key, turn, i, ui.open_groups.contains(&i), running, reduced);
-                    put(&mut rows, &mut prev, Part::Tool, format!("{key}-activity-row"), group);
-                }
-                let thoughts = turn.thoughts();
-                if !thoughts.is_empty() {
-                    let el = Thoughts::new(format!("{key}-thoughts"), thoughts)
-                        .running(running && ui.state == RunState::Thinking)
-                        .reduced_motion(reduced)
-                        .build(t);
-                    put(&mut rows, &mut prev, Part::Tool, format!("{key}-thoughts-row"), el);
-                }
-                let reply = turn.reply();
-                if !reply.is_empty() {
-                    put(&mut rows, &mut prev, Part::Reply, format!("{key}-reply-row"), Reply::new(format!("{key}-reply"), reply.clone()).build(t));
-                }
-                if reply.is_empty() && !running {
-                    // Nothing to copy: a turn that ended without a word says how it ended.
-                    if let Some(end) = ended_text(turn) {
-                        let note = t.typeset(TextRole::Description, end).key(format!("{key}-ended")).color(t.faint()).wrap();
-                        put(&mut rows, &mut prev, Part::Notice, format!("{key}-ended-row"), note);
-                    }
-                    continue;
-                }
-                let tail = TurnTail::new(format!("{key}-tail")).state(tail(turn, running)).reduced_motion(reduced).build(t);
-                put(&mut rows, &mut prev, Part::Tail, format!("{key}-tail-row"), tail);
-            }
-        }
-    }
-    forms(&mut rows, &mut prev, len);
-    rows
+    // Padding, not a margin: the timeline stacks rows by their heights.
+    col().key(row.key.clone()).w_full().pt(row.gap).children(body)
 }
 
-/// How a turn ended, if it failed or was interrupted.
+/// How a turn ended, if it failed or was interrupted (as [`rows`] tells).
 fn ended_text(turn: &Turn) -> Option<String> {
     match &turn.end {
         Some(Ended::Failed(reason)) => Some(t!("session.state.failed", reason = reason)),
