@@ -11,7 +11,7 @@ use orcflow_devflow::config::Role;
 use orcflow_devflow::session::control::run_end;
 use orcflow_devflow::session::hub::Action;
 use orcflow_devflow::session::saved::{FlowRecord, Saved, SessionRecord, TicketRecord, TicketState};
-use orcflow_devflow::session::transcript::{self, Entry, ToolStatus};
+use orcflow_devflow::session::transcript::{self, Entry, Part, ToolStatus, Turn};
 use orcflow_devflow::session::{Change, Ended, Request, RunState, SessionUi, Sessions, Snapshot, Wait, scenes};
 use orcflow_devflow::{DEF, STATE};
 use orcflow_shell::App;
@@ -290,6 +290,44 @@ fn devflow_sessions_view_builds_only_the_rows_near_the_end_of_a_long_session() {
         rt.elements().iter().filter(|e| e.key.as_deref().is_some_and(|k| k.starts_with("devflow-session-timeline-") && k.ends_with("row"))).count();
     assert!(built < BUILT_AT_MOST, "{built} rows built of {}", 2 * LONG_REPEATS);
     assert!(has_text(&rt, "Idle"));
+}
+
+fn rows_built(rt: &Runtime<App>) -> usize {
+    rt.elements().iter().filter(|e| e.key.as_deref().is_some_and(|k| k.starts_with("devflow-session-timeline-") && k.ends_with("row"))).count()
+}
+
+#[test]
+fn devflow_sessions_view_a_long_session_that_grows_builds_its_new_end_only() {
+    let mut rt = scene(long_session);
+    let next = 2 * LONG_REPEATS;
+    rt.update(|s, _| {
+        let ui = s.kernel.slots.get_mut(&STATE).sessions.shown_mut().unwrap();
+        ui.transcript.push(Entry::User("one more".into()));
+        ui.transcript.push(Entry::Turn(Turn { parts: vec![Part::Text("Streaming".into())], ..Turn::default() }));
+    });
+    settle(&mut rt);
+    assert!(row_built(&rt, next) && row_built(&rt, next + 1), "the new prompt and turn show");
+    assert!(!row_built(&rt, 0), "the first prompt is still not built");
+    assert!(rows_built(&rt) < BUILT_AT_MOST, "{} rows built", rows_built(&rt));
+
+    rt.update(|s, _| {
+        let ui = s.kernel.slots.get_mut(&STATE).sessions.shown_mut().unwrap();
+        if let Some(Entry::Turn(turn)) = ui.transcript.last_mut() {
+            turn.parts.push(Part::Text("and its second paragraph".into()));
+        }
+    });
+    settle(&mut rt);
+    assert!(shown(&rt, &format!("devflow-session-timeline-{}-reply-row", next + 1)));
+    assert!(has_text(&rt, "and its second paragraph"), "the streamed text shows");
+    assert!(!row_built(&rt, 0) && rows_built(&rt) < BUILT_AT_MOST, "{} rows built", rows_built(&rt));
+}
+
+#[test]
+fn devflow_sessions_transcript_blank_reasoning_is_no_thoughts() {
+    let turn = Turn { parts: vec![Part::Reasoning(" ".into()), Part::Reasoning(String::new()), Part::Text("hi".into())], ..Turn::default() };
+    assert_eq!((turn.thoughts(), turn.has_thoughts(), turn.has_reply()), (String::new(), false, true));
+    let thinking = Turn { parts: vec![Part::Reasoning("a".into()), Part::Reasoning(" ".into()), Part::Reasoning("b".into())], ..Turn::default() };
+    assert_eq!((thinking.thoughts(), thinking.has_thoughts(), thinking.has_reply()), ("a\n\nb".to_owned(), true, false));
 }
 
 #[test]

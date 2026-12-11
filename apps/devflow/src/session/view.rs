@@ -228,16 +228,17 @@ fn rows(ui: &SessionUi) -> Vec<Row> {
                 if turn.tools().next().is_some() {
                     out.put(Part::Tool, format!("{key}-activity-row"), Drawn::Activity(i));
                 }
-                if !turn.thoughts().is_empty() {
+                // Whether a part has a word, not the joined text: this runs on every turn, every build.
+                if turn.has_thoughts() {
                     out.put(Part::Tool, format!("{key}-thoughts-row"), Drawn::Thoughts(i));
                 }
-                let silent = turn.reply().is_empty();
+                let silent = !turn.has_reply();
                 if !silent {
                     out.put(Part::Reply, format!("{key}-reply-row"), Drawn::Reply(i));
                 }
                 if silent && !live {
                     // Nothing to copy: a turn that ended without a word says how it ended.
-                    if ended_text(turn).is_some() {
+                    if matches!(turn.end, Some(Ended::Failed(_) | Ended::Interrupted)) {
                         out.put(Part::Notice, format!("{key}-ended-row"), Drawn::Ended(i));
                     }
                     continue;
@@ -292,7 +293,7 @@ fn row_view(t: Theme, ui: &SessionUi, row: &Row, reduced: bool) -> El {
     col().key(row.key.clone()).w_full().pt(row.gap).children(body)
 }
 
-/// How a turn ended, if it failed or was interrupted.
+/// How a turn ended, if it failed or was interrupted (as [`rows`] tells).
 fn ended_text(turn: &Turn) -> Option<String> {
     match &turn.end {
         Some(Ended::Failed(reason)) => Some(t!("session.state.failed", reason = reason)),
