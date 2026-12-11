@@ -15,14 +15,14 @@
 //! `composer-chips-chip-<id>`), the plus `composer-plus`, the list `composer-sent` with its rows
 //! `composer-sent-<n>`, the toggle `composer-busy`.
 
-use orcflow_chat::composer::{Attachment, COMPOSER_MAX_H, Composer};
-use orcflow_kernel::Slot;
-use orcflow_shell::App;
-use orcflow_ui::elements::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant};
-use orcflow_ui::foundations::{RADIUS, SPACE, TextRole, Theme};
-use orcflow_ui::icons;
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, TextEdit, Tx, col, row};
+use sleipnir_chat::composer::{Attachment, COMPOSER_MAX_H, Composer};
+use sleipnir_kernel::Slot;
+use sleipnir_shell::App;
+use sleipnir_ui::elements::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant};
+use sleipnir_ui::foundations::{RADIUS, SPACE, TextRole, Theme};
+use sleipnir_ui::icons;
+use sleipnir_ui::palette::Pal;
 
 use crate::page::{page, section};
 
@@ -154,9 +154,9 @@ pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El
 mod tests {
     use super::*;
     use crate::DEF;
-    use orcflow_shell::testing::{click, press, runtime_for, shown, type_text};
-    use orcflow_shell::views;
     use rune::{Key, Mods, Runtime};
+    use sleipnir_shell::testing::{click, press, runtime_for, shown, type_text};
+    use sleipnir_shell::views;
 
     /// Enough frames for the page's rows to lay out, and for the dock to grow.
     const SETTLE: usize = 90;

@@ -1,11 +1,11 @@
-//! Gallery: the UI library's storybook. Each sidebar view is one page of `orcflow-ui`
+//! Gallery: the UI library's storybook. Each sidebar view is one page of `sleipnir-ui`
 //! (foundations first, then a page per component category as they land), and each page is a
 //! `--snap` scene, so its golden images in light and dark show every change to what it draws.
 //!
-//! `cargo run -p orcflow-gallery` opens it; `--snap out.png --scene NAME` draws one page.
+//! `cargo run -p sleipnir-gallery` opens it; `--snap out.png --scene NAME` draws one page.
 //!
 //! A page shows the library's pieces as an app would use them: built from a
-//! [`Theme`](orcflow_ui::foundations::Theme), with no colour or size of its own.
+//! [`Theme`](sleipnir_ui::foundations::Theme), with no colour or size of its own.
 
 #![forbid(unsafe_code)]
 
@@ -25,11 +25,11 @@ mod overlay;
 mod page;
 mod terminal;
 
-use orcflow_shell::{AppDef, Config, Scene, View, ViewGroup, views};
+use sleipnir_shell::{AppDef, Config, Scene, View, ViewGroup, views};
 
 /// Gallery.
 pub static DEF: AppDef = AppDef {
-    config: Config::new(include_str!("../orcflow.json")),
+    config: Config::new(include_str!("../sleipnir.json")),
     version: env!("CARGO_PKG_VERSION"),
     scenes: SCENES,
     bundled: Vec::new,

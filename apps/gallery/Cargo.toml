@@ -1,6 +1,6 @@
 [package]
-name = "orcflow-gallery"
-description = "The UI library's gallery: every foundation and component of orcflow-ui, in light and dark"
+name = "sleipnir-gallery"
+description = "The UI library's gallery: every foundation and component of sleipnir-ui, in light and dark"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,17 +11,17 @@ name = "gallery"
 path = "src/main.rs"
 
 [dependencies]
-orcflow-blocks = { path = "../../crates/orcflow-blocks" }
-orcflow-chat = { path = "../../crates/orcflow-chat" }
-orcflow-editor = { path = "../../crates/orcflow-editor" }
-orcflow-kernel = { path = "../../crates/orcflow-kernel" }
-orcflow-shell = { path = "../../crates/orcflow-shell" }
-orcflow-terminal = { path = "../../crates/orcflow-terminal" }
-orcflow-ui = { path = "../../crates/orcflow-ui" }
+sleipnir-blocks = { path = "../../crates/sleipnir-blocks" }
+sleipnir-chat = { path = "../../crates/sleipnir-chat" }
+sleipnir-editor = { path = "../../crates/sleipnir-editor" }
+sleipnir-kernel = { path = "../../crates/sleipnir-kernel" }
+sleipnir-shell = { path = "../../crates/sleipnir-shell" }
+sleipnir-terminal = { path = "../../crates/sleipnir-terminal" }
+sleipnir-ui = { path = "../../crates/sleipnir-ui" }
 rune.workspace = true
 
 [dev-dependencies]
-orcflow-shell = { path = "../../crates/orcflow-shell", features = ["testing"] }
+sleipnir-shell = { path = "../../crates/sleipnir-shell", features = ["testing"] }
 
 [lints]
 workspace = true

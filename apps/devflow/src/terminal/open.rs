@@ -10,7 +10,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use orcflow_terminal::Source;
+use sleipnir_terminal::Source;
 
 use super::hub::{Kind, Pty};
 use super::socket;

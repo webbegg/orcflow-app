@@ -1,7 +1,7 @@
 # opencode fixtures
 
 Recorded by `devflow_record_fixtures` (`apps/devflow/tests/record.rs`), run with
-`cargo test -p orcflow-devflow --test record -- --ignored`. Each `<scenario>.jsonl` holds the
+`cargo test -p sleipnir-devflow --test record -- --ignored`. Each `<scenario>.jsonl` holds the
 events of one scenario's session and its sub-sessions, one `{"type", "data"}` per line, as
 the client's event reader passes them on; paths, ids and timestamps are scrubbed.
 

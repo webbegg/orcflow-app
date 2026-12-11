@@ -1,12 +1,12 @@
 //! Cards & drops: choices as cards, renaming in place, and where files are dropped.
 
-use orcflow_shell::App;
-use orcflow_ui::forms::choice_card::{ChoiceCard, ChoiceCards};
-use orcflow_ui::forms::dropzone::Dropzone;
-use orcflow_ui::forms::inline_rename::{InlineRename, RenameState};
-use orcflow_ui::foundations::{RADIUS, SPACE, Theme};
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, Tx, col, el, row};
+use sleipnir_shell::App;
+use sleipnir_ui::forms::choice_card::{ChoiceCard, ChoiceCards};
+use sleipnir_ui::forms::dropzone::Dropzone;
+use sleipnir_ui::forms::inline_rename::{InlineRename, RenameState};
+use sleipnir_ui::foundations::{RADIUS, SPACE, Theme};
+use sleipnir_ui::palette::Pal;
 
 use crate::elements::{specimen, specimens};
 use crate::page::{page, section};

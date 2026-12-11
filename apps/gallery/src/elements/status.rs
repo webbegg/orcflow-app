@@ -1,11 +1,11 @@
 //! Tags and status: tags in every tone, status pills, status dots, and the kit's badges.
 
-use orcflow_shell::App;
-use orcflow_ui::elements::{Badge, BadgeVariant, StatusDot, StatusPill, Tag};
-use orcflow_ui::foundations::{SPACE, TextRole, Theme, Tone};
-use orcflow_ui::icons;
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, row};
+use sleipnir_shell::App;
+use sleipnir_ui::elements::{Badge, BadgeVariant, StatusDot, StatusPill, Tag};
+use sleipnir_ui::foundations::{SPACE, TextRole, Theme, Tone};
+use sleipnir_ui::icons;
+use sleipnir_ui::palette::Pal;
 
 use super::{specimen, specimens};
 use crate::page::{page, section};

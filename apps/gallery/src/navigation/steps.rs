@@ -6,12 +6,12 @@
 //! pressing is pinned by the library's tests. Kept to one window's height, so every section
 //! shows in the page's golden.
 
-use orcflow_shell::App;
-use orcflow_ui::foundations::{SPACE, Theme};
-use orcflow_ui::navigation::pagination::Pagination;
-use orcflow_ui::navigation::stepper::{Orientation, Stepper};
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, Tx, row};
+use sleipnir_shell::App;
+use sleipnir_ui::foundations::{SPACE, Theme};
+use sleipnir_ui::navigation::pagination::Pagination;
+use sleipnir_ui::navigation::stepper::{Orientation, Stepper};
+use sleipnir_ui::palette::Pal;
 
 use crate::elements::{specimen, specimens};
 use crate::page::{page, section};

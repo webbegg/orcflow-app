@@ -3,7 +3,7 @@
 //!
 //! Adapted from opencode-rune's `opencode-kit` (MIT, credited in `NOTICE`): its routes, bodies and
 //! reply values, and the `/api/info` probe. Every call blocks, so call them off the UI thread (on
-//! an `orcflow_shell::Worker`).
+//! a `sleipnir_shell::Worker`).
 
 pub mod auth;
 mod events;

@@ -7,17 +7,17 @@
 //! so the headings (Today, Yesterday, a date) read the same on every run. Nothing here
 //! presses: the pieces only draw what they are given.
 
-use orcflow_shell::App;
-use orcflow_ui::data::activity_feed::{ActivityEvent, ActivityFeed};
-use orcflow_ui::data::description_list::DescriptionList;
-use orcflow_ui::data::stat_strip::StatStrip;
-use orcflow_ui::data::stat_tiles::{Stat, StatTiles};
-use orcflow_ui::data::timeline::{Timeline, TimelineEvent};
-use orcflow_ui::elements::StatusPill;
-use orcflow_ui::foundations::{SPACE, Theme, Tone};
-use orcflow_ui::icons;
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, col, row};
+use sleipnir_shell::App;
+use sleipnir_ui::data::activity_feed::{ActivityEvent, ActivityFeed};
+use sleipnir_ui::data::description_list::DescriptionList;
+use sleipnir_ui::data::stat_strip::StatStrip;
+use sleipnir_ui::data::stat_tiles::{Stat, StatTiles};
+use sleipnir_ui::data::timeline::{Timeline, TimelineEvent};
+use sleipnir_ui::elements::StatusPill;
+use sleipnir_ui::foundations::{SPACE, Theme, Tone};
+use sleipnir_ui::icons;
+use sleipnir_ui::palette::Pal;
 
 use crate::page::{page, section};
 

@@ -11,14 +11,14 @@
 //! it after about a second and a half; here Reset does), so a still of the page, its golden,
 //! shows everything at rest: the meta hidden, Copy not yet pressed.
 
-use orcflow_chat::turn::{Part, Tail, TurnTail, gap_before};
-use orcflow_kernel::Slot;
-use orcflow_shell::App;
-use orcflow_ui::elements::{Button, ButtonVariant};
-use orcflow_ui::foundations::{RADIUS, SPACE, TextRole, Theme};
-use orcflow_ui::palette::Pal;
-use orcflow_ui::typography::clock_text;
 use rune::{Cx, El, LiveText, Tx, col, el, row};
+use sleipnir_chat::turn::{Part, Tail, TurnTail, gap_before};
+use sleipnir_kernel::Slot;
+use sleipnir_shell::App;
+use sleipnir_ui::elements::{Button, ButtonVariant};
+use sleipnir_ui::foundations::{RADIUS, SPACE, TextRole, Theme};
+use sleipnir_ui::palette::Pal;
+use sleipnir_ui::typography::clock_text;
 
 use crate::page::{page, section};
 
@@ -201,9 +201,9 @@ pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El
 #[cfg(test)]
 mod tests {
     use super::*;
-    use orcflow_shell::testing::{click, runtime_for, shown};
-    use orcflow_shell::views;
     use rune::Runtime;
+    use sleipnir_shell::testing::{click, runtime_for, shown};
+    use sleipnir_shell::views;
 
     /// Frames for the page's rows to lay out, and for a roll or a fade to rest.
     const SETTLE: usize = 120;

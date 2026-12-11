@@ -7,7 +7,7 @@
 //! rows are [`ToolCall`]s: a read that opens to a few lines, and a search), then the [`Reply`]
 //! and a [`TurnTail`] under it. Sending puts the message at the end and the gallery answers it:
 //! the group runs (its label shimmers, shut: the app holds it open, so press it to see the
-//! rows), the steps finish one after another, and the echo streams in through a [`Reveal`](orcflow_chat::reveal::Reveal) with
+//! rows), the steps finish one after another, and the echo streams in through a [`Reveal`](sleipnir_chat::reveal::Reveal) with
 //! [`Reply::streaming`] on, so an open `**bold` never shows its stars, while the tail says
 //! Working. When the last word is down the tail seals into Copy and its meta, and the group
 //! stops shimmering. The timeline follows its end all the while; scroll up and [`JumpToLatest`]
@@ -45,19 +45,19 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 use std::time::Duration;
 
-use orcflow_chat::activity::{ActivityGroup, Kind, Step};
-use orcflow_chat::composer::Composer;
-use orcflow_chat::message::{Reply, UserBubble};
-use orcflow_chat::suggest::{Menu, Suggestions, parse_slash};
-use orcflow_chat::timeline::{Follow, JumpToLatest, VirtualTimeline, jump_to_end, step};
-use orcflow_chat::tool::{Phase, ToolCall};
-use orcflow_chat::turn::{Part, Tail, TurnTail, gap_before};
-use orcflow_kernel::{Feature, KernelBuilder, Slot};
-use orcflow_shell::App;
-use orcflow_shell::tick::{stage, wake_in};
-use orcflow_ui::foundations::{RADIUS, SPACE, TextRole, Theme};
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, KeyEvent, TextEdit, Tx, col};
+use sleipnir_chat::activity::{ActivityGroup, Kind, Step};
+use sleipnir_chat::composer::Composer;
+use sleipnir_chat::message::{Reply, UserBubble};
+use sleipnir_chat::suggest::{Menu, Suggestions, parse_slash};
+use sleipnir_chat::timeline::{Follow, JumpToLatest, VirtualTimeline, jump_to_end, step};
+use sleipnir_chat::tool::{Phase, ToolCall};
+use sleipnir_chat::turn::{Part, Tail, TurnTail, gap_before};
+use sleipnir_kernel::{Feature, KernelBuilder, Slot};
+use sleipnir_shell::App;
+use sleipnir_shell::tick::{stage, wake_in};
+use sleipnir_ui::foundations::{RADIUS, SPACE, TextRole, Theme};
+use sleipnir_ui::palette::Pal;
 
 use super::suggestions::kept;
 
@@ -72,7 +72,7 @@ const DEMO_H: f32 = 520.0;
 const META: &str = "Gallery echo · instant";
 /// What every turn's steps did: the file read, the lines it opens to, the pattern searched for
 /// and how many places it was found.
-const READ_SUBJECT: &str = "crates/orcflow-chat/src/timeline/follow.rs";
+const READ_SUBJECT: &str = "crates/sleipnir-chat/src/timeline/follow.rs";
 const LISTING: [&str; 3] = ["pub enum Follow {", "    Following,", "    Detached { far: bool },"];
 const SEARCH_SUBJECT: &str = "Follow";
 const MATCHES: usize = 3;

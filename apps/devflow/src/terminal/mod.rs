@@ -1,5 +1,5 @@
 //! Terminals in devflow (S12), over the server's plain PTY routes (not the `experimental`
-//! persistent PTY, D17), on `orcflow-terminal`'s widget.
+//! persistent PTY, D17), on `sleipnir-terminal`'s widget.
 //!
 //! Two buttons on the session view open one (D25: they belong to sessions, not flows):
 //! "Open terminal", a shell in the session's folder (an implementer's is its ticket worktree),

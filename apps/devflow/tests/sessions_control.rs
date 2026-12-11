@@ -11,14 +11,14 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use fake_api::FakeApi;
-use orcflow_devflow::client::Event;
-use orcflow_devflow::config::{Notify, Role};
-use orcflow_devflow::session::control::{self, Resumes, Retried};
-use orcflow_devflow::session::notify::{self, Kind, Notifier};
-use orcflow_devflow::session::prompt::{self, CONTINUE};
-use orcflow_devflow::session::saved::{self, FlowRecord, Phase, Saved, SessionRecord, TicketRecord, TicketState};
-use orcflow_devflow::session::{RunState, Tracker, Wait};
 use serde_json::{Value, json};
+use sleipnir_devflow::client::Event;
+use sleipnir_devflow::config::{Notify, Role};
+use sleipnir_devflow::session::control::{self, Resumes, Retried};
+use sleipnir_devflow::session::notify::{self, Kind, Notifier};
+use sleipnir_devflow::session::prompt::{self, CONTINUE};
+use sleipnir_devflow::session::saved::{self, FlowRecord, Phase, Saved, SessionRecord, TicketRecord, TicketState};
+use sleipnir_devflow::session::{RunState, Tracker, Wait};
 
 struct Tmp(PathBuf);
 
@@ -178,7 +178,7 @@ fn devflow_sessions_composer_steer_prompts_and_stop_interrupts() {
 
 #[test]
 fn devflow_sessions_permission_reply_bodies() {
-    use orcflow_devflow::client::PermissionReply;
+    use sleipnir_devflow::client::PermissionReply;
     let api = FakeApi::new(&[("POST /api/session/c1/permission/p1/reply", 200, json!(null))]);
     for reply in [PermissionReply::Once, PermissionReply::Always, PermissionReply::Reject] {
         api.client.reply_permission("c1", "p1", reply).unwrap();

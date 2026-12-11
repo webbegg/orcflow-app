@@ -2,15 +2,15 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use orcflow_menubar::{DEF, STATE};
-use orcflow_shell::App;
-use orcflow_shell::config::Layout;
-use orcflow_shell::launch::{Launch, plan};
-use orcflow_shell::settings::{Page, is_open, state};
-use orcflow_shell::shell::toast;
-use orcflow_shell::testing::*;
-use orcflow_shell::tray::{Action, action, apply, display};
 use rune::{Key, Mods, Runtime};
+use sleipnir_menubar::{DEF, STATE};
+use sleipnir_shell::App;
+use sleipnir_shell::config::Layout;
+use sleipnir_shell::launch::{Launch, plan};
+use sleipnir_shell::settings::{Page, is_open, state};
+use sleipnir_shell::shell::toast;
+use sleipnir_shell::testing::*;
+use sleipnir_shell::tray::{Action, action, apply, display};
 
 fn menubar() -> Runtime<App> {
     runtime_for(App::new(&DEF), true)
@@ -32,10 +32,10 @@ fn its_def_checks_out() {
     DEF.check();
 }
 
-/// Its `orcflow.json`: a settings window that doesn't open at launch, and a tray to open it.
+/// Its `sleipnir.json`: a settings window that doesn't open at launch, and a tray to open it.
 #[test]
 fn it_starts_in_the_menu_bar_with_no_window() {
-    assert_eq!((DEF.id(), DEF.name()), ("orcflow-menubar", "Menubar"));
+    assert_eq!((DEF.id(), DEF.name()), ("sleipnir-menubar", "Menubar"));
     let w = DEF.window();
     assert_eq!((w.label.as_str(), w.layout, w.create), ("settings", Layout::Settings, false));
     assert_eq!(
@@ -103,7 +103,7 @@ fn pausing_from_its_tray_says_so_in_a_notification() {
     assert_eq!(toast::history(&rt.state).len(), 2, "without a toast: the switch shows it");
 
     // From the palette with the window open: a toast in the window, not the system's.
-    rt.update(|s, tx| assert!(orcflow_shell::commands::run(s, "menubar.pause", tx)));
+    rt.update(|s, tx| assert!(sleipnir_shell::commands::run(s, "menubar.pause", tx)));
     assert_eq!(toast::history(&rt.state)[0].title, "Menubar is running again");
     assert!(toast::take_posted().is_empty(), "a window is open");
 }
@@ -112,7 +112,7 @@ fn pausing_from_its_tray_says_so_in_a_notification() {
 /// setting: each menu item names a `titleKey` its `tray_text` knows.
 #[test]
 fn its_tray_reads_its_own_catalog() {
-    use orcflow_shell::config::{MenuItem, Title};
+    use sleipnir_shell::config::{MenuItem, Title};
     let menu = &DEF.config.get().tray.as_ref().unwrap().menu;
     for item in menu {
         let key = match item {
@@ -121,8 +121,8 @@ fn its_tray_reads_its_own_catalog() {
         };
         assert!(matches!(key, Title::Key(_)), "{item:?}");
     }
-    assert_eq!(orcflow_menubar::tray_text("tray.quit").as_deref(), Some("Quit Menubar"));
-    assert_eq!(orcflow_menubar::tray_text("tray.nope"), None);
+    assert_eq!(sleipnir_menubar::tray_text("tray.quit").as_deref(), Some("Quit Menubar"));
+    assert_eq!(sleipnir_menubar::tray_text("tray.nope"), None);
     assert_eq!(display(&App::new(&DEF)).menu[0], rune::TrayItem::action("tray-0", "Settings…"));
 }
 
@@ -133,11 +133,11 @@ fn paused_it_says_so_atop_its_menu_and_in_its_icon() {
     let running = display(&rt.state);
     assert_eq!(running.icon, None, "running: the app's icon");
     assert_eq!(running.menu[0], rune::TrayItem::action("tray-0", "Settings…"), "and no status line");
-    rt.update(|s, _| orcflow_menubar::pause(s));
+    rt.update(|s, _| sleipnir_menubar::pause(s));
     let now = display(&rt.state);
-    assert_eq!(now.icon, Some(orcflow_menubar::PAUSED_ICON));
+    assert_eq!(now.icon, Some(sleipnir_menubar::PAUSED_ICON));
     assert_eq!(now.menu[..2], [rune::TrayItem::action("tray-status", "Menubar is paused").enabled(false), rune::TrayItem::Separator]);
-    assert!(rune::image::png_rgba_bytes(orcflow_menubar::PAUSED_ICON).is_some_and(|(w, h, _)| (w, h) == (36, 36)), "a PNG as big as tray.png");
+    assert!(rune::image::png_rgba_bytes(sleipnir_menubar::PAUSED_ICON).is_some_and(|(w, h, _)| (w, h) == (36, 36)), "a PNG as big as tray.png");
 }
 
 #[test]

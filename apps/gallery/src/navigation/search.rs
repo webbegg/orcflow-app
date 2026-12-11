@@ -9,13 +9,13 @@
 //! how a piece looks, and the keys, the pick and the dismissal are pinned by the library's
 //! tests. Kept to one window's height, so every section shows in the page's golden.
 
-use orcflow_shell::App;
-use orcflow_ui::foundations::{RADIUS, SPACE, Theme};
-use orcflow_ui::icons;
-use orcflow_ui::navigation::key_hint::KeySequenceHint;
-use orcflow_ui::navigation::search_popover::{SearchPopover, SearchResult};
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, TextEdit, el};
+use sleipnir_shell::App;
+use sleipnir_ui::foundations::{RADIUS, SPACE, Theme};
+use sleipnir_ui::icons;
+use sleipnir_ui::navigation::key_hint::KeySequenceHint;
+use sleipnir_ui::navigation::search_popover::{SearchPopover, SearchResult};
+use sleipnir_ui::palette::Pal;
 
 use crate::elements::{specimen, specimens};
 use crate::page::{page, section};

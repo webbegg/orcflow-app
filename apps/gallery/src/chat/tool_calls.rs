@@ -14,13 +14,13 @@
 
 use std::collections::BTreeSet;
 
-use orcflow_chat::tool::{Phase, ToolCall, ToolError};
-use orcflow_kernel::Slot;
-use orcflow_shell::App;
-use orcflow_ui::elements::{Button, ButtonVariant};
-use orcflow_ui::foundations::{SPACE, TextRole, Theme, Tone};
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, Tx, col, row};
+use sleipnir_chat::tool::{Phase, ToolCall, ToolError};
+use sleipnir_kernel::Slot;
+use sleipnir_shell::App;
+use sleipnir_ui::elements::{Button, ButtonVariant};
+use sleipnir_ui::foundations::{SPACE, TextRole, Theme, Tone};
+use sleipnir_ui::palette::Pal;
 
 use crate::page::{page, section};
 
@@ -34,7 +34,7 @@ const FAILED_SHUT: &str = "tools-failed-shut";
 /// What starts open.
 const OPEN_AT_START: [&str; 2] = [READ, FAILED];
 /// The lines a read call opens to.
-const LISTING: [&str; 4] = ["use orcflow_ui::foundations::Theme;", "", "pub fn page_view(s: &App) -> El {", "    // …"];
+const LISTING: [&str; 4] = ["use sleipnir_ui::foundations::Theme;", "", "pub fn page_view(s: &App) -> El {", "    // …"];
 /// What a failed call says: a line for the trigger, a stack under it.
 const FAILURE: &str = "Error: ENOENT: no such file or directory, open 'src/missing.rs'\n  at open (node:fs:573:3)\n  at read (tools/read.js:41:9)";
 
@@ -98,7 +98,7 @@ fn phases(t: Theme) -> El {
 fn parts(t: Theme) -> El {
     let search = ToolCall::new("tools-search", "Search").subject("src/").args(["glob=*.rs".to_owned(), "limit=50".to_owned()]).count(12).build(t);
     let shell =
-        ToolCall::new("tools-shell", "Run command").subject("cargo test -p orcflow-chat").code(true).tag("Exit 1", Tone::Danger).repeat(3).build(t);
+        ToolCall::new("tools-shell", "Run command").subject("cargo test -p sleipnir-chat").code(true).tag("Exit 1", Tone::Danger).repeat(3).build(t);
     let one = ToolCall::new("tools-one", "Search").subject("fn main").count(1).build(t);
     col().key("tools-parts").w(COLUMN_W).child(search).child(shell).child(one)
 }
@@ -165,10 +165,10 @@ pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El
 #[cfg(test)]
 mod tests {
     use super::*;
-    use orcflow_chat::tool::matches_label;
-    use orcflow_shell::testing::{click, runtime_for, shown};
-    use orcflow_shell::views;
     use rune::Runtime;
+    use sleipnir_chat::tool::matches_label;
+    use sleipnir_shell::testing::{click, runtime_for, shown};
+    use sleipnir_shell::views;
 
     /// Frames for the page's rows to lay out, and for a fade to rest.
     const SETTLE: usize = 120;
@@ -214,7 +214,7 @@ mod tests {
         assert_eq!(of(&rt, "tools-search-arg-0").text.as_deref(), Some("glob=*.rs"));
         assert_eq!(of(&rt, "tools-shell-tag").label.as_deref(), Some("Exit 1"));
         assert_eq!(of(&rt, "tools-shell-repeat").label.as_deref(), Some("Repeated 3 times"));
-        assert_eq!(of(&rt, "tools-shell-trigger").label.as_deref(), Some("Run command cargo test -p orcflow-chat"));
+        assert_eq!(of(&rt, "tools-shell-trigger").label.as_deref(), Some("Run command cargo test -p sleipnir-chat"));
     }
 
     #[test]

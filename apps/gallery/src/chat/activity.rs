@@ -12,15 +12,15 @@
 //! by itself, so a still of the page, its golden, shows everything at rest: the shimmers rest
 //! under Reduce motion, the arrows wait for the pointer.
 
-use orcflow_chat::activity::rules::{Kind, Step};
-use orcflow_chat::activity::thoughts::duration;
-use orcflow_chat::activity::{ActivityGroup, Thoughts};
-use orcflow_kernel::Slot;
-use orcflow_shell::App;
-use orcflow_ui::elements::{Button, ButtonVariant};
-use orcflow_ui::foundations::{SPACE, TextRole, Theme};
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, Tx, col, row};
+use sleipnir_chat::activity::rules::{Kind, Step};
+use sleipnir_chat::activity::thoughts::duration;
+use sleipnir_chat::activity::{ActivityGroup, Thoughts};
+use sleipnir_kernel::Slot;
+use sleipnir_shell::App;
+use sleipnir_ui::elements::{Button, ButtonVariant};
+use sleipnir_ui::foundations::{SPACE, TextRole, Theme};
+use sleipnir_ui::palette::Pal;
 
 use crate::page::{page, section};
 
@@ -115,8 +115,8 @@ fn groups(t: Theme, state: &ActivityState, reduced: bool) -> El {
         let rows = rows.iter().enumerate().map(|(i, words)| step_row(t, key, i, words)).collect();
         ActivityGroup::of(key, steps).rows(rows).open(state.is_open(fold)).reduced_motion(reduced).on_toggle(press_for(fold)).build(t)
     };
-    let done = group("activity-done", Fold::Done, &finished(), &["Read crates/orcflow-chat/src/lib.rs", "Edited apps/gallery/src/lib.rs"]);
-    let open = group("activity-open", Fold::Open, &mixed(), &["Read Cargo.toml", "Edited crates/orcflow-chat/src/lib.rs", "Ran cargo test, exit 1"]);
+    let done = group("activity-done", Fold::Done, &finished(), &["Read crates/sleipnir-chat/src/lib.rs", "Edited apps/gallery/src/lib.rs"]);
+    let open = group("activity-open", Fold::Open, &mixed(), &["Read Cargo.toml", "Edited crates/sleipnir-chat/src/lib.rs", "Ran cargo test, exit 1"]);
     let live = group("activity-running", Fold::Running, &under_way(state.running), &["Read src/main.rs", "Read src/lib.rs", "Searching for `todo`"]);
     let controls = row()
         .key("activity-controls")
@@ -182,9 +182,9 @@ pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El
 #[cfg(test)]
 mod tests {
     use super::*;
-    use orcflow_shell::testing::{click, runtime_for, shown};
-    use orcflow_shell::views;
     use rune::{Key, KeyEvent, Mods, Runtime};
+    use sleipnir_shell::testing::{click, runtime_for, shown};
+    use sleipnir_shell::views;
 
     /// Frames for the page's rows to lay out, and for a fade to rest.
     const SETTLE: usize = 120;

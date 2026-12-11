@@ -3,14 +3,14 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use orcflow_devflow::config::{self, Role, Settings};
-use orcflow_devflow::{Conn, DEF, STATE};
-use orcflow_shell::App;
-use orcflow_shell::settings::{Page, state as settings_state};
-use orcflow_shell::testing::*;
 use rune::{Key, Runtime};
+use sleipnir_devflow::config::{self, Role, Settings};
+use sleipnir_devflow::{Conn, DEF, STATE};
+use sleipnir_shell::App;
+use sleipnir_shell::settings::{Page, state as settings_state};
+use sleipnir_shell::testing::*;
 
-fn st(rt: &Runtime<App>) -> &orcflow_devflow::State {
+fn st(rt: &Runtime<App>) -> &sleipnir_devflow::State {
     rt.state.kernel.slots.get(&STATE)
 }
 
@@ -97,7 +97,7 @@ fn devflow_opencode_settings_page_shows_the_settings() {
     *settings.models.get_mut(Role::Retro) = "claude-agent/haiku".into();
     settings.notify.failed = true;
     rt.update(move |s, _| {
-        orcflow_shell::settings::show_page(s, Page::App("devflow"));
+        sleipnir_shell::settings::show_page(s, Page::App("devflow"));
         s.kernel.slots.get_mut(&STATE).set_settings(settings);
     });
     rt.frame(0.0);
@@ -133,7 +133,7 @@ fn devflow_opencode_settings_change_is_saved_and_survives_a_reload() {
         // The notification rows are below the fold: search scrolls one into view.
         click(rt, "settings-search-input");
         type_text(rt, "Notify when an agent finishes");
-        let found = orcflow_shell::settings::search::shown(&rt.state).0;
+        let found = sleipnir_shell::settings::search::shown(&rt.state).0;
         let i = found.iter().position(|e| e.row.as_deref() == Some("setting-devflow-notify-done")).expect("its row");
         click(rt, &format!("settings-result-{i}"));
         click(rt, "setting-devflow-notify-done-switch");
@@ -142,7 +142,7 @@ fn devflow_opencode_settings_change_is_saved_and_survives_a_reload() {
     };
     let open = |rt: &mut Runtime<App>, data_dir: Option<std::path::PathBuf>| {
         rt.update(move |s, _| {
-            orcflow_shell::settings::show_page(s, Page::App("devflow"));
+            sleipnir_shell::settings::show_page(s, Page::App("devflow"));
             s.kernel.slots.get_mut(&STATE).data_dir = data_dir;
         });
         rt.frame(0.0);
@@ -171,7 +171,7 @@ fn devflow_opencode_settings_change_is_saved_and_survives_a_reload() {
     let mut again = settings_runtime_for(App::new(&DEF), true);
     let settings = config::load(&dir).settings;
     again.update(move |s, _| {
-        orcflow_shell::settings::show_page(s, Page::App("devflow"));
+        sleipnir_shell::settings::show_page(s, Page::App("devflow"));
         s.kernel.slots.get_mut(&STATE).set_settings(settings);
     });
     again.frame(0.0);
@@ -185,7 +185,7 @@ fn devflow_opencode_settings_change_is_saved_and_survives_a_reload() {
 #[test]
 fn devflow_opencode_settings_an_empty_field_means_the_default() {
     let mut rt = settings_runtime_for(App::new(&DEF), true);
-    rt.update(|s, _| orcflow_shell::settings::show_page(s, Page::App("devflow")));
+    rt.update(|s, _| sleipnir_shell::settings::show_page(s, Page::App("devflow")));
     rt.frame(0.0);
     click(&mut rt, "settings-devflow-opencode-path");
     press(&mut rt, Key::Command('a'), primary());

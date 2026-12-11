@@ -1,13 +1,13 @@
 //! Toasts & states.
 
-use orcflow_shell::App;
-use orcflow_ui::feedback::copied::CopiedTick;
-use orcflow_ui::feedback::permission::{Permission, PermissionControl};
-use orcflow_ui::feedback::tip::Tip;
-use orcflow_ui::feedback::toast::ToastCard;
-use orcflow_ui::foundations::{SPACE, TextRole, Theme, Tone};
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, Tx, col, row};
+use sleipnir_shell::App;
+use sleipnir_ui::feedback::copied::CopiedTick;
+use sleipnir_ui::feedback::permission::{Permission, PermissionControl};
+use sleipnir_ui::feedback::tip::Tip;
+use sleipnir_ui::feedback::toast::ToastCard;
+use sleipnir_ui::foundations::{SPACE, TextRole, Theme, Tone};
+use sleipnir_ui::palette::Pal;
 
 use crate::elements::{specimen, specimens};
 use crate::page::{page, section};

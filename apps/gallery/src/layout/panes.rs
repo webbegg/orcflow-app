@@ -6,15 +6,15 @@
 //! height; handlers do nothing: the splits' and handles' behaviour is pinned by their unit
 //! tests, not by a live demo.
 
-use orcflow_shell::App;
-use orcflow_ui::foundations::{RADIUS, SPACE, TextRole, Theme};
-use orcflow_ui::layout::SplitAxis;
-use orcflow_ui::layout::app_shell::AppShell;
-use orcflow_ui::layout::dock::BottomDock;
-use orcflow_ui::layout::resize::{HandleAxis, ResizeHandle, Side};
-use orcflow_ui::layout::split::split_pane;
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, col, el, row};
+use sleipnir_shell::App;
+use sleipnir_ui::foundations::{RADIUS, SPACE, TextRole, Theme};
+use sleipnir_ui::layout::SplitAxis;
+use sleipnir_ui::layout::app_shell::AppShell;
+use sleipnir_ui::layout::dock::BottomDock;
+use sleipnir_ui::layout::resize::{HandleAxis, ResizeHandle, Side};
+use sleipnir_ui::layout::split::split_pane;
+use sleipnir_ui::palette::Pal;
 
 use crate::elements::{specimen, specimens};
 use crate::page::{page, section};

@@ -37,7 +37,7 @@ function describe(w) {
 }
 
 const HIDDEN_TITLES =
-	"macOS hides other apps' window titles, and the windows that aren't showing, until Orcflow may record the screen: " +
+	"macOS hides other apps' window titles, and the windows that aren't showing, until Sleipnir may record the screen: " +
 	"System Settings › Privacy & Security › Screen & System Audio Recording.";
 
 module.exports = {

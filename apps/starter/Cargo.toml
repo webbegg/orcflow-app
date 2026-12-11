@@ -1,6 +1,6 @@
 [package]
-name = "orcflow-starter"
-description = "The smallest app on the Orcflow shell: a template to copy for a new app"
+name = "sleipnir-starter"
+description = "The smallest app on the Sleipnir shell: a template to copy for a new app"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,9 +10,9 @@ name = "starter"
 path = "src/main.rs"
 
 [dependencies]
-orcflow-kernel = { path = "../../crates/orcflow-kernel" }
-orcflow-shell = { path = "../../crates/orcflow-shell" }
-orcflow-ui = { path = "../../crates/orcflow-ui" }
+sleipnir-kernel = { path = "../../crates/sleipnir-kernel" }
+sleipnir-shell = { path = "../../crates/sleipnir-shell" }
+sleipnir-ui = { path = "../../crates/sleipnir-ui" }
 rune.workspace = true
 rune-i18n.workspace = true
 
@@ -20,7 +20,7 @@ rune-i18n.workspace = true
 rune-i18n = { workspace = true, features = ["codegen"] }
 
 [dev-dependencies]
-orcflow-shell = { path = "../../crates/orcflow-shell", features = ["testing"] }
+sleipnir-shell = { path = "../../crates/sleipnir-shell", features = ["testing"] }
 
 [lints]
 workspace = true

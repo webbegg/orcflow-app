@@ -7,13 +7,13 @@
 //! reads a clock. The charts hover as the kit's do when the app keeps the hover; the gallery
 //! shows one index hovered and keeps none.
 
-use orcflow_shell::App;
-use orcflow_ui::data::charts::{bar_chart, line_chart};
-use orcflow_ui::data::daily_bars::DailyBars;
-use orcflow_ui::data::heatmap::{self, Heatmap, HourStrip};
-use orcflow_ui::foundations::Theme;
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El};
+use sleipnir_shell::App;
+use sleipnir_ui::data::charts::{bar_chart, line_chart};
+use sleipnir_ui::data::daily_bars::DailyBars;
+use sleipnir_ui::data::heatmap::{self, Heatmap, HourStrip};
+use sleipnir_ui::foundations::Theme;
+use sleipnir_ui::palette::Pal;
 
 use crate::page::{page, section, tiles};
 

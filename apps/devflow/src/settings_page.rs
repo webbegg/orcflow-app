@@ -4,11 +4,11 @@
 //! ([`State::sync_from_edits`](crate::state::State::sync_from_edits)); a switch changes it at
 //! once. Either way the change is saved only when a data folder is set (a live run).
 
-use orcflow_shell::settings::widgets::{page, section, setting, switch, text_field};
-use orcflow_shell::{App, SearchRow};
-use orcflow_ui::palette::Pal;
-use orcflow_ui::style::{CODE, UI};
 use rune::{El, TextEdit, text};
+use sleipnir_shell::settings::widgets::{page, section, setting, switch, text_field};
+use sleipnir_shell::{App, SearchRow};
+use sleipnir_ui::palette::Pal;
+use sleipnir_ui::style::{CODE, UI};
 
 use crate::config::{DEFAULT_OPENCODE, DEFAULT_SKILLS_DIR, Role};
 use crate::state::{STATE, State};

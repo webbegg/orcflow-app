@@ -6,12 +6,12 @@
 //! its [`Diffs`] feature registers, so the page is live: a file's header folds it, a line's
 //! number selects it.
 
-use orcflow_kernel::{Feature, KernelBuilder, Slot};
-use orcflow_shell::App;
-use orcflow_ui::content::diff::{DiffFileHeader, DiffStat, DiffState, FileDiff, FileStatus, diff_view};
-use orcflow_ui::foundations::{RADIUS, SPACE, TextRole, Theme};
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, col, el, row};
+use sleipnir_kernel::{Feature, KernelBuilder, Slot};
+use sleipnir_shell::App;
+use sleipnir_ui::content::diff::{DiffFileHeader, DiffStat, DiffState, FileDiff, FileStatus, diff_view};
+use sleipnir_ui::foundations::{RADIUS, SPACE, TextRole, Theme};
+use sleipnir_ui::palette::Pal;
 
 use crate::page::{page, section, tiles};
 
@@ -21,7 +21,7 @@ const DIFF_H: f32 = 420.0;
 
 /// The file the diff changes, before and after.
 const OLD: &str = "fn main() {\n    let name = \"world\";\n    println!(\"hello, {name}\");\n}\n";
-const NEW: &str = "fn main() {\n    let name = \"Orcflow\";\n    println!(\"hello, {name}\");\n    run();\n}\n";
+const NEW: &str = "fn main() {\n    let name = \"Sleipnir\";\n    println!(\"hello, {name}\");\n    run();\n}\n";
 /// A file the diff adds.
 const ADDED: &str = "pub fn run() {\n    // nothing yet\n}\n";
 
@@ -90,7 +90,7 @@ fn headers(t: Theme) -> El {
         .w_full()
         .child(status(FileStatus::Added, "diffs-head-added", "src/diff.rs", 64, 0).build(t))
         .child(status(FileStatus::Deleted, "diffs-head-deleted", "src/old/legacy.rs", 0, 120).build(t))
-        .child(status(FileStatus::Modified, "diffs-head-modified", "crates/orcflow-ui/src/content/diff.rs", 12, 3).build(t))
+        .child(status(FileStatus::Modified, "diffs-head-modified", "crates/sleipnir-ui/src/content/diff.rs", 12, 3).build(t))
         .child(status(FileStatus::Renamed, "diffs-head-renamed", "docs/guide/intro.md", 1, 1).build(t))
         .child(status(FileStatus::Modified, "diffs-head-open", "src/lib.rs", 5, 2).expanded(true).on_press(|_: &mut App, _| {}).build(t))
         .child(status(FileStatus::Modified, "diffs-head-shut", "src/lib.rs", 5, 2).expanded(false).on_press(|_: &mut App, _| {}).build(t));
@@ -121,9 +121,9 @@ pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El
 mod tests {
     use super::*;
     use crate::DEF;
-    use orcflow_shell::testing::{click, runtime_for, shown};
-    use orcflow_shell::views;
     use rune::Runtime;
+    use sleipnir_shell::testing::{click, runtime_for, shown};
+    use sleipnir_shell::views;
 
     /// Enough frames for the page's rows to lay out and rest.
     const SETTLE: usize = 3;

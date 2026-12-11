@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security vulnerability
-    url: https://github.com/webbegg/orcflow-app/security/advisories/new
+    url: https://github.com/webbegg/sleipnir/security/advisories/new
     about: Report it privately, not in a public issue.
   - name: A bug in Rune
     url: https://github.com/anomalyco/rune/issues
-    about: If it reproduces in Rune without Orcflow, report it there.
+    about: If it reproduces in Rune without Sleipnir, report it there.

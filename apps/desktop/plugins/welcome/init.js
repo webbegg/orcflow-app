@@ -61,7 +61,7 @@ module.exports = {
 								value: ctx.Get("name") ?? "a plugin",
 								options: [
 									{ id: "a plugin", label: "A plugin" },
-									{ id: "Orcflow", label: "Orcflow" },
+									{ id: "Sleipnir", label: "Sleipnir" },
 								],
 								onChange: (e) => ctx.Set("name", e.value),
 							}),

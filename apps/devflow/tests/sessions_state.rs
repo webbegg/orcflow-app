@@ -5,9 +5,9 @@
 
 use std::path::PathBuf;
 
-use orcflow_devflow::client::Event;
-use orcflow_devflow::session::{RunState, StepStatus, Steps, Tracker, Wait};
 use serde_json::{Value, json};
+use sleipnir_devflow::client::Event;
+use sleipnir_devflow::session::{RunState, StepStatus, Steps, Tracker, Wait};
 
 fn fixture(scenario: &str) -> Vec<Event> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("tests/fixtures/opencode/{scenario}.jsonl"));

@@ -1,6 +1,6 @@
 [package]
-name = "orcflow-devflow"
-description = "Devflow: a dev-session orchestrator on the Orcflow shell"
+name = "sleipnir-devflow"
+description = "Devflow: a dev-session orchestrator on the Sleipnir shell"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,18 +10,18 @@ name = "devflow"
 path = "src/main.rs"
 
 [dependencies]
-orcflow-blocks = { path = "../../crates/orcflow-blocks" }
+sleipnir-blocks = { path = "../../crates/sleipnir-blocks" }
 # The session view (S5).
-orcflow-chat = { path = "../../crates/orcflow-chat" }
-orcflow-kernel = { path = "../../crates/orcflow-kernel" }
-orcflow-settings = { path = "../../crates/orcflow-settings" }
-orcflow-shell = { path = "../../crates/orcflow-shell" }
+sleipnir-chat = { path = "../../crates/sleipnir-chat" }
+sleipnir-kernel = { path = "../../crates/sleipnir-kernel" }
+sleipnir-settings = { path = "../../crates/sleipnir-settings" }
+sleipnir-shell = { path = "../../crates/sleipnir-shell" }
 # The terminals (S12): the widget and its engine; devflow supplies the source, over a PTY's WebSocket.
-orcflow-terminal = { path = "../../crates/orcflow-terminal" }
-orcflow-ui = { path = "../../crates/orcflow-ui" }
+sleipnir-terminal = { path = "../../crates/sleipnir-terminal" }
+sleipnir-ui = { path = "../../crates/sleipnir-ui" }
 rune.workspace = true
 rune-i18n.workspace = true
-# Session notifications (S5); the workspace's, already used by orcflow-shell.
+# Session notifications (S5); the workspace's, already used by sleipnir-shell.
 rune-notify.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -34,7 +34,7 @@ tungstenite = { version = "0.28", default-features = false, features = ["handsha
 rune-i18n = { workspace = true, features = ["codegen"] }
 
 [dev-dependencies]
-orcflow-shell = { path = "../../crates/orcflow-shell", features = ["testing"] }
+sleipnir-shell = { path = "../../crates/sleipnir-shell", features = ["testing"] }
 
 [lints]
 workspace = true

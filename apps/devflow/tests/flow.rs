@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::SystemTime;
 
-use orcflow_devflow::flow::doc::{FlowDoc, LogEntry, RouteRow, Status};
-use orcflow_devflow::flow::store::{self, SaveError};
-use orcflow_devflow::flow::watch::Poller;
+use sleipnir_devflow::flow::doc::{FlowDoc, LogEntry, RouteRow, Status};
+use sleipnir_devflow::flow::store::{self, SaveError};
+use sleipnir_devflow::flow::watch::Poller;
 
 const FIXTURE: &str = include_str!("fixtures/flow/FLOW.md");
 
@@ -270,9 +270,9 @@ fn devflow_flow_watch_worker_sends_changes_and_stops() {
 
     let tmp = Tmp::new();
     let dir = tmp.path().to_owned();
-    let inbox: orcflow_shell::Inbox<Vec<PathBuf>> = orcflow_shell::Inbox::new(Arc::new(|| {}));
+    let inbox: sleipnir_shell::Inbox<Vec<PathBuf>> = sleipnir_shell::Inbox::new(Arc::new(|| {}));
     let stop = Arc::new(AtomicBool::new(false));
-    let worker = orcflow_devflow::flow::watch::spawn(Poller::start(&dir), Duration::from_millis(20), stop.clone(), inbox.outbox()).unwrap();
+    let worker = sleipnir_devflow::flow::watch::spawn(Poller::start(&dir), Duration::from_millis(20), stop.clone(), inbox.outbox()).unwrap();
     std::fs::write(dir.join("FLOW.md"), FIXTURE).unwrap();
     let until = Instant::now() + Duration::from_secs(5);
     let got = loop {

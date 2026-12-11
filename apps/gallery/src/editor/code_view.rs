@@ -1,6 +1,6 @@
 //! Code view.
 //!
-//! A file to read: `orcflow_editor::view::CodeView` over the `CodeDoc` the app holds.
+//! A file to read: `sleipnir_editor::view::CodeView` over the `CodeDoc` the app holds.
 //!
 //! The first section is live: a Rust file (`queue.rs`, about 170 lines) with its numbers, its
 //! syntax colours and a selection of lines already made (the imports). Press a number
@@ -36,16 +36,16 @@
 
 mod sample;
 
-use orcflow_editor::doc::{CodeDoc, LineRange};
-use orcflow_editor::find::{Find, FindBar, opens};
-use orcflow_editor::look::CodeLook;
-use orcflow_editor::view::{CodeView, row_key};
-use orcflow_kernel::Slot;
-use orcflow_shell::App;
-use orcflow_ui::forms::Switch;
-use orcflow_ui::foundations::{RADIUS, SPACE, TextRole, Theme};
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, KeyEvent, TextEdit, Tx, col, row};
+use sleipnir_editor::doc::{CodeDoc, LineRange};
+use sleipnir_editor::find::{Find, FindBar, opens};
+use sleipnir_editor::look::CodeLook;
+use sleipnir_editor::view::{CodeView, row_key};
+use sleipnir_kernel::Slot;
+use sleipnir_shell::App;
+use sleipnir_ui::forms::Switch;
+use sleipnir_ui::foundations::{RADIUS, SPACE, TextRole, Theme};
+use sleipnir_ui::palette::Pal;
 
 use crate::page::{page, section, tiles};
 use sample::SAMPLE;

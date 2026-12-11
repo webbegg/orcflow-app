@@ -4,7 +4,7 @@
 //! the reads devflow makes after a reconnect to `routes.json`, and what it found in `NOTES.md`.
 //!
 //! It makes live model calls on the user's `claude-agent` credential, so it is `#[ignore]`d and
-//! run by hand: `cargo test -p orcflow-devflow --test record -- --ignored`. Nobody needs to be
+//! run by hand: `cargo test -p sleipnir-devflow --test record -- --ignored`. Nobody needs to be
 //! present. The scrubber's own tests are not ignored.
 
 #![cfg(unix)]
@@ -25,10 +25,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-use orcflow_devflow::client::{Client, Event, PermissionReply, auth};
-use orcflow_devflow::sidecar::env::{self, ProbeCmd};
-use orcflow_devflow::sidecar::{checks, group, serve};
 use serde_json::{Value, json};
+use sleipnir_devflow::client::{Client, Event, PermissionReply, auth};
+use sleipnir_devflow::sidecar::env::{self, ProbeCmd};
+use sleipnir_devflow::sidecar::{checks, group, serve};
 
 use scrub::Scrubber;
 use support::Tmp;
@@ -516,7 +516,7 @@ impl Drop for Server {
     }
 }
 
-fn wait_for_info(client: &Client) -> Option<orcflow_devflow::client::Info> {
+fn wait_for_info(client: &Client) -> Option<sleipnir_devflow::client::Info> {
     let until = Instant::now() + Duration::from_secs(15);
     while Instant::now() < until {
         if let Ok(info) = client.info() {
@@ -600,7 +600,7 @@ fn notes(
     let _ = writeln!(n, "# opencode fixtures\n");
     let _ = writeln!(
         n,
-        "Recorded by `devflow_record_fixtures` (`apps/devflow/tests/record.rs`), run with\n`cargo test -p orcflow-devflow --test record -- --ignored`. Each `<scenario>.jsonl` holds the\nevents of one scenario's session and its sub-sessions, one `{{\"type\", \"data\"}}` per line, as\nthe client's event reader passes them on; paths, ids and timestamps are scrubbed.\n"
+        "Recorded by `devflow_record_fixtures` (`apps/devflow/tests/record.rs`), run with\n`cargo test -p sleipnir-devflow --test record -- --ignored`. Each `<scenario>.jsonl` holds the\nevents of one scenario's session and its sub-sessions, one `{{\"type\", \"data\"}}` per line, as\nthe client's event reader passes them on; paths, ids and timestamps are scrubbed.\n"
     );
     let _ = writeln!(n, "## Server\n");
     let _ = writeln!(n, "- opencode {version}, model `{MODEL}`.");

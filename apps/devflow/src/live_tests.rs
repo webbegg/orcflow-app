@@ -4,8 +4,8 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use orcflow_shell::supervisor::{Event, Spec};
-use orcflow_shell::{Inbox, Supervisor};
+use sleipnir_shell::supervisor::{Event, Spec};
+use sleipnir_shell::{Inbox, Supervisor};
 
 use super::{Live, Msg};
 use crate::sidecar::policy::{Policy, State as PolicyState, StderrTail};
@@ -36,7 +36,7 @@ fn live() -> Live {
     }
 }
 
-fn sh(live: &mut Live, script: &str) -> orcflow_shell::supervisor::ChildId {
+fn sh(live: &mut Live, script: &str) -> sleipnir_shell::supervisor::ChildId {
     live.sup.spawn(Spec::new("test", "/bin/sh").arg("-c").arg(script)).unwrap()
 }
 
@@ -60,7 +60,7 @@ fn devflow_opencode_an_exit_of_an_old_child_does_not_touch_the_policy() {
     assert_eq!(live.child, Some(current), "the current child is still the current one");
     assert!(!banner && conn == Some(Conn::Starting));
     // Its stderr is not the current server's either.
-    let line = Event::Line { child: old, stream: orcflow_shell::supervisor::Stream::Stderr, line: "old".into() };
+    let line = Event::Line { child: old, stream: sleipnir_shell::supervisor::Stream::Stderr, line: "old".into() };
     assert!(!live.event(line, now, &mut conn, &mut banner));
     assert_eq!(live.stderr_tail(), "");
     live.sup.stop_all();

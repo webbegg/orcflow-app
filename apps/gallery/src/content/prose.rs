@@ -6,12 +6,12 @@
 //! showing the tick, with line numbers). Nothing here presses: the handlers do nothing, as on
 //! the other pages.
 
-use orcflow_shell::App;
-use orcflow_ui::content::code_block::CodeBlock;
-use orcflow_ui::content::prose::Prose;
-use orcflow_ui::foundations::Theme;
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, Tx, col};
+use sleipnir_shell::App;
+use sleipnir_ui::content::code_block::CodeBlock;
+use sleipnir_ui::content::prose::Prose;
+use sleipnir_ui::foundations::Theme;
+use sleipnir_ui::palette::Pal;
 
 use crate::page::{page, section, tiles};
 
@@ -20,7 +20,7 @@ const PROSE_W: f32 = 520.0;
 const CODE_W: f32 = 420.0;
 
 const DOC: &str = "\
-# Reading in Orcflow
+# Reading in Sleipnir
 
 Prose sets **Markdown** on the library's type. A [link](https://example.com) underlines only
 under the pointer, and `inline code` sits on a quiet chip.

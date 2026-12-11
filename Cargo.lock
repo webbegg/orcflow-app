@@ -2444,48 +2444,48 @@ dependencies = [
 ]
 
 [[package]]
-name = "orcflow-blocks"
+name = "sleipnir-blocks"
 version = "0.1.0"
 dependencies = [
- "orcflow-i18n",
- "orcflow-ui",
+ "sleipnir-i18n",
+ "sleipnir-ui",
  "rune",
  "rune-kit",
  "serde_json",
 ]
 
 [[package]]
-name = "orcflow-chat"
+name = "sleipnir-chat"
 version = "0.1.0"
 dependencies = [
- "orcflow-i18n",
- "orcflow-ui",
+ "sleipnir-i18n",
+ "sleipnir-ui",
  "rune",
  "rune-kit",
 ]
 
 [[package]]
-name = "orcflow-desktop"
+name = "sleipnir-desktop"
 version = "0.1.0"
 dependencies = [
- "orcflow-plugin",
- "orcflow-settings",
- "orcflow-shell",
+ "sleipnir-plugin",
+ "sleipnir-settings",
+ "sleipnir-shell",
  "rune",
  "serde_json",
 ]
 
 [[package]]
-name = "orcflow-devflow"
+name = "sleipnir-devflow"
 version = "0.1.0"
 dependencies = [
- "orcflow-blocks",
- "orcflow-chat",
- "orcflow-kernel",
- "orcflow-settings",
- "orcflow-shell",
- "orcflow-terminal",
- "orcflow-ui",
+ "sleipnir-blocks",
+ "sleipnir-chat",
+ "sleipnir-kernel",
+ "sleipnir-settings",
+ "sleipnir-shell",
+ "sleipnir-terminal",
+ "sleipnir-ui",
  "rune",
  "rune-i18n",
  "rune-notify",
@@ -2496,58 +2496,58 @@ dependencies = [
 ]
 
 [[package]]
-name = "orcflow-editor"
+name = "sleipnir-editor"
 version = "0.1.0"
 dependencies = [
- "orcflow-i18n",
- "orcflow-ui",
+ "sleipnir-i18n",
+ "sleipnir-ui",
  "rune",
  "rune-kit",
  "unicode-segmentation",
 ]
 
 [[package]]
-name = "orcflow-gallery"
+name = "sleipnir-gallery"
 version = "0.1.0"
 dependencies = [
- "orcflow-blocks",
- "orcflow-chat",
- "orcflow-editor",
- "orcflow-kernel",
- "orcflow-shell",
- "orcflow-terminal",
- "orcflow-ui",
+ "sleipnir-blocks",
+ "sleipnir-chat",
+ "sleipnir-editor",
+ "sleipnir-kernel",
+ "sleipnir-shell",
+ "sleipnir-terminal",
+ "sleipnir-ui",
  "rune",
 ]
 
 [[package]]
-name = "orcflow-i18n"
+name = "sleipnir-i18n"
 version = "0.1.0"
 dependencies = [
  "rune-i18n",
 ]
 
 [[package]]
-name = "orcflow-kernel"
+name = "sleipnir-kernel"
 version = "0.1.0"
 dependencies = [
- "orcflow-i18n",
+ "sleipnir-i18n",
  "rune",
 ]
 
 [[package]]
-name = "orcflow-menubar"
+name = "sleipnir-menubar"
 version = "0.1.0"
 dependencies = [
- "orcflow-kernel",
- "orcflow-shell",
- "orcflow-ui",
+ "sleipnir-kernel",
+ "sleipnir-shell",
+ "sleipnir-ui",
  "rune",
  "rune-i18n",
 ]
 
 [[package]]
-name = "orcflow-plugin"
+name = "sleipnir-plugin"
 version = "0.1.0"
 dependencies = [
  "blake3",
@@ -2555,22 +2555,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "orcflow-settings"
+name = "sleipnir-settings"
 version = "0.1.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
-name = "orcflow-shell"
+name = "sleipnir-shell"
 version = "0.1.0"
 dependencies = [
- "orcflow-i18n",
- "orcflow-kernel",
- "orcflow-plugin",
- "orcflow-settings",
- "orcflow-ui",
- "orcflow-window-list",
+ "sleipnir-i18n",
+ "sleipnir-kernel",
+ "sleipnir-plugin",
+ "sleipnir-settings",
+ "sleipnir-ui",
+ "sleipnir-window-list",
  "rune",
  "rune-kit",
  "rune-notify",
@@ -2582,31 +2582,31 @@ dependencies = [
 ]
 
 [[package]]
-name = "orcflow-starter"
+name = "sleipnir-starter"
 version = "0.1.0"
 dependencies = [
- "orcflow-kernel",
- "orcflow-shell",
- "orcflow-ui",
+ "sleipnir-kernel",
+ "sleipnir-shell",
+ "sleipnir-ui",
  "rune",
  "rune-i18n",
 ]
 
 [[package]]
-name = "orcflow-terminal"
+name = "sleipnir-terminal"
 version = "0.1.0"
 dependencies = [
  "alacritty_terminal",
- "orcflow-ui",
+ "sleipnir-ui",
  "rune",
  "serde_json",
 ]
 
 [[package]]
-name = "orcflow-ui"
+name = "sleipnir-ui"
 version = "0.1.0"
 dependencies = [
- "orcflow-i18n",
+ "sleipnir-i18n",
  "rune",
  "rune-kit",
  "rune-theme-opencode",
@@ -2615,7 +2615,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "orcflow-window-list"
+name = "sleipnir-window-list"
 version = "0.1.0"
 dependencies = [
  "objc2-core-foundation",

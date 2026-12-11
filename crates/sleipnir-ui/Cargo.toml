@@ -1,0 +1,22 @@
+[package]
+name = "sleipnir-ui"
+description = "Sleipnir's design system on Rune: palette, themes, style tokens, focus ring, dialogs, scrollers and widgets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+sleipnir-i18n = { path = "../sleipnir-i18n" }
+rune.workspace = true
+rune-kit = { workspace = true, features = ["markdown"] }
+rune-theme-opencode.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[features]
+# `elements::testing`: mounting components in a headless window, for the tests of crates built
+# on the library (sleipnir-blocks).
+testing = []
+
+[lints]
+workspace = true

@@ -1,4 +1,4 @@
-//! The session view (S5): one role session on `orcflow-chat`. A header names the session and its
+//! The session view (S5): one role session on `sleipnir-chat`. A header names the session and its
 //! run state (with Retry once it failed or was interrupted); the [`VirtualTimeline`] holds its
 //! transcript (building only the rows near the view, so a long session costs what a short one
 //! does), each prompt a [`UserBubble`] and each turn an [`ActivityGroup`] of its tool calls,
@@ -16,22 +16,22 @@
 use std::borrow::Cow;
 use std::rc::Rc;
 
-use orcflow_chat::activity::{ActivityGroup, Step, Thoughts};
-use orcflow_chat::composer::Composer;
-use orcflow_chat::dock::DockFrame;
-use orcflow_chat::dock::permission::PermissionDock;
-use orcflow_chat::dock::question::{Answers, QuestionDock, QuestionRow};
-use orcflow_chat::message::{Reply, UserBubble};
-use orcflow_chat::timeline::{VirtualTimeline, step};
-use orcflow_chat::tool::{Phase, ToolCall};
-use orcflow_chat::turn::{Part, Tail, TurnTail, gap_before};
-use orcflow_shell::App;
-use orcflow_ui::elements::{Button, ButtonVariant};
-use orcflow_ui::feedback::empty::EmptyState;
-use orcflow_ui::foundations::{SPACE, TextRole, Theme};
-use orcflow_ui::icons;
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, Tx, col, row};
+use sleipnir_chat::activity::{ActivityGroup, Step, Thoughts};
+use sleipnir_chat::composer::Composer;
+use sleipnir_chat::dock::DockFrame;
+use sleipnir_chat::dock::permission::PermissionDock;
+use sleipnir_chat::dock::question::{Answers, QuestionDock, QuestionRow};
+use sleipnir_chat::message::{Reply, UserBubble};
+use sleipnir_chat::timeline::{VirtualTimeline, step};
+use sleipnir_chat::tool::{Phase, ToolCall};
+use sleipnir_chat::turn::{Part, Tail, TurnTail, gap_before};
+use sleipnir_shell::App;
+use sleipnir_ui::elements::{Button, ButtonVariant};
+use sleipnir_ui::feedback::empty::EmptyState;
+use sleipnir_ui::foundations::{SPACE, TextRole, Theme};
+use sleipnir_ui::icons;
+use sleipnir_ui::palette::Pal;
 
 use super::form::{Invalid, Round};
 use super::hub::{Action, Request, SessionUi, Sessions};
@@ -493,7 +493,7 @@ mod tests {
     use crate::{DEF, SCENES, STATE};
 
     fn theme() -> Theme<'static> {
-        Theme::new(orcflow_ui::palette::pal(true), 2.0)
+        Theme::new(sleipnir_ui::palette::pal(true), 2.0)
     }
 
     fn app(scene: fn(&mut App)) -> App {

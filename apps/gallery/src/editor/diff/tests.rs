@@ -1,9 +1,9 @@
 use super::*;
 use crate::DEF;
-use orcflow_editor::diff::DiffMode;
-use orcflow_shell::testing::{click, has_text, press, primary, runtime_for, shown, type_text};
-use orcflow_shell::views;
 use rune::{ElementInfo, Key, Runtime};
+use sleipnir_editor::diff::DiffMode;
+use sleipnir_shell::testing::{click, has_text, press, primary, runtime_for, shown, type_text};
+use sleipnir_shell::views;
 
 /// Frames for the page to open and everything on it to rest.
 const SETTLE: usize = 90;
@@ -181,7 +181,7 @@ fn in_field(rt: &Runtime<App>) -> bool {
 /// pinned header.
 fn found_in_sight(rt: &Runtime<App>) -> bool {
     let frame = of(rt, "diff-frame").rect;
-    rt.find("diff-view-found").is_some_and(|(_, y)| y > frame[1] + orcflow_ui::content::diff::HEIGHT && y < frame[1] + frame[3])
+    rt.find("diff-view-found").is_some_and(|(_, y)| y > frame[1] + sleipnir_ui::content::diff::HEIGHT && y < frame[1] + frame[3])
 }
 
 #[test]

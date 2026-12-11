@@ -1,14 +1,14 @@
-//! Orcflow desktop: the shell ([`orcflow_shell`]) with Orcflow's window, scenes and built-in
+//! Sleipnir desktop: the shell ([`sleipnir_shell`]) with Sleipnir's window, scenes and built-in
 //! plugins.
 
 #![forbid(unsafe_code)]
 
-use orcflow_plugin::{Plugin, Tier};
-use orcflow_shell::{AppDef, Config, Scene, settings, shell};
+use sleipnir_plugin::{Plugin, Tier};
+use sleipnir_shell::{AppDef, Config, Scene, settings, shell};
 
-/// Orcflow.
+/// Sleipnir.
 pub static DEF: AppDef = AppDef {
-    config: Config::new(include_str!("../orcflow.json")),
+    config: Config::new(include_str!("../sleipnir.json")),
     version: env!("CARGO_PKG_VERSION"),
     scenes: SCENES,
     bundled,
@@ -21,7 +21,7 @@ pub static DEF: AppDef = AppDef {
     tray_text: None,
 };
 
-/// The plugins built into Orcflow.
+/// The plugins built into Sleipnir.
 pub fn bundled() -> Vec<Plugin> {
     let welcome = Plugin::from_files(
         Tier::Bundled,
@@ -99,7 +99,7 @@ pub const SCENES: &[Scene] = &[
         settings::show_page(s, settings::Page::Notifications);
         shell::toast::notify(s, "Plugin loaded", "Welcome 1.0.0 is running.");
         shell::toast::say(s, "Settings saved");
-        s.settings.toast_spot = orcflow_settings::Corner::TopRight;
+        s.settings.toast_spot = sleipnir_settings::Corner::TopRight;
     }),
     ("settings-plugins", |s| {
         settings::open(s);

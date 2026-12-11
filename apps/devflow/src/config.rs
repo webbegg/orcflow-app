@@ -1,4 +1,4 @@
-//! Devflow's settings file (S4): `<app_dir>/devflow.json`, in the shape of `orcflow.json`
+//! Devflow's settings file (S4): `<app_dir>/devflow.json`, in the shape of `sleipnir.json`
 //! (camelCase, unknown fields refused, a missing field takes its default).
 //!
 //! Nothing here reads the process's environment or the home folder: the folder the file lives
@@ -8,8 +8,8 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use orcflow_settings::durable;
 use serde::{Deserialize, Serialize};
+use sleipnir_settings::durable;
 
 /// The settings file's name inside the app's data folder.
 pub const FILE: &str = "devflow.json";

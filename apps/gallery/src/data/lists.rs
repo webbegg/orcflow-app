@@ -8,17 +8,17 @@
 //! (a hovered item can't be forced here). Kept to about one window's height, so every section
 //! shows in the page's golden.
 
-use orcflow_shell::App;
-use orcflow_ui::data::list_item::ListItem;
-use orcflow_ui::data::list_row::ListRow;
-use orcflow_ui::data::selection_bar::SelectionBar;
-use orcflow_ui::data::source_list::SourceList;
-use orcflow_ui::data::{GroupHeading, relative_day};
-use orcflow_ui::elements::{Button, ButtonVariant, ControlSize, Tag};
-use orcflow_ui::foundations::{RADIUS, SPACE, Theme, Tone};
-use orcflow_ui::icons;
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, Tx, col};
+use sleipnir_shell::App;
+use sleipnir_ui::data::list_item::ListItem;
+use sleipnir_ui::data::list_row::ListRow;
+use sleipnir_ui::data::selection_bar::SelectionBar;
+use sleipnir_ui::data::source_list::SourceList;
+use sleipnir_ui::data::{GroupHeading, relative_day};
+use sleipnir_ui::elements::{Button, ButtonVariant, ControlSize, Tag};
+use sleipnir_ui::foundations::{RADIUS, SPACE, Theme, Tone};
+use sleipnir_ui::icons;
+use sleipnir_ui::palette::Pal;
 
 use crate::page::{page, section, tiles};
 

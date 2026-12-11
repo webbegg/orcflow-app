@@ -1,5 +1,8 @@
-# Commits `git blame` skips: formatting only.
+# Commits `git blame` skips: formatting and mechanical renames only.
 # Locally: git config blame.ignoreRevsFile .git-blame-ignore-revs (GitHub reads it on its own).
 
 # style: cargo fmt --all (rustfmt.toml: 150 columns, Max heuristics)
 4956c44fe7b01c0464e8c61a01afe107c6291173
+
+# Rename Orcflow to Sleipnir (a codemod over every crate and app; merged with a merge commit to keep this hash)
+0fce7372339e548adead8a2907a990938b7d18db

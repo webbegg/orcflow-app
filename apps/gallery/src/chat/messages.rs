@@ -11,13 +11,13 @@
 //! The room between parts is the rhythm's: each section stacks its parts with [`stack`], which puts
 //! [`gap_before`] above every part (a bubble brings no room of its own, so a run's gap is paid once).
 
-use orcflow_chat::message::{Reply, UserBubble};
-use orcflow_chat::turn::{Part, gap_before};
-use orcflow_kernel::Slot;
-use orcflow_shell::App;
-use orcflow_ui::foundations::Theme;
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, Tx, col};
+use sleipnir_chat::message::{Reply, UserBubble};
+use sleipnir_chat::turn::{Part, gap_before};
+use sleipnir_kernel::Slot;
+use sleipnir_shell::App;
+use sleipnir_ui::foundations::Theme;
+use sleipnir_ui::palette::Pal;
 
 use crate::page::{page, section};
 
@@ -120,11 +120,11 @@ pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El
 #[cfg(test)]
 mod tests {
     use super::*;
-    use orcflow_chat::message::FOLD_OVER;
-    use orcflow_chat::turn::rhythm::RUN;
-    use orcflow_shell::testing::{click, runtime_for, shown};
-    use orcflow_shell::views;
     use rune::Runtime;
+    use sleipnir_chat::message::FOLD_OVER;
+    use sleipnir_chat::turn::rhythm::RUN;
+    use sleipnir_shell::testing::{click, runtime_for, shown};
+    use sleipnir_shell::views;
 
     /// Frames for the page's rows to lay out, the bubbles to read their width and a fold's height to come to rest.
     const SETTLE: usize = 120;

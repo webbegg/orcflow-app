@@ -4,11 +4,11 @@
 //! it the kit names a field's inner parts from a counter in the state, they are replaced on
 //! every rebuild, and the cursor flickers over them.
 
-use orcflow_shell::App;
-use orcflow_ui::forms::{ColorPicker, DateField, DateFieldState, DatePicker, DatePickerState, DateValue, Hsv, TimeField, TimeFieldState, TimeValue};
-use orcflow_ui::foundations::Theme;
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El};
+use sleipnir_shell::App;
+use sleipnir_ui::forms::{ColorPicker, DateField, DateFieldState, DatePicker, DatePickerState, DateValue, Hsv, TimeField, TimeFieldState, TimeValue};
+use sleipnir_ui::foundations::Theme;
+use sleipnir_ui::palette::Pal;
 
 use crate::elements::{specimen, specimens};
 use crate::page::{page, section};

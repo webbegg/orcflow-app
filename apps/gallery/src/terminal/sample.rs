@@ -43,8 +43,8 @@ fn blocks(n: u32, colour: impl Fn(u32) -> String) -> String {
 /// The terminal's bytes.
 pub fn bytes() -> Vec<u8> {
     let mut out = String::new();
-    out.push_str("\x1b[1;32m$\x1b[0m cargo test -p orcflow-terminal\r\n");
-    out.push_str("\x1b[1;32m   Compiling\x1b[0m orcflow-terminal v0.1.0 (crates/orcflow-terminal)\r\n");
+    out.push_str("\x1b[1;32m$\x1b[0m cargo test -p sleipnir-terminal\r\n");
+    out.push_str("\x1b[1;32m   Compiling\x1b[0m sleipnir-terminal v0.1.0 (crates/sleipnir-terminal)\r\n");
     out.push_str("\x1b[1;32m    Finished\x1b[0m `test` profile [unoptimized + debuginfo] in 3.21s\r\n");
     out.push_str("\x1b[1;32m     Running\x1b[0m unittests src/lib.rs\r\n");
     for name in TESTS {

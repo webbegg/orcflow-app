@@ -3,13 +3,13 @@
 ## Reporting a vulnerability
 
 Please don't open a public issue. Report it privately through
-[GitHub's private vulnerability reporting](https://github.com/webbegg/orcflow-app/security/advisories/new),
+[GitHub's private vulnerability reporting](https://github.com/webbegg/sleipnir/security/advisories/new),
 with what you found, how to reproduce it, and what it lets an attacker do. You'll get a reply as
 soon as possible, and credit in the fix if you want it.
 
 ## What matters most
 
-Orcflow is pre-1.0 and only the latest `main` gets fixes. These are the boundaries we care
+Sleipnir is pre-1.0 and only the latest `main` gets fixes. These are the boundaries we care
 about most:
 
 - **Plugins.** Each plugin runs in its own sandboxed JavaScript VM and reaches the app only

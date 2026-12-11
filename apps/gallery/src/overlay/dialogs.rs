@@ -1,12 +1,12 @@
 //! Dialogs & confirms.
 
-use orcflow_shell::App;
-use orcflow_ui::elements::{Button, ButtonVariant};
-use orcflow_ui::foundations::{TextRole, Theme};
-use orcflow_ui::overlay::confirm::{CapsuleConfirm, ConfirmDialog, InlineConfirm};
-use orcflow_ui::overlay::dialog::DialogPanel;
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, Tx};
+use sleipnir_shell::App;
+use sleipnir_ui::elements::{Button, ButtonVariant};
+use sleipnir_ui::foundations::{TextRole, Theme};
+use sleipnir_ui::overlay::confirm::{CapsuleConfirm, ConfirmDialog, InlineConfirm};
+use sleipnir_ui::overlay::dialog::DialogPanel;
+use sleipnir_ui::palette::Pal;
 
 use crate::elements::{specimen, specimens};
 use crate::page::{page, section};

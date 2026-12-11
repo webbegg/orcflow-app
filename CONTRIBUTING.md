@@ -1,4 +1,4 @@
-# Contributing to Orcflow
+# Contributing to Sleipnir
 
 Thanks for wanting to help. Bug reports, small fixes, docs, gallery pages and tests on
 platforms other than macOS are all welcome.
@@ -25,7 +25,7 @@ cargo install cargo-nextest --locked
 Then:
 
 ```sh
-cargo run -p orcflow-gallery   # see every component
+cargo run -p sleipnir-gallery   # see every component
 scripts/check                  # what CI runs (CI skips goldens and also runs the scripts' own tests)
 ```
 
@@ -49,7 +49,7 @@ scripts/check                  # what CI runs (CI skips goldens and also runs th
    every changed image:
 
    ```sh
-   ORCFLOW_UPDATE_GOLDENS=1 scripts/check goldens
+   SLEIPNIR_UPDATE_GOLDENS=1 scripts/check goldens
    ```
 
    Goldens are drawn on a Mac with a GPU; CI skips them.

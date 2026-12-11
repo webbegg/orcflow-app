@@ -6,15 +6,15 @@
 //! slot ([`TABLES`]) its [`Tables`] feature registers, so the page is live: a header sorts, a row
 //! selects, a folder opens and a task moves.
 
-use orcflow_kernel::{Feature, KernelBuilder, Slot};
-use orcflow_shell::App;
-use orcflow_ui::data::sortable::{SortableMove, sortable_items, sortable_list};
-use orcflow_ui::data::table::{Align, Cell, SortDir, table};
-use orcflow_ui::data::tree::{FileNode, file_tree};
-use orcflow_ui::data::{FileTree, SortableState, TableColumn, TableState, TreeModel};
-use orcflow_ui::foundations::{Density, RADIUS, SPACE, TextRole, Theme};
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, col, el, row};
+use sleipnir_kernel::{Feature, KernelBuilder, Slot};
+use sleipnir_shell::App;
+use sleipnir_ui::data::sortable::{SortableMove, sortable_items, sortable_list};
+use sleipnir_ui::data::table::{Align, Cell, SortDir, table};
+use sleipnir_ui::data::tree::{FileNode, file_tree};
+use sleipnir_ui::data::{FileTree, SortableState, TableColumn, TableState, TreeModel};
+use sleipnir_ui::foundations::{Density, RADIUS, SPACE, TextRole, Theme};
+use sleipnir_ui::palette::Pal;
 use std::borrow::Cow;
 
 use crate::page::{page, section};
@@ -202,9 +202,9 @@ pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El
 mod tests {
     use super::*;
     use crate::DEF;
-    use orcflow_shell::testing::{click, runtime_for, shown};
-    use orcflow_shell::views;
     use rune::Runtime;
+    use sleipnir_shell::testing::{click, runtime_for, shown};
+    use sleipnir_shell::views;
 
     fn opened() -> Runtime<App> {
         let mut rt = runtime_for(App::new(&DEF), true);

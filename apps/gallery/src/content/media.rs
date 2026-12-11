@@ -14,15 +14,15 @@
 
 use std::cell::RefCell;
 
-use orcflow_kernel::{Feature, KernelBuilder, Slot};
-use orcflow_shell::App;
-use orcflow_shell::tick::stage;
-use orcflow_ui::content::image_gallery::{ImageGallery, picture_id};
-use orcflow_ui::content::lightbox::{ImageZoom, Lightbox};
-use orcflow_ui::foundations::{SPACE, TextRole, Theme};
-use orcflow_ui::palette::Pal;
-use orcflow_ui::widgets::dialog_window;
 use rune::{Color, Cx, El, Pixels, SurfaceFit, Tx, col, el};
+use sleipnir_kernel::{Feature, KernelBuilder, Slot};
+use sleipnir_shell::App;
+use sleipnir_shell::tick::stage;
+use sleipnir_ui::content::image_gallery::{ImageGallery, picture_id};
+use sleipnir_ui::content::lightbox::{ImageZoom, Lightbox};
+use sleipnir_ui::foundations::{SPACE, TextRole, Theme};
+use sleipnir_ui::palette::Pal;
+use sleipnir_ui::widgets::dialog_window;
 
 use crate::page::{page, section};
 
@@ -251,9 +251,9 @@ pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El 
 mod tests {
     use super::*;
     use crate::DEF;
-    use orcflow_shell::testing::{click, press, runtime_for, scene_runtime, shown};
-    use orcflow_shell::views;
     use rune::{Key, Mods, Runtime};
+    use sleipnir_shell::testing::{click, press, runtime_for, scene_runtime, shown};
+    use sleipnir_shell::views;
 
     fn opened() -> Runtime<App> {
         let mut rt = runtime_for(App::new(&DEF), true);
@@ -290,7 +290,7 @@ mod tests {
         assert!(shown(&rt, "image-preview"), "the lightbox is up");
         assert_eq!(name_of(&rt, "image-preview").as_deref(), Some("A tall tower"), "a dialog named by the alt");
         assert!(shown(&rt, &format!("{LIGHTBOX}-image")));
-        assert!(orcflow_shell::testing::has_text(&rt, "2 of 7"));
+        assert!(sleipnir_shell::testing::has_text(&rt, "2 of 7"));
     }
 
     #[test]
@@ -339,8 +339,8 @@ mod tests {
 
     #[test]
     fn gallery_media_pictures_are_the_themes_and_deterministic() {
-        let light = orcflow_ui::palette::pal(false);
-        let dark = orcflow_ui::palette::pal(true);
+        let light = sleipnir_ui::palette::pal(false);
+        let dark = sleipnir_ui::palette::pal(true);
         let st = MediaState::default();
         let (a, b) = (st.pictures(light), st.pictures(light));
         assert!(a.iter().zip(&b).all(|(x, y)| x.rgba() == y.rgba()), "the same on every draw");

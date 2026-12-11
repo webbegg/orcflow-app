@@ -29,15 +29,15 @@
 use std::cell::Cell;
 use std::time::Duration;
 
-use orcflow_chat::message::Reply;
-use orcflow_chat::reveal::Reveal;
-use orcflow_kernel::{Feature, KernelBuilder, Slot};
-use orcflow_shell::App;
-use orcflow_shell::tick::{stage, wake_in};
-use orcflow_ui::elements::{Button, ButtonVariant};
-use orcflow_ui::foundations::{SPACE, TextRole, Theme};
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, Tx, col, row};
+use sleipnir_chat::message::Reply;
+use sleipnir_chat::reveal::Reveal;
+use sleipnir_kernel::{Feature, KernelBuilder, Slot};
+use sleipnir_shell::App;
+use sleipnir_shell::tick::{stage, wake_in};
+use sleipnir_ui::elements::{Button, ButtonVariant};
+use sleipnir_ui::foundations::{SPACE, TextRole, Theme};
+use sleipnir_ui::palette::Pal;
 
 use crate::page::{page, section};
 
@@ -253,10 +253,10 @@ pub fn page_view(s: &App, p: &Pal, cx: &mut Cx<App>, _layer: &mut Vec<El>) -> El
 mod tests {
     use super::*;
     use crate::DEF;
-    use orcflow_chat::reveal::snap;
-    use orcflow_shell::testing::{click, runtime_for, shown};
-    use orcflow_shell::views;
     use rune::Runtime;
+    use sleipnir_chat::reveal::snap;
+    use sleipnir_shell::testing::{click, runtime_for, shown};
+    use sleipnir_shell::views;
 
     const FRAME: f64 = 1.0 / 60.0;
     /// Frames for the page to lay out; and for a stream to end: a chunk every 0.12 s.

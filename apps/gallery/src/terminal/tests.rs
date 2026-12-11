@@ -1,8 +1,8 @@
 use super::*;
 use crate::DEF;
-use orcflow_shell::testing::{click, press, runtime_for};
-use orcflow_shell::views;
 use rune::{ElementInfo, Key, Mods, Runtime};
+use sleipnir_shell::testing::{click, press, runtime_for};
+use sleipnir_shell::views;
 
 /// Frames for the page to open and everything on it to rest.
 const SETTLE: usize = 90;
@@ -37,7 +37,7 @@ fn gallery_terminal_sample_is_a_test_run_in_the_history_then_a_showcase_and_a_pr
     assert_eq!(s.row_text(usize::from(s.rows) - 1), "$", "the prompt is the last row");
     assert_eq!((s.cursor.row, s.cursor.col), (s.rows - 1, 2), "and the cursor sits after it");
     let all = t.text_between(Pos { line: 0, col: 0 }, Pos { line: s.history + usize::from(s.rows) - 1, col: COLS });
-    for text in [RESULT, "cargo test -p orcflow-terminal", "日本語のテスト", "한국어", "🚀 ✅ 🎉", "e\u{301}", "underline", "all of it"]
+    for text in [RESULT, "cargo test -p sleipnir-terminal", "日本語のテスト", "한국어", "🚀 ✅ 🎉", "e\u{301}", "underline", "all of it"]
     {
         assert!(all.contains(text), "{text} is in the sample");
     }

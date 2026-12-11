@@ -9,7 +9,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::Duration;
 
-use orcflow_terminal::{Source, Terminal};
+use sleipnir_terminal::{Source, Terminal};
 use tungstenite::Message;
 
 use super::socket::{self, Resize};

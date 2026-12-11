@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "id": "sleipnir-gallery",
+  "name": "Gallery",
+  "windows": [
+    {
+      "label": "main",
+      "layout": "shell",
+      "title": "Gallery",
+      "width": 1100,
+      "height": 760,
+      "minWidth": 900,
+      "minHeight": 640
+    }
+  ]
+}

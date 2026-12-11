@@ -1,0 +1,18 @@
+[package]
+name = "sleipnir-chat"
+description = "Sleipnir's chat on sleipnir-ui: a timeline that follows its end, bubbles and replies, a turn's tail, the composer, tool calls, activity, console and file cards, a streaming reveal, mention and command suggestions, permission and question docks"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+sleipnir-i18n = { path = "../sleipnir-i18n" }
+sleipnir-ui = { path = "../sleipnir-ui" }
+rune.workspace = true
+rune-kit.workspace = true
+
+[dev-dependencies]
+sleipnir-ui = { path = "../sleipnir-ui", features = ["testing"] }
+
+[lints]
+workspace = true

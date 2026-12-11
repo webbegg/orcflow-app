@@ -6,7 +6,7 @@
 //! app's clock and says what to ask for next ([`Next`]); the kernel system in `conversation.rs`
 //! runs it each frame while a turn lives.
 
-use orcflow_chat::reveal::Reveal;
+use sleipnir_chat::reveal::Reveal;
 
 /// How long the read step runs, then the search step, in seconds.
 pub const READ_FOR: f64 = 0.5;

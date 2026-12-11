@@ -1,8 +1,8 @@
 use super::*;
 use crate::DEF;
-use orcflow_shell::testing::{click, press, runtime_for, shown, type_text};
-use orcflow_shell::views;
 use rune::{Key, Mods, Runtime};
+use sleipnir_shell::testing::{click, press, runtime_for, shown, type_text};
+use sleipnir_shell::views;
 
 /// Enough frames for the page's rows to lay out.
 const SETTLE: usize = 90;

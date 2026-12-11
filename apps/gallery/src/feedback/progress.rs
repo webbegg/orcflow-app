@@ -1,13 +1,13 @@
 //! Progress & loading: spinners, progress bars, meters, and room held for what is loading.
 
-use orcflow_shell::App;
-use orcflow_ui::feedback::loading::{ShimmerText, Skeleton};
-use orcflow_ui::feedback::meter::{CountdownRing, LevelMeter, RingMeter, RingSize};
-use orcflow_ui::feedback::progress::ProgressLine;
-use orcflow_ui::feedback::{Loader, Progress, ProgressCircle, Spinner};
-use orcflow_ui::foundations::{Theme, Tone};
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, Tx};
+use sleipnir_shell::App;
+use sleipnir_ui::feedback::loading::{ShimmerText, Skeleton};
+use sleipnir_ui::feedback::meter::{CountdownRing, LevelMeter, RingMeter, RingSize};
+use sleipnir_ui::feedback::progress::ProgressLine;
+use sleipnir_ui::feedback::{Loader, Progress, ProgressCircle, Spinner};
+use sleipnir_ui::foundations::{Theme, Tone};
+use sleipnir_ui::palette::Pal;
 
 use crate::elements::{specimen, specimens};
 use crate::page::{page, section};

@@ -18,17 +18,17 @@
 //! headers `diff-view-file-<i>`, the active match `diff-view-found`), a saved comment
 //! `diff-comment-<id>`, the composer `diff-composer` and the find bar `diff-find`.
 
-use orcflow_editor::diff::comments::{CommentCard, CommentComposer, Comments, is_draft};
-use orcflow_editor::diff::find::DiffFind;
-use orcflow_editor::diff::toolbar::{DiffToolbar, FileInSight, all_collapsed, set_all_collapsed, step_file};
-use orcflow_editor::diff::viewer::DiffViewer;
-use orcflow_editor::diff::{Annotation, DiffState, FileDiff, LineRange, LineRef, Side};
-use orcflow_editor::find::{FindBar, opens};
-use orcflow_kernel::{Feature, KernelBuilder, Slot};
-use orcflow_shell::App;
-use orcflow_ui::foundations::{RADIUS, SPACE, Theme};
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, KeyEvent, TextEdit, Tx, col, el};
+use sleipnir_editor::diff::comments::{CommentCard, CommentComposer, Comments, is_draft};
+use sleipnir_editor::diff::find::DiffFind;
+use sleipnir_editor::diff::toolbar::{DiffToolbar, FileInSight, all_collapsed, set_all_collapsed, step_file};
+use sleipnir_editor::diff::viewer::DiffViewer;
+use sleipnir_editor::diff::{Annotation, DiffState, FileDiff, LineRange, LineRef, Side};
+use sleipnir_editor::find::{FindBar, opens};
+use sleipnir_kernel::{Feature, KernelBuilder, Slot};
+use sleipnir_shell::App;
+use sleipnir_ui::foundations::{RADIUS, SPACE, Theme};
+use sleipnir_ui::palette::Pal;
 
 use crate::page::{page, section};
 
@@ -176,7 +176,7 @@ fn find_keys(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
 /// The find bar, while open, floating under the diff's pinned header.
 fn find_bar(t: Theme, st: &DiffPage) -> El {
     FindBar::new(FIND_BAR, &st.query)
-        .top(orcflow_ui::content::diff::HEIGHT + FIND_GAP)
+        .top(sleipnir_ui::content::diff::HEIGHT + FIND_GAP)
         .found(st.find.find())
         .on_edit(|s: &mut App| &mut state_mut(s).query)
         .on_change(|s: &mut App, tx: &mut Tx| {

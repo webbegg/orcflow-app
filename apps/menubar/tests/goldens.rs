@@ -1,11 +1,11 @@
 //! Menubar's golden images: its start and every scene, dark and light
-//! (`orcflow_shell::testing::golden`). `ORCFLOW_UPDATE_GOLDENS=1 scripts/check goldens` rewrites
+//! (`sleipnir_shell::testing::golden`). `SLEIPNIR_UPDATE_GOLDENS=1 scripts/check goldens` rewrites
 //! them after a change to what it draws.
 
 use std::path::Path;
 
-use orcflow_menubar::DEF;
-use orcflow_shell::testing::golden::goldens;
+use sleipnir_menubar::DEF;
+use sleipnir_shell::testing::golden::goldens;
 
 #[test]
 fn goldens_menubar() {

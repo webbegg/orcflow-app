@@ -1,6 +1,6 @@
-//! Starter: the smallest app on the Orcflow shell, and the one to copy for a new app.
+//! Starter: the smallest app on the Sleipnir shell, and the one to copy for a new app.
 //!
-//! An app is an [`AppDef`] handed to [`orcflow_shell::run`] (see `main.rs`). This one has:
+//! An app is an [`AppDef`] handed to [`sleipnir_shell::run`] (see `main.rs`). This one has:
 //!
 //! - its own strings: `locales/app/en.json`, built into a catalog by `build.rs`, read with
 //!   [`t!`] (keys checked at compile time) and following the Language setting through
@@ -8,19 +8,19 @@
 //! - one main view, [`home`], in the sidebar and open at launch;
 //! - one feature, [`Starter`]: its state in a kernel slot ([`STATE`]) and a command with a
 //!   shortcut that opens the view;
-//! - its settings in a window of their own beside the main one (`orcflow.json`'s second window,
+//! - its settings in a window of their own beside the main one (`sleipnir.json`'s second window,
 //!   opened by `mod+,`), with one page of its own, [`settings_page`], whose row settings search
 //!   and the palette find;
 //! - a `--snap` scene, `home`, and headless tests in `tests/`.
 
 #![forbid(unsafe_code)]
 
-use orcflow_kernel::{CommandEntry, CommandTitle, Feature, KernelBuilder, Slot};
-use orcflow_shell::settings::{self, Page, widgets};
-use orcflow_shell::{App, AppDef, Config, Scene, SearchRow, SettingsPage, View, views};
-use orcflow_ui::palette::Pal;
-use orcflow_ui::style::{H2, UI};
 use rune::{Cx, El, col, text};
+use sleipnir_kernel::{CommandEntry, CommandTitle, Feature, KernelBuilder, Slot};
+use sleipnir_shell::settings::{self, Page, widgets};
+use sleipnir_shell::{App, AppDef, Config, Scene, SearchRow, SettingsPage, View, views};
+use sleipnir_ui::palette::Pal;
+use sleipnir_ui::style::{H2, UI};
 
 // --- strings ---
 
@@ -58,7 +58,7 @@ pub fn set_locale(id: &str) -> bool {
 
 /// Starter.
 pub static DEF: AppDef = AppDef {
-    config: Config::new(include_str!("../orcflow.json")),
+    config: Config::new(include_str!("../sleipnir.json")),
     version: env!("CARGO_PKG_VERSION"),
     scenes: SCENES,
     bundled: Vec::new,

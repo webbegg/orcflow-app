@@ -5,8 +5,8 @@ pub mod identity;
 pub mod keys;
 pub mod status;
 
-use orcflow_ui::foundations::{SPACE, TextRole, Theme};
 use rune::{El, col, row};
+use sleipnir_ui::foundations::{SPACE, TextRole, Theme};
 
 /// The label column of a [`specimen`] row.
 const LABEL_W: f32 = 112.0;

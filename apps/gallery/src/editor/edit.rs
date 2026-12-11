@@ -15,19 +15,19 @@
 //! Keys: the editor `edit-editor`, its status line `edit-status` (parts `edit-status-position`,
 //! `-language`, `-indent`, `-ending`) and the read-only snippet `edit-small`.
 
-use orcflow_editor::editor::{Editor, Indent, StatusLine};
-use orcflow_kernel::Slot;
-use orcflow_shell::App;
-use orcflow_ui::foundations::{SPACE, Theme};
-use orcflow_ui::palette::Pal;
 use rune::{Cx, El, TextEdit, col};
+use sleipnir_editor::editor::{Editor, Indent, StatusLine};
+use sleipnir_kernel::Slot;
+use sleipnir_shell::App;
+use sleipnir_ui::foundations::{SPACE, Theme};
+use sleipnir_ui::palette::Pal;
 
 use crate::page::{page, section};
 
 /// The demo's width: a column as wide as a file reads comfortably.
 const DEMO_W: f32 = 640.0;
 /// The editable file's height: fourteen lines of code, scrolling inside past them.
-const FILE_H: f32 = 14.0 * orcflow_editor::look::LINE_H + 2.0 * PAD_Y;
+const FILE_H: f32 = 14.0 * sleipnir_editor::look::LINE_H + 2.0 * PAD_Y;
 /// The room the editor keeps above and below its lines, as rune-kit lays them out.
 const PAD_Y: f32 = 8.0;
 /// The snippet's lines.

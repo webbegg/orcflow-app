@@ -14,14 +14,14 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use fake_api::FakeApi;
-use orcflow_devflow::config::{Role, Settings};
-use orcflow_devflow::live_sessions::{self, Link};
-use orcflow_devflow::session::hub::Action;
-use orcflow_devflow::session::saved::{FlowRecord, SessionRecord};
-use orcflow_devflow::session::{SessionUi, Sessions};
-use orcflow_devflow::terminal::open::{self, Registry, Request};
-use orcflow_devflow::terminal::{Kind, Pty, Terminals};
 use serde_json::{Value, json};
+use sleipnir_devflow::config::{Role, Settings};
+use sleipnir_devflow::live_sessions::{self, Link};
+use sleipnir_devflow::session::hub::Action;
+use sleipnir_devflow::session::saved::{FlowRecord, SessionRecord};
+use sleipnir_devflow::session::{SessionUi, Sessions};
+use sleipnir_devflow::terminal::open::{self, Registry, Request};
+use sleipnir_devflow::terminal::{Kind, Pty, Terminals};
 
 struct Tmp(PathBuf);
 
@@ -296,7 +296,7 @@ fn devflow_terminals_a_pty_made_while_the_app_closes_is_removed_by_its_own_worke
     let registry = Registry::default();
     assert!(registry.close().is_empty());
     let request =
-        Request { session: "s1".into(), kind: Kind::Shell, dir: "/work/t01".into(), create: orcflow_devflow::client::pty::PtyCreate::shell() };
+        Request { session: "s1".into(), kind: Kind::Shell, dir: "/work/t01".into(), create: sleipnir_devflow::client::pty::PtyCreate::shell() };
     let err = open::open(&api.client, &registry, request).err().unwrap();
     assert!(err.contains("closing"), "{err}");
     let q = encoded("/work/t01");
