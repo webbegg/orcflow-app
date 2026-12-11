@@ -14,7 +14,8 @@
 //! - **Card**: the kit's `layer_01` with [`RADIUS`]`.lg` corners and a hairline in the muted
 //!   border, over a bar (the language in a faint [`TextRole::Meta`] label, then the toolbar) and
 //!   the code in mono ([`TextRole::Code`]). Code is coloured by rune-kit's highlighter in the
-//!   theme's code colours ([`syntax_theme`]); a language it does not know stays plain. The block
+//!   theme's code colours ([`syntax_theme`]): a language it has no lexer for gets its generic
+//!   colouring, and no language or a plain one (`text`, `log`, `csv`) stays plain. The block
 //!   fills the width it is given.
 //! - **Wrap**: off (the default), long lines run on and the code scrolls sideways; on, they
 //!   break at the block's width. The app holds the flag: `.wrap(bool)` draws it, `.on_wrap`
@@ -457,10 +458,11 @@ mod tests {
     }
 
     #[test]
-    fn content_code_block_known_languages_are_coloured_others_plain() {
+    fn content_code_block_code_languages_are_coloured_plain_ones_not() {
         let t = both()[1];
         assert!(!highlight(t, Some("Rust"), "fn main() {}").is_empty(), "case does not matter");
-        assert!(highlight(t, Some("klingon"), "fn main() {}").is_empty());
+        assert!(!highlight(t, Some("klingon"), "fn main() {}").is_empty(), "unknown code, generic colours");
+        assert!(highlight(t, Some("text"), "fn main() {}").is_empty());
         assert!(highlight(t, None, "fn main() {}").is_empty());
     }
 }
