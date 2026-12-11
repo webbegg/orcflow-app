@@ -26,7 +26,7 @@ Then:
 
 ```sh
 cargo run -p orcflow-gallery   # see every component
-scripts/check                  # what CI runs
+scripts/check                  # what CI runs (CI skips goldens and also runs the scripts' own tests)
 ```
 
 ## Making a change
@@ -39,7 +39,7 @@ scripts/check                  # what CI runs
    | Exit | Stage | Fix |
    | --- | --- | --- |
    | 10 | format | `cargo fmt --all` |
-   | 13 | file size | split the file: source files stay under 1,500 lines |
+   | 13 | file size | split the file: source files stay under 1,500 counted lines (code, not tests, blanks or comments) |
    | 14 | Rune pin | every Rune entry uses the one `rev` (see `docs/rune-pin.md`) |
    | 11 | clippy (`-D warnings`) | no `unwrap`/`expect` outside tests, no `unsafe` |
    | 15 | rustdoc (`-D warnings`) | fix the broken intra-doc link |

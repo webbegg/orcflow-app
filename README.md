@@ -39,13 +39,13 @@ an app is mostly its own views and logic.
   `orcflow.json` (windows, tray) handed to `orcflow_shell::run`. No framework subclassing, no
   central switchboard to edit.
 - **The shell is complete.** Sidebar and main panel, command palette with recent items,
-  shortcuts page, searchable settings, toasts, menu-bar apps, a separate settings window,
-  `<id>://` links, launch at login, and window size and position remembered per window.
+  shortcuts page, searchable settings, toasts, menu-bar apps with launch at login, a separate
+  settings window, `<id>://` links, and window size and position remembered per window.
 - **A design system with rules.** Tokens only, six type sizes, a 4 pt spacing scale, concentric
   radii, one accent per screen. The gallery shows every piece live, in light and dark.
 - **Plugins in JavaScript or TypeScript.** Each runs in its own sandboxed VM with a time
-  budget, hot reloads from its folder, and installed plugins run only after the user approves
-  their exact code.
+  budget and reloads when its folder changes. Plugins the user installs run only once they
+  approve that exact code, and again after every change.
 - **Tested like a product.** Apps run headless in tests; every screen must name each control
   and come to rest; golden images of every screen, in dark and light, catch visual regressions.
 
@@ -78,8 +78,13 @@ The first build fetches and compiles Rune, so give it a few minutes.
 
 ## Build an app
 
-Copy `apps/starter` to `apps/<name>`, rename the package, the `AppDef` and the `id` in
-`orcflow.json`, and run it. The workspace picks up every folder in `apps/`.
+Copy `apps/starter` to `apps/<name>`; the workspace picks up every folder in `apps/`. Then
+rename what says "starter": the package and its `[[bin]]` in `Cargo.toml`, the `id` in
+`orcflow.json` (two apps with one id share their settings), and the crate and binary names in
+`src/main.rs` and `tests/`. Finally draw its own goldens with
+`ORCFLOW_UPDATE_GOLDENS=1 scripts/check goldens`.
+
+The `orcflow-shell` docs ("Creating an app") list each step.
 
 `orcflow.json` says what the shell mounts:
 
@@ -93,28 +98,31 @@ Copy `apps/starter` to `apps/<name>`, rename the package, the `AppDef` and the `
 }
 ```
 
-The `AppDef` says what the app brings. From `apps/starter`, abridged:
+The `AppDef` says what the app brings. This is a sketch of `apps/starter`, cut down to show
+the shape; it won't compile as it is, because every `AppDef` field must be given:
 
 ```rust
+// src/lib.rs
 pub static DEF: AppDef = AppDef {
     config: Config::new(include_str!("../orcflow.json")),
     version: env!("CARGO_PKG_VERSION"),
     features: &[&Starter],                                  // state and commands
     views: &[View::new("home", || t!("home.title"), home)], // the sidebar's places
     settings_pages: &[/* pages that settings search can find */],
-    // scenes, bundled plugins, locale, tray…
+    // …scenes, bundled plugins, locale and tray
 };
 
 /// A view: plain Rune elements, styled from the theme's palette.
-pub fn home(s: &App, p: &Pal, _: &mut Cx<App>, _: &mut Vec<El>) -> El {
+pub fn home(_s: &App, p: &Pal, _: &mut Cx<App>, _: &mut Vec<El>) -> El {
     col()
         .key("starter-home")
         .padding(32.0)
         .child(text(t!("home.hello")).key("starter-hello").font(H2).color(p.text))
 }
 
+// src/main.rs
 fn main() {
-    orcflow_shell::run(&DEF)
+    orcflow_shell::run(&orcflow_starter::DEF)
 }
 ```
 
@@ -132,6 +140,10 @@ Want a menu-bar app with no window at launch? Start from `apps/menubar` instead.
 
 A plugin is a folder with a `plugin.json` and an `init.js` (or `init.ts`):
 
+```json
+{ "id": "hello", "name": "Hello", "version": "0.1.0" }
+```
+
 ```js
 const ui = require("@rune/ui");
 
@@ -146,9 +158,11 @@ module.exports = {
 };
 ```
 
-`ctx` is all a plugin can reach: commands, toasts, its own saved values, settings pages drawn
-with `@rune/ui`, text fields, and, with permission, the system's window list. Try it with
-`cargo run -p orcflow-desktop -- --plugin-dir path/to/plugins`; it reloads on save. See
+A command's id starts with the plugin's id and a dot. `ctx` is all a plugin can reach:
+commands, toasts, its own saved values, settings pages drawn with `@rune/ui`, text fields, and,
+with permission, the system's window list (macOS). To try one, put its folder in a folder of
+plugins and run `cargo run -p orcflow-desktop -- --plugin-dir path/to/plugins`. Those plugins
+load without asking for approval, and reload whenever you save. See
 `apps/desktop/plugins/welcome` for a complete example.
 
 ## What's inside
@@ -178,13 +192,13 @@ with `@rune/ui`, text fields, and, with permission, the system's window list. Tr
 ## Testing
 
 Apps run headless: `orcflow_shell::testing` builds the window as `run` does, and tests press
-keys, click, type and read what is shown. Every app also gets these for free:
+keys, click, type and read what is shown. Every app's tests also call these:
 
 - **`check_scenes`** mounts the app's start and every named scene, and fails if a control has no
   accessible name or the screen does not come to rest with Reduce motion on.
 - **Goldens**: each scene is drawn to a PNG in dark and light and compared with the one in
   `apps/<app>/tests/golden/`. Update them with `ORCFLOW_UPDATE_GOLDENS=1 scripts/check goldens`.
-- **`--snap`**: `cargo run -p orcflow-starter -- --snap out.png --scene home` draws one scene to a
+- **`--snap`** (not a test, but built on the same scenes): `cargo run -p orcflow-starter -- --snap out.png --scene home` draws one scene to a
   file, for docs and bug reports.
 
 `scripts/check` is the one command to run before a commit: format, file size, the Rune pin,
