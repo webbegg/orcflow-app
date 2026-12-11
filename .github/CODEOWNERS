@@ -1,0 +1,22 @@
+# Who must approve a pull request (with branch protection's "Require review
+# from Code Owners"). Later lines win over earlier ones for the same file.
+# Owners need write access to the repository, or GitHub ignores the line.
+
+# Everything.
+*                                   @webbegg
+
+# What runs on CI, decides which code is built, or runs third-party code and
+# OS calls inside the app. Keep this list to people trusted with releases,
+# even when the line above grows.
+/.github/                           @webbegg
+/scripts/                           @webbegg
+/deny.toml                          @webbegg
+/rust-toolchain.toml                @webbegg
+/Cargo.toml                         @webbegg
+/Cargo.lock                         @webbegg
+/apps/*/Cargo.toml                  @webbegg
+/crates/*/Cargo.toml                @webbegg
+/crates/*/build.rs                  @webbegg
+/crates/sleipnir-plugin/            @webbegg
+/crates/sleipnir-shell/src/plugins/ @webbegg
+/crates/sleipnir-window-list/       @webbegg

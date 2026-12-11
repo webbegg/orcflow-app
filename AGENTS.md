@@ -46,6 +46,9 @@ settings, toasts, tray and the plugin host.
   none ran. Name new tests so a filter can pick them out.
 - With cargo-nextest installed (`cargo install cargo-nextest --locked`) tests get per-test
   timeouts from `.config/nextest.toml`; without it `scripts/check` falls back to `cargo test`.
+- Dependencies: `deny.toml` (cargo-deny, run by `.github/workflows/security.yml` on every PR,
+  on main and weekly) refuses known vulnerabilities, wildcard versions and git sources other
+  than Rune's. Dependabot proposes crates.io and action updates, never Rune.
 - Source files stay under 1,500 counted lines (warning over 800): split them, don't grow them.
 - No `unsafe` (`unsafe_code = "deny"`; only `sleipnir-window-list` allows it, at its OS calls).
 - No `unwrap`/`expect` outside tests (clippy warns, and `-D warnings` makes it fatal).
