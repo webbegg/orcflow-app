@@ -4,6 +4,7 @@ description = "Sleipnir's terminal on sleipnir-ui: a VT engine (alacritty_termin
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 
 [dependencies]
 # We use only its `Term` and parser, never its `tty` or event loop; their dependencies

@@ -4,6 +4,7 @@ description = "Sleipnir's UI strings with compile-time checked keys (rune-i18n c
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 
 [dependencies]
 rune-i18n.workspace = true

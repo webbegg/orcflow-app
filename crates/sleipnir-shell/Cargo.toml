@@ -4,6 +4,7 @@ description = "The app shell (window, sidebar, palette, settings, plugins) apps 
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 
 [features]
 # `sleipnir_shell::testing`: the headless runtime and helpers, for apps' own tests.

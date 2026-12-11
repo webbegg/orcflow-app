@@ -4,6 +4,7 @@ description = "Devflow: a dev-session orchestrator on the Sleipnir shell"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 
 [[bin]]
 name = "devflow"
