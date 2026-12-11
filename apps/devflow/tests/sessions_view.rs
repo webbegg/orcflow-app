@@ -264,8 +264,10 @@ fn devflow_sessions_view_shows_the_transcript() {
 
 /// How many times the `done` scene's prompt and turn repeat in a long session.
 const LONG_REPEATS: usize = 300;
-/// Far more rows than the session's view holds, mounted margin included.
-const BUILT_AT_MOST: usize = 120;
+/// The rows the session's view holds, mounted margin included: 42 today, with a little room so a
+/// change in a row's height doesn't fail it, and not so much that building twice as many would
+/// pass.
+const BUILT_AT_MOST: usize = 50;
 
 /// The `done` scene's session, its prompt and turn repeated [`LONG_REPEATS`] times.
 fn long_session(s: &mut App) {

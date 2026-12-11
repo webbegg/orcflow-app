@@ -150,10 +150,7 @@ fn timeline(t: Theme, ui: &SessionUi, reduced: bool) -> El {
         TIMELINE,
         projection.len(),
         move |_: &App, j| Cow::Owned(keyed[j].key.clone()),
-        move |s: &App, j, t| match s.kernel.slots.get(&STATE).sessions.shown() {
-            Some(ui) => row_view(t, ui, &projection[j], reduced),
-            None => col().key(projection[j].key.clone()),
-        },
+        move |s: &App, j, t| row_view(t, s.kernel.slots.get(&STATE).sessions.shown(), &projection[j], reduced),
     )
     .empty(empty)
     .label(t!("session.timeline"))
@@ -252,13 +249,23 @@ fn rows(ui: &SessionUi) -> Vec<Row> {
 }
 
 /// Row `row`'s element, built from the session it was projected from.
-fn row_view(t: Theme, ui: &SessionUi, row: &Row, reduced: bool) -> El {
+fn row_view(t: Theme, ui: Option<&SessionUi>, row: &Row, reduced: bool) -> El {
+    let body = ui.and_then(|ui| row_body(t, ui, row.drawn, reduced));
+    // The rows are projected and built from one commit's session, so they agree. One that
+    // doesn't would be blank space with no cause to find: in a debug build, say so.
+    debug_assert!(body.is_some(), "transcript row {} has nothing to draw: its projection is stale", row.key);
+    // Padding, not a margin: the timeline stacks rows by their heights.
+    col().key(row.key.clone()).w_full().pt(row.gap).children(body)
+}
+
+/// What `drawn` draws in `ui`'s session; `None` if the session has no such part.
+fn row_body(t: Theme, ui: &SessionUi, drawn: Drawn, reduced: bool) -> Option<El> {
     let turn = |i: usize| match ui.transcript.get(i) {
         Some(Entry::Turn(turn)) => Some(turn),
         _ => None,
     };
     let entry_key = |i: usize| format!("{TIMELINE}-{i}");
-    let body = match row.drawn {
+    match drawn {
         Drawn::Form(j) => ui.answered.get(j).map(|answered| {
             QuestionRow::new(format!("{TIMELINE}-form-{j}"), &answered.questions, &answered.texts)
                 .dismissed(answered.dismissed)
@@ -288,9 +295,7 @@ fn row_view(t: Theme, ui: &SessionUi, row: &Row, reduced: bool) -> El {
             .map(|end| t.typeset(TextRole::Description, end).key(format!("{}-ended", entry_key(i))).color(t.faint()).wrap()),
         Drawn::Tail(i) => turn(i)
             .map(|turn| TurnTail::new(format!("{}-tail", entry_key(i))).state(tail(turn, running(ui, i, turn))).reduced_motion(reduced).build(t)),
-    };
-    // Padding, not a margin: the timeline stacks rows by their heights.
-    col().key(row.key.clone()).w_full().pt(row.gap).children(body)
+    }
 }
 
 /// How a turn ended, if it failed or was interrupted (as [`rows`] tells).
@@ -478,4 +483,53 @@ fn composer(t: Theme, ui: &SessionUi, reduced: bool) -> El {
         .on_submit(send)
         .on_stop(stop)
         .build(t)
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use super::*;
+    use crate::{DEF, SCENES, STATE};
+
+    fn theme() -> Theme<'static> {
+        Theme::new(orcflow_ui::palette::pal(true), 2.0)
+    }
+
+    fn app(scene: fn(&mut App)) -> App {
+        let mut s = App::new(&DEF);
+        scene(&mut s);
+        s
+    }
+
+    #[test]
+    fn devflow_session_view_every_projected_row_has_something_to_draw() {
+        for (name, scene) in SCENES.iter().filter(|(name, _)| name.starts_with("session")) {
+            let s = app(*scene);
+            let ui = s.kernel.slots.get(&STATE).sessions.shown().expect(name);
+            let rows = rows(ui);
+            assert!(!rows.is_empty(), "{name}");
+            for row in &rows {
+                assert!(row_body(theme(), ui, row.drawn, false).is_some(), "{name}: {}", row.key);
+            }
+        }
+    }
+
+    #[test]
+    fn devflow_session_view_a_stale_row_draws_nothing() {
+        let mut s = app(crate::session::scenes::done);
+        let ui = s.kernel.slots.get_mut(&STATE).sessions.shown_mut().unwrap();
+        let rows = rows(ui);
+        ui.transcript.clear();
+        ui.answered.clear();
+        assert!(rows.iter().all(|row| row_body(theme(), ui, row.drawn, false).is_none()), "no panic, no stale part");
+    }
+
+    #[test]
+    #[cfg(debug_assertions)]
+    #[should_panic(expected = "transcript row devflow-session-timeline-0-row has nothing to draw")]
+    fn devflow_session_view_a_stale_row_fails_a_debug_build() {
+        let row = Row { key: format!("{TIMELINE}-0-row"), drawn: Drawn::User(0), gap: 0.0 };
+        drop(row_view(theme(), None, &row, false));
+    }
 }
