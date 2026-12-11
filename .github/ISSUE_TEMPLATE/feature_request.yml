@@ -1,0 +1,20 @@
+name: Feature request
+description: A component, block, shell feature or plugin API you'd like
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you're trying to build
+      description: The app or screen you're working on, and where Orcflow gets in the way.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: The API, component or behaviour you have in mind. Screenshots of similar UI are welcome.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you tried instead
