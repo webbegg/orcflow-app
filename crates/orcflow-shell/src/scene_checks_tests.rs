@@ -150,6 +150,20 @@ fn check_scenes_fails_naming_a_scene_with_duplicate_sibling_keys() {
     assert!(!msg.contains("home:"), "only the failing scene: {msg}");
 }
 
+/// The twins open first, so a scene that opens home has them only before it is applied.
+static TWINNED_FIRST: AppDef = AppDef {
+    views: &[View { id: "twins", title: || "Twins", render: twins, group: None }, View { id: "home", title: || "Home", render: home, group: None }],
+    scenes: &[HOME],
+    ..BASE
+};
+
+#[test]
+fn check_scenes_fails_a_scene_with_duplicate_keys_only_before_it_is_applied() {
+    let msg = panic_of(|| check_scenes(&TWINNED_FIRST, &[]));
+    assert!(msg.contains("start: duplicate key \"twin\""), "{msg}");
+    assert!(msg.contains("home: duplicate key \"twin\""), "from the mount, before the scene: {msg}");
+}
+
 #[test]
 fn check_scenes_scene_runtime_applies_the_scene_after_the_plugins_run() {
     let rt = scene_runtime(&UNNAMED, Some("bare"), true);
