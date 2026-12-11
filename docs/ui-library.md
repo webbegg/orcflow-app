@@ -1,6 +1,6 @@
 # The UI library
 
-Orcflow's UI is built from pieces that fit together like Lego, organised as Nuxt UI or shadcn
+Sleipnir's UI is built from pieces that fit together like Lego, organised as Nuxt UI or shadcn
 organise theirs. They are extracted from two Rune apps whose look we want:
 [opencode-rune](https://github.com/anomalyco/opencode-rune) (dense and web-like: hairline rings,
 stacked shadows, instant hover) and hex, a native macOS app on Rune that is not public (two
@@ -8,16 +8,16 @@ text rails, concentric radii, six type sizes, nothing moving when content change
 document says a piece or rule comes from hex, that is its source; the rules themselves are
 written out here in full.
 
-See every piece in light and dark in the gallery: `cargo run -p orcflow-gallery`.
+See every piece in light and dark in the gallery: `cargo run -p sleipnir-gallery`.
 
 ## Layers
 
 | Layer | What | Where |
 | --- | --- | --- |
 | L0 Primitives | Rune's elements, and rune-kit's controls and headless behaviour (Button, Select, Combobox, Menu, Popover, Dialog, Toast stack, Table, Tree, SplitView…) | Rune, used as is |
-| L1 Foundations | The `Theme` handle and its tokens: colour roles, type roles, spacing, radius, elevation, tones, motion | `orcflow_ui::foundations` |
-| L2 Components | rune-kit controls in our style, pieces ported from opencode-ui and hex, and new ones, by category | `orcflow_ui::{layout, elements, forms, data, navigation, overlay, feedback, typography, motion}` |
-| L3 Blocks | Whole sections: app shell, settings page, list and detail, command palette, onboarding… | `orcflow-blocks` |
+| L1 Foundations | The `Theme` handle and its tokens: colour roles, type roles, spacing, radius, elevation, tones, motion | `sleipnir_ui::foundations` |
+| L2 Components | rune-kit controls in our style, pieces ported from opencode-ui and hex, and new ones, by category | `sleipnir_ui::{layout, elements, forms, data, navigation, overlay, feedback, typography, motion}` |
+| L3 Blocks | Whole sections: app shell, settings page, list and detail, command palette, onboarding… | `sleipnir-blocks` |
 
 We style rune-kit; we don't rebuild it. A piece is ported from opencode-ui or hex only where
 rune-kit lacks it, and a rune-kit bug is reported upstream (see `AGENTS.md`, "Rune").
@@ -188,7 +188,7 @@ focus ring (oc) · icon set (hex).
 | SelectionBar | hex, oc |
 | SortableList, Accordion, Collapsible | kit |
 
-### Content (P4b, `orcflow_ui::content`)
+### Content (P4b, `sleipnir_ui::content`)
 
 | Component | Source |
 | --- | --- |
@@ -197,7 +197,7 @@ focus ring (oc) · icon set (hex).
 | DiffStat, DiffFileHeader, `diff_view`, `diff_look` (rune-kit's diff colours from the Pal's diff inks and our syntax colours) | kit, oc |
 | ImageGallery (justified rows), Lightbox | kit, oc |
 
-### Typography and motion (P6, `orcflow_ui::typography`, `orcflow_ui::motion`)
+### Typography and motion (P6, `sleipnir_ui::typography`, `sleipnir_ui::motion`)
 
 | Component | Source |
 | --- | --- |
@@ -215,7 +215,7 @@ RollingNumber's changing digits land at once (pass `cx.is_reduced_motion()` to i
 `reduced_motion` so digits that enter land at once too). hex's
 screenshot flights move OS windows and stay out (D9 in the feature doc).
 
-### Blocks (P5, `orcflow-blocks`)
+### Blocks (P5, `sleipnir-blocks`)
 
 | Block | Source |
 | --- | --- |
@@ -229,10 +229,10 @@ screenshot flights move OS windows and stay out (D9 in the feature doc).
 
 P5a shipped the first three, P5b the app screens. The shell's own settings screen stays on
 `MasterDetail` and `SidebarNav`: its search knows the shell's rows, shortcuts and plugins.
-The catalogue's CommandPalette is `overlay::CommandPalette` (P2b). Blocks are tested with `orcflow_ui::elements::testing`,
-public behind `orcflow-ui`'s `testing` feature.
+The catalogue's CommandPalette is `overlay::CommandPalette` (P2b). Blocks are tested with `sleipnir_ui::elements::testing`,
+public behind `sleipnir-ui`'s `testing` feature.
 
-### Chat (P7, `orcflow-chat`, an optional crate)
+### Chat (P7, `sleipnir-chat`, an optional crate)
 
 | Component | Source |
 | --- | --- |
@@ -247,17 +247,17 @@ public behind `orcflow-ui`'s `testing` feature.
 | `suggest`: Suggestions (rune-kit's PopupList above the composer's box: Mentions or Commands, rows of an icon, the label, a muted detail and keys, an empty and a searching line), Menu (what the app keeps for its list: the highlight, closed by Escape; steers it from the composer's `on_key`); pure `trigger` (the `@word` or `/word` at the caret), `parse_slash`, `filter` (label prefix, word prefix, anywhere), `apply` (a pick as plain `@label ` or `/name `), `route` and `step` (the list's keys), Debounce (an app's search 0.1 s after the last keystroke, a late answer dropped) | oc |
 | `dock`: DockFrame (the composer's own box, a dialog, for what takes its place), PermissionDock (the tool, its request, arguments and patterns; Allow once, Allow always, and Deny where the composer's Send/Stop was; one answer per build; claimed waits; Escape denies; the dock, not an answer, takes focus and gets it back after an answer, so a stray Enter or click allows nothing), QuestionDock (options with number marks and no row highlighted until the user moves or picks, so a stray Enter answers nothing; one or many picks, a typed answer of one's own, a `hint` line under the prompt beside "Pick any" (a suggestion, or why an answer was refused), an `optional` question that can go on with no answer, Back and Next or Submit; keys 1-9, arrows, Space, Enter, Escape through the pure `Answers::apply`), QuestionRow (the answered questions folded into one line in the timeline) | oc |
 
-Chat is its own crate on `orcflow-ui`, so an app with no chat never builds it. It is ported
+Chat is its own crate on `sleipnir-ui`, so an app with no chat never builds it. It is ported
 from opencode-rune's `session-view` with the session model cut: the pieces take plain data
 and callbacks, and the app holds the transcript, the composer's text and the `Follow` state.
-The pieces share one reading width (`orcflow_chat::READING_W`). P7a ships the conversation
+The pieces share one reading width (`sleipnir_chat::READING_W`). P7a ships the conversation
 and the composer; P7b what a turn did: tool-call rows and activity groups, console and
 file-change cards, and the streaming reveal (`Prose` and `Reply` hand the open inline markup
 of a stream to rune-kit's streaming Markdown); P7c the input side: `@` mention and `/` command
 lists over the composer (`Composer::on_key` lets them steer from the field), and the
 permission and question docks that take the composer's place.
 
-### Editor (P8, `orcflow-editor`, an optional crate)
+### Editor (P8, `sleipnir-editor`, an optional crate)
 
 | Component | Source |
 | --- | --- |
@@ -271,7 +271,7 @@ permission and question docks that take the composer's place.
 | `diff::toolbar`: DiffToolbar (a 32 pt row: Unified/Split, Wrap, "File 2 of 5" with Previous and Next, Collapse all/Expand all; pure `file_position`, `step_file`, `all_collapsed`, `set_all_collapsed`; `FileInSight`, the file a jump went to until the reader scrolls away) | new |
 | `diff::comments`: Comments (the app's line comments and its open draft, as the viewer's annotations), CommentCard (the lines, the text, Delete), CommentComposer (a field, Cancel and Comment; the primary modifier with Enter saves, Escape cancels; the field takes focus as it opens), on a comment wash | oc |
 
-Code is its own crate on `orcflow-ui`, so an app that shows no code never builds it. The
+Code is its own crate on `sleipnir-ui`, so an app that shows no code never builds it. The
 read-only view is ported from opencode-rune's `opencode-code-view` with its session model cut
 (no line comments, no worker threads): rune-kit's CodeEditor edits, highlights and matches
 brackets but builds every line, so a long file to read gets the virtualised view, and an
@@ -284,7 +284,7 @@ keys are rune-kit's `DiffState::handle_key`, which takes them while focus is in 
 (anomalyco/rune#4302): a line cursor on the arrows, Home/End and Page Up/Down, Shift to select,
 Space and Escape, and Enter to comment (#4322), with the stop naming the cursor's row.
 
-### Terminal (`orcflow-terminal`, an optional crate)
+### Terminal (`sleipnir-terminal`, an optional crate)
 
 | Component | Source |
 | --- | --- |
@@ -295,8 +295,8 @@ Space and Escape, and Enter to comment (#4322), with the stop naming the cursor'
 | `Pane`, `select`: the app's state for one terminal (the selection, the pointer's gesture, the shaped rows); a drag selects, a double click a word, a triple click a line, Shift keeps the mouse for selecting while a program has it; positions count from the oldest history row so a selection keeps its place under scrolling; the text is the engine's (rows joined, a wrapped line whole, no trailing blanks); copy through Rune's clipboard | oc |
 | `scrollbar`: a track beside the screen with a thumb that follows `display_offset` over `history`, and drags to scroll there; the wheel scrolls the history (a notch is three lines), the alternate screen gets arrow keys, a program that asked for the mouse gets button 4 and 5 | oc |
 
-Terminal is its own crate on `orcflow-ui`, so an app with no terminal never builds it (nor
-`alacritty_terminal`). It knows nothing of opencode and does not depend on `orcflow-shell`: an
+Terminal is its own crate on `sleipnir-ui`, so an app with no terminal never builds it (nor
+`alacritty_terminal`). It knows nothing of opencode and does not depend on `sleipnir-shell`: an
 app hands it a `Source`. The app holds a `Pane` in its state and draws
 `TerminalView::new(key, &pane).on_pane(|s| &mut s.pane)`; the view's strings (its name, the scroll
 bar's) are the app's to translate (`label`, `scroll_label`). Keys the app owns are not taken: F6
@@ -315,7 +315,7 @@ box-drawing glyphs as vectors, find, links.
 | P2 | Overlay and Feedback; the shell's toast and palette move onto them |
 | P3 | Layout and Navigation; the shell's sidebar and settings move onto them |
 | P4 | Data (P4a: lists and records), then charts and Content (P4b), as two PRs |
-| P5 | Blocks, in `orcflow-blocks`: onboarding and feature pages (P5a), then app screens (P5b), as two PRs |
+| P5 | Blocks, in `sleipnir-blocks`: onboarding and feature pages (P5a), then app screens (P5b), as two PRs |
 | P6 | Typography and motion: rolling numbers, timers, words in place, flights, presence |
 | P7 | Chat, an optional crate: the conversation and composer (P7a), what a turn did: tools, activity, cards, the streaming reveal (P7b), then popovers and docks (P7c) |
 | P8 | Editor, an optional crate: code to read and to edit, with find (P8a), then diffs (P8b) |

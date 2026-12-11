@@ -5,9 +5,9 @@ Where to start, by task:
 
 | Task | Read |
 | --- | --- |
-| Build an app | `crates/orcflow-shell/src/lib.rs`: "Creating an app", `orcflow.json`, `AppDef`; then copy `apps/starter` or `apps/menubar` |
-| Build UI: tokens, components, blocks | [`ui-library.md`](ui-library.md); see them in `apps/gallery` (`cargo run -p orcflow-gallery`) |
-| Write a plugin | `crates/orcflow-plugin/src/lib.rs` (a plugin folder, `plugin.json`, tiers) and `crates/orcflow-shell/src/plugins/mod.rs` (the `ctx` API a plugin's `activate` gets) |
+| Build an app | `crates/sleipnir-shell/src/lib.rs`: "Creating an app", `sleipnir.json`, `AppDef`; then copy `apps/starter` or `apps/menubar` |
+| Build UI: tokens, components, blocks | [`ui-library.md`](ui-library.md); see them in `apps/gallery` (`cargo run -p sleipnir-gallery`) |
+| Write a plugin | `crates/sleipnir-plugin/src/lib.rs` (a plugin folder, `plugin.json`, tiers) and `crates/sleipnir-shell/src/plugins/mod.rs` (the `ctx` API a plugin's `activate` gets) |
 | Verify a change | `AGENTS.md` ("Verifying a change") and `scripts/check` |
 | Bump Rune | [`rune-pin.md`](rune-pin.md) |
 | Work in this repo as an agent | `AGENTS.md` |

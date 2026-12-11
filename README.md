@@ -1,15 +1,15 @@
 <div align="center">
 
-# Orcflow
+# Sleipnir
 
 **Native, GPU-rendered desktop apps in Rust, with the boring half already built.**
 
-Orcflow is an app framework on [Rune](https://github.com/anomalyco/rune), a GPU UI framework.
+Sleipnir is an app framework on [Rune](https://github.com/anomalyco/rune), a GPU UI framework.
 You describe your app; the shell gives it a window, sidebar, command palette, settings, toasts,
 a menu-bar icon and a sandboxed JavaScript plugin host. A design system and optional chat,
 code editor and terminal crates cover the rest.
 
-[![check](https://github.com/webbegg/orcflow-app/actions/workflows/check.yml/badge.svg)](https://github.com/webbegg/orcflow-app/actions/workflows/check.yml)
+[![check](https://github.com/webbegg/sleipnir/actions/workflows/check.yml/badge.svg)](https://github.com/webbegg/sleipnir/actions/workflows/check.yml)
 ![Rust 1.99](https://img.shields.io/badge/rust-1.99-orange)
 ![macOS first](https://img.shields.io/badge/platform-macOS%20first-lightgrey)
 ![status: pre-1.0](https://img.shields.io/badge/status-pre--1.0-yellow)
@@ -17,26 +17,26 @@ code editor and terminal crates cover the rest.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="apps/gallery/tests/golden/chat-conversation-dark.png">
-  <img alt="A chat conversation in the Orcflow gallery" src="apps/gallery/tests/golden/chat-conversation-light.png" width="800">
+  <img alt="A chat conversation in the Sleipnir gallery" src="apps/gallery/tests/golden/chat-conversation-light.png" width="800">
 </picture>
 
 </div>
 
 > [!NOTE]
-> Orcflow is young and moves fast. Rune itself is pre-release, so Orcflow pins one Rune commit
+> Sleipnir is young and moves fast. Rune itself is pre-release, so Sleipnir pins one Rune commit
 > and APIs here can still change between commits. macOS is the platform it is built and tested
 > on today.
 
-## Why Orcflow
+## Why use Sleipnir
 
 Rune draws fast, native, accessible UI on the GPU. A real app needs much more than widgets,
 though: window placement that survives restarts, a palette that finds every command and
 setting, shortcuts, light and dark themes, zoom, a tray menu, deep links, translations, plugins,
-and tests that catch a broken screen before it ships. Orcflow is that layer, written once, so
+and tests that catch a broken screen before it ships. Sleipnir is that layer, written once, so
 an app is mostly its own views and logic.
 
 - **An app is a value.** An `AppDef` (views, settings pages, commands, scenes) and an
-  `orcflow.json` (windows, tray) handed to `orcflow_shell::run`. No framework subclassing, no
+  `sleipnir.json` (windows, tray) handed to `sleipnir_shell::run`. No framework subclassing, no
   central switchboard to edit.
 - **The shell is complete.** Sidebar and main panel, command palette with recent items,
   shortcuts page, searchable settings, toasts, menu-bar apps with launch at login, a separate
@@ -55,7 +55,7 @@ an app is mostly its own views and logic.
 | --- | --- |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="apps/gallery/tests/golden/dashboard-dark.png"><img alt="Dashboard block" src="apps/gallery/tests/golden/dashboard-light.png"></picture> **Blocks**: whole screens such as a dashboard, onboarding, a feature store, list and detail | <picture><source media="(prefers-color-scheme: dark)" srcset="apps/desktop/tests/golden/palette-dark.png"><img alt="Command palette" src="apps/desktop/tests/golden/palette-light.png"></picture> **Command palette**: every command, shortcut and setting, plugins' included |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="apps/gallery/tests/golden/editor-diff-dark.png"><img alt="Diff viewer with a line comment" src="apps/gallery/tests/golden/editor-diff-light.png"></picture> **Editor**: a virtualised code view, find, an editor, and a diff viewer with line comments | <picture><source media="(prefers-color-scheme: dark)" srcset="apps/gallery/tests/golden/terminal-dark.png"><img alt="Terminal" src="apps/gallery/tests/golden/terminal-light.png"></picture> **Terminal**: a VT engine with colour, wide and emoji cells, selection and scrollback |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="apps/desktop/tests/golden/settings-appearance-dark.png"><img alt="Settings" src="apps/desktop/tests/golden/settings-appearance-light.png"></picture> **Settings**: searchable pages from the shell, the app and its plugins | <picture><source media="(prefers-color-scheme: dark)" srcset="apps/devflow/tests/golden/session-dark.png"><img alt="Devflow session" src="apps/devflow/tests/golden/session-light.png"></picture> **Devflow**: an app built on Orcflow that runs coding agents |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="apps/desktop/tests/golden/settings-appearance-dark.png"><img alt="Settings" src="apps/desktop/tests/golden/settings-appearance-light.png"></picture> **Settings**: searchable pages from the shell, the app and its plugins | <picture><source media="(prefers-color-scheme: dark)" srcset="apps/devflow/tests/golden/session-dark.png"><img alt="Devflow session" src="apps/devflow/tests/golden/session-light.png"></picture> **Devflow**: an app built on Sleipnir that runs coding agents |
 
 Every image above is a golden test image drawn by the code in this repo; change a pixel and a
 test says so.
@@ -66,12 +66,12 @@ You need macOS, [rustup](https://rustup.rs) (the pinned toolchain, Rust 1.99.1, 
 itself from `rust-toolchain.toml`) and Python 3 for the checks.
 
 ```sh
-git clone https://github.com/webbegg/orcflow-app
-cd orcflow-app
+git clone https://github.com/webbegg/sleipnir
+cd sleipnir-app
 
-cargo run -p orcflow-gallery   # every component and block, in light and dark
-cargo run -p orcflow-starter   # the smallest complete app
-cargo run -p orcflow-desktop   # the reference app, with two example plugins
+cargo run -p sleipnir-gallery   # every component and block, in light and dark
+cargo run -p sleipnir-starter   # the smallest complete app
+cargo run -p sleipnir-desktop   # the reference app, with two example plugins
 ```
 
 The first build fetches and compiles Rune, so give it a few minutes.
@@ -80,13 +80,13 @@ The first build fetches and compiles Rune, so give it a few minutes.
 
 Copy `apps/starter` to `apps/<name>`; the workspace picks up every folder in `apps/`. Then
 rename what says "starter": the package and its `[[bin]]` in `Cargo.toml`, the `id` in
-`orcflow.json` (two apps with one id share their settings), and the crate and binary names in
+`sleipnir.json` (two apps with one id share their settings), and the crate and binary names in
 `src/main.rs` and `tests/`. Finally draw its own goldens with
-`ORCFLOW_UPDATE_GOLDENS=1 scripts/check goldens`.
+`SLEIPNIR_UPDATE_GOLDENS=1 scripts/check goldens`.
 
-The `orcflow-shell` docs ("Creating an app") list each step.
+The `sleipnir-shell` docs ("Creating an app") list each step.
 
-`orcflow.json` says what the shell mounts:
+`sleipnir.json` says what the shell mounts:
 
 ```json
 {
@@ -104,7 +104,7 @@ the shape; it won't compile as it is, because every `AppDef` field must be given
 ```rust
 // src/lib.rs
 pub static DEF: AppDef = AppDef {
-    config: Config::new(include_str!("../orcflow.json")),
+    config: Config::new(include_str!("../sleipnir.json")),
     version: env!("CARGO_PKG_VERSION"),
     features: &[&Starter],                                  // state and commands
     views: &[View::new("home", || t!("home.title"), home)], // the sidebar's places
@@ -122,13 +122,13 @@ pub fn home(_s: &App, p: &Pal, _: &mut Cx<App>, _: &mut Vec<El>) -> El {
 
 // src/main.rs
 fn main() {
-    orcflow_shell::run(&orcflow_starter::DEF)
+    sleipnir_shell::run(&sleipnir_starter::DEF)
 }
 ```
 
 State lives in kernel slots your feature registers, commands get a palette entry and an
 optional shortcut, and strings come from a catalog whose keys are checked at compile time. The
-full guide is the rustdoc of `orcflow-shell` ("Creating an app"):
+full guide is the rustdoc of `sleipnir-shell` ("Creating an app"):
 
 ```sh
 cargo doc --workspace --no-deps --open
@@ -161,7 +161,7 @@ module.exports = {
 A command's id starts with the plugin's id and a dot. `ctx` is all a plugin can reach:
 commands, toasts, its own saved values, settings pages drawn with `@rune/ui`, text fields, and,
 with permission, the system's window list (macOS). To try one, put its folder in a folder of
-plugins and run `cargo run -p orcflow-desktop -- --plugin-dir path/to/plugins`. Those plugins
+plugins and run `cargo run -p sleipnir-desktop -- --plugin-dir path/to/plugins`. Those plugins
 load without asking for approval, and reload whenever you save. See
 `apps/desktop/plugins/welcome` for a complete example.
 
@@ -169,36 +169,36 @@ load without asking for approval, and reload whenever you save. See
 
 | Crate | What it gives you |
 | --- | --- |
-| [`orcflow-shell`](crates/orcflow-shell) | `AppDef` and `run`: windows, sidebar, palette, keys, toasts, settings, tray, links, the plugin host, and `testing` |
-| [`orcflow-kernel`](crates/orcflow-kernel) | Registries that keep features apart: state slots, overlays, a lifecycle scheduler, commands |
-| [`orcflow-ui`](crates/orcflow-ui) | The design system: themes, tokens and components, from buttons to charts, prose, motion |
-| [`orcflow-blocks`](crates/orcflow-blocks) | Whole screens: onboarding, feature store, what's new, dashboard, settings, list and detail |
-| [`orcflow-chat`](crates/orcflow-chat) | *Optional.* Chat for agent apps: timeline, replies, tool calls, streaming, composer, permission docks |
-| [`orcflow-editor`](crates/orcflow-editor) | *Optional.* Code: a virtualised view, find, an editor, a diff viewer |
-| [`orcflow-terminal`](crates/orcflow-terminal) | *Optional.* A terminal: `alacritty_terminal`'s VT engine and a grid widget |
-| [`orcflow-settings`](crates/orcflow-settings) | The settings model, its tolerant JSON form, a debounced file store |
-| [`orcflow-plugin`](crates/orcflow-plugin) | Plugin manifests, plugin folders by tier, and the plugin life cycle |
-| [`orcflow-i18n`](crates/orcflow-i18n) | UI strings with compile-time checked keys |
-| [`orcflow-window-list`](crates/orcflow-window-list) | The OS's list of every app's windows (macOS) |
+| [`sleipnir-shell`](crates/sleipnir-shell) | `AppDef` and `run`: windows, sidebar, palette, keys, toasts, settings, tray, links, the plugin host, and `testing` |
+| [`sleipnir-kernel`](crates/sleipnir-kernel) | Registries that keep features apart: state slots, overlays, a lifecycle scheduler, commands |
+| [`sleipnir-ui`](crates/sleipnir-ui) | The design system: themes, tokens and components, from buttons to charts, prose, motion |
+| [`sleipnir-blocks`](crates/sleipnir-blocks) | Whole screens: onboarding, feature store, what's new, dashboard, settings, list and detail |
+| [`sleipnir-chat`](crates/sleipnir-chat) | *Optional.* Chat for agent apps: timeline, replies, tool calls, streaming, composer, permission docks |
+| [`sleipnir-editor`](crates/sleipnir-editor) | *Optional.* Code: a virtualised view, find, an editor, a diff viewer |
+| [`sleipnir-terminal`](crates/sleipnir-terminal) | *Optional.* A terminal: `alacritty_terminal`'s VT engine and a grid widget |
+| [`sleipnir-settings`](crates/sleipnir-settings) | The settings model, its tolerant JSON form, a debounced file store |
+| [`sleipnir-plugin`](crates/sleipnir-plugin) | Plugin manifests, plugin folders by tier, and the plugin life cycle |
+| [`sleipnir-i18n`](crates/sleipnir-i18n) | UI strings with compile-time checked keys |
+| [`sleipnir-window-list`](crates/sleipnir-window-list) | The OS's list of every app's windows (macOS) |
 
 | App | What it is |
 | --- | --- |
 | [`apps/gallery`](apps/gallery) | Every foundation, component and block, live, in light and dark |
 | [`apps/starter`](apps/starter) | The template for a windowed app |
 | [`apps/menubar`](apps/menubar) | The template for a menu-bar app |
-| [`apps/desktop`](apps/desktop) | Orcflow's reference app, with example plugins |
+| [`apps/desktop`](apps/desktop) | Sleipnir's reference app, with example plugins |
 | [`apps/devflow`](apps/devflow) | *In progress.* A dev-session orchestrator: role sessions of coding agents on an [opencode](https://opencode.ai) server, with chat, terminals and the flow's files |
 
 ## Testing
 
-Apps run headless: `orcflow_shell::testing` builds the window as `run` does, and tests press
+Apps run headless: `sleipnir_shell::testing` builds the window as `run` does, and tests press
 keys, click, type and read what is shown. Every app's tests also call these:
 
 - **`check_scenes`** mounts the app's start and every named scene, and fails if a control has no
   accessible name or the screen does not come to rest with Reduce motion on.
 - **Goldens**: each scene is drawn to a PNG in dark and light and compared with the one in
-  `apps/<app>/tests/golden/`. Update them with `ORCFLOW_UPDATE_GOLDENS=1 scripts/check goldens`.
-- **`--snap`** (not a test, but built on the same scenes): `cargo run -p orcflow-starter -- --snap out.png --scene home` draws one scene to a
+  `apps/<app>/tests/golden/`. Update them with `SLEIPNIR_UPDATE_GOLDENS=1 scripts/check goldens`.
+- **`--snap`** (not a test, but built on the same scenes): `cargo run -p sleipnir-starter -- --snap out.png --scene home` draws one scene to a
   file, for docs and bug reports.
 
 `scripts/check` is the one command to run before a commit: format, file size, the Rune pin,
@@ -228,14 +228,24 @@ Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) fi
 anything large, open an issue so we can agree on the shape before you build it. Security
 reports go through [SECURITY.md](SECURITY.md), not public issues.
 
+## The name
+
+In Norse myth, Sleipnir is Odin's eight-legged horse, and the runes are carved on its teeth
+(*Sigrdrífumál*). This framework carries [Rune](https://github.com/anomalyco/rune), and its
+legs are the many kinds of app it runs: windowed or menu-bar, with chat, code, a terminal or
+plugins. Its crates are `sleipnir-*`; the bare `sleipnir` crate on crates.io is an unrelated
+font library.
+
+The project was called Orcflow until December 2026.
+
 ## License
 
-[MIT](LICENSE). Orcflow includes code adapted from
+[MIT](LICENSE). Sleipnir includes code adapted from
 [opencode-rune](https://github.com/anomalyco/opencode-rune), also MIT; see
 [NOTICE](NOTICE).
 
 ## Acknowledgements
 
-Orcflow stands on [Rune](https://github.com/anomalyco/rune) and rune-kit, and borrows pieces
+Sleipnir stands on [Rune](https://github.com/anomalyco/rune) and rune-kit, and borrows pieces
 and taste from [opencode-rune](https://github.com/anomalyco/opencode-rune). The terminal uses
 [alacritty_terminal](https://github.com/alacritty/alacritty).
