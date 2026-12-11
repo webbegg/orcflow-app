@@ -35,7 +35,7 @@ setting, shortcuts, light and dark themes, zoom, a tray menu, deep links, transl
 and tests that catch a broken screen before it ships. Sleipnir is that layer, written once, so
 an app is mostly its own views and logic.
 
-- **An app is a value.** An `AppDef` (views, settings pages, commands, scenes) and an
+- **An app is a value.** An `AppDef` (views, settings pages, commands, scenes) and a
   `sleipnir.json` (windows, tray) handed to `sleipnir_shell::run`. No framework subclassing, no
   central switchboard to edit.
 - **The shell is complete.** Sidebar and main panel, command palette with recent items,
@@ -67,7 +67,7 @@ itself from `rust-toolchain.toml`) and Python 3 for the checks.
 
 ```sh
 git clone https://github.com/webbegg/sleipnir
-cd sleipnir-app
+cd sleipnir
 
 cargo run -p sleipnir-gallery   # every component and block, in light and dark
 cargo run -p sleipnir-starter   # the smallest complete app
