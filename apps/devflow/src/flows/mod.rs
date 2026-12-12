@@ -5,8 +5,10 @@
 //! - [`apply`]: what the workers tell the UI thread, and the gate every hand-off passes;
 //! - [`form`]: the new-flow form;
 //! - [`list`]: the flows list, with Resume;
-//! - [`flow_view`]: one flow: its phase, the states it waits in, and its session;
-//! - [`scenes`]: the flow at its route approval, from fixtures.
+//! - [`flow_view`]: one flow: its phase, the states it waits in, and its session, or its spec or
+//!   tickets in tabs once planning wrote them;
+//! - [`plan_view`]: the Spec and Tickets tabs (S9);
+//! - [`scenes`]: the flow at its route approval, its tickets and its spec, from fixtures.
 //!
 //! The three screens live in the home view (a view of their own would add a row to the sidebar
 //! of every golden), and a flow's session is the session view's own parts (S8's dock and rows).
@@ -15,6 +17,7 @@ pub mod apply;
 pub mod flow_view;
 pub mod form;
 pub mod list;
+pub mod plan_view;
 pub mod scenes;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -23,6 +26,7 @@ use std::path::PathBuf;
 use crate::config::Role;
 use crate::flow::doc::FlowDoc;
 use crate::flow::handoff::Entry;
+use crate::flow::tickets::Plan;
 use crate::flow::triage::{self, Kind, Next};
 use crate::session::Sessions;
 use crate::session::saved::{FlowRecord, Phase, Saved, SessionRecord};
@@ -41,6 +45,35 @@ pub enum Screen {
     New,
     /// One flow.
     Flow(Key),
+}
+
+/// What the flow view shows under its status, once planning wrote a spec or tickets (S9).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tab {
+    /// The flow's session.
+    #[default]
+    Session,
+    Spec,
+    Tickets,
+}
+
+impl Tab {
+    /// The tabs, in order.
+    pub const ALL: [Tab; 3] = [Tab::Session, Tab::Spec, Tab::Tickets];
+
+    /// Its id in keys and in what the tabs hand back.
+    pub fn id(self) -> &'static str {
+        match self {
+            Tab::Session => "session",
+            Tab::Spec => "spec",
+            Tab::Tickets => "tickets",
+        }
+    }
+
+    /// The tab whose id is `id`.
+    pub fn from_id(id: &str) -> Option<Tab> {
+        Tab::ALL.into_iter().find(|t| t.id() == id)
+    }
 }
 
 /// What the new-flow form asks for, once it checks out.
@@ -77,6 +110,10 @@ pub struct Flows {
     pub projects: BTreeSet<PathBuf>,
     /// The last `FLOW.md` of the flows on screen.
     pub docs: BTreeMap<Key, FlowDoc>,
+    /// The last spec and tickets of the flow on screen (S9).
+    pub plans: BTreeMap<Key, Plan>,
+    /// The flow view's tab.
+    pub tab: Tab,
     /// What the user asked, oldest first, not yet carried out.
     pub actions: Vec<Action>,
     /// Why the last Resume failed.
@@ -108,6 +145,7 @@ impl Flows {
             sessions.open = Some(session.id.clone());
         }
         self.screen = Screen::Flow(key);
+        self.tab = Tab::Session;
     }
 
     /// Every flow the list shows: those in `flows.json`, then the others found on disk.
