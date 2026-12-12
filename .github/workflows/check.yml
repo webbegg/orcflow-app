@@ -70,3 +70,28 @@ jobs:
 
       - name: scripts/check
         run: scripts/check
+
+  # The shell's Windows-only code (the tray icon's taskbar theme, login items)
+  # and its Windows-only dependencies compile only for Windows, so the macOS job
+  # never sees them; a Windows dependency bump would pass it untested. Its C
+  # dependencies (blake3, psm) need MSVC, so it runs on Windows, not cross-built.
+  windows:
+    needs: lint
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: cargo check (sleipnir-shell)
+        run: cargo check --locked -p sleipnir-shell --all-targets
