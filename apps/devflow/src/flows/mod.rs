@@ -81,6 +81,9 @@ pub struct Flows {
     pub actions: Vec<Action>,
     /// Why the last Resume failed.
     pub error: Option<String>,
+    /// The flows devflow does not know whose Resume is in flight: a second press is ignored until
+    /// the worker's result is applied or fails.
+    pub resuming: BTreeSet<Key>,
 }
 
 /// The record of `key` in `saved`.

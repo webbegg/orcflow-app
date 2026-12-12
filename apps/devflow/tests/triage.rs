@@ -11,8 +11,8 @@ use sleipnir_devflow::config::Role;
 use sleipnir_devflow::flow::doc::{FlowDoc, RouteRow, Status};
 use sleipnir_devflow::flow::new::{self, BaseError};
 use sleipnir_devflow::flow::triage::{self, Kind, Label, Next};
-use sleipnir_devflow::session::RunState;
-use sleipnir_devflow::session::prompt;
+use sleipnir_devflow::session::saved::{self, Saved};
+use sleipnir_devflow::session::{RunState, prompt};
 
 const INITIAL: &str = include_str!("fixtures/flow/initial.md");
 const ROUTING: &str = include_str!("fixtures/flow/routing.md");
@@ -395,4 +395,143 @@ fn devflow_triage_route_label_table() {
     assert_eq!(triage::route_label(&shouted), Label::Foggy, "the decision is read without case or padding");
     assert_eq!(triage::route_label(&FlowDoc::parse(ROUTING).route()), Label::Gaps, "the fixture's route skips nothing it needs: Grill runs");
     assert_eq!(Label::Bug.as_str(), "bug");
+}
+
+// --- flows.json's `kind` (R3-001) ---
+
+/// A `flows.json` as `main` writes it: a flow record with no `kind` key.
+const MAIN_FLOWS: &str = r#"{
+  "format": 1,
+  "flows": [
+    {
+      "project": "/p",
+      "slug": "export-csv",
+      "baseBranch": "main",
+      "baseSha": "",
+      "integrationBranch": null,
+      "phase": "planning",
+      "fixRound": 0,
+      "waiting": null,
+      "tickets": [],
+      "sessions": []
+    }
+  ]
+}
+"#;
+
+fn flows_json(text: &str) -> Saved {
+    let tmp = Tmp::new();
+    std::fs::write(saved::path(tmp.path()), text).unwrap();
+    saved::load(tmp.path()).unwrap()
+}
+
+#[test]
+fn devflow_triage_flows_json_without_a_kind_loads_and_writes_none() {
+    // A file in main's format loads, with no kind.
+    let loaded = flows_json(MAIN_FLOWS);
+    assert_eq!(loaded.flows[0].kind, None);
+    // A record with no kind writes no `kind` key, so a build that refuses unknown fields reads it.
+    let json = serde_json::to_string_pretty(&loaded).unwrap();
+    assert!(!json.contains("\"kind\""), "no kind key for a flow without a kind: {json}");
+    let tmp = Tmp::new();
+    saved::save(tmp.path(), &loaded).unwrap();
+    let text = std::fs::read_to_string(saved::path(tmp.path())).unwrap();
+    assert!(!text.contains("kind"), "flows.json: {text}");
+    assert_eq!(saved::load(tmp.path()).unwrap(), loaded);
+}
+
+#[test]
+fn devflow_triage_flows_json_keeps_a_kind_across_a_round_trip() {
+    let with_kind = MAIN_FLOWS.replace("\"slug\": \"export-csv\",", "\"slug\": \"export-csv\",\n      \"kind\": \"bug\",");
+    let loaded = flows_json(&with_kind);
+    assert_eq!(loaded.flows[0].kind, Some(Kind::Bug));
+    let tmp = Tmp::new();
+    saved::save(tmp.path(), &loaded).unwrap();
+    let text = std::fs::read_to_string(saved::path(tmp.path())).unwrap();
+    assert!(text.contains("\"kind\": \"bug\""), "{text}");
+    assert_eq!(saved::load(tmp.path()).unwrap(), loaded);
+}
+
+// --- the slug's cut and what `.scratch/<slug>` may already be (R3-002) ---
+
+#[test]
+fn devflow_triage_slug_keeps_forty_characters_when_the_forty_first_is_a_dash() {
+    let letters = "a".repeat(40);
+    let spaced = format!("{}-{}", "x".repeat(10), "y".repeat(29));
+    assert_eq!(spaced.len(), 40);
+    for (title, want) in [
+        (format!("{letters}-b"), letters.clone()),
+        (format!("{letters} b"), letters.clone()),
+        (format!("{spaced}-b"), spaced.clone()),
+        // One letter more and the cut falls back to the last dash inside the forty.
+        (format!("{spaced}z-b"), "x".repeat(10)),
+    ] {
+        let got = triage::slug(&title);
+        assert_eq!(got, want, "{title:?}");
+        assert!(got.len() <= 40 && !got.ends_with('-'));
+    }
+}
+
+/// Makes `.scratch/export-csv` with `make`, then a flow of the same title.
+#[cfg(unix)]
+fn create_over(make: impl FnOnce(&Path, &Path)) -> (Tmp, new::Created) {
+    let tmp = Tmp::new();
+    let scratch = tmp.path().join(".scratch");
+    std::fs::create_dir_all(&scratch).unwrap();
+    make(&scratch.join("export-csv"), tmp.path());
+    let created = new::create(tmp.path(), "Export CSV", REQUEST).unwrap();
+    (tmp, created)
+}
+
+#[cfg(unix)]
+#[test]
+fn devflow_triage_create_never_follows_or_overwrites_what_is_at_the_slugs_path() {
+    use std::os::unix::fs::symlink;
+    // A plain file.
+    let (tmp, created) = create_over(|at, _| std::fs::write(at, "mine").unwrap());
+    assert_eq!(created.slug, "export-csv-2");
+    assert_eq!(std::fs::read_to_string(tmp.path().join(".scratch/export-csv")).unwrap(), "mine");
+    // A symlink to a folder: nothing is written through it.
+    let (tmp, created) = create_over(|at, root| {
+        let elsewhere = root.join("elsewhere");
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        symlink(&elsewhere, at).unwrap();
+    });
+    assert_eq!(created.slug, "export-csv-2");
+    assert_eq!(std::fs::read_dir(tmp.path().join("elsewhere")).unwrap().count(), 0, "nothing written through the link");
+    assert!(std::fs::symlink_metadata(tmp.path().join(".scratch/export-csv")).unwrap().file_type().is_symlink());
+    // A dangling symlink: not created through either.
+    let (tmp, created) = create_over(|at, root| symlink(root.join("gone"), at).unwrap());
+    assert_eq!(created.slug, "export-csv-2");
+    assert!(!tmp.path().join("gone").exists(), "the link's target was not made");
+    assert!(std::fs::symlink_metadata(tmp.path().join(".scratch/export-csv")).unwrap().file_type().is_symlink());
+    assert_eq!(std::fs::read_to_string(created.dir.join("FLOW.md")).unwrap(), FlowDoc::new("export-csv-2", REQUEST).to_text());
+}
+
+#[test]
+fn devflow_triage_create_called_at_once_gives_each_flow_its_own_folder() {
+    let tmp = Tmp::new();
+    let barrier = std::sync::Barrier::new(8);
+    let made: Vec<(String, String)> = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..8)
+            .map(|i| {
+                let (barrier, root) = (&barrier, tmp.path());
+                scope.spawn(move || {
+                    barrier.wait();
+                    let request = format!("request {i}");
+                    let created = new::create(root, "Export CSV", &request).unwrap();
+                    (created.slug, request)
+                })
+            })
+            .collect();
+        workers.into_iter().map(|w| w.join().unwrap()).collect()
+    });
+    let mut slugs: Vec<&str> = made.iter().map(|(slug, _)| slug.as_str()).collect();
+    slugs.sort_unstable();
+    slugs.dedup();
+    assert_eq!(slugs.len(), 8, "eight different folders: {made:?}");
+    for (slug, request) in &made {
+        let text = std::fs::read_to_string(tmp.path().join(".scratch").join(slug).join("FLOW.md")).unwrap();
+        assert_eq!(FlowDoc::parse(&text).request().as_deref(), Some(request.as_str()), "{slug} keeps its own request");
+    }
 }

@@ -57,7 +57,10 @@ pub fn create(client: &Client, plan: &Plan, request: Request, send: &dyn Fn(Msg)
     let detected = new::base_branch(&project);
     let base = match (base, detected) {
         (_, Err(BaseError::NotARepo)) => return send(Msg::CreateFailed(Field::Project, BaseError::NotARepo.to_string())),
-        (Some(base), _) => base,
+        (Some(base), _) => match new::check_base(&project, &base) {
+            Ok(()) => base,
+            Err(why) => return send(Msg::CreateFailed(Field::Base, why)),
+        },
         (None, Ok(base)) => base,
         (None, Err(e)) => return send(Msg::CreateFailed(Field::Base, e.to_string())),
     };
@@ -119,7 +122,7 @@ pub fn resume(client: &Client, plan: &Plan, key: Key, send: &dyn Fn(Msg)) {
     let path = flow_dir(&key.0, &key.1).join("FLOW.md");
     let read = match store::read(&path) {
         Ok(read) => read,
-        Err(e) => return send(Msg::ResumeFailed(t!("flows.error.read", path = path.display(), error = e))),
+        Err(e) => return send(Msg::ResumeFailed(key, t!("flows.error.read", path = path.display(), error = e))),
     };
     let doc = Some(read.doc.to_text());
     let next = triage::resume(&read.doc, new::has_devflow_refs(&key.0, &key.1));
@@ -128,7 +131,7 @@ pub fn resume(client: &Client, plan: &Plan, key: Key, send: &dyn Fn(Msg)) {
         Next::Planning => {
             let planning = Planning { key: key.clone(), kind: None, base, doc, focus: true };
             if let Err(why) = start_planning(client, plan, planning, send) {
-                send(Msg::ResumeFailed(t!("flows.error.session", slug = key.1, error = why)));
+                send(Msg::ResumeFailed(key.clone(), t!("flows.error.session", slug = key.1, error = why)));
             }
         }
         other => send(Msg::Opened(Opened { key, next: other, base_branch: base, doc })),
@@ -161,25 +164,31 @@ impl Link {
         let plan = Plan::new(settings, skills_dir);
         for action in std::mem::take(&mut flows.actions) {
             match action {
-                Action::Create(_) if self.client.is_none() => flows.form.failed(Field::Form, t!("new.error.no_server").to_owned()),
                 Action::Create(request) => {
                     let plan = plan.clone();
-                    self.call("devflow-new-flow", move |client, out| {
+                    let started = self.try_call("devflow-new-flow", move |client, out| {
                         create(client, &plan, request, &|m| {
                             out.send(Live::Flow(m));
                         });
                         Ok(())
                     });
+                    if let Err(why) = started {
+                        flows.form.failed(Field::Form, why);
+                    }
                 }
-                Action::Resume(_) if self.client.is_none() => flows.error = Some(t!("new.error.no_server").to_owned()),
                 Action::Resume(key) => {
                     let plan = plan.clone();
-                    self.call("devflow-resume-flow", move |client, out| {
-                        resume(client, &plan, key, &|m| {
+                    let worker_key = key.clone();
+                    let started = self.try_call("devflow-resume-flow", move |client, out| {
+                        resume(client, &plan, worker_key, &|m| {
                             out.send(Live::Flow(m));
                         });
                         Ok(())
                     });
+                    if let Err(why) = started {
+                        flows.resuming.remove(&key);
+                        flows.error = Some(why);
+                    }
                 }
                 Action::Find(project) => self.scan(vec![project]),
             }
@@ -225,12 +234,17 @@ impl Link {
                 How::Read => {
                     let base = flow_of(&sessions.saved, &handoff.key).map(|f| f.base_branch.clone()).unwrap_or_default();
                     let plan = plan.clone();
-                    self.call("devflow-handoff", move |client, out| {
+                    let (key, id) = (handoff.key.clone(), session.clone());
+                    let started = self.try_call("devflow-handoff", move |client, out| {
                         after_idle(client, &plan, &handoff, &session, &base, &|m| {
                             out.send(Live::Flow(m));
                         });
                         Ok(())
                     });
+                    // A hand-off that cannot run is not dropped: the flow waits with why, and Retry.
+                    if let Err(why) = started {
+                        saved |= apply(sessions, flows, Msg::Decided { key, session: id, next: Next::Waiting(why), doc: None });
+                    }
                 }
             }
         }

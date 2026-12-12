@@ -68,8 +68,8 @@ pub struct FlowRecord {
     pub project: PathBuf,
     pub slug: String,
     /// What the request was (S7), for the prompts a Retry rebuilds; `None` for a flow devflow
-    /// did not start.
-    #[serde(default)]
+    /// did not start. Not written when `None`, so a build without the field still reads the file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<Kind>,
     pub base_branch: String,
     /// The base branch's sha devflow recorded (Start build or Diagnose; empty before).

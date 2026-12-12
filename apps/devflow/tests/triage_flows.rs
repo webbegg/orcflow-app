@@ -117,6 +117,69 @@ fn devflow_triage_home_lists_flows_with_resume_and_a_new_flow_action() {
     assert_eq!(st(&rt).flows.screen, Screen::List);
 }
 
+fn unknown_flow() -> flows::Key {
+    (PathBuf::from("/work/app"), "old-flow".to_owned())
+}
+
+/// A list with one flow devflow does not know (`devflow-flow-row-0`).
+fn list_with_an_unknown_flow() -> Runtime<App> {
+    let mut rt = home();
+    change(&mut rt, |st| {
+        st.flows.scanned = vec![Entry { project: "/work/app".into(), slug: "old-flow".into(), status: Some(Status::InProgress) }];
+    });
+    rt
+}
+
+#[test]
+fn devflow_triage_resume_pressed_twice_asks_once_and_shows_it_is_busy() {
+    let mut rt = list_with_an_unknown_flow();
+    click(&mut rt, "devflow-flow-row-0-resume");
+    click(&mut rt, "devflow-flow-row-0-resume");
+    assert_eq!(st(&rt).flows.actions, [Action::Resume(unknown_flow())], "a second press while the first is in flight asks for nothing");
+    assert!(has_text(&rt, "Resuming…"), "the row says it is busy: {:?}", sleipnir_shell::testing::texts(&rt));
+}
+
+#[test]
+fn devflow_triage_resume_pending_clears_when_the_resume_is_applied_or_fails() {
+    // A failure shows its reason and Resume can be pressed again.
+    let mut rt = list_with_an_unknown_flow();
+    click(&mut rt, "devflow-flow-row-0-resume");
+    assert!(st(&rt).flows.resuming.contains(&unknown_flow()));
+    change(&mut rt, |st| {
+        st.flows.actions.clear();
+        apply::apply(&mut st.sessions, &mut st.flows, Msg::ResumeFailed(unknown_flow(), "Could not read FLOW.md".into()));
+    });
+    assert!(st(&rt).flows.resuming.is_empty() && has_text(&rt, "Could not read FLOW.md") && !has_text(&rt, "Resuming…"));
+    click(&mut rt, "devflow-flow-row-0-resume");
+    assert_eq!(st(&rt).flows.actions, [Action::Resume(unknown_flow()),], "pressed again after the failure");
+    // Another flow's failure leaves this one pending.
+    change(&mut rt, |st| {
+        let other = (PathBuf::from("/work/other"), "x".to_owned());
+        apply::apply(&mut st.sessions, &mut st.flows, Msg::ResumeFailed(other, "nope".into()));
+    });
+    assert!(st(&rt).flows.resuming.contains(&unknown_flow()));
+    // Applied: a flow opened (board, read only) or a planning session started.
+    let opened = Opened { key: unknown_flow(), next: Next::ReadOnly, base_branch: "main".into(), doc: Some(INITIAL.to_owned()) };
+    let started = Started {
+        key: unknown_flow(),
+        kind: None,
+        base_branch: "main".into(),
+        phase: Phase::Planning,
+        session: session("p9", Role::Planning, "idle"),
+        doc: None,
+        focus: true,
+    };
+    for msg in [Msg::Opened(opened), Msg::Started(started)] {
+        let mut rt = list_with_an_unknown_flow();
+        click(&mut rt, "devflow-flow-row-0-resume");
+        assert!(!st(&rt).flows.resuming.is_empty());
+        change(&mut rt, move |st| {
+            apply::apply(&mut st.sessions, &mut st.flows, msg);
+        });
+        assert!(st(&rt).flows.resuming.is_empty());
+    }
+}
+
 #[test]
 fn devflow_triage_the_new_flow_form_checks_what_is_typed_then_asks_for_the_flow() {
     let mut rt = home();

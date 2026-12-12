@@ -61,6 +61,23 @@ pub fn base_branch(dir: &Path) -> Result<String, BaseError> {
     git(dir, &["symbolic-ref", "--short", "HEAD"]).ok_or(BaseError::Detached)
 }
 
+/// Checks a base branch typed in the form, before anything is written: a name git accepts for a
+/// branch (never one starting with `-`, which a later git call could read as an option) that is
+/// a local branch of the repo in `dir`. The error is what the form shows under the field.
+///
+/// Local branches only: S10 records the base's sha by the branch's own name, which a
+/// remote-tracking `origin/<name>` alone would not answer. Both git calls only read, and the
+/// branch is one argument, or inside the full ref `refs/heads/<base>`, so it is never an option.
+pub fn check_base(dir: &Path, base: &str) -> Result<(), String> {
+    if base.starts_with('-') || git(dir, &["check-ref-format", "--branch", base]).is_none() {
+        return Err(crate::t!("new.base.invalid", base = base));
+    }
+    match git(dir, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{base}")]) {
+        Some(_) => Ok(()),
+        None => Err(crate::t!("new.base.missing", base = base)),
+    }
+}
+
 /// Whether the repo in `dir` has branches `devflow/<slug>/*` (a flow devflow built).
 pub fn has_devflow_refs(dir: &Path, slug: &str) -> bool {
     git(dir, &["for-each-ref", "--format=%(refname)", &format!("refs/heads/devflow/{slug}/")]).is_some()
@@ -86,8 +103,11 @@ pub fn create(project: &Path, title: &str, request: &str) -> io::Result<Created>
     let scratch = project.join(SCRATCH);
     std::fs::create_dir_all(&scratch)?;
     let base = triage::slug(title);
-    let mut slug = triage::unique(&base, |s| scratch.join(s).exists());
-    // `create_dir` fails if the folder appeared meanwhile: take the next free one.
+    // Whatever is at the path counts, a link too (even a dangling one): `exists` follows links.
+    let taken = |s: &str| scratch.join(s).symlink_metadata().is_ok();
+    let mut slug = triage::unique(&base, taken);
+    // `create_dir` fails if the path appeared meanwhile: take the next free one. It never follows
+    // a link, so nothing is written through one.
     let mut tries = 0;
     let dir = loop {
         let dir = scratch.join(&slug);
@@ -95,7 +115,7 @@ pub fn create(project: &Path, title: &str, request: &str) -> io::Result<Created>
             Ok(()) => break dir,
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists && tries < 100 => {
                 tries += 1;
-                slug = triage::unique(&base, |s| scratch.join(s).exists());
+                slug = triage::unique(&base, taken);
             }
             Err(e) => return Err(e),
         }

@@ -71,8 +71,8 @@ pub enum Msg {
     },
     /// Making a flow failed.
     CreateFailed(Field, String),
-    /// Resuming a flow failed.
-    ResumeFailed(String),
+    /// Resuming flow `Key` failed, for this reason.
+    ResumeFailed(Key, String),
 }
 
 /// A flow's session label: `export-csv · planning`.
@@ -96,7 +96,8 @@ pub fn apply(sessions: &mut Sessions, flows: &mut Flows, msg: Msg) -> bool {
             flows.form.failed(field, message);
             false
         }
-        Msg::ResumeFailed(message) => {
+        Msg::ResumeFailed(key, message) => {
+            flows.resuming.remove(&key);
             flows.error = Some(message);
             false
         }
@@ -129,6 +130,7 @@ fn record_of<'a>(saved: &'a mut Saved, key: &Key, base_branch: &str) -> &'a mut 
 
 fn start(sessions: &mut Sessions, flows: &mut Flows, started: Started) -> bool {
     let Started { key, kind, base_branch, phase, session, doc, focus } = started;
+    flows.resuming.remove(&key);
     let (id, role) = (session.id.clone(), session.role);
     let record = record_of(&mut sessions.saved, &key, &base_branch);
     if kind.is_some() {
@@ -156,6 +158,7 @@ fn start(sessions: &mut Sessions, flows: &mut Flows, started: Started) -> bool {
 
 fn open(sessions: &mut Sessions, flows: &mut Flows, opened: Opened) -> bool {
     let Opened { key, next, base_branch, doc } = opened;
+    flows.resuming.remove(&key);
     keep_doc(flows, &key, doc);
     let saves = !matches!(next, Next::ReadOnly | Next::Planning | Next::Waiting(_));
     if saves {
@@ -208,6 +211,28 @@ pub struct Handoff {
     pub role: Role,
     pub kind: Option<Kind>,
     pub how: How,
+}
+
+/// The sessions whose hand-off a restart may have lost (S5, S7): a flow in research or planning
+/// that does not wait, whose current session ended (saved Idle, Failed or Interrupted) while
+/// nothing recorded what came of it, because the app quit before the hand-off was applied. Each
+/// is handed off again, from its files read now, through [`handoff`]'s gate; once it is decided
+/// the flow waits or moves on, so it does not fire a second time.
+///
+/// A session saved busy is not one: the restore rule interrupted it and made its flow wait.
+pub fn unfired(saved: &Saved) -> Vec<(String, RunState)> {
+    saved
+        .flows
+        .iter()
+        .filter(|f| matches!(f.phase, Phase::Research | Phase::Planning) && f.waiting.is_none())
+        .filter_map(|f| current(f))
+        .filter_map(|s| match s.state.as_str() {
+            "idle" => Some((s.id.clone(), RunState::Idle)),
+            "failed" => Some((s.id.clone(), RunState::Failed(String::new()))),
+            "interrupted" => Some((s.id.clone(), RunState::Interrupted)),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The hand-off `session`'s new `state` calls for, if any (S5, S7): only an end counts (Idle,

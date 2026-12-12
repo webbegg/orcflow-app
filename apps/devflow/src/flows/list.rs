@@ -53,7 +53,7 @@ fn list(t: Theme, st: &State, version: &str, address: &str) -> El {
     let body = if rows.is_empty() {
         EmptyState::new("devflow-flows", &icons::FOLDER, t!("home.flows.empty")).hint(t!("home.flows.hint")).build(t)
     } else {
-        let list = rows.iter().enumerate().map(|(i, r)| flow_row(t, i, r));
+        let list = rows.iter().enumerate().map(|(i, r)| flow_row(t, i, r, st.flows.resuming.contains(&r.key)));
         col().key("devflow-flow-list").w_full().px(32.0).gap(SPACE.sm).children(list)
     };
     let error =
@@ -61,14 +61,16 @@ fn list(t: Theme, st: &State, version: &str, address: &str) -> El {
     col().key("devflow-connected").w_full().grow(1.0).shrink().child(head(t, version, address)).children(error).child(body)
 }
 
-/// Resume: a flow devflow knows reopens its state; one it does not is read from its `FLOW.md`.
+/// Resume: a flow devflow knows reopens its state; one it does not is read from its `FLOW.md`,
+/// once: a press while that is in flight asks for nothing more (it would start a second planning
+/// session).
 fn resume(key: Key) -> impl Fn(&mut App, &mut Tx) + 'static {
     move |s: &mut App, _: &mut Tx| {
         let st = s.kernel.slots.get_mut(&STATE);
         st.flows.error = None;
         if flow_of(&st.sessions.saved, &key).is_some() {
             st.flows.open(&mut st.sessions, key.clone());
-        } else {
+        } else if st.flows.resuming.insert(key.clone()) {
             st.flows.actions.push(Action::Resume(key.clone()));
         }
     }
@@ -79,7 +81,8 @@ fn folder_name(key: &Key) -> String {
     key.0.file_name().map_or_else(|| key.0.display().to_string(), |n| n.to_string_lossy().into_owned())
 }
 
-fn flow_row(t: Theme, i: usize, r: &Row) -> El {
+/// A row; `busy`: its Resume is in flight.
+fn flow_row(t: Theme, i: usize, r: &Row, busy: bool) -> El {
     let key = format!("devflow-flow-row-{i}");
     let state = match (&r.line, &r.status) {
         (Some(line), _) => line.text(),
@@ -92,7 +95,11 @@ fn flow_row(t: Theme, i: usize, r: &Row) -> El {
         .gap(2.0)
         .child(t.typeset(TextRole::Strong, r.key.1.clone()).key(format!("{key}-title")))
         .child(t.typeset(TextRole::Description, format!("{} · {state}", folder_name(&r.key))).key(format!("{key}-meta")).color(t.muted()).wrap());
-    let resume =
-        Button::new(t!("flows.row.resume")).variant(ButtonVariant::Neutral).on_press(resume(r.key.clone())).build(t.k).key(format!("{key}-resume"));
+    let resume = Button::new(if busy { t!("flows.row.resuming") } else { t!("flows.row.resume") })
+        .variant(ButtonVariant::Neutral)
+        .disabled(busy)
+        .on_press(resume(r.key.clone()))
+        .build(t.k)
+        .key(format!("{key}-resume"));
     row().key(key).w_full().px(SPACE.md).py(SPACE.md).gap(SPACE.md).center_y().radius(8.0).fill(t.p.layer1).child(about).child(resume)
 }

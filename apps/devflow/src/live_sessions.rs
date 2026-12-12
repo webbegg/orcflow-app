@@ -19,6 +19,7 @@ use crate::config::{Role, Settings};
 use crate::flows::Flows;
 use crate::flows::apply::{self as flow_apply};
 use crate::live_terminals::{self, Ptys};
+use crate::session::RunState;
 use crate::session::control;
 use crate::session::hub::{Action, Change, Sessions};
 use crate::session::notify::{self, System};
@@ -81,6 +82,9 @@ pub struct Link {
     files: Inbox<Vec<PathBuf>>,
     /// The open flow's watch.
     watching: Option<triage::Watch>,
+    /// The sessions a restore found ended with their hand-off not applied, to hand off once the
+    /// next drain has the settings ([`flow_apply::unfired`]).
+    unfired: Vec<(String, RunState)>,
 }
 
 /// Now, in Unix ms.
@@ -97,6 +101,7 @@ impl Link {
             inbox: Inbox::new(waker.clone()),
             files: Inbox::new(waker.clone()),
             watching: None,
+            unfired: Vec::new(),
             waker,
             ptys: Ptys::default(),
             client: None,
@@ -169,6 +174,9 @@ impl Link {
             }
         };
         let stopped = sessions.restore(loaded);
+        // A flow whose research or planning ended but whose hand-off was never applied (the app
+        // quit between) is decided again from its files, once: this runs once per start.
+        self.unfired = flow_apply::unfired(&sessions.saved);
         for session in stopped {
             self.call("devflow-interrupt", move |client, _| client.interrupt(&session).map(|_| ()));
         }
@@ -182,15 +190,22 @@ impl Link {
 
     /// Runs `f` with the current client on a worker; an error is logged.
     fn call(&self, name: &str, f: impl FnOnce(&Client, &Outbox<Msg>) -> Result<(), crate::client::Error> + Send + 'static) {
-        let Some(client) = self.client.clone() else { return };
-        let worker = Worker::spawn(name, self.inbox.outbox(), move |out: Outbox<Msg>| {
+        if let Err(why) = self.try_call(name, f) {
+            sleipnir_shell::log::warn(format_args!("couldn't start {name}: {why}"));
+        }
+    }
+
+    /// [`Self::call`] for work that must not be dropped silently (a hand-off, a flow's start):
+    /// `Err` is why it did not start, no server or no worker, for the caller to show.
+    fn try_call(&self, name: &str, f: impl FnOnce(&Client, &Outbox<Msg>) -> Result<(), crate::client::Error> + Send + 'static) -> Result<(), String> {
+        let Some(client) = self.client.clone() else { return Err(crate::t!("new.error.no_server").to_owned()) };
+        Worker::spawn(name, self.inbox.outbox(), move |out: Outbox<Msg>| {
             if let Err(e) = f(&client, &out) {
                 out.send(Msg::Failed(e.to_string()));
             }
-        });
-        if let Err(e) = worker {
-            sleipnir_shell::log::warn(format_args!("couldn't start {name}: {e}"));
-        }
+        })
+        .map(|_| ())
+        .map_err(|e| crate::t!("flows.error.worker", error = e))
     }
 
     fn fetch(&self, session: String) {
@@ -332,6 +347,13 @@ fn retry_inputs(sessions: &Sessions, skills_dir: &Path, session: &str) -> Option
 /// Whether anything the view shows changed.
 pub fn drain(link: &mut Link, sessions: &mut Sessions, terminals: &mut Terminals, flows: &mut Flows, settings: &Settings, skills_dir: &Path) -> bool {
     let mut changed = false;
+    if !link.unfired.is_empty() {
+        changed = true;
+        let states = std::mem::take(&mut link.unfired);
+        if link.handoffs(sessions, flows, states, settings, skills_dir) {
+            link.save(sessions);
+        }
+    }
     for msg in link.inbox.drain() {
         changed = true;
         match msg {

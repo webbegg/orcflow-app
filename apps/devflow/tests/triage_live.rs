@@ -22,7 +22,7 @@ use sleipnir_devflow::flows::apply::{Field, Handoff, How, Msg};
 use sleipnir_devflow::flows::{Action, Flows, Request, Screen};
 use sleipnir_devflow::live_sessions::triage::{Plan, after_idle, create, resume};
 use sleipnir_devflow::live_sessions::{self, Link};
-use sleipnir_devflow::session::saved::{self, Phase};
+use sleipnir_devflow::session::saved::{self, FlowRecord, Phase, Saved, SessionRecord};
 use sleipnir_devflow::session::{RunState, Sessions};
 use sleipnir_devflow::terminal::Terminals;
 
@@ -142,6 +142,7 @@ fn devflow_triage_live_create_writes_flow_md_and_starts_research_in_the_project_
         "{prompt}"
     );
     // A second flow with the same title is another folder, and the first is untouched.
+    git(&dir, &["branch", "develop"]);
     let api = server();
     let sent = collect(&api, |send| create(&api.client, &plan(), request(&dir, Kind::Feature, Some("develop")), send));
     let s = started(&sent[0].0);
@@ -170,6 +171,54 @@ fn devflow_triage_live_create_says_why_it_cannot_and_writes_nothing() {
     let sent = collect(&down, |send| create(&down.client, &plan(), request(&dir, Kind::Feature, Some("main")), send));
     assert!(matches!(&sent[0].0, Msg::CreateFailed(Field::Form, why) if why.contains("export-csv") && why.contains("Resume")), "{sent:?}");
     assert!(dir.join(".scratch/export-csv/FLOW.md").is_file());
+}
+
+/// The names in `.scratch/`.
+fn scratch_of(dir: &Path) -> Vec<String> {
+    let Ok(read) = std::fs::read_dir(dir.join(".scratch")) else { return Vec::new() };
+    let mut names: Vec<String> = read.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn devflow_triage_live_a_typed_base_branch_is_checked_before_anything_is_written() {
+    let tmp = Tmp::new();
+    let dir = project(&tmp);
+    git(&dir, &["branch", "develop"]);
+    git(&dir, &["branch", "feature/login"]);
+    // A branch only a remote-tracking ref has is not taken: S10 resolves the base by its own name.
+    git(&dir, &["update-ref", "refs/remotes/origin/trunk", "HEAD"]);
+    // `(typed, what the form says)`: `None` is accepted.
+    for (base, error) in [
+        ("mian", Some("no branch")),
+        ("-x", Some("not a valid")),
+        ("--orphan", Some("not a valid")),
+        ("-", Some("not a valid")),
+        ("bad..name", Some("not a valid")),
+        ("has space", Some("not a valid")),
+        ("develop.lock", Some("not a valid")),
+        ("@{-1}", Some("not a valid")),
+        ("HEAD", Some("not a valid")),
+        ("trunk", Some("no branch")),
+        ("origin/trunk", Some("no branch")),
+        ("main", None),
+        ("develop", None),
+        ("feature/login", None),
+    ] {
+        let api = server();
+        let before = scratch_of(&dir);
+        let sent = collect(&api, |send| create(&api.client, &plan(), request(&dir, Kind::Feature, Some(base)), send));
+        match error {
+            Some(says) => {
+                assert!(matches!(&sent[0].0, Msg::CreateFailed(Field::Base, why) if why.contains(says) && why.contains(base)), "{base}: {sent:?}");
+                assert_eq!(sent.len(), 1, "{base}");
+                assert_eq!(scratch_of(&dir), before, "{base}: nothing written under .scratch/");
+                assert!(api.writes().is_empty(), "{base}: no session");
+            }
+            None => assert_eq!(started(&sent[0].0).base_branch, base, "{base}: {sent:?}"),
+        }
+    }
 }
 
 #[test]
@@ -224,7 +273,10 @@ fn devflow_triage_live_resume_goes_by_the_flow_md() {
     // No FLOW.md: it says so.
     let missing = (dir.clone(), "nope".to_owned());
     let sent = collect(&api, |send| resume(&api.client, &plan(), missing, send));
-    assert!(matches!(&sent[0].0, Msg::ResumeFailed(why) if why.contains("FLOW.md")), "{sent:?}");
+    assert!(
+        matches!(&sent[0].0, Msg::ResumeFailed(failed, why) if *failed == (dir.clone(), "nope".to_owned()) && why.contains("FLOW.md")),
+        "{sent:?}"
+    );
 }
 
 // --- the hand-offs ---
@@ -305,7 +357,15 @@ struct Rig {
 
 impl Rig {
     fn new(api: &FakeApi) -> Rig {
+        Rig::with(api, None)
+    }
+
+    /// A rig whose data folder already holds `flows.json` (an app that restarts).
+    fn with(api: &FakeApi, saved: Option<&Saved>) -> Rig {
         let data = Tmp::new();
+        if let Some(saved) = saved {
+            saved::save(&data.0, saved).unwrap();
+        }
         let mut link = Link::new(Arc::new(|| {}), data.0.clone());
         let mut sessions = Sessions::default();
         link.connect(&api.url, "pw", &mut sessions);
@@ -379,4 +439,117 @@ fn devflow_triage_live_the_link_creates_a_flow_hands_off_and_watches_its_flow_md
     assert_eq!(rig2.sessions.saved.flows[0].waiting.as_deref(), Some("overloaded"));
     rig2.link.close();
     rig.link.close();
+}
+
+// --- a hand-off is never lost (R4-002) ---
+
+/// A flow in `phase` with its research session `r1` and, past research, its planning session
+/// `p1`, each in saved state `state`.
+fn saved_flow(dir: &Path, phase: Phase, state: &str, waiting: Option<&str>) -> Saved {
+    let session = |id: &str, role| SessionRecord { id: id.into(), role, dir: dir.to_owned(), ticket: None, state: state.into() };
+    let mut sessions = vec![session("r1", Role::Research)];
+    if phase != Phase::Research {
+        sessions.push(session("p1", Role::Planning));
+    }
+    let flow = FlowRecord {
+        project: dir.to_owned(),
+        slug: "export-csv".into(),
+        kind: Some(Kind::Feature),
+        base_branch: "main".into(),
+        phase,
+        waiting: waiting.map(Into::into),
+        sessions,
+        ..FlowRecord::default()
+    };
+    Saved { format: saved::FORMAT, flows: vec![flow] }
+}
+
+fn session_posts(api: &FakeApi) -> usize {
+    api.routes().iter().filter(|r| *r == "POST /api/session").count()
+}
+
+#[test]
+fn devflow_triage_live_a_hand_off_whose_worker_cannot_start_leaves_the_flow_waiting_with_the_reason() {
+    // A link with no server fails to run the worker the same way a failed `Worker::spawn` does.
+    let tmp = Tmp::new();
+    let dir = project(&tmp);
+    flow_file(&dir, INITIAL);
+    std::fs::write(dir.join(".scratch/export-csv/research.md"), "# notes\n").unwrap();
+    let mut sessions = Sessions { saved: saved_flow(&dir, Phase::Research, "idle", None), ..Sessions::default() };
+    let mut flows = Flows::default();
+    let link = Link::new(Arc::new(|| {}), tmp.join("data"));
+    let changed = link.handoffs(&mut sessions, &mut flows, vec![("r1".into(), RunState::Idle)], &Settings::default(), Path::new("/skills"));
+    assert!(changed, "flows.json changed");
+    let flow = &sessions.saved.flows[0];
+    assert!(flow.waiting.as_deref().is_some_and(|why| why.contains("not connected")), "{:?}", flow.waiting);
+    assert_eq!(flow.phase, Phase::Research, "and Retry is offered: it waits on its own session");
+}
+
+/// What a flow restored in `phase`, with its sessions saved as `state`, does with no event.
+fn restored(phase: Phase, state: &str, waiting: Option<&str>, research_md: bool, flow_md: &str) -> (Rig, FakeApi, Tmp) {
+    let tmp = Tmp::new();
+    let dir = project(&tmp);
+    flow_file(&dir, flow_md);
+    if research_md {
+        std::fs::write(dir.join(".scratch/export-csv/research.md"), "# notes\n").unwrap();
+    }
+    let api = server();
+    let mut rig = Rig::with(&api, Some(&saved_flow(&dir, phase, state, waiting)));
+    // Give the worker time to do what it would, then take what it sent.
+    for _ in 0..15 {
+        std::thread::sleep(Duration::from_millis(20));
+        rig.drain();
+    }
+    (rig, api, tmp)
+}
+
+#[test]
+fn devflow_triage_live_a_restored_flow_whose_research_ended_before_its_hand_off_was_applied_hands_off_once() {
+    let (mut rig, api, _tmp) = restored(Phase::Research, "idle", None, true, INITIAL);
+    rig.until("planning to start", |r| r.sessions.saved.flows[0].sessions.len() == 2);
+    assert_eq!(rig.sessions.saved.flows[0].phase, Phase::Planning);
+    rig.until("the prompt", |_| api.routes().iter().any(|r| r == "POST /api/session/s1/prompt"));
+    // More drains and a reconnect start nothing else: it fires once.
+    for _ in 0..15 {
+        std::thread::sleep(Duration::from_millis(20));
+        rig.drain();
+    }
+    rig.link.connect(&api.url, "pw", &mut rig.sessions);
+    for _ in 0..15 {
+        std::thread::sleep(Duration::from_millis(20));
+        rig.drain();
+    }
+    assert_eq!(session_posts(&api), 1, "{:?}", api.routes());
+    assert_eq!(rig.sessions.saved.flows[0].sessions.len(), 2);
+    assert!(saved::load(&rig.data.0).is_ok_and(|s| s.flows[0].phase == Phase::Planning && s.flows[0].sessions.len() == 2));
+    rig.link.close();
+}
+
+#[test]
+fn devflow_triage_live_a_restored_flow_decides_its_lost_hand_off_from_its_files_as_table() {
+    let done = ROUTING.replace("| 8 | Tickets | run | always | pending | |", "| 8 | Tickets | run | always | done | |");
+    // (name, phase, saved state, waiting, research.md, FLOW.md, then: the flow's waiting reason and
+    // phase, and whether a session starts)
+    for (name, phase, state, waiting, research_md, flow_md, want_waiting, want_phase) in [
+        ("research idle, no file", Phase::Research, "idle", None, false, INITIAL, Some("research.md missing"), Phase::Research),
+        ("planning idle, stopped early", Phase::Planning, "idle", None, false, ROUTING, Some("planning stopped before Tickets"), Phase::Planning),
+        ("planning idle, tickets done", Phase::Planning, "idle", None, false, done.as_str(), None, Phase::Build),
+        ("research failed", Phase::Research, "failed", None, true, INITIAL, Some("failed"), Phase::Research),
+        ("planning interrupted", Phase::Planning, "interrupted", None, false, ROUTING, Some("interrupted"), Phase::Planning),
+        ("already waiting", Phase::Research, "idle", Some("research.md missing"), true, INITIAL, Some("research.md missing"), Phase::Research),
+        ("past planning", Phase::Build, "idle", None, false, done.as_str(), None, Phase::Build),
+    ] {
+        let (rig, api, _tmp) = restored(phase, state, waiting, research_md, flow_md);
+        let flow = &rig.sessions.saved.flows[0];
+        assert_eq!((flow.waiting.as_deref(), flow.phase), (want_waiting, want_phase), "{name}");
+        assert_eq!(session_posts(&api), 0, "{name}: no session starts");
+        assert!(
+            saved::load(&rig.data.0).is_ok_and(|s| s.flows[0].waiting.as_deref() == want_waiting && s.flows[0].phase == want_phase),
+            "{name}: saved"
+        );
+    }
+    // A session saved busy keeps S5's rule: interrupted, and the flow waits (no re-read).
+    let (rig, api, _tmp) = restored(Phase::Research, "working", None, true, INITIAL);
+    assert_eq!(rig.sessions.saved.flows[0].waiting.as_deref(), Some("interrupted"));
+    assert_eq!(session_posts(&api), 0);
 }
