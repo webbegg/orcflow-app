@@ -2,7 +2,8 @@
 
 Sleipnir is a personal project. Issues are welcome; pull requests from outside are not accepted
 (the repository only lets collaborators open them). If you have a fix in mind, describe it in an
-issue, with the code if it helps, and it can land from there.
+issue, with the code if it helps, and it can land from there. Issues and discussion here follow
+the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Filing an issue
 
