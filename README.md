@@ -227,7 +227,8 @@ runs only the matching tests.
 
 Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first; for
 anything large, open an issue so we can agree on the shape before you build it. Security
-reports go through [SECURITY.md](SECURITY.md), not public issues.
+reports go through [SECURITY.md](SECURITY.md), not public issues. Everyone taking part follows
+the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## The name
 
