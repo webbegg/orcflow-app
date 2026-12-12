@@ -1,8 +1,7 @@
 # Contributing to Sleipnir
 
 Thanks for wanting to help. Bug reports, small fixes, docs, gallery pages and tests on
-platforms other than macOS are all welcome. Everyone taking part follows the
-[Code of Conduct](CODE_OF_CONDUCT.md).
+platforms other than macOS are all welcome.
 
 ## Before you start
 
