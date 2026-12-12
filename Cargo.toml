@@ -6,6 +6,9 @@ members = ["apps/*", "crates/*"]
 edition = "2024"
 license = "MIT"
 version = "0.1.0"
+# Not on crates.io: it refuses git dependencies, and Rune is one. It also tells
+# cargo-deny these crates are private, so their path dependencies need no version.
+publish = false
 
 [workspace.dependencies]
 # Rune is pre-release: every Rune crate and every [patch] below must use this exact URL and rev.

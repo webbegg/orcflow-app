@@ -4,6 +4,7 @@ description = "A menu-bar app on the Sleipnir shell, no window at launch: a temp
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 
 [[bin]]
 name = "menubar"

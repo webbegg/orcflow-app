@@ -13,7 +13,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The checks that need no build, on a cheap Linux runner: a formatting slip
+  # or a split Rune pin fails here in a minute instead of after a macOS build.
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - name: fmt
+        run: cargo fmt --all --check
+
+      - name: Script tests
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
+
+      - name: Code shape
+        run: python3 scripts/code-shape.py
+
+      - name: Rune pin
+        run: python3 scripts/check-rune-pin.py
+
   check:
+    needs: lint
     # Sleipnir is macOS-first; sleipnir-window-list builds only there.
     runs-on: macos-15
     timeout-minutes: 60
@@ -33,13 +59,14 @@ jobs:
         run: rustup show active-toolchain || rustup toolchain install
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Only main saves: pull requests restore main's cache, and each one
+          # saving its own would evict main's from GitHub's 10 GB per-repo limit.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: cargo-nextest
-
-      - name: Script tests
-        run: python3 -m unittest discover -s scripts -p 'test_*.py'
 
       - name: scripts/check
         run: scripts/check

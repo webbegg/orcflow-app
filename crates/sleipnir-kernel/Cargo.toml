@@ -4,6 +4,7 @@ description = "Shell kernel registries for Rune apps: tracked slots, overlays, l
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 
 [dependencies]
 sleipnir-i18n = { path = "../sleipnir-i18n" }

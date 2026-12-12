@@ -4,7 +4,7 @@ description = "The UI library's gallery: every foundation and component of sleip
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-publish = false
+publish.workspace = true
 
 [[bin]]
 name = "gallery"

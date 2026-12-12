@@ -4,6 +4,7 @@ description = "The smallest app on the Sleipnir shell: a template to copy for a 
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 
 [[bin]]
 name = "starter"

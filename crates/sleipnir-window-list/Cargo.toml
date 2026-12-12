@@ -4,6 +4,7 @@ description = "The system's list of every app's windows, read through the OS (ma
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFArray", "CFDictionary", "CFNumber", "CFString"] }
