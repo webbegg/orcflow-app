@@ -15,17 +15,23 @@ pub const CONTINUE: &str = "Continue where you stopped.";
 const GIT_RULE: &str =
     "Run no git command that changes refs, the index or the working tree (no commit, stash, checkout, reset, merge), and never push.";
 
-/// The skill a role follows: its folder under the skills folder.
-pub fn skill(role: Role) -> &'static str {
-    match role {
+/// The rules of the roles that work in a worktree (implementer, merger, fix, diagnose; S10).
+/// The sidecar's config also asks before `git push*`.
+pub const BRANCH_RULES: &str = "Branch safety: commit only on your own branch, never push, never create, move, delete or check out another branch.\n";
+
+/// The skill a role follows: its folder under the skills folder. The merger follows
+/// `<agentsDir>/merger.md` alone (S10): `implement-spec` orchestrates a whole build, making
+/// branches and starting implementers, which its branch-safety rules forbid.
+pub fn skill(role: Role) -> Option<&'static str> {
+    Some(match role {
         Role::Research => "research",
         Role::Planning => "feature-flow",
         Role::Implementer | Role::Fix => "tdd",
-        Role::Merger => "implement-spec",
+        Role::Merger => return None,
         Role::Diagnose => "diagnosing-bugs",
         Role::CodeReview => "code-review",
         Role::Retro => "retro",
-    }
+    })
 }
 
 /// `role`'s first prompt for flow `slug`, whose files are in `flow_dir` (absolute), with the
@@ -38,25 +44,68 @@ pub fn role_prompt(role: Role, skills_dir: &Path, flow_dir: &Path, slug: &str) -
 /// [`role_prompt`] for a flow of `kind`: the research and planning prompts open with "This is a
 /// `<kind>` request." (feature-flow still decides the route), then follow S7's rules.
 pub fn role_prompt_for(role: Role, skills_dir: &Path, flow_dir: &Path, slug: &str, kind: Option<Kind>) -> String {
-    let skill = skills_dir.join(skill(role)).join("SKILL.md");
     let mut text = String::new();
     if let (Some(kind), Role::Research | Role::Planning) = (kind, role) {
         text.push_str(&format!("This is a {} request.\n", kind.as_str()));
     }
-    text.push_str(&format!(
-        "You are devflow's {} session for the flow `{slug}`.\nFollow the skill at {} (read it first).\nThe flow's files are in {}: FLOW.md, research.md, the spec and issues/.\n",
-        role.key(),
-        skill.display(),
-        flow_dir.display()
-    ));
+    text.push_str(&format!("You are devflow's {} session for the flow `{slug}`.\n", role.key()));
+    if let Some(skill) = skill(role) {
+        text.push_str(&format!("Follow the skill at {} (read it first).\n", skills_dir.join(skill).join("SKILL.md").display()));
+    }
+    text.push_str(&format!("The flow's files are in {}: FLOW.md, research.md, the spec and issues/.\n", flow_dir.display()));
     match role {
         Role::Research => text.push_str(&research_rules(flow_dir)),
         Role::Planning => {
             text.push_str(&format!("Run feature-flow `resume {slug}` on {}.\n", flow_dir.join("FLOW.md").display()));
             text.push_str(&planning_rules(flow_dir));
         }
-        _ => {}
+        Role::Implementer | Role::Merger | Role::Fix | Role::Diagnose => text.push_str(BRANCH_RULES),
+        Role::CodeReview | Role::Retro => {}
     }
+    text
+}
+
+/// What a build session's prompt names (S10): the pack's folders, the flow's, and the
+/// integration branch.
+pub struct Build<'a> {
+    /// The skills folder (absolute).
+    pub skills_dir: &'a Path,
+    /// The pack's agents folder (absolute), see [`crate::config::agents_dir`].
+    pub agents_dir: &'a Path,
+    /// `<project>/.scratch/<slug>` (absolute).
+    pub flow_dir: &'a Path,
+    pub slug: &'a str,
+    /// `devflow/<slug>/integration`.
+    pub integration: &'a str,
+}
+
+/// The implementer's prompt (S10): the generic role prompt with its branch-safety rules, then
+/// absolute paths to the spec, the ticket at `ticket_file`, `tdd`'s `SKILL.md` and
+/// `<agentsDir>/implementer.md`, its own `branch` and the integration branch, and the job:
+/// commit on your branch, merge the integration tip in, then stop.
+pub fn implementer_prompt(b: &Build, ticket_file: &Path, branch: &str) -> String {
+    let mut text = role_prompt(Role::Implementer, b.skills_dir, b.flow_dir, b.slug);
+    text.push_str(&format!(
+        "Your ticket is {ticket}; the spec is {spec}.\nRead {tdd}, then follow it, and the instructions in {agent}.\nYou work on branch `{branch}`, in your own worktree. The integration branch is `{integration}`.\nImplement the ticket, then commit on your branch, merge the integration tip in, then stop.\n",
+        ticket = ticket_file.display(),
+        spec = b.flow_dir.join("spec.md").display(),
+        tdd = b.skills_dir.join("tdd").join("SKILL.md").display(),
+        agent = b.agents_dir.join("implementer.md").display(),
+        integration = b.integration,
+    ));
+    text
+}
+
+/// The merger's prompt (S10), for a conflict in `branch`'s merge: the generic role prompt with
+/// its branch-safety rules, then `<agentsDir>/merger.md` and the branch to merge into the
+/// integration branch, whose worktree it works in.
+pub fn merger_prompt(b: &Build, branch: &str) -> String {
+    let mut text = role_prompt(Role::Merger, b.skills_dir, b.flow_dir, b.slug);
+    text.push_str(&format!(
+        "Follow the instructions in {agent}.\nMerge branch `{branch}` into the integration branch `{integration}`, which is checked out in your worktree, resolve its conflicts, commit the merge, and stop with a clean worktree.\n",
+        agent = b.agents_dir.join("merger.md").display(),
+        integration = b.integration,
+    ));
     text
 }
 

@@ -8,8 +8,13 @@
 //! - [`triage`]: the slug, the hand-off and Resume decisions, the route label (S7);
 //! - [`new`]: intake: the base branch and the first `FLOW.md`;
 //! - [`handoff`]: the files a hand-off reads at Idle, and the flows a folder holds;
-//! - [`tickets`]: the spec and the tickets, the Blocked-by grammar and cycles (S9).
+//! - [`tickets`]: the spec and the tickets, the Blocked-by grammar and cycles (S9);
+//! - [`board`]: the build board's pure decisions (S10);
+//! - [`worktrees`]: git on the integration and ticket worktrees (S10);
+//! - [`build_files`]: the `FLOW.md` and ticket-file writes during Build (S10).
 
+pub mod board;
+pub mod build_files;
 pub mod doc;
 pub mod handoff;
 pub mod new;
@@ -17,3 +22,4 @@ pub mod store;
 pub mod tickets;
 pub mod triage;
 pub mod watch;
+pub mod worktrees;

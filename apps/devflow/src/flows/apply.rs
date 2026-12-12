@@ -164,6 +164,10 @@ fn open(sessions: &mut Sessions, flows: &mut Flows, opened: Opened) -> bool {
     if saves {
         triage::settle(record_of(&mut sessions.saved, &key, &base_branch), &next);
     }
+    // The board (S10): the flow opens on it.
+    if next == Next::Board {
+        flows.boards.entry(key.clone()).or_default();
+    }
     flows.open(sessions, key);
     saves
 }
@@ -178,6 +182,9 @@ fn decide(sessions: &mut Sessions, flows: &mut Flows, key: &Key, session: &str, 
     triage::settle(record, next);
     if flows.screen == Screen::Flow(key.clone()) {
         sessions.open = Some(session.to_owned());
+    }
+    if *next == Next::Board {
+        flows.board_for(key);
     }
     true
 }

@@ -8,12 +8,18 @@
 //! - [`flow_view`]: one flow: its phase, the states it waits in, and its session, or its spec or
 //!   tickets in tabs once planning wrote them;
 //! - [`plan_view`]: the Spec and Tickets tabs (S9);
-//! - [`scenes`]: the flow at its route approval, its tickets and its spec, from fixtures.
+//! - [`build`]: the build board's state on the UI thread and what its workers' messages do (S10);
+//! - [`board_view`]: the Board tab (S10);
+//! - [`scenes`]: the flow at its route approval, its tickets, its spec and its board, from
+//!   fixtures.
 //!
 //! The three screens live in the home view (a view of their own would add a row to the sidebar
 //! of every golden), and a flow's session is the session view's own parts (S8's dock and rows).
 
 pub mod apply;
+pub mod board_scene;
+pub mod board_view;
+pub mod build;
 pub mod flow_view;
 pub mod form;
 pub mod list;
@@ -47,9 +53,12 @@ pub enum Screen {
     Flow(Key),
 }
 
-/// What the flow view shows under its status, once planning wrote a spec or tickets (S9).
+/// What the flow view shows under its status, once planning wrote a spec or tickets (S9), and
+/// the board once the flow builds (S10).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tab {
+    /// The build board, in phase Build only.
+    Board,
     /// The flow's session.
     #[default]
     Session,
@@ -59,11 +68,12 @@ pub enum Tab {
 
 impl Tab {
     /// The tabs, in order.
-    pub const ALL: [Tab; 3] = [Tab::Session, Tab::Spec, Tab::Tickets];
+    pub const ALL: [Tab; 4] = [Tab::Board, Tab::Session, Tab::Spec, Tab::Tickets];
 
     /// Its id in keys and in what the tabs hand back.
     pub fn id(self) -> &'static str {
         match self {
+            Tab::Board => "board",
             Tab::Session => "session",
             Tab::Spec => "spec",
             Tab::Tickets => "tickets",
@@ -97,6 +107,16 @@ pub enum Action {
     Resume(Key),
     /// Look for flows in a project folder.
     Find(PathBuf),
+    /// Start build (S10): the integration branch and worktree, `FLOW.md`, then the first plan.
+    StartBuild(Key),
+    /// "Use new base": record where the base branch is now, and go on.
+    UseNewBase(Key),
+    /// "Clean up": remove merged tickets' clean worktrees and branches (S10).
+    CleanUp(Key),
+    /// "Resolve with agent" on a ticket's merge conflict: a merger session.
+    Resolve(Key, String),
+    /// Retry on a failed or waiting ticket (D26): the session whose failure set its state.
+    RetryTicket(Key, String),
 }
 
 /// The flows' state in the home.
@@ -121,6 +141,9 @@ pub struct Flows {
     /// The flows devflow does not know whose Resume is in flight: a second press is ignored until
     /// the worker's result is applied or fails.
     pub resuming: BTreeSet<Key>,
+    /// The boards of the flows the live side brought into Build (the planning hand-off, Resume,
+    /// a restore): a flow in Build shows its Board tab once it has one (S10).
+    pub boards: BTreeMap<Key, build::Board>,
 }
 
 /// The record of `key` in `saved`.
@@ -139,13 +162,27 @@ pub fn current(record: &FlowRecord) -> Option<&SessionRecord> {
 }
 
 impl Flows {
-    /// Shows flow `key`, and its current session in the session parts under it.
+    /// Shows flow `key`, and its current session in the session parts under it; on its board if
+    /// it has one.
     pub fn open(&mut self, sessions: &mut Sessions, key: Key) {
         if let Some(session) = flow_of(&sessions.saved, &key).and_then(current) {
             sessions.open = Some(session.id.clone());
         }
+        self.tab = if self.has_board(&sessions.saved, &key) { Tab::Board } else { Tab::Session };
         self.screen = Screen::Flow(key);
-        self.tab = Tab::Session;
+    }
+
+    /// Whether flow `key` shows its Board tab: it is in Build and the live side gave it a board.
+    pub fn has_board(&self, saved: &Saved, key: &Key) -> bool {
+        flow_of(saved, key).is_some_and(|f| f.phase == Phase::Build) && self.boards.contains_key(key)
+    }
+
+    /// Gives flow `key` a board (it entered Build), and shows it if the flow is on screen.
+    pub fn board_for(&mut self, key: &Key) {
+        self.boards.entry(key.clone()).or_default();
+        if self.screen == Screen::Flow(key.clone()) {
+            self.tab = Tab::Board;
+        }
     }
 
     /// Every flow the list shows: those in `flows.json`, then the others found on disk.
@@ -189,8 +226,10 @@ pub enum Line {
     Waiting(String),
     /// Paused: needs this phase (empty if `FLOW.md` does not say), to continue in a plain session.
     Paused(String),
-    /// Tickets are done: "Ready to build" (the board comes with T12).
+    /// Tickets are done: "Ready to build", until Start build.
     Build,
+    /// Start build ran: the board's agents work on the tickets.
+    Building,
     /// The bug route is approved: "Ready to diagnose" (S11 comes with T13).
     Diagnose,
     Review,
@@ -217,6 +256,7 @@ pub fn line(record: Option<&FlowRecord>, doc: Option<&FlowDoc>) -> Line {
             Some(Next::Paused(phase)) => Line::Paused(phase.to_owned()),
             _ => Line::Paused(String::new()),
         },
+        Phase::Build if record.integration_branch.is_some() => Line::Building,
         Phase::Build => Line::Build,
         Phase::Diagnose => Line::Diagnose,
         Phase::Review => Line::Review,
@@ -235,6 +275,7 @@ impl Line {
             Line::Paused(phase) if phase.is_empty() => t!("flow.state.paused.any").to_owned(),
             Line::Paused(phase) => t!("flow.state.paused", phase = phase),
             Line::Build => t!("flow.state.build").to_owned(),
+            Line::Building => t!("flow.state.building").to_owned(),
             Line::Diagnose => t!("flow.state.diagnose").to_owned(),
             Line::Review => t!("flow.state.review").to_owned(),
             Line::Retro => t!("flow.state.retro").to_owned(),

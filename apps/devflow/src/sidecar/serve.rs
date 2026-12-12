@@ -41,8 +41,9 @@ pub fn serve_env(password: &str, skills_dir: &Path, agents_dir: &Path) -> Vec<(S
 }
 
 /// The inline opencode config: the `external_directory` permission allowed for the skills, the
-/// pack's agents and any project's `.scratch`, so sessions in worktrees can read them. The rest
-/// stays at opencode's defaults. (T6 checks the shape against the pinned server.)
+/// pack's agents and any project's `.scratch`, so sessions in worktrees can read them, and
+/// `git push*` asked about (S10's branch safety; the server shows it as action `shell`). The
+/// rest stays at opencode's defaults. (T6 checks the shape against the pinned server.)
 pub fn config_content(skills_dir: &Path, agents_dir: &Path) -> String {
     let skills = format!("{}/**", trim_slash(skills_dir));
     let agents = format!("{}/**", trim_slash(agents_dir));
@@ -52,7 +53,8 @@ pub fn config_content(skills_dir: &Path, agents_dir: &Path) -> String {
                 skills: "allow",
                 agents: "allow",
                 "*/.scratch/*": "allow",
-            }
+            },
+            "bash": { "git push*": "ask" },
         }
     })
     .to_string()

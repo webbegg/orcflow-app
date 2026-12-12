@@ -137,6 +137,7 @@ pub const SCENES: &[Scene] = &[
     ("flow-route-approval", flows::scenes::route_approval),
     ("flow-tickets", flows::scenes::tickets),
     ("flow-spec", flows::scenes::spec),
+    ("flow-board", flows::board_scene::board),
 ];
 
 fn unsupported_version() -> Problem {

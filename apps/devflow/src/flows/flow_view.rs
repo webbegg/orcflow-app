@@ -7,7 +7,8 @@
 //! rows) the route table and its label show beside the dock.
 //!
 //! Once planning wrote a spec or a ticket (S9), tabs over the body choose the session, the spec
-//! or the tickets ([`super::plan_view`]); the flow opens on its session.
+//! or the tickets ([`super::plan_view`]); the flow opens on its session. A flow in Build that
+//! has a board (S10) gets a Board tab first ([`super::board_view`]) and opens on it.
 //!
 //! Keys: `devflow-flow` with `-head` (`-back`, `-title`, `-folder`), `-status` (`-state`, `-hint`,
 //! `-retry`), `-tabs` (with `-panel` under them), `-body`, `-session` (the session parts),
@@ -21,11 +22,12 @@ use sleipnir_ui::foundations::{SPACE, TextRole, Theme, Tone};
 use sleipnir_ui::icons;
 use sleipnir_ui::navigation::{TabSpec, Tabs};
 
-use super::{Key, Line, Screen, Tab, current, flow_of, line, plan_view};
+use super::{Key, Line, Screen, Tab, board_view, current, flow_of, line, plan_view};
 use crate::flow::doc::{FlowDoc, RouteRow};
 use crate::flow::tickets::Plan;
 use crate::flow::triage::{self, Label};
 use crate::session::hub::Action;
+use crate::session::saved::Phase;
 use crate::session::view::parts;
 use crate::state::STATE;
 use crate::t;
@@ -50,11 +52,19 @@ pub fn view(t: Theme, s: &App, key: &Key, reduced: bool) -> El {
     let doc = st.flows.docs.get(key);
     let line = line(record, doc);
     let session = record.and_then(current).map(|c| c.id.clone());
-    let body = match st.flows.plans.get(key).filter(|p| p.has_any()) {
-        Some(plan) => tabbed(t, s, plan, st.flows.tab, doc, session.as_deref(), reduced),
-        None => body(t, s, doc, session.as_deref(), reduced),
+    let plan = st.flows.plans.get(key).filter(|p| p.has_any());
+    let board = st.flows.has_board(&st.sessions.saved, key);
+    let body = match (plan, board) {
+        (None, false) => body(t, s, doc, session.as_deref(), reduced),
+        _ => {
+            let tabs = Shown { plan, board, tab: st.flows.tab };
+            tabbed(t, s, key, tabs, doc, session.as_deref(), reduced)
+        }
     };
-    col().key("devflow-flow").w_full().grow(1.0).shrink().child(head(t, key)).child(status(t, &line, session.as_deref())).child(body)
+    // In Build the flow waits only on the board ("the base branch moved"), which has its own
+    // actions: Retry on the flow's planning session would be wrong there.
+    let retry = session.as_deref().filter(|_| record.is_none_or(|r| r.phase != Phase::Build));
+    col().key("devflow-flow").w_full().grow(1.0).shrink().child(head(t, key)).child(status(t, &line, retry)).child(body)
 }
 
 fn back(s: &mut App, _: &mut Tx) {
@@ -87,7 +97,7 @@ fn retry(session: String) -> impl Fn(&mut App, &mut Tx) + 'static {
 fn status(t: Theme, line: &Line, session: Option<&str>) -> El {
     let tone = match line {
         Line::Waiting(_) => Tone::Warning,
-        Line::Build | Line::Diagnose | Line::Done => Tone::Success,
+        Line::Build | Line::Building | Line::Diagnose | Line::Done => Tone::Success,
         _ => Tone::Neutral,
     };
     let ink = t.tone(tone).fg;
@@ -113,14 +123,29 @@ fn select(s: &mut App, id: &str, _: &mut Tx) {
     }
 }
 
-/// The tabs over the session, the spec and the tickets, and the selected one's panel.
-fn tabbed(t: Theme, s: &App, plan: &Plan, tab: Tab, doc: Option<&FlowDoc>, session: Option<&str>, reduced: bool) -> El {
+/// What the tabs have to show: the plan planning wrote, if any, and the board, in Build.
+struct Shown<'a> {
+    plan: Option<&'a Plan>,
+    board: bool,
+    tab: Tab,
+}
+
+/// The tabs over the board (in Build), the session, the spec and the tickets, and the selected
+/// one's panel.
+fn tabbed(t: Theme, s: &App, key: &Key, shown: Shown, doc: Option<&FlowDoc>, session: Option<&str>, reduced: bool) -> El {
+    let empty = Plan::default();
+    let plan = shown.plan.unwrap_or(&empty);
+    let tab = if shown.tab == Tab::Board && !shown.board { Tab::Session } else { shown.tab };
     let count = plan.tickets.list.len();
     let mut tickets = TabSpec::new(Tab::Tickets.id(), t!("flow.tab.tickets"));
     if count > 0 {
         tickets = tickets.count(count);
     }
-    let tabs = Tabs::new("devflow-flow-tabs")
+    let mut tabs = Tabs::new("devflow-flow-tabs");
+    if shown.board {
+        tabs = tabs.tab(Tab::Board.id(), t!("flow.tab.board"));
+    }
+    let tabs = tabs
         .tab(Tab::Session.id(), t!("flow.tab.session"))
         .tab(Tab::Spec.id(), t!("flow.tab.spec"))
         .item(tickets)
@@ -130,6 +155,7 @@ fn tabbed(t: Theme, s: &App, plan: &Plan, tab: Tab, doc: Option<&FlowDoc>, sessi
         .build(t)
         .w_full();
     let (panel, name) = match tab {
+        Tab::Board => (board_view::view(t, s, key), t!("flow.tab.board")),
         Tab::Session => (body(t, s, doc, session, reduced), t!("flow.tab.session")),
         Tab::Spec => (plan_view::spec(t, plan.spec.as_deref()), t!("flow.tab.spec")),
         Tab::Tickets => (plan_view::tickets(t, &plan.tickets), t!("flow.tab.tickets")),

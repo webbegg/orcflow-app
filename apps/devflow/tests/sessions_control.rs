@@ -57,6 +57,7 @@ fn flow(sessions: Vec<SessionRecord>) -> FlowRecord {
             TicketRecord { id: "t02".into(), state: TicketState::Done, reason: None },
         ],
         sessions,
+        ..FlowRecord::default()
     }
 }
 
@@ -257,7 +258,10 @@ fn devflow_sessions_role_prompts_name_absolute_paths() {
     let flow_dir = Path::new("/p/.scratch/export-csv");
     for role in Role::ALL {
         let text = prompt::role_prompt(role, skills, flow_dir, "export-csv");
-        assert!(text.contains(&format!("/home/u/marcsh-matt/skills/{}/SKILL.md", prompt::skill(role))), "{role:?}: {text}");
+        match prompt::skill(role) {
+            Some(skill) => assert!(text.contains(&format!("/home/u/marcsh-matt/skills/{skill}/SKILL.md")), "{role:?}: {text}"),
+            None => assert!(!text.contains("SKILL.md"), "{role:?} follows its agent file: {text}"),
+        }
         assert!(text.contains("/p/.scratch/export-csv"), "{role:?}");
         assert_eq!(text.contains("resume export-csv"), role == Role::Planning, "{role:?}");
     }
