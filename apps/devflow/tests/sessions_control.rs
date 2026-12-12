@@ -45,6 +45,7 @@ fn flow(sessions: Vec<SessionRecord>) -> FlowRecord {
     FlowRecord {
         project: "/p".into(),
         slug: "export-csv".into(),
+        kind: None,
         base_branch: "main".into(),
         base_sha: "abc123".into(),
         integration_branch: Some("devflow/export-csv/integration".into()),

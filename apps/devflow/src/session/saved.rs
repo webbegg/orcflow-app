@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::config::Role;
+use crate::flow::triage::Kind;
 
 /// The file's name in the app's data folder.
 pub const FILE: &str = "flows.json";
@@ -66,6 +67,10 @@ pub struct FlowRecord {
     /// The target repo's folder.
     pub project: PathBuf,
     pub slug: String,
+    /// What the request was (S7), for the prompts a Retry rebuilds; `None` for a flow devflow
+    /// did not start. Not written when `None`, so a build without the field still reads the file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<Kind>,
     pub base_branch: String,
     /// The base branch's sha devflow recorded (Start build or Diagnose; empty before).
     pub base_sha: String,

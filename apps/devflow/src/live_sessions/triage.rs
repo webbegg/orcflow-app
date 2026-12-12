@@ -1,0 +1,305 @@
+//! The live side of the flows (S7): making a flow and starting its research, resuming one,
+//! the hand-offs from research to planning and from planning to what is next, and the watch on
+//! the open flow's `FLOW.md`. Every server call and every read of the disk runs on a worker.
+//!
+//! The worker functions ([`create`], [`resume`], [`after_idle`]) take the [`Client`] and a
+//! `send` for what the UI thread should apply ([`Msg`]), so a test drives them against a fake
+//! server. A session is announced to the UI thread (`Started`) before it is prompted, so the
+//! events of its run find it, as a Retry's new session does.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use sleipnir_shell::{Outbox, Worker};
+
+use super::{Link, Msg as Live};
+use crate::client::Client;
+use crate::config::{Role, Settings};
+use crate::flow::handoff::{self, Entry};
+use crate::flow::new::{self, BaseError, flow_dir};
+use crate::flow::triage::{self, Kind, Next};
+use crate::flow::{store, watch};
+use crate::flows::apply::{Field, Handoff, How, Msg, Opened, Started, apply, handoff as gate};
+use crate::flows::{Action, Flows, Key, Request, Screen, flow_of};
+use crate::session::saved::{Phase, SessionRecord};
+use crate::session::{RunState, Sessions, prompt};
+use crate::t;
+
+/// What the workers need of the settings: the skills folder and the role models, read when the
+/// work starts so a changed model takes effect (D26).
+#[derive(Clone, Debug)]
+pub struct Plan {
+    pub skills_dir: PathBuf,
+    pub research_model: String,
+    pub planning_model: String,
+}
+
+impl Plan {
+    pub fn new(settings: &Settings, skills_dir: &Path) -> Plan {
+        Plan {
+            skills_dir: skills_dir.to_owned(),
+            research_model: settings.models.get(Role::Research).to_owned(),
+            planning_model: settings.models.get(Role::Planning).to_owned(),
+        }
+    }
+}
+
+/// The record of a flow's own session just made.
+fn record(id: &str, role: Role, project: &Path) -> SessionRecord {
+    SessionRecord { id: id.to_owned(), role, dir: project.to_owned(), ticket: None, state: "idle".to_owned() }
+}
+
+/// The new-flow form's Start (S7): finds the base branch, writes `.scratch/<slug>/FLOW.md`, starts
+/// the research session in the project folder with the role's model, and tells the UI thread.
+pub fn create(client: &Client, plan: &Plan, request: Request, send: &dyn Fn(Msg)) {
+    let Request { kind, title, description, project, base } = request;
+    let detected = new::base_branch(&project);
+    let base = match (base, detected) {
+        (_, Err(BaseError::NotARepo)) => return send(Msg::CreateFailed(Field::Project, BaseError::NotARepo.to_string())),
+        (Some(base), _) => match new::check_base(&project, &base) {
+            Ok(()) => base,
+            Err(why) => return send(Msg::CreateFailed(Field::Base, why)),
+        },
+        (None, Ok(base)) => base,
+        (None, Err(e)) => return send(Msg::CreateFailed(Field::Base, e.to_string())),
+    };
+    let created = match new::create(&project, &title, &description) {
+        Ok(created) => created,
+        Err(e) => return send(Msg::CreateFailed(Field::Form, t!("new.error.write", path = project.display(), error = e))),
+    };
+    let key = (project.clone(), created.slug.clone());
+    let prompt = prompt::role_prompt_for(Role::Research, &plan.skills_dir, &created.dir, &created.slug, Some(kind));
+    let session = match client.create_session(&project) {
+        Ok(id) => id,
+        Err(e) => return send(Msg::CreateFailed(Field::Form, t!("new.error.session", slug = created.slug, error = e))),
+    };
+    let doc = std::fs::read_to_string(created.dir.join("FLOW.md")).ok();
+    send(Msg::Started(Started {
+        key: key.clone(),
+        kind: Some(kind),
+        base_branch: base,
+        phase: Phase::Research,
+        session: record(&session, Role::Research, &project),
+        doc,
+        focus: true,
+    }));
+    if let Err(e) = client.prompt(&session, &plan.research_model, &prompt) {
+        send(Msg::Decided { key, session, next: Next::Waiting(e.to_string()), doc: None });
+    }
+}
+
+/// A planning session to start for a flow.
+struct Planning {
+    key: Key,
+    kind: Option<Kind>,
+    /// The flow's base branch, for a record that does not exist yet.
+    base: String,
+    /// `FLOW.md`'s text as read.
+    doc: Option<String>,
+    /// The user asked for it: show the flow.
+    focus: bool,
+}
+
+/// Starts the planning session of a flow in its project folder: its first prompt runs
+/// feature-flow `resume <slug>` on the `FLOW.md` devflow wrote. `Err` is why no session started.
+fn start_planning(client: &Client, plan: &Plan, planning: Planning, send: &dyn Fn(Msg)) -> Result<(), String> {
+    let Planning { key, kind, base, doc, focus } = planning;
+    let prompt = prompt::role_prompt_for(Role::Planning, &plan.skills_dir, &flow_dir(&key.0, &key.1), &key.1, kind);
+    let session = client.create_session(&key.0).map_err(|e| e.to_string())?;
+    let record = record(&session, Role::Planning, &key.0);
+    send(Msg::Started(Started { key: key.clone(), kind, base_branch: base, phase: Phase::Planning, session: record, doc, focus }));
+    if let Err(e) = client.prompt(&session, &plan.planning_model, &prompt) {
+        send(Msg::Decided { key, session, next: Next::Waiting(e.to_string()), doc: None });
+    }
+    Ok(())
+}
+
+/// Resume (S7) on a flow devflow does not know: reads its `FLOW.md` and goes by
+/// [`triage::resume`]. A planning session is started to run feature-flow `resume <slug>`; the
+/// board, Diagnose and a read-only flow open without a session.
+pub fn resume(client: &Client, plan: &Plan, key: Key, send: &dyn Fn(Msg)) {
+    let path = flow_dir(&key.0, &key.1).join("FLOW.md");
+    let read = match store::read(&path) {
+        Ok(read) => read,
+        Err(e) => return send(Msg::ResumeFailed(key, t!("flows.error.read", path = path.display(), error = e))),
+    };
+    let doc = Some(read.doc.to_text());
+    let next = triage::resume(&read.doc, new::has_devflow_refs(&key.0, &key.1));
+    let base = new::base_branch(&key.0).unwrap_or_default();
+    match next {
+        Next::Planning => {
+            let planning = Planning { key: key.clone(), kind: None, base, doc, focus: true };
+            if let Err(why) = start_planning(client, plan, planning, send) {
+                send(Msg::ResumeFailed(key.clone(), t!("flows.error.session", slug = key.1, error = why)));
+            }
+        }
+        other => send(Msg::Opened(Opened { key, next: other, base_branch: base, doc })),
+    }
+}
+
+/// A hand-off on a session that went Idle (S5): reads the files now and decides. Research with
+/// `research.md` starts the planning session; anything else is a [`Msg::Decided`].
+pub fn after_idle(client: &Client, plan: &Plan, handoff: &Handoff, session: &str, base: &str, send: &dyn Fn(Msg)) {
+    let decision = handoff::decide(&handoff.key.0, &handoff.key.1, handoff.role);
+    if decision.next == Next::Planning {
+        let planning = Planning { key: handoff.key.clone(), kind: handoff.kind, base: base.to_owned(), doc: decision.doc.clone(), focus: false };
+        if let Err(why) = start_planning(client, plan, planning, send) {
+            send(Msg::Decided { key: handoff.key.clone(), session: session.to_owned(), next: Next::Waiting(why), doc: decision.doc });
+        }
+        return;
+    }
+    send(Msg::Decided { key: handoff.key.clone(), session: session.to_owned(), next: decision.next, doc: decision.doc });
+}
+
+/// The open flow's `FLOW.md` watch.
+pub struct Watch {
+    key: Key,
+    stop: Arc<AtomicBool>,
+}
+
+impl Link {
+    /// Carries out what the flows asked, each on a worker.
+    pub(super) fn flow_actions(&self, flows: &mut Flows, settings: &Settings, skills_dir: &Path) {
+        let plan = Plan::new(settings, skills_dir);
+        for action in std::mem::take(&mut flows.actions) {
+            match action {
+                Action::Create(request) => {
+                    let plan = plan.clone();
+                    let started = self.try_call("devflow-new-flow", move |client, out| {
+                        create(client, &plan, request, &|m| {
+                            out.send(Live::Flow(m));
+                        });
+                        Ok(())
+                    });
+                    if let Err(why) = started {
+                        flows.form.failed(Field::Form, why);
+                    }
+                }
+                Action::Resume(key) => {
+                    let plan = plan.clone();
+                    let worker_key = key.clone();
+                    let started = self.try_call("devflow-resume-flow", move |client, out| {
+                        resume(client, &plan, worker_key, &|m| {
+                            out.send(Live::Flow(m));
+                        });
+                        Ok(())
+                    });
+                    if let Err(why) = started {
+                        flows.resuming.remove(&key);
+                        flows.error = Some(why);
+                    }
+                }
+                Action::Find(project) => self.scan(vec![project]),
+            }
+        }
+    }
+
+    /// Looks for flows in `projects`, on a worker.
+    pub(super) fn scan(&self, projects: Vec<PathBuf>) {
+        if projects.is_empty() {
+            return;
+        }
+        let worker = Worker::spawn("devflow-scan-flows", self.inbox.outbox(), move |out: Outbox<Live>| {
+            for project in projects {
+                let entries: Vec<Entry> = handoff::scan(&project);
+                out.send(Live::Flow(Msg::Scanned { project, entries }));
+            }
+        });
+        if let Err(e) = worker {
+            sleipnir_shell::log::warn(format_args!("couldn't scan for flows: {e}"));
+        }
+    }
+
+    /// The hand-offs the run states that just changed call for (S5, S7). A failure or an
+    /// interruption is decided now; an Idle session's files are read on a worker. Returns whether
+    /// `flows.json` changed.
+    pub fn handoffs(
+        &self,
+        sessions: &mut Sessions,
+        flows: &mut Flows,
+        states: Vec<(String, RunState)>,
+        settings: &Settings,
+        skills_dir: &Path,
+    ) -> bool {
+        let plan = Plan::new(settings, skills_dir);
+        let mut saved = false;
+        for (session, state) in states {
+            let Some(handoff) = gate(&sessions.saved, &session, &state) else { continue };
+            match handoff.how.clone() {
+                How::Now(next) => {
+                    let msg = Msg::Decided { key: handoff.key.clone(), session, next, doc: None };
+                    saved |= apply(sessions, flows, msg);
+                }
+                How::Read => {
+                    let base = flow_of(&sessions.saved, &handoff.key).map(|f| f.base_branch.clone()).unwrap_or_default();
+                    let plan = plan.clone();
+                    let (key, id) = (handoff.key.clone(), session.clone());
+                    let started = self.try_call("devflow-handoff", move |client, out| {
+                        after_idle(client, &plan, &handoff, &session, &base, &|m| {
+                            out.send(Live::Flow(m));
+                        });
+                        Ok(())
+                    });
+                    // A hand-off that cannot run is not dropped: the flow waits with why, and Retry.
+                    if let Err(why) = started {
+                        saved |= apply(sessions, flows, Msg::Decided { key, session: id, next: Next::Waiting(why), doc: None });
+                    }
+                }
+            }
+        }
+        saved
+    }
+
+    /// Watches the open flow's files (S6): every second a worker compares a hash of their bytes,
+    /// and a changed `FLOW.md` is read again into `flows.docs`. Starts the watch when a flow opens,
+    /// ends it when another opens or none does.
+    pub(super) fn watch(&mut self, flows: &mut Flows) {
+        let want = match &flows.screen {
+            Screen::Flow(key) => Some(key.clone()),
+            _ => None,
+        };
+        if self.watching.as_ref().map(|w| &w.key) == want.as_ref() {
+            return;
+        }
+        if let Some(old) = self.watching.take() {
+            old.stop.store(true, Ordering::SeqCst);
+        }
+        let Some(key) = want else { return };
+        let dir = flow_dir(&key.0, &key.1);
+        if let Ok(read) = store::read(&dir.join("FLOW.md")) {
+            flows.docs.insert(key.clone(), read.doc);
+        }
+        let stop = Arc::new(AtomicBool::new(false));
+        match watch::spawn(watch::Poller::start(&dir), watch::EVERY, stop.clone(), self.files.outbox()) {
+            Ok(_) => self.watching = Some(Watch { key, stop }),
+            Err(e) => sleipnir_shell::log::warn(format_args!("couldn't watch {}: {e}", dir.display())),
+        }
+    }
+
+    /// Takes what the watch saw: the open flow's `FLOW.md`, read again if it changed. Whether the
+    /// view changed.
+    pub(super) fn watched(&mut self, flows: &mut Flows) -> bool {
+        let Some(key) = self.watching.as_ref().map(|w| w.key.clone()) else {
+            self.files.drain();
+            return false;
+        };
+        let mut changed = false;
+        for batch in self.files.drain() {
+            if batch.iter().any(|p| p.file_name().is_some_and(|n| n == "FLOW.md"))
+                && let Ok(read) = store::read(&flow_dir(&key.0, &key.1).join("FLOW.md"))
+            {
+                flows.docs.insert(key.clone(), read.doc);
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    /// Ends the watch (the app closes).
+    pub(super) fn unwatch(&mut self) {
+        if let Some(old) = self.watching.take() {
+            old.stop.store(true, Ordering::SeqCst);
+        }
+    }
+}

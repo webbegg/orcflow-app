@@ -11,7 +11,9 @@
 //!   [`live_sessions`] (Unix) links them to the server;
 //! - [`terminal`]: terminals on a session's folder or on opencode's own TUI, over the server's PTY
 //!   routes (S12); [`live_terminals`] (Unix) opens and ends them on the server;
-//! - [`flow`]: a flow's files in the target repo (`FLOW.md` and what lies next to it);
+//! - [`flow`]: a flow's files in the target repo (`FLOW.md` and what lies next to it), and the
+//!   triage decisions on them (S7);
+//! - [`flows`]: the flows list, the new-flow form and the flow view, on the home;
 //! - [`home`]: the main view; [`settings_page`]: Settings › Devflow;
 //! - [`feature`]: the feature that registers all of it.
 //!
@@ -23,6 +25,7 @@ pub mod client;
 pub mod config;
 pub mod feature;
 pub mod flow;
+pub mod flows;
 pub mod home;
 #[cfg(unix)]
 pub mod live;
@@ -130,6 +133,8 @@ pub const SCENES: &[Scene] = &[
     ("session-failed", session::scenes::failed),
     ("session-question", session::scenes::question),
     ("terminal", terminal::scenes::shell),
+    ("flow-new", flows::scenes::new_flow),
+    ("flow-route-approval", flows::scenes::route_approval),
 ];
 
 fn unsupported_version() -> Problem {
