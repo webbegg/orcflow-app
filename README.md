@@ -210,8 +210,9 @@ runs only the matching tests.
 - **Pre-1.0.** APIs change as apps need them. The crates are not on crates.io yet, because Rune
   is consumed by a pinned git commit; for now, build your app inside this workspace.
 - **macOS first.** CI runs on macOS 15, and the goldens are made on a Mac. The shell has code
-  for Windows and Linux (tray colours, a release build without a console window, GNOME), but
-  they are not tested yet. Help there is welcome.
+  for Windows and Linux (tray colours, a release build without a console window, GNOME). CI
+  checks that the shell compiles on Windows, but nothing runs there or on Linux yet. Help
+  there is welcome.
 - **Rune is pinned.** One Rune revision for the whole workspace, bumped in dedicated PRs
   ([docs/rune-pin.md](docs/rune-pin.md)). Rune bugs are reported upstream with a minimal repro.
 
