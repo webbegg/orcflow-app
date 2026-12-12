@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use sleipnir_shell::{Outbox, Worker};
 
+use super::build::BoardAction;
 use super::{Link, Msg as Live};
 use crate::client::Client;
 use crate::config::{Role, Settings};
@@ -22,6 +23,7 @@ use crate::flow::tickets;
 use crate::flow::triage::{self, Kind, Next};
 use crate::flow::{store, watch};
 use crate::flows::apply::{Field, Handoff, How, Msg, Opened, Started, apply, handoff as gate};
+use crate::flows::build::ticket_handoff;
 use crate::flows::{Action, Flows, Key, Request, Screen, flow_of};
 use crate::session::saved::{Phase, SessionRecord};
 use crate::session::{RunState, Sessions, prompt};
@@ -160,39 +162,57 @@ pub struct Watch {
 }
 
 impl Link {
-    /// Carries out what the flows asked, each on a worker.
-    pub(super) fn flow_actions(&self, flows: &mut Flows, settings: &Settings, skills_dir: &Path) {
+    /// Carries out what the flows asked, each on a worker. Whether `flows.json` changed.
+    pub(super) fn flow_actions(&self, sessions: &mut Sessions, flows: &mut Flows, settings: &Settings, skills_dir: &Path) -> bool {
         let plan = Plan::new(settings, skills_dir);
+        let mut saved = false;
         for action in std::mem::take(&mut flows.actions) {
-            match action {
-                Action::Create(request) => {
-                    let plan = plan.clone();
-                    let started = self.try_call("devflow-new-flow", move |client, out| {
-                        create(client, &plan, request, &|m| {
-                            out.send(Live::Flow(m));
-                        });
-                        Ok(())
-                    });
-                    if let Err(why) = started {
-                        flows.form.failed(Field::Form, why);
-                    }
+            let board = match action {
+                Action::StartBuild(key) => BoardAction::StartBuild(key),
+                Action::UseNewBase(key) => BoardAction::UseNewBase(key),
+                Action::Resolve(key, ticket) => BoardAction::Resolve(key, ticket),
+                Action::RetryTicket(key, ticket) => BoardAction::RetryTicket(key, ticket),
+                other => {
+                    self.flow_action(flows, &plan, other);
+                    continue;
                 }
-                Action::Resume(key) => {
-                    let plan = plan.clone();
-                    let worker_key = key.clone();
-                    let started = self.try_call("devflow-resume-flow", move |client, out| {
-                        resume(client, &plan, worker_key, &|m| {
-                            out.send(Live::Flow(m));
-                        });
-                        Ok(())
+            };
+            saved |= self.board_action(sessions, flows, board, settings, skills_dir);
+        }
+        saved
+    }
+
+    /// Carries out one of the flows' own actions (S7) on a worker.
+    fn flow_action(&self, flows: &mut Flows, plan: &Plan, action: Action) {
+        match action {
+            Action::Create(request) => {
+                let plan = plan.clone();
+                let started = self.try_call("devflow-new-flow", move |client, out| {
+                    create(client, &plan, request, &|m| {
+                        out.send(Live::Flow(m));
                     });
-                    if let Err(why) = started {
-                        flows.resuming.remove(&key);
-                        flows.error = Some(why);
-                    }
+                    Ok(())
+                });
+                if let Err(why) = started {
+                    flows.form.failed(Field::Form, why);
                 }
-                Action::Find(project) => self.scan(vec![project]),
             }
+            Action::Resume(key) => {
+                let plan = plan.clone();
+                let worker_key = key.clone();
+                let started = self.try_call("devflow-resume-flow", move |client, out| {
+                    resume(client, &plan, worker_key, &|m| {
+                        out.send(Live::Flow(m));
+                    });
+                    Ok(())
+                });
+                if let Err(why) = started {
+                    flows.resuming.remove(&key);
+                    flows.error = Some(why);
+                }
+            }
+            Action::Find(project) => self.scan(vec![project]),
+            Action::StartBuild(_) | Action::UseNewBase(_) | Action::Resolve(..) | Action::RetryTicket(..) => {}
         }
     }
 
@@ -226,6 +246,11 @@ impl Link {
         let plan = Plan::new(settings, skills_dir);
         let mut saved = false;
         for (session, state) in states {
+            // A ticket session's hand-off (S10); a flow's research and planning go on below.
+            if let Some(ticket) = ticket_handoff(&sessions.saved, &session, &state) {
+                saved |= self.ticket_handoff(sessions, flows, ticket, settings, skills_dir);
+                continue;
+            }
             let Some(handoff) = gate(&sessions.saved, &session, &state) else { continue };
             match handoff.how.clone() {
                 How::Now(next) => {

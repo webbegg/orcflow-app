@@ -37,6 +37,21 @@ pub struct FakeApi {
     seen: Arc<Mutex<Vec<Seen>>>,
     stop: Arc<AtomicBool>,
     ws: Arc<Mutex<Ws>>,
+    /// The sessions [`FakeApi::with_sessions`] made so far; `None` while it is off.
+    made: Arc<Mutex<Option<u32>>>,
+}
+
+/// What [`FakeApi::with_sessions`] answers for a route the table lacks, if anything: a new session
+/// id for `POST /api/session`, and 200 for any session's model, prompt and interrupt.
+fn auto_reply(made: &Mutex<Option<u32>>, route: &str) -> Option<(u16, Value)> {
+    let mut made = made.lock().unwrap();
+    let n = made.as_mut()?;
+    if route == "POST /api/session" {
+        *n += 1;
+        return Some((200, serde_json::json!({ "data": { "id": format!("s{n}") } })));
+    }
+    let rest = route.strip_prefix("POST /api/session/")?;
+    ["/model", "/prompt", "/interrupt"].iter().any(|end| rest.ends_with(end)).then_some((200, Value::Null))
 }
 
 /// Whether the request on `stream` is a PTY's WebSocket upgrade, read without consuming it.
@@ -91,7 +106,8 @@ impl FakeApi {
         let seen = Arc::new(Mutex::new(Vec::new()));
         let stop = Arc::new(AtomicBool::new(false));
         let ws = Arc::new(Mutex::new(Ws::default()));
-        let (r, s, flag, w) = (routes.clone(), seen.clone(), stop.clone(), ws.clone());
+        let made = Arc::new(Mutex::new(None));
+        let (r, s, flag, w, m) = (routes.clone(), seen.clone(), stop.clone(), ws.clone(), made.clone());
         std::thread::spawn(move || {
             while !flag.load(Ordering::SeqCst) {
                 let Ok((stream, _)) = listener.accept() else {
@@ -124,7 +140,8 @@ impl FakeApi {
                 let route = format!("{} {}", parts.next().unwrap_or(""), parts.next().unwrap_or(""));
                 let body = serde_json::from_slice(&body).unwrap_or(Value::Null);
                 s.lock().unwrap().push(Seen { route: route.clone(), body });
-                let (status, reply) = r.lock().unwrap().get(&route).cloned().unwrap_or((404, Value::String("not found".into())));
+                let listed = r.lock().unwrap().get(&route).cloned();
+                let (status, reply) = listed.or_else(|| auto_reply(&m, &route)).unwrap_or((404, Value::String("not found".into())));
                 let text = reply.to_string();
                 let out = format!(
                     "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}",
@@ -134,7 +151,14 @@ impl FakeApi {
             }
         });
         let url = format!("http://127.0.0.1:{port}");
-        FakeApi { client: Client::new(&url, "pw"), url, routes, seen, stop, ws }
+        FakeApi { client: Client::new(&url, "pw"), url, routes, seen, stop, ws, made }
+    }
+
+    /// Answers every `POST /api/session` the table lacks with a new id (`s1`, `s2`, …), and any
+    /// session's model, prompt and interrupt with 200.
+    pub fn with_sessions(self) -> FakeApi {
+        *self.made.lock().unwrap() = Some(0);
+        self
     }
 
     /// Takes a PTY's WebSocket from now on, sending `frames` (text) when one connects.

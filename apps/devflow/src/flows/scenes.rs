@@ -7,7 +7,8 @@
 //! - `flow-tickets`: planning is done and the flow is ready to build; the Tickets tab lists the
 //!   tickets in `tests/fixtures/tickets/` with their edges, one of them naming a ticket that is
 //!   not there;
-//! - `flow-spec`: the same flow on its Spec tab.
+//! - `flow-spec`: the same flow on its Spec tab;
+//! - `flow-board`: the flow building, on its board ([`super::board_scene`]).
 
 use std::path::PathBuf;
 
@@ -32,7 +33,7 @@ const ROUTING: &str = include_str!("../../tests/fixtures/flow/routing.md");
 const SPEC: &str = include_str!("../../tests/fixtures/flow/spec.md");
 
 /// The ticket fixtures, by file name: built in, so a scene reads no file.
-const TICKETS: [(&str, &str); 4] = [
+pub(super) const TICKETS: [(&str, &str); 4] = [
     ("01-csv-writer.md", include_str!("../../tests/fixtures/tickets/01-csv-writer.md")),
     ("02-export-button.md", include_str!("../../tests/fixtures/tickets/02-export-button.md")),
     ("03-keep-filters.md", include_str!("../../tests/fixtures/tickets/03-keep-filters.md")),

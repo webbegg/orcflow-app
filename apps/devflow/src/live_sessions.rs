@@ -28,6 +28,7 @@ use crate::session::{prompt, saved};
 use crate::terminal::open::{Opened, START};
 use crate::terminal::{Kind, Term, Terminals};
 
+pub mod build;
 pub mod triage;
 
 /// What the session workers send to the UI thread.
@@ -56,6 +57,8 @@ pub enum Msg {
     TerminalFailed(String),
     /// What a flow worker found or did (S7).
     Flow(flow_apply::Msg),
+    /// What a build worker found or did (S10).
+    Build(crate::flows::build::Msg),
     /// A server call failed: logged.
     Failed(String),
 }
@@ -85,6 +88,9 @@ pub struct Link {
     /// The sessions a restore found ended with their hand-off not applied, to hand off once the
     /// next drain has the settings ([`flow_apply::unfired`]).
     unfired: Vec<(String, RunState)>,
+    /// The flows in Build a restore found, to give a board and plan once the next drain has the
+    /// settings (S10).
+    builds: Vec<crate::flows::Key>,
 }
 
 /// Now, in Unix ms.
@@ -102,6 +108,7 @@ impl Link {
             files: Inbox::new(waker.clone()),
             watching: None,
             unfired: Vec::new(),
+            builds: Vec::new(),
             waker,
             ptys: Ptys::default(),
             client: None,
@@ -177,6 +184,7 @@ impl Link {
         // A flow whose research or planning ended but whose hand-off was never applied (the app
         // quit between) is decided again from its files, once: this runs once per start.
         self.unfired = flow_apply::unfired(&sessions.saved);
+        self.builds = sessions.saved.flows.iter().filter(|f| f.phase == saved::Phase::Build).map(|f| (f.project.clone(), f.slug.clone())).collect();
         for session in stopped {
             self.call("devflow-interrupt", move |client, _| client.interrupt(&session).map(|_| ()));
         }
@@ -223,6 +231,14 @@ impl Link {
         if let Err(e) = saved::save(&self.data_dir, &sessions.saved) {
             sleipnir_shell::log::warn(format_args!("couldn't save {}: {e}", saved::path(&self.data_dir).display()));
         }
+    }
+
+    /// Takes one server event: the sessions' states, then what their changes call for (a
+    /// notification, a transcript to fetch, a hand-off, a save).
+    pub fn event(&mut self, event: &Event, sessions: &mut Sessions, flows: &mut Flows, settings: &Settings, skills_dir: &Path) {
+        self.last_heard_ms = now_ms();
+        let changes = sessions.apply(event);
+        self.changes(changes, sessions, flows, settings, skills_dir);
     }
 
     fn changes(&self, changes: Vec<Change>, sessions: &mut Sessions, flows: &mut Flows, settings: &Settings, skills_dir: &Path) {
@@ -317,7 +333,7 @@ impl Link {
                     sessions.resumes.prompted(&session);
                     self.call("devflow-retry", move |client, out| {
                         let old = session.clone();
-                        control::retry(client, &session, &model, &dir, &role_prompt, |new| {
+                        control::retry(client, &session, &model, &dir, &role_prompt(), |new| {
                             out.send(Msg::Replaced { old, new: new.to_owned() });
                         })?;
                         Ok(())
@@ -334,12 +350,35 @@ fn model_of(sessions: &Sessions, settings: &Settings, session: &str) -> Option<S
     Some(settings.models.get(role).to_owned())
 }
 
-/// A retried session's folder and role prompt, from `flows.json`.
-fn retry_inputs(sessions: &Sessions, skills_dir: &Path, session: &str) -> Option<(PathBuf, String)> {
+/// The role prompt a Retry gives a new session, made on the worker (an implementer's reads the
+/// flow's `issues/` for its ticket file).
+pub type RolePrompt = Box<dyn FnOnce() -> String + Send>;
+
+/// A retried session's folder and role prompt, from `flows.json`. A ticket's implementer and
+/// merger get S10's prompts, on the same branch and in the same worktree (D26); the others their
+/// role prompt.
+pub fn retry_inputs(sessions: &Sessions, skills_dir: &Path, session: &str) -> Option<(PathBuf, RolePrompt)> {
     sessions.saved.flows.iter().find_map(|flow| {
         let record = flow.sessions.iter().find(|r| r.id == session)?;
         let flow_dir = flow.project.join(".scratch").join(&flow.slug);
-        Some((record.dir.clone(), prompt::role_prompt_for(record.role, skills_dir, &flow_dir, &flow.slug, flow.kind)))
+        let number = record.ticket.as_deref().and_then(crate::flow::board::ticket_number);
+        let (role, slug, kind, skills) = (record.role, flow.slug.clone(), flow.kind, skills_dir.to_owned());
+        let integration = flow.integration_branch.clone().unwrap_or_else(|| format!("devflow/{slug}/integration"));
+        let prompt: RolePrompt = match (role, number) {
+            (Role::Implementer | Role::Merger, Some(n)) => Box::new(move || {
+                let agents = crate::config::agents_dir(&skills);
+                let names = prompt::Build { skills_dir: &skills, agents_dir: &agents, flow_dir: &flow_dir, slug: &slug, integration: &integration };
+                let branch = crate::flows::build::branch_of(&slug, &crate::flow::board::ticket_id(n));
+                if role == Role::Merger {
+                    return prompt::merger_prompt(&names, &branch);
+                }
+                let tickets = crate::flow::tickets::Tickets::read(&flow_dir.join("issues"));
+                let file = tickets.get(n).map(|t| flow_dir.join("issues").join(&t.file)).unwrap_or_else(|| flow_dir.join("issues"));
+                prompt::implementer_prompt(&names, &file, &branch)
+            }),
+            _ => Box::new(move || prompt::role_prompt_for(role, &skills, &flow_dir, &slug, kind)),
+        };
+        Some((record.dir.clone(), prompt))
     })
 }
 
@@ -347,6 +386,12 @@ fn retry_inputs(sessions: &Sessions, skills_dir: &Path, session: &str) -> Option
 /// Whether anything the view shows changed.
 pub fn drain(link: &mut Link, sessions: &mut Sessions, terminals: &mut Terminals, flows: &mut Flows, settings: &Settings, skills_dir: &Path) -> bool {
     let mut changed = false;
+    if !link.builds.is_empty() {
+        changed = true;
+        if link.restored_builds(sessions, flows, settings, skills_dir) {
+            link.save(sessions);
+        }
+    }
     if !link.unfired.is_empty() {
         changed = true;
         let states = std::mem::take(&mut link.unfired);
@@ -369,11 +414,7 @@ pub fn drain(link: &mut Link, sessions: &mut Sessions, terminals: &mut Terminals
                 link.connected_once = true;
                 link.last_heard_ms = now_ms();
             }
-            Msg::Event(event) => {
-                link.last_heard_ms = now_ms();
-                let changes = sessions.apply(&event);
-                link.changes(changes, sessions, flows, settings, skills_dir);
-            }
+            Msg::Event(event) => link.event(&event, sessions, flows, settings, skills_dir),
             Msg::Messages { session, messages } => {
                 if let Some(ui) = sessions.list.get_mut(&session) {
                     ui.set_messages(&messages);
@@ -403,13 +444,20 @@ pub fn drain(link: &mut Link, sessions: &mut Sessions, terminals: &mut Terminals
                     link.save(sessions);
                 }
             }
+            Msg::Build(msg) => {
+                if link.build_msg(sessions, flows, msg, settings, skills_dir) {
+                    link.save(sessions);
+                }
+            }
             Msg::Failed(e) => sleipnir_shell::log::warn(format_args!("opencode: {e}")),
         }
     }
     changed |= link.watched(flows);
     if !flows.actions.is_empty() {
         changed = true;
-        link.flow_actions(flows, settings, skills_dir);
+        if link.flow_actions(sessions, flows, settings, skills_dir) {
+            link.save(sessions);
+        }
     }
     link.watch(flows);
     if !sessions.actions.is_empty() {
