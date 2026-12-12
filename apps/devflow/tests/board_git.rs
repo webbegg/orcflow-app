@@ -586,3 +586,34 @@ fn devflow_board_the_base_branch_and_the_users_checkout_are_untouched_with_main_
         assert!(devflow.iter().all(|r| r.starts_with("refs/heads/devflow/export-csv/")), "{devflow:?}");
     }
 }
+
+#[test]
+fn devflow_board_a_worktree_not_on_its_own_branch_is_never_merged_into_nor_handed_off() {
+    let fx = fixture("main");
+    let repo = two_tickets(&fx);
+    let integration = repo.integration_dir();
+    // An agent checks the user's main out in the integration worktree (git allows it once the
+    // user's own checkout is on another branch): devflow's merge must not land on main.
+    git(&fx.project, &["checkout", "-q", "-b", "side"]);
+    git(&integration, &["checkout", "-q", "main"]);
+    let main = fx.sha("refs/heads/main");
+    assert!(matches!(repo.merge(1), MergeOutcome::Failed(_)), "refused on main");
+    assert_eq!(fx.sha("refs/heads/main"), main, "main did not move");
+    assert!(repo.integration_clean().is_err(), "the queue merges nothing");
+    assert!(repo.merger_facts(1).is_err(), "a merger's Idle there is not done");
+    let finish = repo.finish();
+    assert!(finish.removed.is_empty() && finish.kept.len() == 1 && integration.is_dir(), "kept: {finish:?}");
+    // A detached HEAD: a merge would move no branch, yet say merged.
+    git(&integration, &["checkout", "-q", "--detach", "refs/heads/devflow/export-csv/integration"]);
+    let tip = fx.sha("refs/heads/devflow/export-csv/integration");
+    assert!(matches!(repo.merge(1), MergeOutcome::Failed(_)), "refused detached");
+    assert_eq!(fx.sha("refs/heads/devflow/export-csv/integration"), tip);
+    // A ticket worktree switched away from its branch: its Idle reads no facts.
+    git(&repo.ticket_dir(2), &["checkout", "-q", "--detach"]);
+    assert!(repo.branch_facts(2).is_err(), "not on devflow/export-csv/t02");
+    // Back on their branches, all goes on.
+    git(&integration, &["checkout", "-q", "devflow/export-csv/integration"]);
+    git(&repo.ticket_dir(2), &["checkout", "-q", "devflow/export-csv/t02"]);
+    assert_eq!(repo.merge(1), MergeOutcome::Merged);
+    assert_eq!(repo.branch_facts(2), Ok(BranchFacts { ahead: 1, clean: true }));
+}

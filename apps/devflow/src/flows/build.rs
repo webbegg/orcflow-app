@@ -44,6 +44,11 @@ pub struct Board {
     pub idles: Vec<Idle>,
     /// Tickets whose conflict "Resolve with agent" hands to a merger.
     pub resolves: Vec<String>,
+    /// A cycle took resolves and has not ended: their mergers may not be made yet, so no other
+    /// resolve starts beside them.
+    pub resolving: bool,
+    /// "Clean up" was pressed (S10's cleanup: merged tickets' clean worktrees and branches).
+    pub clean_up: bool,
     /// What went wrong last (a git error, a write that failed).
     pub error: Option<String>,
     /// Why the tickets cannot be planned (a cycle, a repeated number).
@@ -65,7 +70,12 @@ pub struct Board {
 impl Board {
     /// Whether anything waits for a worker.
     pub fn has_work(&self) -> bool {
-        self.start_build || self.new_base || self.plan_wanted || !self.idles.is_empty() || !self.resolves.is_empty()
+        self.start_build || self.new_base || self.plan_wanted || self.clean_up || !self.idles.is_empty() || !self.resolves.is_empty()
+    }
+
+    /// Whether a resolve waits or runs: one merger at a time.
+    pub fn resolve_pending(&self) -> bool {
+        self.resolving || !self.resolves.is_empty()
     }
 }
 
@@ -78,6 +88,16 @@ pub struct Cycle {
     pub new_base: bool,
     pub idles: Vec<Idle>,
     pub resolves: Vec<String>,
+    /// The done tickets to clean up (none of their sessions runs).
+    pub clean: Vec<u32>,
+}
+
+/// The done tickets of `record` that "Clean up" may remove: none of their ticket sessions runs or
+/// waits (a worktree an agent works in is never removed).
+fn cleanable(record: &crate::session::saved::FlowRecord) -> Vec<u32> {
+    let active =
+        |id: &str| record.sessions.iter().any(|s| s.ticket.as_deref() == Some(id) && crate::session::saved::ACTIVE.contains(&s.state.as_str()));
+    record.tickets.iter().filter(|t| t.state == TicketState::Done && !active(&t.id)).filter_map(|t| board::ticket_number(&t.id)).collect()
 }
 
 /// Takes the work waiting on `key`'s board for a cycle, if no worker runs and there is any. Before
@@ -96,10 +116,13 @@ pub fn take_cycle(saved: &Saved, flows: &mut Flows, key: &Key) -> Option<Cycle> 
         board.start_build = false;
         board.idles.clear();
         board.resolves.clear();
+        board.clean_up = false;
         return None;
     }
     board.busy = true;
     board.plan_wanted = false;
+    board.resolving = !board.resolves.is_empty();
+    let clean = if std::mem::take(&mut board.clean_up) { cleanable(record) } else { Vec::new() };
     Some(Cycle {
         key: key.clone(),
         base_branch: record.base_branch.clone(),
@@ -107,6 +130,7 @@ pub fn take_cycle(saved: &Saved, flows: &mut Flows, key: &Key) -> Option<Cycle> 
         new_base: std::mem::take(&mut board.new_base),
         idles: std::mem::take(&mut board.idles),
         resolves: std::mem::take(&mut board.resolves),
+        clean,
     })
 }
 
@@ -125,8 +149,8 @@ pub struct Act {
 pub enum IdleOutcome {
     /// An implementer's (or a fix's) branch check.
     Branch(Verdict),
-    /// A merger's check, and the cleanup that ran once it merged.
-    Merger(MergerVerdict, Cleanup),
+    /// A merger's check.
+    Merger(MergerVerdict),
 }
 
 /// What a build worker sends.
@@ -143,8 +167,10 @@ pub enum Msg {
     TicketFailed { key: Key, ticket: String, session: Option<String>, reason: String },
     /// What a plan needs, read now.
     Gathered { key: Key, facts: Facts, tickets: Tickets, new_base: bool },
-    /// A merge attempt, the cleanup after a merge, and a write that failed.
-    Merged { key: Key, ticket: String, outcome: MergeOutcome, cleanup: Cleanup, note: Option<String> },
+    /// A merge attempt, and a write that failed.
+    Merged { key: Key, ticket: String, outcome: MergeOutcome, note: Option<String> },
+    /// What "Clean up" removed and kept.
+    Cleaned { key: Key, cleanup: Cleanup },
     /// Something to show on the board.
     Error { key: Key, message: String },
     /// The worker is done; `replan` asks for another plan (after a merge).
@@ -161,6 +187,7 @@ impl Msg {
             | Msg::TicketFailed { key, .. }
             | Msg::Gathered { key, .. }
             | Msg::Merged { key, .. }
+            | Msg::Cleaned { key, .. }
             | Msg::Error { key, .. }
             | Msg::Finished { key, .. } => key,
         }
@@ -265,7 +292,7 @@ pub fn apply(sessions: &mut Sessions, flows: &mut Flows, msg: Msg, now_ms: u64) 
             }
             flows.boards.entry(key).or_default().error = None;
         }
-        Msg::Idled { key, idle, outcome } => out.save = idled(sessions, flows, &key, &idle, outcome),
+        Msg::Idled { key, idle, outcome } => out.save = idled(sessions, &key, &idle, outcome),
         Msg::Session { key, record } => out.save = add_session(sessions, flows, &key, record, now_ms),
         Msg::TicketFailed { key, ticket, session, reason } => {
             if let Some(id) = &session
@@ -280,21 +307,21 @@ pub fn apply(sessions: &mut Sessions, flows: &mut Flows, msg: Msg, now_ms: u64) 
             }
         }
         Msg::Gathered { key, facts, tickets, new_base } => out = gathered(sessions, flows, &key, &facts, &tickets, new_base),
-        Msg::Merged { key, ticket, outcome, cleanup, note } => {
+        Msg::Merged { key, ticket, outcome, note } => {
             if let Some(flow) = flow_of_mut(&mut sessions.saved, &key) {
                 board::apply(flow, &ticket, board::merge_verdict(&outcome));
                 out.save = true;
             }
-            let board = flows.boards.entry(key).or_default();
-            keep(board, cleanup);
             if note.is_some() {
-                board.error = note;
+                flows.boards.entry(key).or_default().error = note;
             }
         }
+        Msg::Cleaned { key, cleanup } => keep(flows.boards.entry(key).or_default(), cleanup),
         Msg::Error { key, message } => flows.boards.entry(key).or_default().error = Some(message),
         Msg::Finished { key, replan } => {
             let board = flows.boards.entry(key).or_default();
             board.busy = false;
+            board.resolving = false;
             board.plan_wanted |= replan;
         }
     }
@@ -302,7 +329,7 @@ pub fn apply(sessions: &mut Sessions, flows: &mut Flows, msg: Msg, now_ms: u64) 
 }
 
 /// A ticket session's Idle, as git saw it: applied only if its ticket still waits on it.
-fn idled(sessions: &mut Sessions, flows: &mut Flows, key: &Key, idle: &Idle, outcome: Result<IdleOutcome, String>) -> bool {
+fn idled(sessions: &mut Sessions, key: &Key, idle: &Idle, outcome: Result<IdleOutcome, String>) -> bool {
     let still = session_of(&sessions.saved, key, &idle.ticket).is_some_and(|s| s.id == idle.session);
     let Some(flow) = flow_of_mut(&mut sessions.saved, key).filter(|_| still) else { return false };
     if flow.tickets.iter().find(|t| t.id == idle.ticket).is_none_or(|t| t.state != TicketState::Running) {
@@ -310,10 +337,7 @@ fn idled(sessions: &mut Sessions, flows: &mut Flows, key: &Key, idle: &Idle, out
     }
     match outcome {
         Ok(IdleOutcome::Branch(verdict)) => board::apply(flow, &idle.ticket, verdict),
-        Ok(IdleOutcome::Merger(verdict, cleanup)) => {
-            board::apply_merger(flow, &idle.ticket, verdict);
-            keep(flows.boards.entry(key.clone()).or_default(), cleanup);
-        }
+        Ok(IdleOutcome::Merger(verdict)) => board::apply_merger(flow, &idle.ticket, verdict),
         Err(message) => board::apply(flow, &idle.ticket, Verdict { state: TicketState::Waiting, reason: Some(message) }),
     }
     true
@@ -323,6 +347,8 @@ fn idled(sessions: &mut Sessions, flows: &mut Flows, key: &Key, idle: &Idle, out
 /// to start is marked running now; what git must do goes to an act worker.
 fn gathered(sessions: &mut Sessions, flows: &mut Flows, key: &Key, facts: &Facts, tickets: &Tickets, new_base: bool) -> Outcome {
     let board = flows.boards.entry(key.clone()).or_default();
+    // The cycle's resolves made their mergers (or put their tickets back) before it gathered.
+    board.resolving = false;
     let Some(at) = sessions.saved.flows.iter().position(|f| f.project == key.0 && f.slug == key.1) else {
         board.busy = false;
         return Outcome::default();

@@ -19,17 +19,19 @@ const GIT_RULE: &str =
 /// The sidecar's config also asks before `git push*`.
 pub const BRANCH_RULES: &str = "Branch safety: commit only on your own branch, never push, never create, move, delete or check out another branch.\n";
 
-/// The skill a role follows: its folder under the skills folder.
-pub fn skill(role: Role) -> &'static str {
-    match role {
+/// The skill a role follows: its folder under the skills folder. The merger follows
+/// `<agentsDir>/merger.md` alone (S10): `implement-spec` orchestrates a whole build, making
+/// branches and starting implementers, which its branch-safety rules forbid.
+pub fn skill(role: Role) -> Option<&'static str> {
+    Some(match role {
         Role::Research => "research",
         Role::Planning => "feature-flow",
         Role::Implementer | Role::Fix => "tdd",
-        Role::Merger => "implement-spec",
+        Role::Merger => return None,
         Role::Diagnose => "diagnosing-bugs",
         Role::CodeReview => "code-review",
         Role::Retro => "retro",
-    }
+    })
 }
 
 /// `role`'s first prompt for flow `slug`, whose files are in `flow_dir` (absolute), with the
@@ -42,17 +44,15 @@ pub fn role_prompt(role: Role, skills_dir: &Path, flow_dir: &Path, slug: &str) -
 /// [`role_prompt`] for a flow of `kind`: the research and planning prompts open with "This is a
 /// `<kind>` request." (feature-flow still decides the route), then follow S7's rules.
 pub fn role_prompt_for(role: Role, skills_dir: &Path, flow_dir: &Path, slug: &str, kind: Option<Kind>) -> String {
-    let skill = skills_dir.join(skill(role)).join("SKILL.md");
     let mut text = String::new();
     if let (Some(kind), Role::Research | Role::Planning) = (kind, role) {
         text.push_str(&format!("This is a {} request.\n", kind.as_str()));
     }
-    text.push_str(&format!(
-        "You are devflow's {} session for the flow `{slug}`.\nFollow the skill at {} (read it first).\nThe flow's files are in {}: FLOW.md, research.md, the spec and issues/.\n",
-        role.key(),
-        skill.display(),
-        flow_dir.display()
-    ));
+    text.push_str(&format!("You are devflow's {} session for the flow `{slug}`.\n", role.key()));
+    if let Some(skill) = skill(role) {
+        text.push_str(&format!("Follow the skill at {} (read it first).\n", skills_dir.join(skill).join("SKILL.md").display()));
+    }
+    text.push_str(&format!("The flow's files are in {}: FLOW.md, research.md, the spec and issues/.\n", flow_dir.display()));
     match role {
         Role::Research => text.push_str(&research_rules(flow_dir)),
         Role::Planning => {
@@ -89,7 +89,7 @@ pub fn implementer_prompt(b: &Build, ticket_file: &Path, branch: &str) -> String
         "Your ticket is {ticket}; the spec is {spec}.\nRead {tdd}, then follow it, and the instructions in {agent}.\nYou work on branch `{branch}`, in your own worktree. The integration branch is `{integration}`.\nImplement the ticket, then commit on your branch, merge the integration tip in, then stop.\n",
         ticket = ticket_file.display(),
         spec = b.flow_dir.join("spec.md").display(),
-        tdd = b.skills_dir.join(skill(Role::Implementer)).join("SKILL.md").display(),
+        tdd = b.skills_dir.join("tdd").join("SKILL.md").display(),
         agent = b.agents_dir.join("implementer.md").display(),
         integration = b.integration,
     ));

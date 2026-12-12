@@ -161,15 +161,18 @@ fn is_ticket_session(s: &SessionRecord) -> bool {
 }
 
 /// The ticket agents `flow` holds: its ticket sessions (implementer, merger, fix) running or
-/// waiting, and the tickets just started whose session is not made yet.
+/// waiting, and every other ticket in Running: one just started whose session is not made yet,
+/// one whose merger is being made, or one whose session went Idle and whose hand-off has not
+/// moved it yet. A running ticket always stands for an agent, so nothing can start in its slot.
 fn held(flow: &FlowRecord) -> usize {
-    let sessions = flow.sessions.iter().filter(|s| is_ticket_session(s) && holds_slot(&s.state)).count();
-    let starting = flow
+    let holds = |s: &SessionRecord| is_ticket_session(s) && holds_slot(&s.state);
+    let sessions = flow.sessions.iter().filter(|s| holds(s)).count();
+    let others = flow
         .tickets
         .iter()
-        .filter(|t| t.state == TicketState::Running && !flow.sessions.iter().any(|s| is_ticket_session(s) && s.ticket.as_deref() == Some(&t.id)))
+        .filter(|t| t.state == TicketState::Running && !flow.sessions.iter().any(|s| holds(s) && s.ticket.as_deref() == Some(&t.id)))
         .count();
-    sessions + starting
+    sessions + others
 }
 
 /// The ticket agents running or waiting in every flow: D8's count, shared by flows that build
@@ -181,6 +184,70 @@ pub fn busy(flows: &[FlowRecord]) -> usize {
 /// The slots [`CAP`] leaves.
 pub fn free_slots(flows: &[FlowRecord]) -> usize {
     CAP.saturating_sub(busy(flows))
+}
+
+/// Whether flow `flow` waits because its base branch moved: nothing starts then.
+fn base_wait(flow: &FlowRecord) -> bool {
+    flow.waiting.as_deref() == Some(base_moved_reason())
+}
+
+/// Whether "Resolve with agent" may start a merger on `ticket` of flow `at` now: the plan's gate
+/// (the base branch has not moved, a slot is free), the ticket waits on a merge conflict, and no
+/// merger or code-review session works in the integration worktree. `Err` says why not.
+pub fn may_resolve(flows: &[FlowRecord], at: usize, ticket: &str) -> Result<(), String> {
+    let Some(flow) = flows.get(at) else { return Err(crate::t!("board.hold.not_conflict").to_owned()) };
+    if base_wait(flow) {
+        return Err(crate::t!("board.hold.base_moved").to_owned());
+    }
+    let conflict = crate::t!("board.reason.conflict");
+    if !flow.tickets.iter().any(|t| t.id == ticket && t.state == TicketState::Waiting && t.reason.as_deref() == Some(conflict)) {
+        return Err(crate::t!("board.hold.not_conflict").to_owned());
+    }
+    if flow.sessions.iter().any(|s| matches!(s.role, Role::Merger | Role::CodeReview) && holds_slot(&s.state)) {
+        return Err(crate::t!("board.hold.integration_busy").to_owned());
+    }
+    if free_slots(flows) == 0 {
+        return Err(crate::t!("board.cap_full", cap = CAP));
+    }
+    Ok(())
+}
+
+/// Whether a ticket's Retry may prompt `session` of flow `at` now: the plan's gate. A session
+/// that still holds its slot keeps it (Retry interrupts and prompts it again); any other needs a
+/// free one. `Err` says why not.
+pub fn may_retry(flows: &[FlowRecord], at: usize, session: &str) -> Result<(), String> {
+    let Some(flow) = flows.get(at) else { return Ok(()) };
+    if base_wait(flow) {
+        return Err(crate::t!("board.hold.base_moved").to_owned());
+    }
+    let holding = flow.sessions.iter().any(|s| s.id == session && is_ticket_session(s) && holds_slot(&s.state));
+    if !holding && free_slots(flows) == 0 {
+        return Err(crate::t!("board.cap_full", cap = CAP));
+    }
+    Ok(())
+}
+
+/// After a restart, the tickets a closed devflow left in Running: one with no ticket session goes
+/// back to ready (the plan starts it again), one whose newest session failed or was interrupted
+/// fails, and one whose newest session is idle is returned `(session, ticket, role)`, for its
+/// Idle to be read again. One whose session still runs or waits is left alone.
+pub fn recover(flow: &mut FlowRecord) -> Vec<(String, String, Role)> {
+    let mut reads = Vec::new();
+    let mut verdicts = Vec::new();
+    for t in flow.tickets.iter().filter(|t| t.state == TicketState::Running) {
+        let newest = flow.sessions.iter().rev().find(|s| is_ticket_session(s) && s.ticket.as_deref() == Some(&t.id));
+        match newest {
+            None => verdicts.push((t.id.clone(), Verdict::new(TicketState::Ready, None))),
+            Some(s) if holds_slot(&s.state) => {}
+            Some(s) if s.state == "idle" => reads.push((s.id.clone(), t.id.clone(), s.role)),
+            Some(s) if s.state == INTERRUPTED => verdicts.extend(failure(&RunState::Interrupted).map(|v| (t.id.clone(), v))),
+            Some(_) => verdicts.extend(failure(&RunState::Failed(String::new())).map(|v| (t.id.clone(), v))),
+        }
+    }
+    for (id, verdict) in verdicts {
+        apply(flow, &id, verdict);
+    }
+    reads
 }
 
 /// Why there is no frontier.

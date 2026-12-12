@@ -247,6 +247,19 @@ impl Repo {
         Ok(status.is_empty() && !self.merge_begun(dir)?)
     }
 
+    /// `Ok` when the worktree `dir` has `branch` checked out. An agent may have checked out
+    /// another branch (the user's base, say) or detached HEAD there: devflow then merges and
+    /// hands off nothing in it, so its own commits never land outside `devflow/<slug>/*`.
+    fn on_branch(&self, dir: &Path, branch: &str) -> Result<()> {
+        let out = self.git(dir).a("symbolic-ref").a("-q").a("HEAD").run()?;
+        let head = if out.ok { out.stdout.clone() } else { String::new() };
+        if head == format!("refs/heads/{branch}") {
+            return Ok(());
+        }
+        let on = head.strip_prefix("refs/heads/").map_or_else(|| crate::t!("board.git.detached").to_owned(), str::to_owned);
+        Err(GitError(crate::t!("board.git.off_branch", path = dir.display(), branch = branch, on = on)))
+    }
+
     /// Whether `MERGE_HEAD` exists in the worktree `dir`.
     fn merge_begun(&self, dir: &Path) -> Result<bool> {
         Ok(self.git(dir).a("rev-parse").a("-q").a("--verify").a("MERGE_HEAD").run()?.ok)
@@ -272,6 +285,7 @@ impl Repo {
     /// integration lacks, and whether its worktree is clean.
     pub fn branch_facts(&self, number: u32) -> Result<BranchFacts> {
         let clean = self.worktree_clean(&self.ticket_dir(number))?;
+        self.on_branch(&self.ticket_dir(number), &self.ticket_branch(number))?;
         let range = format!("refs/heads/{}..refs/heads/{}", self.integration_branch(), self.ticket_branch(number));
         let count = self.git(&self.project).a("rev-list").a("--count").a(range).ok()?;
         let ahead = count.trim().parse().map_err(|_| GitError(crate::t!("board.git.failed", command = "rev-list", message = count)))?;
@@ -285,9 +299,11 @@ impl Repo {
     }
 
     /// Whether the integration worktree is clean, with no `MERGE_HEAD` left: the merge queue
-    /// runs only then.
+    /// runs only then. `Err` when it is not on the integration branch.
     pub fn integration_clean(&self) -> Result<bool> {
-        self.worktree_clean(&self.integration_dir())
+        let clean = self.worktree_clean(&self.integration_dir())?;
+        self.on_branch(&self.integration_dir(), &self.integration_branch())?;
+        Ok(clean)
     }
 
     // --- merging ---
@@ -311,6 +327,9 @@ impl Repo {
         }
         if self.merge_begun(&dir)? {
             return Ok(MergeOutcome::Failed(crate::t!("board.git.unfinished_merge").to_owned()));
+        }
+        if let Err(e) = self.on_branch(&dir, &self.integration_branch()) {
+            return Ok(MergeOutcome::Failed(e.0));
         }
         let branch = self.ticket_branch(number);
         let out =
@@ -381,6 +400,10 @@ impl Repo {
             return out;
         }
         let what = "integration".to_owned();
+        if let Err(e) = self.on_branch(&dir, &self.integration_branch()) {
+            out.kept.push(Kept { what, reason: e.0 });
+            return out;
+        }
         match self.worktree_clean(&dir) {
             Ok(true) => match self.git(&self.project).a("worktree").a("remove").a(&dir).ok() {
                 Ok(_) => out.removed.push(what),

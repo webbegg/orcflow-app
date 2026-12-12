@@ -212,6 +212,12 @@ fn devflow_board_frontier_is_capped_at_four_less_the_ticket_sessions_running_or_
             vec![4, 5, 6, 7],
         ),
         (
+            "a running ticket whose session went idle holds its slot until its hand-off moves it",
+            vec![session("s1", Role::Implementer, Some("t01"), "idle"), session("s2", Role::Implementer, Some("t02"), "failed")],
+            vec![record("t01", Running), record("t02", Running)],
+            vec![3, 4],
+        ),
+        (
             "a ticket just started, its session not made yet, holds its slot",
             vec![running("t01")],
             vec![record("t01", Running), record("t02", Running)],
@@ -609,4 +615,70 @@ fn devflow_board_an_old_flows_json_still_reads_and_empty_fields_are_not_written(
     assert!(json.contains(r#""mergeQueue":["t02","t01"]"#) && json.contains(r#""mergePaused":true"#), "{json}");
     assert_eq!(serde_json::from_str::<Saved>(&json).unwrap(), with);
     assert!(saved::load(std::path::Path::new("/definitely/not/here")).unwrap().flows.is_empty());
+}
+
+/// A flow `slug` whose tickets `numbers` each run an implementer.
+fn busy_flow(slug: &str, numbers: std::ops::RangeInclusive<u32>) -> FlowRecord {
+    let ids: Vec<String> = numbers.map(|n| format!("t{n:02}")).collect();
+    flow(slug, ids.iter().map(|id| record(id, Running)).collect(), ids.iter().map(|id| running(id)).collect())
+}
+
+#[test]
+fn devflow_board_resolve_with_agent_passes_the_plans_gate() {
+    let conflict = TicketRecord { id: "t01".into(), state: Waiting, reason: Some("merge conflict".into()) };
+    let f = flow("s", vec![conflict], vec![session("s1", Role::Implementer, Some("t01"), "idle")]);
+    assert_eq!(board::may_resolve(std::slice::from_ref(&f), 0, "t01"), Ok(()));
+    let mut g = f.clone();
+    g.tickets[0].reason = Some("no commits".into());
+    assert!(board::may_resolve(&[g], 0, "t01").is_err(), "only a conflict");
+    let mut g = f.clone();
+    g.tickets[0].state = Running;
+    assert!(board::may_resolve(&[g], 0, "t01").is_err(), "already resolving");
+    let mut g = f.clone();
+    g.waiting = Some(board::base_moved_reason().to_owned());
+    assert!(board::may_resolve(&[g], 0, "t01").is_err(), "the base branch moved: nothing starts");
+    assert!(board::may_resolve(&[f.clone(), busy_flow("o", 2..=5)], 0, "t01").is_err(), "the cap is full in another flow");
+    let mut g = f.clone();
+    g.tickets.push(record("t02", Running));
+    g.sessions.push(session("m", Role::Merger, Some("t02"), "working"));
+    assert!(board::may_resolve(&[g], 0, "t01").is_err(), "one merger at a time in the integration worktree");
+    let mut g = f.clone();
+    g.sessions.push(session("c", Role::CodeReview, None, "working"));
+    assert!(board::may_resolve(&[g], 0, "t01").is_err(), "nor beside a code review");
+}
+
+#[test]
+fn devflow_board_retry_passes_the_plans_gate() {
+    let f = flow("s", vec![record("t01", Failed)], vec![session("s1", Role::Implementer, Some("t01"), "failed")]);
+    assert_eq!(board::may_retry(std::slice::from_ref(&f), 0, "s1"), Ok(()));
+    assert!(board::may_retry(&[f.clone(), busy_flow("o", 2..=5)], 0, "s1").is_err(), "the cap is full");
+    let mut g = f.clone();
+    g.waiting = Some(board::base_moved_reason().to_owned());
+    assert!(board::may_retry(&[g], 0, "s1").is_err(), "the base branch moved");
+    // A session that still holds its slot keeps it: Retry interrupts and prompts it again.
+    let h = busy_flow("s", 1..=1);
+    assert_eq!(board::may_retry(&[h, busy_flow("o", 2..=4)], 0, "s-t01"), Ok(()));
+}
+
+#[test]
+fn devflow_board_after_a_restart_tickets_left_running_are_recovered() {
+    let mut f = flow(
+        "s",
+        vec![record("t01", Running), record("t02", Running), record("t03", Running), record("t04", Running), record("t05", Review)],
+        vec![
+            session("s1", Role::Implementer, Some("t01"), "idle"),
+            running("t02"),
+            session("s3", Role::Merger, Some("t03"), "interrupted"),
+            session("s5", Role::Implementer, Some("t05"), "idle"),
+        ],
+    );
+    let reads = board::recover(&mut f);
+    assert_eq!(reads, vec![("s1".to_owned(), "t01".to_owned(), Role::Implementer)], "an Idle never handed off is read again");
+    let state = |id: &str| f.tickets.iter().find(|t| t.id == id).map(|t| (t.state, t.reason.clone())).unwrap();
+    assert_eq!(state("t01"), (Running, None), "until its read");
+    assert_eq!(state("t02"), (Running, None), "its session runs");
+    assert_eq!(state("t03"), (Failed, Some("interrupted".into())));
+    assert_eq!(state("t04"), (Ready, None), "it never got a session: the plan starts it again");
+    assert_eq!(state("t05"), (Review, None));
+    assert!(board::recover(&mut f.clone()).len() == 1 && f.merge_queue.is_empty());
 }

@@ -358,11 +358,12 @@ fn devflow_board_worker_messages_update_the_records() {
         (flow.tickets[0].state, flow.tickets[0].reason.as_deref(), flow.sessions[0].state.as_str()),
         (TicketState::Failed, Some("refused"), "failed")
     );
-    // A merge: done, the kept worktrees listed.
-    let cleanup = Cleanup { removed: Vec::new(), kept: vec![Kept { what: "t02".into(), reason: "it has uncommitted changes".into() }] };
-    let merged = Msg::Merged { key: key.clone(), ticket: "t02".into(), outcome: MergeOutcome::Merged, cleanup, note: None };
+    // A merge: done. Then "Clean up": the kept worktrees listed.
+    let merged = Msg::Merged { key: key.clone(), ticket: "t02".into(), outcome: MergeOutcome::Merged, note: None };
     build::apply(&mut sessions, &mut flows, merged, 0);
     assert_eq!(sessions.saved.flows[0].tickets[1].state, TicketState::Done);
+    let cleanup = Cleanup { removed: Vec::new(), kept: vec![Kept { what: "t02".into(), reason: "it has uncommitted changes".into() }] };
+    build::apply(&mut sessions, &mut flows, Msg::Cleaned { key: key.clone(), cleanup }, 0);
     assert_eq!(flows.boards[&key].kept.len(), 1);
     // A worker that ends asks for another plan after a merge.
     build::apply(&mut sessions, &mut flows, Msg::Finished { key: key.clone(), replan: true }, 0);

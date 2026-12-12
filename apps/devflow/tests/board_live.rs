@@ -108,8 +108,12 @@ struct Rig {
 impl Rig {
     /// Devflow restarted with `project`'s flow in Build, connected to `api`.
     fn new(api: &FakeApi, project: &Path) -> Rig {
-        let data = Tmp::new();
-        saved::save(&data.0, &saved_flow(project)).unwrap();
+        Rig::restart(api, project, Tmp::new(), &saved_flow(project))
+    }
+
+    /// Devflow restarted on the data folder `data`, with `flows.json` as `saved`.
+    fn restart(api: &FakeApi, project: &Path, data: Tmp, saved: &Saved) -> Rig {
+        saved::save(&data.0, saved).unwrap();
         let mut link = Link::new(Arc::new(|| {}), data.0.clone());
         let mut sessions = Sessions::default();
         link.connect(&api.url, "pw", &mut sessions);
@@ -262,7 +266,7 @@ fn devflow_board_live_an_implementer_idle_with_a_commit_is_merged_and_its_ticket
     assert!(git(&dir, &["log", "--format=%s", "devflow/export-csv/integration"]).contains("Merge devflow/export-csv/t01"));
     let file = std::fs::read_to_string(dir.join(".scratch/export-csv/issues/01-a.md")).unwrap();
     assert!(file.contains("**Status:** done"), "{file}");
-    assert!(!repo.ticket_dir(1).exists(), "its clean merged worktree is removed");
+    assert!(repo.ticket_dir(1).is_dir(), "cleanup waits for Clean up (S10): an agent may still be there");
     // 01 merged unblocks 02, which starts.
     assert_eq!(rig.state("t02").0, TicketState::Running);
     assert_eq!(rig.session("t02").dir, repo.ticket_dir(2));
@@ -276,6 +280,14 @@ fn devflow_board_live_an_implementer_idle_with_a_commit_is_merged_and_its_ticket
     let doc = FlowDoc::parse(&std::fs::read_to_string(dir.join(".scratch/export-csv/FLOW.md")).unwrap());
     assert_eq!(doc.row(9).unwrap().state, "done");
     assert!(repo.integration_dir().is_dir(), "the integration worktree stays until the flow is done");
+    // Clean up: the merged tickets' clean worktrees and branches go; integration stays.
+    rig.flows.actions.push(Action::CleanUp(rig.key.clone()));
+    rig.drain();
+    rig.settle("the cleanup");
+    assert!(!repo.ticket_dir(1).exists() && !repo.ticket_dir(2).exists());
+    let branches = git(&dir, &["for-each-ref", "--format=%(refname:short)", "refs/heads/devflow/"]);
+    assert_eq!(branches, "devflow/export-csv/integration");
+    assert!(rig.flows.boards[&rig.key].kept.is_empty(), "{:?}", rig.flows.boards[&rig.key].kept);
     rig.link.close();
 }
 
@@ -388,5 +400,66 @@ fn devflow_board_live_stopping_an_agent_interrupts_it_and_fails_its_ticket_and_r
     rig.until("its prompt", |_| api.routes().contains(&route));
     let text = body(&api, &route)["text"].as_str().unwrap().to_owned();
     assert!(text.contains("issues/02-b.md") && text.contains("`devflow/export-csv/t02`"), "{text}");
+    rig.link.close();
+}
+
+#[test]
+fn devflow_board_live_resolve_and_retry_wait_behind_the_plans_gate() {
+    let tmp = Tmp::new();
+    let dir = project(&tmp, &[("01-a.md", "None"), ("03-c.md", "None")]);
+    let api = FakeApi::new(&[]).with_sessions();
+    let mut rig = Rig::new(&api, &dir);
+    rig.start_build();
+    let repo = rig.repo();
+    commit(&repo.ticket_dir(1), "same.txt", "one\n");
+    commit(&repo.ticket_dir(3), "same.txt", "three\n");
+    let (s1, s3) = (rig.session("t01").id, rig.session("t03").id);
+    rig.run(&s1, "succeeded", json!({}));
+    rig.settle("the first merge");
+    rig.run(&s3, "succeeded", json!({}));
+    rig.settle("the conflict");
+    // Resolve pressed twice: the ticket holds its slot at once, and one merger is made.
+    rig.flows.actions.push(Action::Resolve(rig.key.clone(), "t03".into()));
+    rig.flows.actions.push(Action::Resolve(rig.key.clone(), "t03".into()));
+    rig.drain();
+    assert_eq!(rig.state("t03").0, TicketState::Running, "held before its merger exists");
+    rig.settle("the merger");
+    assert_eq!(rig.flow().sessions.iter().filter(|s| s.role == Role::Merger).count(), 1, "one merger");
+    // The user commits on main, and the merger fails: Retry starts nothing until Use new base.
+    let merger = rig.session("t03").id;
+    commit(&dir, "user.txt", "mine\n");
+    rig.run(&merger, "failed", json!({ "error": { "type": "provider", "message": "overloaded" } }));
+    rig.settle("the plan after the failure");
+    assert_eq!(rig.flow().waiting.as_deref(), Some("the base branch moved"));
+    let before = prompts(&api);
+    rig.flows.actions.push(Action::RetryTicket(rig.key.clone(), "t03".into()));
+    rig.drain();
+    rig.settle("the refused retry");
+    assert_eq!(prompts(&api), before, "no prompt while the base branch moved");
+    let error = rig.flows.boards[&rig.key].error.clone().unwrap_or_default();
+    assert!(error.contains("base branch moved"), "{error}");
+    assert_eq!(rig.state("t03").0, TicketState::Failed);
+    rig.link.close();
+}
+
+#[test]
+fn devflow_board_live_a_restart_puts_a_ticket_left_starting_back_and_starts_it() {
+    let tmp = Tmp::new();
+    let dir = project(&tmp, &[("01-a.md", "None"), ("02-b.md", "None")]);
+    let api = FakeApi::new(&[]).with_sessions();
+    let mut rig = Rig::new(&api, &dir);
+    rig.start_build();
+    rig.link.close();
+    // As if devflow quit between the plan and t02's session: t02 running, with no session.
+    let mut saved = rig.sessions.saved.clone();
+    saved.flows[0].sessions.retain(|s| s.ticket.as_deref() != Some("t02"));
+    assert_eq!(saved.flows[0].tickets.iter().find(|t| t.id == "t02").unwrap().state, TicketState::Running);
+    let data = std::mem::replace(&mut rig.data, Tmp::new());
+    let mut rig = Rig::restart(&api, &dir, data, &saved);
+    rig.until("t02's new session", |r| r.flow().sessions.iter().any(|s| s.ticket.as_deref() == Some("t02")));
+    rig.settle("the restart's plan");
+    let s = rig.session("t02");
+    assert_eq!((s.role, &s.dir, rig.state("t02").0), (Role::Implementer, &rig.repo().ticket_dir(2), TicketState::Running));
+    assert_eq!(rig.flow().sessions.iter().filter(|s| s.ticket.as_deref() == Some("t02")).count(), 1, "started once");
     rig.link.close();
 }

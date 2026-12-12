@@ -22,7 +22,7 @@ use crate::flow::board::{self, Facts, Gate, Handoff, MergeOutcome, Verdict};
 use crate::flow::build_files;
 use crate::flow::new::flow_dir;
 use crate::flow::tickets::Tickets;
-use crate::flow::worktrees::{Cleanup, Repo};
+use crate::flow::worktrees::Repo;
 use crate::flows::build::{self, Act, Cycle, How, Idle, IdleOutcome, Msg, TicketHandoff, take_cycle};
 use crate::flows::{Flows, Key, flow_of, flow_of_mut};
 use crate::session::Sessions;
@@ -66,7 +66,7 @@ fn names<'a>(env: &'a Env, dir: &'a Path, key: &'a Key, integration: &'a str) ->
 /// `Finished` after an error, which leaves everything as it was: Start build's sha is recorded
 /// only once its git and its write went through.
 pub fn cycle(client: &Client, env: &Env, cycle: Cycle, send: &dyn Fn(Msg)) {
-    let Cycle { key, base_branch, start_build, new_base, idles, resolves } = cycle;
+    let Cycle { key, base_branch, start_build, new_base, idles, resolves, clean } = cycle;
     let finish = |message: String| {
         send(Msg::Error { key: key.clone(), message });
         send(Msg::Finished { key: key.clone(), replan: false });
@@ -94,6 +94,9 @@ pub fn cycle(client: &Client, env: &Env, cycle: Cycle, send: &dyn Fn(Msg)) {
     for ticket in resolves {
         resolve(client, env, &repo, &key, &dir, &ticket, send);
     }
+    if !clean.is_empty() {
+        send(Msg::Cleaned { key: key.clone(), cleanup: repo.cleanup(&clean) });
+    }
     let base_sha = match repo.base_sha(&base_branch) {
         Ok(sha) => sha,
         Err(e) => return finish(e.to_string()),
@@ -106,22 +109,20 @@ pub fn cycle(client: &Client, env: &Env, cycle: Cycle, send: &dyn Fn(Msg)) {
 }
 
 /// What `idle`'s session left, as git sees it now (S10): an implementer's (or fix's) branch, or a
-/// merger's merge. A merger that merged also marks the ticket's file done and cleans up its
-/// worktree and branch (a write that fails is `error`ed; the ticket is merged all the same).
+/// merger's merge. A merger that merged also marks the ticket's file done (a write that fails is
+/// `error`ed; the ticket is merged all the same). Cleanup waits for "Clean up" (S10).
 fn idle_outcome(repo: &Repo, dir: &Path, tickets: &Tickets, idle: &Idle, error: &dyn Fn(String)) -> Result<IdleOutcome, String> {
     let number = board::ticket_number(&idle.ticket).ok_or_else(|| t!("board.git.bad_name", name = idle.ticket))?;
     match board::handoff(idle.role) {
         Some(Handoff::Branch) => repo.branch_facts(number).map(|f| IdleOutcome::Branch(board::branch_idle(f))).map_err(|e| e.to_string()),
         Some(Handoff::Merger) => {
             let verdict = board::merger_idle(repo.merger_facts(number).map_err(|e| e.to_string())?);
-            let mut cleanup = Cleanup::default();
-            if verdict.verdict.state == TicketState::Done {
-                if let Err(e) = mark_done(dir, tickets, number) {
-                    error(e);
-                }
-                cleanup = repo.cleanup(&[number]);
+            if verdict.verdict.state == TicketState::Done
+                && let Err(e) = mark_done(dir, tickets, number)
+            {
+                error(e);
             }
-            Ok(IdleOutcome::Merger(verdict, cleanup))
+            Ok(IdleOutcome::Merger(verdict))
         }
         None => Err(t!("board.git.bad_name", name = idle.role.key())),
     }
@@ -134,13 +135,15 @@ fn mark_done(dir: &Path, tickets: &Tickets, number: u32) -> Result<(), String> {
 }
 
 /// "Resolve with agent" on `ticket`'s conflict: a merger session in the integration worktree,
-/// told which branch to merge, on the merger's model.
+/// told which branch to merge, on the merger's model. One that cannot be made puts the ticket
+/// back to waiting on its conflict, with why.
 fn resolve(client: &Client, env: &Env, repo: &Repo, key: &Key, dir: &Path, ticket: &str, send: &dyn Fn(Msg)) {
-    let Some(number) = board::ticket_number(ticket) else { return };
+    let back = |note: String| send(Msg::Merged { key: key.clone(), ticket: ticket.to_owned(), outcome: MergeOutcome::Conflict, note: Some(note) });
+    let Some(number) = board::ticket_number(ticket) else { return back(t!("board.git.bad_name", name = ticket)) };
     let integration = repo.integration_dir();
     let session = match client.create_session(&integration) {
         Ok(id) => id,
-        Err(e) => return send(Msg::Error { key: key.clone(), message: e.to_string() }),
+        Err(e) => return back(e.to_string()),
     };
     let record =
         SessionRecord { id: session.clone(), role: Role::Merger, dir: integration, ticket: Some(ticket.to_owned()), state: "idle".to_owned() };
@@ -153,7 +156,7 @@ fn resolve(client: &Client, env: &Env, repo: &Repo, key: &Key, dir: &Path, ticke
 }
 
 /// An act (see [`crate::flows::build`]): starts the implementers the plan picked, merges the
-/// ticket it picked (then marks its file done and cleans up its worktree and branch), and writes
+/// ticket it picked (then marks its file done; cleanup waits for "Clean up", S10), and writes
 /// `FLOW.md`'s Build row `done` once every ticket is. It ends with `Finished`, asking for another
 /// plan after a merge attempt (the next in the queue, or the tickets it unblocked).
 pub fn act(client: &Client, env: &Env, act: Act, send: &dyn Fn(Msg)) {
@@ -172,16 +175,15 @@ pub fn act(client: &Client, env: &Env, act: Act, send: &dyn Fn(Msg)) {
     let replan = merge.is_some();
     if let Some((ticket, number, file)) = merge {
         let outcome = repo.merge(number);
-        let (mut cleanup, mut note) = (Cleanup::default(), None);
+        let mut note = None;
         if outcome == MergeOutcome::Merged {
             let marked = match file {
                 Some(file) => build_files::mark_ticket_done(&dir, &file).map_err(|e| e.to_string()),
                 None => Err(t!("board.file.missing", path = dir.join("issues").display())),
             };
             note = marked.err();
-            cleanup = repo.cleanup(&[number]);
         }
-        send(Msg::Merged { key: key.clone(), ticket, outcome, cleanup, note });
+        send(Msg::Merged { key: key.clone(), ticket, outcome, note });
     }
     if done {
         if let Err(e) = build_files::build_done(&dir) {
@@ -236,8 +238,10 @@ impl Link {
     pub(super) fn kick(&self, sessions: &mut Sessions, flows: &mut Flows, key: &Key, settings: &Settings, skills_dir: &Path) -> bool {
         let Some(work) = take_cycle(&sessions.saved, flows, key) else { return false };
         let env = Env::new(&self.data_dir, settings, skills_dir);
-        let idles = work.idles.clone();
+        let (idles, resolves) = (work.idles.clone(), work.resolves.clone());
+        let worker_key = key.clone();
         let started = self.try_call("devflow-build-cycle", move |client, out| {
+            let _guard = Unwound { out, key: worker_key };
             cycle(client, &env, work, &|m| {
                 out.send(Live::Build(m));
             });
@@ -246,25 +250,40 @@ impl Link {
         let Err(why) = started else { return false };
         let board = flows.boards.entry(key.clone()).or_default();
         board.busy = false;
+        board.resolving = false;
         board.error = Some(why.clone());
         let Some(flow) = flow_of_mut(&mut sessions.saved, key) else { return false };
         for idle in &idles {
             board::apply(flow, &idle.ticket, Verdict { state: TicketState::Waiting, reason: Some(why.clone()) });
         }
-        !idles.is_empty()
+        // A resolve marked its ticket running: back to waiting on its conflict.
+        for ticket in &resolves {
+            board::apply(flow, ticket, board::merge_verdict(&MergeOutcome::Conflict));
+        }
+        !idles.is_empty() || !resolves.is_empty()
     }
 
-    /// Runs an act on a worker; one that cannot start ends the flow's turn with why.
-    fn act(&self, flows: &mut Flows, act: Act, settings: &Settings, skills_dir: &Path) {
+    /// Runs an act on a worker. One that cannot start ends the flow's turn with why, and the
+    /// tickets it was to start go back to ready (the plan marked them running), so they hold no
+    /// slot and the next plan starts them.
+    fn act(&self, sessions: &mut Sessions, flows: &mut Flows, act: Act, settings: &Settings, skills_dir: &Path) {
         let key = act.key.clone();
+        let starts: Vec<u32> = act.starts.iter().map(|(n, _)| *n).collect();
         let env = Env::new(&self.data_dir, settings, skills_dir);
+        let worker_key = key.clone();
         let started = self.try_call("devflow-build-act", move |client, out| {
+            let _guard = Unwound { out, key: worker_key };
             self::act(client, &env, act, &|m| {
                 out.send(Live::Build(m));
             });
             Ok(())
         });
         if let Err(why) = started {
+            if let Some(flow) = flow_of_mut(&mut sessions.saved, &key) {
+                for n in starts {
+                    board::apply(flow, &board::ticket_id(n), Verdict { state: TicketState::Ready, reason: None });
+                }
+            }
             let board = flows.boards.entry(key).or_default();
             board.busy = false;
             board.error = Some(why);
@@ -277,7 +296,7 @@ impl Link {
         let key = msg.key().clone();
         let out = build::apply(sessions, flows, msg, now_ms());
         if let Some(act) = out.act {
-            self.act(flows, act, settings, skills_dir);
+            self.act(sessions, flows, act, settings, skills_dir);
         }
         self.kick(sessions, flows, &key, settings, skills_dir) | out.save
     }
@@ -317,22 +336,33 @@ impl Link {
         skills_dir: &Path,
     ) -> bool {
         let (key, mut saved) = (action.key().clone(), false);
+        let at = sessions.saved.flows.iter().position(|f| f.project == key.0 && f.slug == key.1).unwrap_or(usize::MAX);
         let board = flows.boards.entry(key.clone()).or_default();
         board.error = None;
         match action {
             BoardAction::StartBuild(_) => board.start_build = true,
             BoardAction::UseNewBase(_) => board.new_base = true,
-            BoardAction::Resolve(_, ticket) => {
-                if board::free_slots(&sessions.saved.flows) == 0 {
-                    board.error = Some(t!("board.cap_full", cap = board::CAP));
-                } else if !board.resolves.contains(&ticket) {
+            BoardAction::CleanUp(_) => board.clean_up = true,
+            // The plan's gate, and one merger at a time: the ticket is marked running now, so it
+            // holds its slot (D8) until its merger is made, and is not resolved twice.
+            BoardAction::Resolve(_, ticket) => match board::may_resolve(&sessions.saved.flows, at, &ticket) {
+                Err(why) => board.error = Some(why),
+                Ok(()) if board.resolve_pending() => board.error = Some(t!("board.hold.integration_busy").to_owned()),
+                Ok(()) => {
+                    if let Some(flow) = flow_of_mut(&mut sessions.saved, &key) {
+                        board::apply(flow, &ticket, Verdict { state: TicketState::Running, reason: None });
+                        saved = true;
+                    }
                     board.resolves.push(ticket);
                 }
-            }
+            },
             BoardAction::RetryTicket(_, ticket) => {
                 board.plan_wanted = true;
                 match flow_of(&sessions.saved, &key).and_then(|f| board::retry_session(f, &ticket)) {
-                    Some(session) => sessions.actions.push(SessionAction::Retry { session: session.id.clone() }),
+                    Some(session) => match board::may_retry(&sessions.saved.flows, at, &session.id) {
+                        Ok(()) => sessions.actions.push(SessionAction::Retry { session: session.id.clone() }),
+                        Err(why) => board.error = Some(why),
+                    },
                     // It failed before it had a session (its worktree or session could not be
                     // made): it goes back to the queue, and the plan starts it again.
                     None => {
@@ -352,10 +382,34 @@ impl Link {
     pub(super) fn restored_builds(&mut self, sessions: &mut Sessions, flows: &mut Flows, settings: &Settings, skills_dir: &Path) -> bool {
         let mut saved = false;
         for key in std::mem::take(&mut self.builds) {
-            flows.boards.entry(key.clone()).or_default().plan_wanted = true;
+            let board = flows.boards.entry(key.clone()).or_default();
+            board.plan_wanted = true;
+            // Tickets a closed devflow left running: back to ready, failed, or their Idle read.
+            if let Some(flow) = flow_of_mut(&mut sessions.saved, &key) {
+                let before = flow.tickets.clone();
+                for (session, ticket, role) in board::recover(flow) {
+                    board.idles.push(Idle { session, ticket, role });
+                }
+                saved |= flow.tickets != before;
+            }
             saved |= self.kick(sessions, flows, &key, settings, skills_dir);
         }
         saved
+    }
+}
+
+/// Ends a build worker's turn if it panics: the flow is never left busy for good.
+struct Unwound<'a> {
+    out: &'a sleipnir_shell::Outbox<Live>,
+    key: Key,
+}
+
+impl Drop for Unwound<'_> {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            self.out.send(Live::Build(Msg::Error { key: self.key.clone(), message: t!("board.worker_stopped").to_owned() }));
+            self.out.send(Live::Build(Msg::Finished { key: self.key.clone(), replan: false }));
+        }
     }
 }
 
@@ -364,6 +418,7 @@ impl Link {
 pub enum BoardAction {
     StartBuild(Key),
     UseNewBase(Key),
+    CleanUp(Key),
     Resolve(Key, String),
     RetryTicket(Key, String),
 }
@@ -371,7 +426,11 @@ pub enum BoardAction {
 impl BoardAction {
     fn key(&self) -> &Key {
         match self {
-            BoardAction::StartBuild(key) | BoardAction::UseNewBase(key) | BoardAction::Resolve(key, _) | BoardAction::RetryTicket(key, _) => key,
+            BoardAction::StartBuild(key)
+            | BoardAction::UseNewBase(key)
+            | BoardAction::CleanUp(key)
+            | BoardAction::Resolve(key, _)
+            | BoardAction::RetryTicket(key, _) => key,
         }
     }
 }

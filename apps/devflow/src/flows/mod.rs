@@ -111,6 +111,8 @@ pub enum Action {
     StartBuild(Key),
     /// "Use new base": record where the base branch is now, and go on.
     UseNewBase(Key),
+    /// "Clean up": remove merged tickets' clean worktrees and branches (S10).
+    CleanUp(Key),
     /// "Resolve with agent" on a ticket's merge conflict: a merger session.
     Resolve(Key, String),
     /// Retry on a failed or waiting ticket (D26): the session whose failure set its state.

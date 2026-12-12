@@ -85,3 +85,13 @@ fn devflow_board_the_sidecar_config_asks_before_git_push_and_keeps_its_other_rul
     assert_eq!(config["permission"].as_object().unwrap().len(), 2, "external_directory and bash");
     assert_eq!(config.as_object().unwrap().len(), 1);
 }
+
+#[test]
+fn devflow_board_the_merger_follows_merger_md_not_an_orchestrating_skill() {
+    // implement-spec makes branches and starts implementers: against the branch-safety rules.
+    let text = prompt::merger_prompt(&build(), "devflow/export-csv/t03");
+    assert!(!text.contains("implement-spec") && !text.contains("SKILL.md"), "{text}");
+    assert!(text.contains(&format!("{AGENTS}/merger.md")), "{text}");
+    assert_eq!(prompt::skill(Role::Merger), None);
+    assert_eq!(prompt::skill(Role::Implementer), Some("tdd"));
+}

@@ -149,6 +149,17 @@ fn head(t: Theme, key: &Key, record: &FlowRecord, board: &Board, doc: Option<&Fl
         .build(t.k)
         .key("devflow-board-capsule");
     out = out.child(capsule).child(col().grow(1.0));
+    // S10's cleanup: merged tickets' clean worktrees and branches, when the user asks.
+    if record.tickets.iter().any(|t| t.state == TicketState::Done) {
+        let busy = board.busy || board.clean_up;
+        let clean = Button::new(t!("board.clean_up"))
+            .variant(ButtonVariant::Neutral)
+            .disabled(busy)
+            .on_press(ask(Action::CleanUp(key.clone())))
+            .build(t.k)
+            .key("devflow-board-clean-up");
+        out = out.child(clean);
+    }
     if board.ready_for_review {
         out = out.child(Tag::new(t!("board.ready")).tone(Tone::Success).build(t).key("devflow-board-ready"));
     }

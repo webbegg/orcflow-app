@@ -170,6 +170,7 @@ impl Link {
             let board = match action {
                 Action::StartBuild(key) => BoardAction::StartBuild(key),
                 Action::UseNewBase(key) => BoardAction::UseNewBase(key),
+                Action::CleanUp(key) => BoardAction::CleanUp(key),
                 Action::Resolve(key, ticket) => BoardAction::Resolve(key, ticket),
                 Action::RetryTicket(key, ticket) => BoardAction::RetryTicket(key, ticket),
                 other => {
@@ -212,7 +213,7 @@ impl Link {
                 }
             }
             Action::Find(project) => self.scan(vec![project]),
-            Action::StartBuild(_) | Action::UseNewBase(_) | Action::Resolve(..) | Action::RetryTicket(..) => {}
+            Action::StartBuild(_) | Action::UseNewBase(_) | Action::CleanUp(_) | Action::Resolve(..) | Action::RetryTicket(..) => {}
         }
     }
 
