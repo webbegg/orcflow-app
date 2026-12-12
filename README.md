@@ -229,6 +229,7 @@ Sleipnir is a personal project. Issues are welcome: bug reports, feature request
 questions. Pull requests from outside are not accepted (only collaborators can open them), so
 if you have a fix in mind, describe it in an issue. [CONTRIBUTING.md](CONTRIBUTING.md) says how
 to file a good one. Security reports go through [SECURITY.md](SECURITY.md), not public issues.
+Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## The name
 
