@@ -28,7 +28,7 @@ rune-theme-opencode.workspace = true
 
 # The taskbar's light or dark theme for the tray icon (`tray_icon`), as Rune reads it.
 [target.'cfg(windows)'.dependencies]
-windows-registry = "0.6"
+windows-registry = "0.101"
 
 [lints]
 workspace = true
