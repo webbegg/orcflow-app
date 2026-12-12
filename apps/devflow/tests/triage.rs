@@ -229,7 +229,7 @@ fn devflow_triage_the_research_prompt_holds_the_git_rule_and_its_job() {
     ] {
         assert!(text.contains(rule), "missing {rule:?} in:\n{text}");
     }
-    assert!(!prompt_for(Role::Implementer, None).contains("never push"), "other roles are T12's");
+    assert!(!prompt_for(Role::Retro, None).contains("never push"), "the worktree roles' rules are S10's (tests/board_prompts.rs)");
 }
 
 // --- Resume ---

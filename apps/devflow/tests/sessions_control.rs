@@ -57,6 +57,7 @@ fn flow(sessions: Vec<SessionRecord>) -> FlowRecord {
             TicketRecord { id: "t02".into(), state: TicketState::Done, reason: None },
         ],
         sessions,
+        ..FlowRecord::default()
     }
 }
 

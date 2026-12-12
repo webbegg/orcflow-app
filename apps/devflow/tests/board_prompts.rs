@@ -1,0 +1,87 @@
+//! The board's role prompts and the sidecar's config (S10): the branch-safety rules every
+//! worktree role carries, the implementer's and merger's own instructions, and the `git push*`
+//! rule the server asks about.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::path::Path;
+
+use sleipnir_devflow::config::Role;
+use sleipnir_devflow::session::prompt::{self, Build};
+use sleipnir_devflow::sidecar::serve;
+
+const SKILLS: &str = "/home/u/matt/skills";
+const AGENTS: &str = "/home/u/matt/agents";
+const FLOW_DIR: &str = "/work/app/.scratch/export-csv";
+
+fn build() -> Build<'static> {
+    Build {
+        skills_dir: Path::new(SKILLS),
+        agents_dir: Path::new(AGENTS),
+        flow_dir: Path::new(FLOW_DIR),
+        slug: "export-csv",
+        integration: "devflow/export-csv/integration",
+    }
+}
+
+/// Each line of the branch-safety rules, as the prompts say them.
+const RULES: [&str; 4] = ["commit only on your own branch", "never push", "never create, move, delete or check out another branch", "Branch safety"];
+
+fn assert_rules(text: &str, what: &str) {
+    for rule in RULES {
+        assert!(text.contains(rule), "{what} lacks {rule:?}:\n{text}");
+    }
+}
+
+#[test]
+fn devflow_board_every_worktree_role_prompt_holds_the_branch_safety_rules() {
+    for role in [Role::Implementer, Role::Merger, Role::Fix, Role::Diagnose] {
+        let text = prompt::role_prompt(role, Path::new(SKILLS), Path::new(FLOW_DIR), "export-csv");
+        assert_rules(&text, role.key());
+    }
+    // The roles that work in the user's own checkout, or only read, say no such thing.
+    for role in [Role::Research, Role::Planning, Role::CodeReview, Role::Retro] {
+        let text = prompt::role_prompt(role, Path::new(SKILLS), Path::new(FLOW_DIR), "export-csv");
+        assert!(!text.contains("Branch safety"), "{}", role.key());
+    }
+}
+
+#[test]
+fn devflow_board_the_implementer_prompt_names_its_files_and_branches() {
+    let ticket = Path::new("/work/app/.scratch/export-csv/issues/02-add-button.md");
+    let text = prompt::implementer_prompt(&build(), ticket, "devflow/export-csv/t02");
+    assert_rules(&text, "the implementer prompt");
+    for want in [
+        "/work/app/.scratch/export-csv/spec.md",
+        "/work/app/.scratch/export-csv/issues/02-add-button.md",
+        "/home/u/matt/skills/tdd/SKILL.md",
+        "/home/u/matt/agents/implementer.md",
+        "devflow/export-csv/integration",
+        "devflow/export-csv/t02",
+        "commit on your branch, merge the integration tip in, then stop",
+    ] {
+        assert!(text.contains(want), "missing {want:?}:\n{text}");
+    }
+}
+
+#[test]
+fn devflow_board_the_merger_prompt_points_at_merger_md_and_names_the_branch() {
+    let text = prompt::merger_prompt(&build(), "devflow/export-csv/t02");
+    assert_rules(&text, "the merger prompt");
+    for want in ["/home/u/matt/agents/merger.md", "devflow/export-csv/t02", "devflow/export-csv/integration"] {
+        assert!(text.contains(want), "missing {want:?}:\n{text}");
+    }
+}
+
+#[test]
+fn devflow_board_the_sidecar_config_asks_before_git_push_and_keeps_its_other_rules() {
+    let content = serve::config_content(Path::new("/s/skills"), Path::new("/s/agents"));
+    let config: serde_json::Value = serde_json::from_str(&content).unwrap();
+    assert_eq!(config["permission"]["bash"], serde_json::json!({ "git push*": "ask" }));
+    let rules = config["permission"]["external_directory"].as_object().unwrap();
+    assert_eq!(rules.len(), 3, "the external_directory rules are as before");
+    assert_eq!(rules["/s/skills/**"], "allow");
+    assert_eq!(rules["*/.scratch/*"], "allow");
+    assert_eq!(config["permission"].as_object().unwrap().len(), 2, "external_directory and bash");
+    assert_eq!(config.as_object().unwrap().len(), 1);
+}

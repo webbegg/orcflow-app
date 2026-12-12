@@ -1,0 +1,482 @@
+//! Git on the build's worktrees (S10): the integration branch and one branch per ticket, each in
+//! its own worktree under `<app_dir>/worktrees/<repo>/<slug>/`, the facts the hand-offs read,
+//! merging, and safe cleanup.
+//!
+//! Devflow writes only `refs/heads/devflow/<slug>/*` (and git's own worktree bookkeeping for
+//! them). It never touches the base branch or the user's checkout, never pushes, and never
+//! uses `--force` or `-D`. Every name that reaches git is checked first (a slug never starts
+//! with `-`, and the branches are passed as full `refs/heads/…` refs where git takes a ref).
+//!
+//! Everything here blocks on `git`: call it from a worker, as `flow/new.rs` is. (The shell's
+//! `Supervisor` only spawns long-running children.) Merges commit as whoever git is
+//! configured as: a missing identity is a failure with git's message, not one devflow invents.
+
+use std::ffi::{OsStr, OsString};
+use std::fmt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use super::board::{self, BranchFacts, MergeOutcome, MergerFacts};
+
+/// What went wrong, in words the board shows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GitError(pub String);
+
+impl fmt::Display for GitError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for GitError {}
+
+pub type Result<T> = std::result::Result<T, GitError>;
+
+// --- layout ---
+
+/// A stable 64-bit FNV-1a hash.
+fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3))
+}
+
+/// The repo's id in the worktrees folder: the project folder's name (anything but letters,
+/// digits, `.`, `_` and `-` made `_`) and 8 hex digits of a hash of its absolute path, so two
+/// folders of one name do not share worktrees. `project` is the absolute path as recorded in
+/// `flows.json`.
+pub fn repo_id(project: &Path) -> String {
+    let name: String = project
+        .file_name()
+        .map(|n| n.to_string_lossy().chars().map(|c| if c.is_ascii_alphanumeric() || "._-".contains(c) { c } else { '_' }).collect())
+        .unwrap_or_default();
+    let name = if name.is_empty() { "repo".to_owned() } else { name };
+    let hash = format!("{:016x}", fnv1a(project.as_os_str().as_encoded_bytes()));
+    format!("{name}-{}", &hash[..8])
+}
+
+/// Whether `name` is safe as a slug in a branch name and a folder name: letters, digits, `.`,
+/// `_` and `-`, not starting with `-` (git would read an option) or `.`, no `..`, no `.lock`
+/// or `.` at the end.
+fn safe_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with(['-', '.'])
+        && !name.contains("..")
+        && !name.ends_with(".lock")
+        && !name.ends_with('.')
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
+}
+
+fn bad_name(name: &str) -> GitError {
+    GitError(crate::t!("board.git.bad_name", name = name))
+}
+
+/// A branch or worktree: where it is and what it is on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Worktree {
+    /// `devflow/<slug>/integration` or `devflow/<slug>/t<NN>`.
+    pub branch: String,
+    pub dir: PathBuf,
+}
+
+/// What Start build made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Started {
+    /// The base branch's sha at this moment: the one to record (and the code-review fixed point).
+    pub base_sha: String,
+    pub integration: Worktree,
+}
+
+/// A worktree or branch cleanup left in place, and why.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Kept {
+    /// `t01`, or `integration`.
+    pub what: String,
+    pub reason: String,
+}
+
+/// What cleanup did: the ids removed, and the ones kept with their reasons.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Cleanup {
+    pub removed: Vec<String>,
+    pub kept: Vec<Kept>,
+}
+
+/// One flow's repo: the project folder, devflow's data folder (where the worktrees live) and
+/// the flow's slug.
+#[derive(Clone, Debug)]
+pub struct Repo {
+    app_dir: PathBuf,
+    project: PathBuf,
+    slug: String,
+}
+
+impl Repo {
+    /// The repo of flow `slug` in `project`, with worktrees under `app_dir`. Refuses a slug that
+    /// could be read as an option, or that is not one folder name.
+    pub fn new(app_dir: &Path, project: &Path, slug: &str) -> Result<Repo> {
+        if !safe_name(slug) {
+            return Err(bad_name(slug));
+        }
+        Ok(Repo { app_dir: app_dir.to_owned(), project: project.to_owned(), slug: slug.to_owned() })
+    }
+
+    /// `devflow/<slug>/integration`.
+    pub fn integration_branch(&self) -> String {
+        format!("devflow/{}/integration", self.slug)
+    }
+
+    /// `devflow/<slug>/t<NN>`.
+    pub fn ticket_branch(&self, number: u32) -> String {
+        format!("devflow/{}/{}", self.slug, board::ticket_id(number))
+    }
+
+    fn root(&self) -> PathBuf {
+        self.app_dir.join("worktrees").join(repo_id(&self.project)).join(&self.slug)
+    }
+
+    /// `<app_dir>/worktrees/<repo>/<slug>/integration`.
+    pub fn integration_dir(&self) -> PathBuf {
+        self.root().join("integration")
+    }
+
+    /// `<app_dir>/worktrees/<repo>/<slug>/t<NN>`.
+    pub fn ticket_dir(&self, number: u32) -> PathBuf {
+        self.root().join(board::ticket_id(number))
+    }
+
+    // --- git ---
+
+    fn git(&self, dir: &Path) -> Git {
+        Git { dir: dir.to_owned(), args: Vec::new() }
+    }
+
+    /// The tip of local branch `branch`, if it exists.
+    fn tip(&self, branch: &str) -> Result<Option<String>> {
+        let out = self.git(&self.project).a("rev-parse").a("--verify").a("--quiet").a(format!("refs/heads/{branch}^{{commit}}")).run()?;
+        Ok(out.ok.then_some(out.stdout))
+    }
+
+    /// The base branch's sha now: what Start build records, and what the base check compares.
+    pub fn base_sha(&self, base_branch: &str) -> Result<String> {
+        if base_branch.starts_with('-') || !self.git(&self.project).a("check-ref-format").a("--branch").a(base_branch).run()?.ok {
+            return Err(bad_name(base_branch));
+        }
+        self.tip(base_branch)?.ok_or_else(|| GitError(crate::t!("board.git.no_base", base = base_branch)))
+    }
+
+    /// Makes `branch` at `sha` unless it exists (it is never moved).
+    fn ensure_branch(&self, branch: &str, sha: &str) -> Result<()> {
+        if self.tip(branch)?.is_some() {
+            return Ok(());
+        }
+        // The all-zero old value says the ref must not exist yet.
+        self.git(&self.project).a("update-ref").a(format!("refs/heads/{branch}")).a(sha).a("0".repeat(sha.len())).ok().map(|_| ())
+    }
+
+    /// The worktrees git knows of, as `(path, branch)`.
+    fn registered(&self) -> Result<Vec<(PathBuf, Option<String>)>> {
+        let text = self.git(&self.project).a("worktree").a("list").a("--porcelain").ok()?;
+        let mut out: Vec<(PathBuf, Option<String>)> = Vec::new();
+        for line in text.lines() {
+            if let Some(path) = line.strip_prefix("worktree ") {
+                out.push((PathBuf::from(path), None));
+            } else if let (Some(branch), Some(last)) = (line.strip_prefix("branch refs/heads/"), out.last_mut()) {
+                last.1 = Some(branch.to_owned());
+            }
+        }
+        Ok(out)
+    }
+
+    /// Makes the worktree `dir` on existing `branch`; one already there on that branch is
+    /// reused (Retry needs that), and one whose folder was lost is made again.
+    fn ensure_worktree(&self, dir: &Path, branch: &str) -> Result<()> {
+        let want = resolve(dir);
+        let known = self.registered()?.into_iter().find(|(p, _)| resolve(p) == want);
+        if let Some((_, on)) = known {
+            if dir.is_dir() {
+                return match on.as_deref() == Some(branch) {
+                    true => Ok(()),
+                    false => Err(GitError(crate::t!(
+                        "board.git.failed",
+                        command = "worktree add",
+                        message = format!("{} is not on {branch}", dir.display())
+                    ))),
+                };
+            }
+            // Registered, but the folder is gone: forget this one (only: a global `worktree prune`
+            // would drop the user's own missing worktrees too) so it can be added again.
+            self.git(&self.project).a("worktree").a("remove").a(dir).ok()?;
+        }
+        if let Some(parent) = dir.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| GitError(crate::t!("board.git.not_run", error = e)))?;
+        }
+        self.git(&self.project).a("worktree").a("add").a(dir).a(branch).ok().map(|_| ())
+    }
+
+    /// Start build's git: records the base branch's sha, makes `devflow/<slug>/integration` at it
+    /// and its worktree. Run again, it reuses what is there (the returned sha is then the base's
+    /// now).
+    pub fn start_build(&self, base_branch: &str) -> Result<Started> {
+        let base_sha = self.base_sha(base_branch)?;
+        let branch = self.integration_branch();
+        self.ensure_branch(&branch, &base_sha)?;
+        let dir = self.integration_dir();
+        self.ensure_worktree(&dir, &branch)?;
+        Ok(Started { base_sha, integration: Worktree { branch, dir } })
+    }
+
+    /// Ticket `number`'s branch, from the integration tip, and its worktree; both reused if
+    /// there (Retry keeps them).
+    pub fn ticket(&self, number: u32) -> Result<Worktree> {
+        let tip = self.tip(&self.integration_branch())?.ok_or_else(|| GitError(crate::t!("board.git.no_integration_branch").to_owned()))?;
+        let branch = self.ticket_branch(number);
+        self.ensure_branch(&branch, &tip)?;
+        let dir = self.ticket_dir(number);
+        self.ensure_worktree(&dir, &branch)?;
+        Ok(Worktree { branch, dir })
+    }
+
+    // --- facts ---
+
+    /// Whether the worktree `dir` has nothing to commit (untracked files count) and no merge
+    /// begun.
+    fn worktree_clean(&self, dir: &Path) -> Result<bool> {
+        if !dir.is_dir() {
+            return Err(GitError(crate::t!("board.git.no_worktree", path = dir.display())));
+        }
+        let status = self.git(dir).a("status").a("--porcelain").ok()?;
+        Ok(status.is_empty() && !self.merge_begun(dir)?)
+    }
+
+    /// Whether `MERGE_HEAD` exists in the worktree `dir`.
+    fn merge_begun(&self, dir: &Path) -> Result<bool> {
+        Ok(self.git(dir).a("rev-parse").a("-q").a("--verify").a("MERGE_HEAD").run()?.ok)
+    }
+
+    /// Whether `branch` is merged into the integration branch.
+    fn merged(&self, branch: &str) -> Result<bool> {
+        let out = self
+            .git(&self.project)
+            .a("merge-base")
+            .a("--is-ancestor")
+            .a(format!("refs/heads/{branch}"))
+            .a(format!("refs/heads/{}", self.integration_branch()))
+            .run()?;
+        match out.code {
+            Some(0) => Ok(true),
+            Some(1) => Ok(false),
+            _ => Err(out.error("merge-base")),
+        }
+    }
+
+    /// What an implementer's (or fix's) Idle reads: the commits on the ticket's branch that
+    /// integration lacks, and whether its worktree is clean.
+    pub fn branch_facts(&self, number: u32) -> Result<BranchFacts> {
+        let clean = self.worktree_clean(&self.ticket_dir(number))?;
+        let range = format!("refs/heads/{}..refs/heads/{}", self.integration_branch(), self.ticket_branch(number));
+        let count = self.git(&self.project).a("rev-list").a("--count").a(range).ok()?;
+        let ahead = count.trim().parse().map_err(|_| GitError(crate::t!("board.git.failed", command = "rev-list", message = count)))?;
+        Ok(BranchFacts { ahead, clean })
+    }
+
+    /// What a merger's Idle reads: whether ticket `number`'s branch is merged into integration,
+    /// and whether the integration worktree is clean, with no `MERGE_HEAD` left.
+    pub fn merger_facts(&self, number: u32) -> Result<MergerFacts> {
+        Ok(MergerFacts { merged: self.merged(&self.ticket_branch(number))?, clean: self.integration_clean()? })
+    }
+
+    /// Whether the integration worktree is clean, with no `MERGE_HEAD` left: the merge queue
+    /// runs only then.
+    pub fn integration_clean(&self) -> Result<bool> {
+        self.worktree_clean(&self.integration_dir())
+    }
+
+    // --- merging ---
+
+    /// `git merge --no-ff` of ticket `number`'s branch in the integration worktree, never in the
+    /// user's checkout. A conflict is aborted (`git merge --abort`) and reported as such; a
+    /// refusal without one (a `pre-merge-commit` hook, no committer identity) is aborted too if
+    /// it left a `MERGE_HEAD`, and reported with git's message. A merge the integration worktree
+    /// already has begun is left alone, and refused.
+    pub fn merge(&self, number: u32) -> MergeOutcome {
+        match self.try_merge(number) {
+            Ok(outcome) => outcome,
+            Err(e) => MergeOutcome::Failed(e.0),
+        }
+    }
+
+    fn try_merge(&self, number: u32) -> Result<MergeOutcome> {
+        let dir = self.integration_dir();
+        if !dir.is_dir() {
+            return Err(GitError(crate::t!("board.git.no_worktree", path = dir.display())));
+        }
+        if self.merge_begun(&dir)? {
+            return Ok(MergeOutcome::Failed(crate::t!("board.git.unfinished_merge").to_owned()));
+        }
+        let branch = self.ticket_branch(number);
+        let out =
+            self.git(&dir).a("merge").a("--no-ff").a("--no-edit").a("-m").a(format!("Merge {branch}")).a(format!("refs/heads/{branch}")).run()?;
+        if out.ok {
+            return Ok(MergeOutcome::Merged);
+        }
+        let conflicts = !self.git(&dir).a("ls-files").a("--unmerged").ok()?.is_empty();
+        if conflicts || self.merge_begun(&dir)? {
+            let abort = self.git(&dir).a("merge").a("--abort").run()?;
+            if !abort.ok {
+                return Ok(MergeOutcome::Failed(abort.message()));
+            }
+        }
+        Ok(if conflicts { MergeOutcome::Conflict } else { MergeOutcome::Failed(out.message()) })
+    }
+
+    // --- cleanup ---
+
+    /// Removes each ticket's worktree and branch where that is safe: only when its worktree is
+    /// clean and its branch merged into integration, `git worktree remove` and then
+    /// `git branch -d` with the integration worktree as cwd; never `--force`, never `-D`. A
+    /// ticket with neither worktree nor branch is skipped; the others are kept, with the reason.
+    pub fn cleanup(&self, numbers: &[u32]) -> Cleanup {
+        let mut out = Cleanup::default();
+        for &number in numbers {
+            let id = board::ticket_id(number);
+            let (dir, branch) = (self.ticket_dir(number), self.ticket_branch(number));
+            let has_branch = matches!(self.tip(&branch), Ok(Some(_)));
+            if !dir.is_dir() && !has_branch {
+                continue;
+            }
+            match self.remove_ticket(&dir, &branch, has_branch) {
+                Ok(()) => out.removed.push(id),
+                Err(reason) => out.kept.push(Kept { what: id, reason }),
+            }
+        }
+        out
+    }
+
+    fn remove_ticket(&self, dir: &Path, branch: &str, has_branch: bool) -> std::result::Result<(), String> {
+        let integration = self.integration_dir();
+        if !integration.is_dir() {
+            return Err(crate::t!("board.git.no_integration_worktree").to_owned());
+        }
+        let failed = |e: GitError| crate::t!("board.keep.failed", message = e);
+        if dir.is_dir() && !self.worktree_clean(dir).map_err(failed)? {
+            return Err(crate::t!("board.keep.dirty").to_owned());
+        }
+        if !has_branch || !self.merged(branch).map_err(failed)? {
+            return Err(crate::t!("board.keep.unmerged").to_owned());
+        }
+        // A worktree whose folder is gone is still registered, holding its branch: `remove`
+        // forgets just that one (never a global `worktree prune`, which would touch the user's).
+        let registered = self.registered().map_err(failed)?.into_iter().any(|(p, _)| resolve(&p) == resolve(dir));
+        if dir.is_dir() || registered {
+            self.git(&self.project).a("worktree").a("remove").a(dir).ok().map_err(failed)?;
+        }
+        self.git(&integration).a("branch").a("-d").a(branch).ok().map(|_| ()).map_err(failed)
+    }
+
+    /// At flow done: removes the integration worktree if it is clean, and keeps its branch
+    /// (D24: the user's PR source). A dirty one is kept, and said so.
+    pub fn finish(&self) -> Cleanup {
+        let dir = self.integration_dir();
+        let mut out = Cleanup::default();
+        if !dir.is_dir() {
+            return out;
+        }
+        let what = "integration".to_owned();
+        match self.worktree_clean(&dir) {
+            Ok(true) => match self.git(&self.project).a("worktree").a("remove").a(&dir).ok() {
+                Ok(_) => out.removed.push(what),
+                Err(e) => out.kept.push(Kept { what, reason: crate::t!("board.keep.failed", message = e) }),
+            },
+            Ok(false) => out.kept.push(Kept { what, reason: crate::t!("board.keep.dirty").to_owned() }),
+            Err(e) => out.kept.push(Kept { what, reason: crate::t!("board.keep.failed", message = e) }),
+        }
+        out
+    }
+}
+
+/// `path` with its existing part made canonical (macOS's `/var` is `/private/var`), the rest
+/// as it is: how git reports a worktree, even one not made yet.
+fn resolve(path: &Path) -> PathBuf {
+    let mut rest = Vec::new();
+    let mut at = path;
+    loop {
+        if let Ok(real) = at.canonicalize() {
+            return rest.iter().rev().fold(real, |p, part| p.join(part));
+        }
+        match (at.parent(), at.file_name()) {
+            (Some(parent), Some(name)) => {
+                rest.push(name.to_owned());
+                at = parent;
+            }
+            _ => return path.to_owned(),
+        }
+    }
+}
+
+// --- running git ---
+
+/// What a `git` call said.
+struct Out {
+    ok: bool,
+    code: Option<i32>,
+    stdout: String,
+    stderr: String,
+    /// The first words of the call, for messages.
+    command: String,
+}
+
+impl Out {
+    /// Git's own words for a failure: what it wrote to stderr, else to stdout.
+    fn message(&self) -> String {
+        let text = if self.stderr.trim().is_empty() { &self.stdout } else { &self.stderr };
+        text.trim().to_owned()
+    }
+
+    fn error(&self, command: &str) -> GitError {
+        GitError(crate::t!("board.git.failed", command = command, message = self.message()))
+    }
+}
+
+/// A `git -C <dir> <args>` call. The environment keeps git to `dir` (no `GIT_DIR` and the
+/// like), never asks for a password, and never opens an editor.
+struct Git {
+    dir: PathBuf,
+    args: Vec<OsString>,
+}
+
+impl Git {
+    fn a(mut self, arg: impl AsRef<OsStr>) -> Git {
+        self.args.push(arg.as_ref().to_owned());
+        self
+    }
+
+    /// Runs it; `Err` only when git could not be run.
+    fn run(&self) -> Result<Out> {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(&self.dir)
+            .args(&self.args)
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_WORK_TREE")
+            .env_remove("GIT_INDEX_FILE")
+            .env_remove("GIT_COMMON_DIR")
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .env("GIT_MERGE_AUTOEDIT", "no")
+            .env("GIT_EDITOR", "true")
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|e| GitError(crate::t!("board.git.not_run", error = e)))?;
+        Ok(Out {
+            ok: out.status.success(),
+            code: out.status.code(),
+            stdout: String::from_utf8_lossy(&out.stdout).trim().to_owned(),
+            stderr: String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+            command: self.args.iter().take(2).map(|a| a.to_string_lossy()).collect::<Vec<_>>().join(" "),
+        })
+    }
+
+    /// Runs it; its trimmed stdout, or git's message as the error.
+    fn ok(&self) -> Result<String> {
+        let out = self.run()?;
+        if out.ok { Ok(out.stdout) } else { Err(out.error(&out.command)) }
+    }
+}

@@ -83,6 +83,18 @@ pub struct FlowRecord {
     pub waiting: Option<String>,
     pub tickets: Vec<TicketRecord>,
     pub sessions: Vec<SessionRecord>,
+    /// The ticket ids in review, in the order they arrived: the merge queue (S10). Not written
+    /// when empty, so a build without the field still reads the file.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub merge_queue: Vec<String>,
+    /// Set when a merger left the integration worktree unmerged or dirty: the queue merges
+    /// nothing until that worktree is clean (S10). Not written when false.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub merge_paused: bool,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 /// One ticket.
