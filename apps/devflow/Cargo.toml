@@ -29,7 +29,7 @@ serde_json.workspace = true
 # The opencode client: plain HTTP to the sidecar on loopback, so no TLS (S4).
 ureq = { version = "3.4", default-features = false }
 # A PTY's WebSocket (S12): plain `ws://` to the sidecar on loopback, so the handshake and nothing else.
-tungstenite = { version = "0.28", default-features = false, features = ["handshake"] }
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 
 [build-dependencies]
 rune-i18n = { workspace = true, features = ["codegen"] }
