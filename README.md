@@ -225,9 +225,10 @@ runs only the matching tests.
 
 ## Contributing
 
-Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first; for
-anything large, open an issue so we can agree on the shape before you build it. Security
-reports go through [SECURITY.md](SECURITY.md), not public issues.
+Sleipnir is a personal project. Issues are welcome: bug reports, feature requests and
+questions. Pull requests from outside are not accepted (only collaborators can open them), so
+if you have a fix in mind, describe it in an issue. [CONTRIBUTING.md](CONTRIBUTING.md) says how
+to file a good one. Security reports go through [SECURITY.md](SECURITY.md), not public issues.
 
 ## The name
 
