@@ -7,11 +7,13 @@
 //! - [`watch`]: the poll that sees a change by a hash of the bytes (D21);
 //! - [`triage`]: the slug, the hand-off and Resume decisions, the route label (S7);
 //! - [`new`]: intake: the base branch and the first `FLOW.md`;
-//! - [`handoff`]: the files a hand-off reads at Idle, and the flows a folder holds.
+//! - [`handoff`]: the files a hand-off reads at Idle, and the flows a folder holds;
+//! - [`tickets`]: the spec and the tickets, the Blocked-by grammar and cycles (S9).
 
 pub mod doc;
 pub mod handoff;
 pub mod new;
 pub mod store;
+pub mod tickets;
 pub mod triage;
 pub mod watch;

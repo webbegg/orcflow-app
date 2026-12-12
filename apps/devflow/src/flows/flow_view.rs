@@ -6,9 +6,12 @@
 //! At the route approval (a form while `FLOW.md` says `Status: routing` and its Route table has
 //! rows) the route table and its label show beside the dock.
 //!
+//! Once planning wrote a spec or a ticket (S9), tabs over the body choose the session, the spec
+//! or the tickets ([`super::plan_view`]); the flow opens on its session.
+//!
 //! Keys: `devflow-flow` with `-head` (`-back`, `-title`, `-folder`), `-status` (`-state`, `-hint`,
-//! `-retry`), `-body`, `-session` (the session parts), `-route` (`-title`, `-label`, `-<n>`) and
-//! `-open-session`.
+//! `-retry`), `-tabs` (with `-panel` under them), `-body`, `-session` (the session parts),
+//! `-route` (`-title`, `-label`, `-<n>`) and `-open-session`.
 
 use rune::{El, Tx, col, row};
 use sleipnir_shell::App;
@@ -16,9 +19,11 @@ use sleipnir_ui::elements::{Button, ButtonVariant, Tag};
 use sleipnir_ui::feedback::empty::EmptyState;
 use sleipnir_ui::foundations::{SPACE, TextRole, Theme, Tone};
 use sleipnir_ui::icons;
+use sleipnir_ui::navigation::{TabSpec, Tabs};
 
-use super::{Key, Line, Screen, current, flow_of, line};
+use super::{Key, Line, Screen, Tab, current, flow_of, line, plan_view};
 use crate::flow::doc::{FlowDoc, RouteRow};
+use crate::flow::tickets::Plan;
 use crate::flow::triage::{self, Label};
 use crate::session::hub::Action;
 use crate::session::view::parts;
@@ -45,7 +50,10 @@ pub fn view(t: Theme, s: &App, key: &Key, reduced: bool) -> El {
     let doc = st.flows.docs.get(key);
     let line = line(record, doc);
     let session = record.and_then(current).map(|c| c.id.clone());
-    let body = body(t, s, doc, session.as_deref(), reduced);
+    let body = match st.flows.plans.get(key).filter(|p| p.has_any()) {
+        Some(plan) => tabbed(t, s, plan, st.flows.tab, doc, session.as_deref(), reduced),
+        None => body(t, s, doc, session.as_deref(), reduced),
+    };
     col().key("devflow-flow").w_full().grow(1.0).shrink().child(head(t, key)).child(status(t, &line, session.as_deref())).child(body)
 }
 
@@ -97,6 +105,46 @@ fn status(t: Theme, line: &Line, session: Option<&str>) -> El {
         .child(t.typeset(TextRole::Strong, line.text()).key("devflow-flow-state").color(ink).wrap())
         .children(hint);
     row().key("devflow-flow-status").w_full().px(SPACE.lg).pb(SPACE.md).gap(SPACE.md).center_y().child(about).children(retry)
+}
+
+fn select(s: &mut App, id: &str, _: &mut Tx) {
+    if let Some(tab) = Tab::from_id(id) {
+        s.kernel.slots.get_mut(&STATE).flows.tab = tab;
+    }
+}
+
+/// The tabs over the session, the spec and the tickets, and the selected one's panel.
+fn tabbed(t: Theme, s: &App, plan: &Plan, tab: Tab, doc: Option<&FlowDoc>, session: Option<&str>, reduced: bool) -> El {
+    let count = plan.tickets.list.len();
+    let mut tickets = TabSpec::new(Tab::Tickets.id(), t!("flow.tab.tickets"));
+    if count > 0 {
+        tickets = tickets.count(count);
+    }
+    let tabs = Tabs::new("devflow-flow-tabs")
+        .tab(Tab::Session.id(), t!("flow.tab.session"))
+        .tab(Tab::Spec.id(), t!("flow.tab.spec"))
+        .item(tickets)
+        .selected(tab.id())
+        .label(t!("flow.tabs"))
+        .on_select(select)
+        .build(t)
+        .w_full();
+    let (panel, name) = match tab {
+        Tab::Session => (body(t, s, doc, session, reduced), t!("flow.tab.session")),
+        Tab::Spec => (plan_view::spec(t, plan.spec.as_deref()), t!("flow.tab.spec")),
+        Tab::Tickets => (plan_view::tickets(t, &plan.tickets), t!("flow.tab.tickets")),
+    };
+    // The panel sits beside the tabs, not in them, so it can take the height left.
+    let panel = col().key("devflow-flow-tabs-panel").role("tabpanel").label(name).w_full().grow(1.0).shrink().min_h(0.0).child(panel);
+    col()
+        .key("devflow-flow-main")
+        .w_full()
+        .grow(1.0)
+        .shrink()
+        .min_h(0.0)
+        .gap(SPACE.md)
+        .child(row().key("devflow-flow-tabs-row").w_full().px(SPACE.lg).child(tabs))
+        .child(panel)
 }
 
 /// The route table and its label, as read from `FLOW.md`.

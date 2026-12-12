@@ -135,6 +135,8 @@ pub const SCENES: &[Scene] = &[
     ("terminal", terminal::scenes::shell),
     ("flow-new", flows::scenes::new_flow),
     ("flow-route-approval", flows::scenes::route_approval),
+    ("flow-tickets", flows::scenes::tickets),
+    ("flow-spec", flows::scenes::spec),
 ];
 
 fn unsupported_version() -> Problem {

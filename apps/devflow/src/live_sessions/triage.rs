@@ -18,6 +18,7 @@ use crate::client::Client;
 use crate::config::{Role, Settings};
 use crate::flow::handoff::{self, Entry};
 use crate::flow::new::{self, BaseError, flow_dir};
+use crate::flow::tickets;
 use crate::flow::triage::{self, Kind, Next};
 use crate::flow::{store, watch};
 use crate::flows::apply::{Field, Handoff, How, Msg, Opened, Started, apply, handoff as gate};
@@ -252,8 +253,9 @@ impl Link {
     }
 
     /// Watches the open flow's files (S6): every second a worker compares a hash of their bytes,
-    /// and a changed `FLOW.md` is read again into `flows.docs`. Starts the watch when a flow opens,
-    /// ends it when another opens or none does.
+    /// and a changed `FLOW.md` is read again into `flows.docs`, a changed spec or ticket file the
+    /// flow's plan into `flows.plans` (S9). Starts the watch when a flow opens, ends it when
+    /// another opens or none does.
     pub(super) fn watch(&mut self, flows: &mut Flows) {
         let want = match &flows.screen {
             Screen::Flow(key) => Some(key.clone()),
@@ -270,6 +272,7 @@ impl Link {
         if let Ok(read) = store::read(&dir.join("FLOW.md")) {
             flows.docs.insert(key.clone(), read.doc);
         }
+        flows.plans.insert(key.clone(), tickets::Plan::read(&dir));
         let stop = Arc::new(AtomicBool::new(false));
         match watch::spawn(watch::Poller::start(&dir), watch::EVERY, stop.clone(), self.files.outbox()) {
             Ok(_) => self.watching = Some(Watch { key, stop }),
@@ -277,19 +280,24 @@ impl Link {
         }
     }
 
-    /// Takes what the watch saw: the open flow's `FLOW.md`, read again if it changed. Whether the
-    /// view changed.
+    /// Takes what the watch saw: the open flow's `FLOW.md`, read again if it changed, and its plan
+    /// if `spec.md` or a file in `issues/` changed. Whether the view changed.
     pub(super) fn watched(&mut self, flows: &mut Flows) -> bool {
         let Some(key) = self.watching.as_ref().map(|w| w.key.clone()) else {
             self.files.drain();
             return false;
         };
+        let dir = flow_dir(&key.0, &key.1);
         let mut changed = false;
         for batch in self.files.drain() {
             if batch.iter().any(|p| p.file_name().is_some_and(|n| n == "FLOW.md"))
-                && let Ok(read) = store::read(&flow_dir(&key.0, &key.1).join("FLOW.md"))
+                && let Ok(read) = store::read(&dir.join("FLOW.md"))
             {
                 flows.docs.insert(key.clone(), read.doc);
+                changed = true;
+            }
+            if batch.iter().any(|p| is_plan_file(&dir, p)) {
+                flows.plans.insert(key.clone(), tickets::Plan::read(&dir));
                 changed = true;
             }
         }
@@ -302,4 +310,10 @@ impl Link {
             old.stop.store(true, Ordering::SeqCst);
         }
     }
+}
+
+/// Whether `path` is part of the plan of the flow in `dir`: its `spec.md`, or a file in its
+/// `issues/`.
+fn is_plan_file(dir: &Path, path: &Path) -> bool {
+    path == dir.join("spec.md") || path.parent() == Some(dir.join("issues").as_path())
 }

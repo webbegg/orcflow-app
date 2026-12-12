@@ -553,3 +553,33 @@ fn devflow_triage_live_a_restored_flow_decides_its_lost_hand_off_from_its_files_
     assert_eq!(rig.sessions.saved.flows[0].waiting.as_deref(), Some("interrupted"));
     assert_eq!(session_posts(&api), 0);
 }
+
+#[test]
+fn devflow_tickets_live_the_open_flows_spec_and_tickets_are_read_and_watched() {
+    let tmp = Tmp::new();
+    let dir = project(&tmp);
+    let api = server();
+    let mut rig = Rig::new(&api);
+    let key = (dir.clone(), "export-csv".to_owned());
+    rig.flows.screen = Screen::New;
+    rig.flows.actions.push(Action::Create(request(&dir, Kind::Feature, None)));
+    rig.until("the flow", |r| r.flows.docs.contains_key(&key));
+    assert!(rig.flows.plans.get(&key).is_none_or(|p| !p.has_any()), "nothing planned yet");
+    // Planning writes the spec and a ticket: the poll reads them.
+    let flow = dir.join(".scratch/export-csv");
+    std::fs::write(flow.join("spec.md"), "# Spec\n").unwrap();
+    std::fs::create_dir_all(flow.join("issues")).unwrap();
+    std::fs::write(flow.join("issues/01-a.md"), "# 01: A\n\n**Blocked by:** None\n").unwrap();
+    rig.until("the spec and the ticket", |r| r.flows.plans.get(&key).is_some_and(|p| p.spec.is_some() && p.tickets.list.len() == 1));
+    // A second ticket, blocked by the first.
+    std::fs::write(flow.join("issues/02-b.md"), "# 02: B\n\n**Blocked by:** 01\n").unwrap();
+    rig.until("the second ticket", |r| r.flows.plans[&key].tickets.list.len() == 2);
+    assert_eq!(rig.flows.plans[&key].tickets.blockers[1].tickets, [1]);
+    // Opening the flow again (another screen, then back) reads what is there at once.
+    rig.flows.screen = Screen::List;
+    rig.drain();
+    rig.flows.plans.clear();
+    rig.flows.screen = Screen::Flow(key.clone());
+    rig.drain();
+    assert_eq!(rig.flows.plans.get(&key).map(|p| p.tickets.list.len()), Some(2), "read when the watch starts");
+}
