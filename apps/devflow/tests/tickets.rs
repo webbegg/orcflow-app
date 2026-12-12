@@ -180,6 +180,80 @@ fn devflow_tickets_the_fixtures_edges_with_an_unmatched_item() {
     assert!(set.cycles.is_empty());
 }
 
+#[test]
+fn devflow_tickets_blocked_by_edge_cases_as_table() {
+    let list = vec![
+        ticket(1, "Add button", "None"),
+        ticket(2, "Parse, validate", "None"),
+        ticket(3, "2-factor", "None"),
+        ticket(4, "404", "None"),
+        ticket(5, "Nonexistent id handling", "None"),
+    ];
+    let b =
+        |tickets: &[u32], unmatched: &[&str]| Blockers { tickets: tickets.to_vec(), unmatched: unmatched.iter().map(|s| s.to_string()).collect() };
+    let table: &[(&str, Blockers)] = &[
+        // `NN: <title>` with a comma in the title: one item.
+        ("02: Parse, validate", b(&[2], &[])),
+        ("01, 02: Parse, validate", b(&[1, 2], &[])),
+        // `None` is a word: a title that starts with it is a title.
+        ("Nonexistent id handling", b(&[5], &[])),
+        ("None-blocking cleanup", b(&[], &["None-blocking cleanup"])),
+        ("None.", b(&[], &[])),
+        ("NONE (can start immediately)", b(&[], &[])),
+        // A title that looks like a number is that ticket's title.
+        ("2-factor", b(&[3], &[])),
+        ("404", b(&[4], &[])),
+        ("03-two-factor", b(&[3], &[])),
+        // `NN: <title>` whose number is missing stays unmatched, even when the title exists.
+        ("09: Add button", b(&[], &["09: Add button"])),
+        // One unmatched item named twice is one warning.
+        ("Streaming, Streaming", b(&[], &["Streaming"])),
+    ];
+    for (raw, want) in table {
+        assert_eq!(&tickets::blockers(raw, &list), want, "{raw:?}");
+    }
+}
+
+#[test]
+fn devflow_tickets_parsing_survives_lists_paragraphs_fences_bom_and_crlf() {
+    // Blocked by as a list on the lines under it.
+    let t = tickets::parse("03-x.md", "# 03: X\n\n**Blocked by:**\n- 01\n- #02\n\n**Status:** ready-for-agent\n").unwrap();
+    assert_eq!(t.blocked_by, "01, #02");
+    // What to build over two paragraphs, up to the next field.
+    let t = tickets::parse("04-x.md", "# 04: X\n\n**What to build:** one\ntwo\n\nthree\n\n**Blocked by:** None\n").unwrap();
+    assert_eq!(t.what, "one two\n\nthree");
+    // A heading, a field or a criterion inside a code fence is an example, not the ticket's.
+    let text = "```\n# build\n**Status:** fake\n- [ ] fake\n```\n# 05: Real\n\n**Status:** ready-for-agent\n\n- [ ] real\n";
+    let t = tickets::parse("05-x.md", text).unwrap();
+    assert_eq!((t.title.as_str(), t.status.as_str(), t.criteria.len()), ("Real", "ready-for-agent", 1));
+    // A byte order mark and CRLF line endings.
+    let t = tickets::parse("06-x.md", "\u{feff}# 06: Bom\r\n\r\n**Blocked by:** 01\r\n\r\n- [x] done\r\n").unwrap();
+    assert_eq!((t.title.as_str(), t.blocked_by.as_str(), t.criteria.len(), t.criteria[0].done), ("Bom", "01", 1, true));
+}
+
+#[test]
+fn devflow_tickets_a_symlink_or_a_huge_file_is_not_read_as_a_ticket() {
+    let tmp = Tmp::new();
+    tmp.write("01-ok.md", "# 01: Fine\n");
+    let target = tmp.path().join("elsewhere.txt");
+    std::fs::write(&target, "# 02: Secret\n").unwrap();
+    std::os::unix::fs::symlink(&target, tmp.path().join("02-link.md")).unwrap();
+    tmp.write("03-huge.md", &format!("# 03: Huge\n{}", "x".repeat(tickets::MAX_BYTES as usize)));
+    let set = Tickets::read(tmp.path());
+    assert_eq!(set.list.iter().map(|t| t.number).collect::<Vec<_>>(), [1]);
+    assert_eq!(set.unreadable, ["02-link.md", "03-huge.md"]);
+}
+
+#[test]
+fn devflow_tickets_lookups_for_the_board() {
+    let set = fixtures();
+    assert_eq!(set.get(3).map(|t| t.title.as_str()), Some("Keep the filters in the export"));
+    assert!(set.get(9).is_none());
+    assert_eq!(set.blockers_of(3).map(|b| b.tickets.clone()), Some(vec![1, 2]));
+    assert!(set.get(1).unwrap().is_done() && !set.get(2).unwrap().is_done());
+    assert_eq!(tickets::DONE, "done");
+}
+
 // --- cycles ---
 
 #[test]

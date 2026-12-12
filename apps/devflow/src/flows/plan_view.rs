@@ -24,9 +24,6 @@ use crate::t;
 /// The spec's text column.
 const SPEC_W: f32 = 720.0;
 
-/// The status a merged ticket's file gets (S10).
-const DONE: &str = "done";
-
 /// `NN`, as the files number tickets.
 fn number(n: u32) -> String {
     format!("{n:02}")
@@ -96,7 +93,7 @@ fn unmatched(items: &[String]) -> String {
 
 /// One ticket: its number, title and status, its edges, what it builds and its criteria.
 fn card(t: Theme, key: String, ticket: &Ticket, blockers: &Blockers, blocks: &[u32]) -> El {
-    let done = ticket.status.trim().eq_ignore_ascii_case(DONE);
+    let done = ticket.is_done();
     let mut head = row()
         .w_full()
         .gap(SPACE.sm)

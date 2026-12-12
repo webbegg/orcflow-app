@@ -14,16 +14,25 @@
 //! ```
 //!
 //! A file is a ticket when its name is `NN-<slug>.md` and it has a `# ` heading; the number is the
-//! file name's. Everything here is pure but [`Tickets::read`] and [`Plan::read`], which only
-//! read.
+//! file name's. Lines in a code fence are examples and are not read; a byte order mark is
+//! dropped. Everything here is pure but [`Tickets::read`] and [`Plan::read`], which only read
+//! (regular files of at most [`MAX_BYTES`], never through a symlink).
 //!
-//! **Blocked by** ([`blockers`]): `None…` means no blockers; otherwise a comma-separated list,
-//! each item `NN`, `#NN`, `NN-<slug>` or `NN: <title>`, or a bare title matched case-insensitively.
-//! An item that matches no ticket is kept as unmatched, and the ticket stays blocked. A title
-//! with a comma in it matches as a whole: the longest run of items that is a title wins.
+//! **Blocked by** ([`blockers`]): the word `None` (`None…`) means no blockers; otherwise a
+//! comma-separated list (or a list under the label), each item `NN`, `#NN`, `NN-<slug>` or
+//! `NN: <title>`, or a bare title matched case-insensitively. A title wins over a form, so a
+//! ticket titled `404` is found by its title. An item that matches no ticket is kept as
+//! unmatched, and the ticket stays blocked. A title with a comma in it matches as a whole, bare
+//! or after its `NN:`: the longest run of items that is a title wins.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+
+/// The `**Status:**` of a merged ticket (S10 writes it).
+pub const DONE: &str = "done";
+
+/// The largest ticket or spec file read; a bigger one is not a ticket (and no spec shows).
+pub const MAX_BYTES: u64 = 256 * 1024;
 
 /// One acceptance criterion: `- [ ] text` or `- [x] text`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -48,6 +57,13 @@ pub struct Ticket {
     /// `**Status:**` as written; empty if missing.
     pub status: String,
     pub criteria: Vec<Criterion>,
+}
+
+impl Ticket {
+    /// Whether its status is [`DONE`].
+    pub fn is_done(&self) -> bool {
+        self.status.trim().eq_ignore_ascii_case(DONE)
+    }
 }
 
 /// What a ticket's `**Blocked by:**` says: the tickets it names, in the order named, and the
@@ -79,7 +95,7 @@ pub fn parse(file: &str, text: &str) -> Option<Ticket> {
     if !rest.starts_with('-') || !file.ends_with(".md") {
         return None;
     }
-    let lines: Vec<&str> = text.lines().collect();
+    let lines = own_lines(text);
     let heading = lines.iter().find_map(|l| l.strip_prefix("# "))?.trim();
     let title = match leading_number(heading) {
         Some((_, after)) if after.starts_with(':') => after[1..].trim(),
@@ -90,32 +106,97 @@ pub fn parse(file: &str, text: &str) -> Option<Ticket> {
         number,
         file: file.to_owned(),
         title: title.to_owned(),
-        what: field(&lines, "What to build"),
-        blocked_by: field(&lines, "Blocked by"),
-        status: field(&lines, "Status"),
+        what: field(&lines, "What to build", Shape::Paragraphs),
+        blocked_by: field(&lines, "Blocked by", Shape::Items),
+        status: field(&lines, "Status", Shape::Line),
         criteria,
     })
 }
 
-/// Whether `line` starts a field (`**Label:**`) or a criterion, which ends a field's paragraph.
-fn starts_part(line: &str) -> bool {
-    let line = line.trim_start();
-    (line.starts_with("**") && line.contains(":**")) || criterion(line).is_some()
+/// The ticket's own lines: a byte order mark dropped, and the lines in a code fence (and the
+/// fences) left out, since a heading, field or checkbox there is an example.
+fn own_lines(text: &str) -> Vec<&str> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut fenced = false;
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let start = line.trim_start();
+        if start.starts_with("```") || start.starts_with("~~~") {
+            fenced = !fenced;
+        } else if !fenced {
+            out.push(line);
+        }
+    }
+    out
 }
 
-/// The value of `**<label>:**`: the rest of its line and the lines after it up to a blank line or
-/// the next field, joined by spaces.
-fn field(lines: &[&str], label: &str) -> String {
+/// Whether `line` is a Markdown heading (`#` to `######` and a space).
+fn is_heading(line: &str) -> bool {
+    let line = line.trim_start();
+    let hashes = line.len() - line.trim_start_matches('#').len();
+    (1..=6).contains(&hashes) && line[hashes..].starts_with(' ')
+}
+
+/// Whether `line` ends a field: the next field (`**Label:**`), a criterion or a heading.
+fn starts_part(line: &str) -> bool {
+    let line = line.trim_start();
+    (line.starts_with("**") && line.contains(":**")) || criterion(line).is_some() || is_heading(line)
+}
+
+/// A list item's text (`- x`, `* x`, `+ x`), for a line that is one.
+fn list_item(line: &str) -> Option<&str> {
+    let line = line.trim_start();
+    line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")).or_else(|| line.strip_prefix("+ ")).map(str::trim)
+}
+
+/// How a field's value runs on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Shape {
+    /// Up to the first blank line, lines joined by spaces (`Status`).
+    Line,
+    /// Like [`Shape::Line`], with a list under the label read as comma-separated items
+    /// (`Blocked by`).
+    Items,
+    /// Paragraphs up to the next field, criterion or heading, joined by a blank line; a list item
+    /// starts its own line (`What to build`).
+    Paragraphs,
+}
+
+/// The value of `**<label>:**`: the rest of its line and the lines after it, as `shape` says. A
+/// blank line right under the label is skipped.
+fn field(lines: &[&str], label: &str, shape: Shape) -> String {
     let tag = format!("**{label}:**");
     let Some(at) = lines.iter().position(|l| l.trim_start().starts_with(&tag)) else { return String::new() };
-    let mut parts = vec![lines[at].trim_start()[tag.len()..].trim()];
+    let mut paragraphs: Vec<String> = vec![lines[at].trim_start()[tag.len()..].trim().to_owned()];
     for line in &lines[at + 1..] {
-        if line.trim().is_empty() || starts_part(line) {
+        let text = line.trim();
+        if starts_part(line) {
             break;
         }
-        parts.push(line.trim());
+        let last = paragraphs.len() - 1;
+        if text.is_empty() {
+            match (paragraphs[last].is_empty(), shape) {
+                (true, _) => {}
+                (false, Shape::Paragraphs) => paragraphs.push(String::new()),
+                (false, _) => break,
+            }
+            continue;
+        }
+        let gap = match (shape, list_item(line)) {
+            (_, _) if paragraphs[last].is_empty() => "",
+            (Shape::Items, Some(_)) => ", ",
+            (Shape::Paragraphs, Some(_)) => "\n",
+            _ => " ",
+        };
+        let text = match shape {
+            Shape::Items => list_item(line).unwrap_or(text),
+            _ => text,
+        };
+        paragraphs[last].push_str(gap);
+        paragraphs[last].push_str(text);
     }
-    parts.into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" ")
+    paragraphs.retain(|p| !p.is_empty());
+    paragraphs.join("\n\n")
 }
 
 /// `- [ ] text`, `- [x] text` (or `*`, `+` for `-`, `X` for `x`).
@@ -156,11 +237,31 @@ fn titled(item: &str, tickets: &[Ticket]) -> Option<u32> {
     tickets.iter().find(|t| clean(&t.title).to_lowercase() == want).map(|t| t.number)
 }
 
+/// Whether `raw` says there are no blockers: empty, or the word `None` (any case) and anything
+/// after it that does not go on with the word (`None (can start immediately)`, `None.`).
+fn says_none(raw: &str) -> bool {
+    let Some(head) = raw.get(..4) else { return raw.is_empty() };
+    head.eq_ignore_ascii_case("none") && !raw[4..].starts_with(|c: char| c.is_alphanumeric() || c == '-' || c == '_')
+}
+
+/// The ticket `run` (several comma-separated items) names as a whole: a title with commas in it,
+/// bare or after `NN:` (whose number must be that ticket's).
+fn titled_run(run: &str, tickets: &[Ticket]) -> Option<u32> {
+    if let Some(n) = titled(run, tickets) {
+        return Some(n);
+    }
+    let bare = run.trim_start();
+    let bare = bare.strip_prefix('#').map_or(bare, str::trim_start);
+    let (number, rest) = leading_number(bare)?;
+    let title = rest.strip_prefix(':')?;
+    titled(title, tickets).filter(|n| *n == number)
+}
+
 /// What `raw` (a `**Blocked by:**` value) says among `tickets`.
 pub fn blockers(raw: &str, tickets: &[Ticket]) -> Blockers {
     let mut out = Blockers::default();
     let raw = raw.trim();
-    if raw.is_empty() || raw.to_lowercase().starts_with("none") {
+    if says_none(raw) {
         return out;
     }
     let parts: Vec<&str> = raw.split(',').collect();
@@ -172,7 +273,7 @@ pub fn blockers(raw: &str, tickets: &[Ticket]) -> Blockers {
     let mut i = 0;
     while i < parts.len() {
         // A title with commas in it: the longest run of items from here that is a title.
-        let joined = (i + 1..parts.len()).rev().find_map(|j| titled(&parts[i..=j].join(","), tickets).map(|n| (j, n)));
+        let joined = (i + 1..parts.len()).rev().find_map(|j| titled_run(&parts[i..=j].join(","), tickets).map(|n| (j, n)));
         if let Some((j, n)) = joined {
             add(&mut out, n);
             i = j + 1;
@@ -183,13 +284,12 @@ pub fn blockers(raw: &str, tickets: &[Ticket]) -> Blockers {
         if item.is_empty() {
             continue;
         }
-        let found = match named_number(item) {
-            Some(n) => tickets.iter().any(|t| t.number == n).then_some(n),
-            None => titled(item, tickets),
-        };
+        // A title wins over a form, so a ticket titled `404` or `2-factor` is found by it.
+        let found = titled(item, tickets).or_else(|| named_number(item).filter(|n| tickets.iter().any(|t| t.number == *n)));
         match found {
             Some(n) => add(&mut out, n),
-            None => out.unmatched.push(item.to_owned()),
+            None if !out.unmatched.iter().any(|u| u == item) => out.unmatched.push(item.to_owned()),
+            None => {}
         }
     }
     out
@@ -298,22 +398,33 @@ impl Tickets {
     }
 
     /// The tickets in `dir` (a flow's `issues/`): every `*.md` file in it, read; none when it is
-    /// not there.
+    /// not there. A symlink, or a file over [`MAX_BYTES`], is listed as unreadable, not read.
     pub fn read(dir: &Path) -> Tickets {
         let Ok(entries) = std::fs::read_dir(dir) else { return Tickets::default() };
         let (mut list, mut unreadable) = (Vec::new(), Vec::new());
         for entry in entries.flatten() {
             let path = entry.path();
             let Some(name) = path.file_name().and_then(|n| n.to_str()).map(str::to_owned) else { continue };
-            if !name.ends_with(".md") || !path.is_file() {
+            if !name.ends_with(".md") || entry.file_type().is_ok_and(|k| k.is_dir()) {
                 continue;
             }
-            match std::fs::read_to_string(&path).ok().and_then(|text| parse(&name, &text)) {
+            match read_small(&path).and_then(|text| parse(&name, &text)) {
                 Some(ticket) => list.push(ticket),
                 None => unreadable.push(name),
             }
         }
         Tickets::new(list, unreadable)
+    }
+
+    /// The ticket numbered `number` (the first, if two are: see `duplicates`, which the board
+    /// must refuse to build with, since their branches would collide).
+    pub fn get(&self, number: u32) -> Option<&Ticket> {
+        self.list.iter().find(|t| t.number == number)
+    }
+
+    /// What the ticket numbered `number` is blocked by.
+    pub fn blockers_of(&self, number: u32) -> Option<&Blockers> {
+        self.list.iter().position(|t| t.number == number).map(|i| &self.blockers[i])
     }
 
     /// The tickets `number` blocks, by number.
@@ -322,6 +433,15 @@ impl Tickets {
         out.dedup();
         out
     }
+}
+
+/// `path`'s text, when it is a regular file (not a symlink) of at most [`MAX_BYTES`].
+fn read_small(path: &Path) -> Option<String> {
+    let meta = std::fs::symlink_metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > MAX_BYTES {
+        return None;
+    }
+    std::fs::read_to_string(path).ok()
 }
 
 /// What planning wrote for a flow: its spec and its tickets.
@@ -335,7 +455,7 @@ pub struct Plan {
 impl Plan {
     /// The plan in the flow folder `dir`: `spec.md` and `issues/`.
     pub fn read(dir: &Path) -> Plan {
-        Plan { spec: std::fs::read_to_string(dir.join("spec.md")).ok(), tickets: Tickets::read(&dir.join("issues")) }
+        Plan { spec: read_small(&dir.join("spec.md")), tickets: Tickets::read(&dir.join("issues")) }
     }
 
     /// Whether there is anything to show: a spec, or a file in `issues/`.
