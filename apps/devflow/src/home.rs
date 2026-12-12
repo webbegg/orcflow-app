@@ -1,17 +1,16 @@
-//! The home view (phase 1): what the opencode connection is, as [`Conn`] says. Connected shows
-//! the server and an empty list of flows; starting shows the library's spinner; a failed check
-//! or a stopped server shows a state page naming what was found, with its way out.
+//! The home view: what the opencode connection is, as [`Conn`] says. Connected shows the server
+//! and the flows ([`crate::flows`]: the list, the new-flow form and one flow, which share this
+//! view); starting shows the library's spinner; a failed check or a stopped server shows a state
+//! page naming what was found, with its way out.
 
 use rune::{Cx, El, Tx, col, row, text};
 use sleipnir_blocks::feed::state_page::StatePage;
 use sleipnir_shell::settings::{self, Page};
 use sleipnir_shell::{App, views};
 use sleipnir_ui::feedback::alert::Banner;
-use sleipnir_ui::feedback::empty::EmptyState;
 use sleipnir_ui::foundations::{Theme, Tone};
-use sleipnir_ui::icons;
 use sleipnir_ui::palette::Pal;
-use sleipnir_ui::style::{H2, UI, activity_ring_sized};
+use sleipnir_ui::style::{UI, activity_ring_sized};
 
 use crate::state::{Conn, Problem, STATE, State, is_live};
 use crate::t;
@@ -34,11 +33,12 @@ fn live_run(s: &App) -> bool {
 /// The main view.
 pub fn home(s: &App, p: &Pal, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
     let t = Theme::of(p, cx);
+    let reduced = cx.is_reduced_motion();
     let st = s.kernel.slots.get(&STATE);
     let conn = st.shown(live_run(s));
     let banner = st.banner && matches!(conn, Conn::Connected { .. } | Conn::Starting);
     let body = match &conn {
-        Conn::Connected { version, address } => connected(t, version, address),
+        Conn::Connected { version, address } => crate::flows::list::view(t, s, version, address, reduced),
         Conn::Starting => starting(t),
         Conn::Problem(problem) => problem_page(t, problem),
         Conn::Stopped { tail } => stopped_page(t, tail),
@@ -50,19 +50,6 @@ pub fn home(s: &App, p: &Pal, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
             .build(t)
     });
     col().key("devflow-home").w_full().grow(1.0).shrink().children(banner).child(body)
-}
-
-/// The server's version and address above the flows, which there are none of yet.
-fn connected(t: Theme, version: &str, address: &str) -> El {
-    let p = t.p;
-    let head = col()
-        .key("devflow-server")
-        .gap(4.0)
-        .padding(32.0)
-        .child(text(t!("home.server", version = version)).key("devflow-version").font(H2).color(p.text))
-        .child(text(t!("home.address", address = address)).key("devflow-address").font(UI).color(p.muted));
-    let flows = EmptyState::new("devflow-flows", &icons::FOLDER, t!("home.flows.empty")).hint(t!("home.flows.hint")).build(t);
-    col().key("devflow-connected").w_full().grow(1.0).shrink().child(head).child(flows)
 }
 
 /// A line with the spinner, which rests under Reduce motion.

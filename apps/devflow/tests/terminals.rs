@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 use fake_api::FakeApi;
 use serde_json::{Value, json};
 use sleipnir_devflow::config::{Role, Settings};
+use sleipnir_devflow::flows::Flows;
 use sleipnir_devflow::live_sessions::{self, Link};
 use sleipnir_devflow::session::hub::Action;
 use sleipnir_devflow::session::saved::{FlowRecord, SessionRecord};
@@ -65,6 +66,7 @@ struct Rig {
     link: Link,
     sessions: Sessions,
     terminals: Terminals,
+    flows: Flows,
     settings: Settings,
     _data: Tmp,
 }
@@ -75,7 +77,7 @@ impl Rig {
         let mut link = Link::new(Arc::new(|| {}), data.0.clone());
         let mut sessions = Sessions::default();
         link.connect(&api.url, "pw", &mut sessions);
-        Rig { link, sessions, terminals: Terminals::default(), settings: Settings::default(), _data: data }
+        Rig { link, sessions, terminals: Terminals::default(), flows: Flows::default(), settings: Settings::default(), _data: data }
     }
 
     /// A session `id` working in `dir`, as `flows.json` would have it.
@@ -96,7 +98,8 @@ impl Rig {
     }
 
     fn drain(&mut self) {
-        live_sessions::drain(&mut self.link, &mut self.sessions, &mut self.terminals, &self.settings, std::path::Path::new("/skills"));
+        let skills = std::path::Path::new("/skills");
+        live_sessions::drain(&mut self.link, &mut self.sessions, &mut self.terminals, &mut self.flows, &self.settings, skills);
     }
 
     /// Drains until `done` holds, or fails after 10 s.

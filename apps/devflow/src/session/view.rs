@@ -64,9 +64,16 @@ pub fn session_view(s: &App, p: &Pal, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
     let Some(ui) = s.kernel.slots.get(&STATE).sessions.shown() else {
         return EmptyState::new(KEY, &icons::FOLDER, t!("session.none")).hint(t!("session.none.hint")).build(t);
     };
+    col().key(KEY).w_full().grow(1.0).shrink().child(head(t, ui)).children(parts(t, s, ui, reduced))
+}
+
+/// What the view shows under its header: a terminal's note, the transcript (or an open terminal),
+/// and the dock of what the session waits on, else the composer. The flow view (S7) shows the
+/// same parts for its own session. They draw the session the view has open, whose rows the
+/// timeline builds.
+pub fn parts(t: Theme, s: &App, ui: &SessionUi, reduced: bool) -> Vec<El> {
     let terms = &s.kernel.slots.get(&STATE).terminals;
-    let note = terminal::view::note(t, terms);
-    let view = col().key(KEY).w_full().grow(1.0).shrink().child(head(t, ui)).children(note);
+    let mut out: Vec<El> = terminal::view::note(t, terms).into_iter().collect();
     // A permission request first, then a form (S8): what the session waits on.
     let pending = match (ui.requests.first(), ui.forms.first()) {
         (Some(request), _) => Some(permission(t, request, ui.claimed)),
@@ -76,10 +83,13 @@ pub fn session_view(s: &App, p: &Pal, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
     // A terminal opened from this session (S12) takes the transcript's place; what the session
     // waits on still shows under it, so it can't wait unseen.
     if let Some(terminal) = terminal::view::body(t, terms, &ui.id) {
-        return view.child(terminal).children(pending);
+        out.push(terminal);
+        out.extend(pending);
+        return out;
     }
-    let dock = pending.unwrap_or_else(|| composer(t, ui, reduced));
-    view.child(timeline(t, ui, reduced)).child(dock)
+    out.push(timeline(t, ui, reduced));
+    out.push(pending.unwrap_or_else(|| composer(t, ui, reduced)));
+    out
 }
 
 /// What the header says of `state`.

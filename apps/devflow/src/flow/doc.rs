@@ -119,10 +119,11 @@ impl FlowDoc {
         FlowDoc { lines, newline }
     }
 
-    /// A new flow's `FLOW.md` from the template: `Status: routing`, the request quoted (a `"` in
-    /// it escaped), an empty route, and the request as `L1`.
+    /// A new flow's `FLOW.md` from the template: `Status: routing`, the request quoted (a `"`,
+    /// `\`, line feed or carriage return in it escaped, so it stays on its one line), an empty
+    /// route, and the request as `L1`.
     pub fn new(slug: &str, request: &str) -> FlowDoc {
-        let quoted = format!("\"{}\"", request.replace('\\', "\\\\").replace('"', "\\\""));
+        let quoted = format!("\"{}\"", request.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n").replace('\r', "\\r"));
         FlowDoc::parse(&format!(
             "# Flow: {slug}\n\nStatus: routing\nRequest: {quoted}\n\n{ROUTE}\n\n| # | Phase | Decision | Reason | State | Pointer |\n| --- | --- | --- | --- | --- | --- |\n\n{LOG}\n\n- L1 (request): {quoted}\n"
         ))
@@ -320,6 +321,14 @@ fn unescape(text: &str) -> String {
         match (c, chars.clone().next()) {
             ('\\', Some(next @ ('"' | '\\'))) => {
                 out.push(next);
+                chars.next();
+            }
+            ('\\', Some('n')) => {
+                out.push('\n');
+                chars.next();
+            }
+            ('\\', Some('r')) => {
+                out.push('\r');
                 chars.next();
             }
             _ => out.push(c),

@@ -16,6 +16,8 @@ use sleipnir_shell::{Inbox, Outbox, Worker};
 
 use crate::client::{Client, Event};
 use crate::config::{Role, Settings};
+use crate::flows::Flows;
+use crate::flows::apply::{self as flow_apply};
 use crate::live_terminals::{self, Ptys};
 use crate::session::control;
 use crate::session::hub::{Action, Change, Sessions};
@@ -24,6 +26,8 @@ use crate::session::run_state::Snapshot;
 use crate::session::{prompt, saved};
 use crate::terminal::open::{Opened, START};
 use crate::terminal::{Kind, Term, Terminals};
+
+pub mod triage;
 
 /// What the session workers send to the UI thread.
 pub enum Msg {
@@ -49,6 +53,8 @@ pub enum Msg {
     Terminal(Opened),
     /// A terminal could not be opened (S12): the reason.
     TerminalFailed(String),
+    /// What a flow worker found or did (S7).
+    Flow(flow_apply::Msg),
     /// A server call failed: logged.
     Failed(String),
 }
@@ -71,6 +77,10 @@ pub struct Link {
     ptys: Ptys,
     /// The window's waker, for the terminals' workers.
     waker: rune::Waker,
+    /// What the watch on the open flow's files saw (S6, S7).
+    files: Inbox<Vec<PathBuf>>,
+    /// The open flow's watch.
+    watching: Option<triage::Watch>,
 }
 
 /// Now, in Unix ms.
@@ -85,6 +95,8 @@ impl Link {
     pub fn new(waker: rune::Waker, data_dir: PathBuf) -> Link {
         Link {
             inbox: Inbox::new(waker.clone()),
+            files: Inbox::new(waker.clone()),
+            watching: None,
             waker,
             ptys: Ptys::default(),
             client: None,
@@ -135,6 +147,7 @@ impl Link {
     /// removal, so the server is still there to take them: the caller stops it afterwards.
     pub fn close(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
+        self.unwatch();
         let open = self.ptys.registry.close();
         if let Some(client) = self.client.take() {
             for pty in open {
@@ -161,6 +174,9 @@ impl Link {
         }
         let ids: Vec<String> = sessions.list.keys().cloned().collect();
         ids.into_iter().for_each(|id| self.fetch(id));
+        // The flows each project folder holds besides those devflow knows (S7).
+        let projects: std::collections::BTreeSet<PathBuf> = sessions.saved.flows.iter().map(|f| f.project.clone()).collect();
+        self.scan(projects.into_iter().collect());
         self.save(sessions);
     }
 
@@ -194,13 +210,16 @@ impl Link {
         }
     }
 
-    fn changes(&self, changes: Vec<Change>, sessions: &Sessions, settings: &Settings) {
+    fn changes(&self, changes: Vec<Change>, sessions: &mut Sessions, flows: &mut Flows, settings: &Settings, skills_dir: &Path) {
         let mut save = false;
+        // The sessions whose run state changed, with the state they are in now: the hand-offs.
+        let mut states = Vec::new();
         for change in changes {
             match change {
                 Change::State { session, old } => {
                     if let Some(ui) = sessions.list.get(&session) {
                         notify::on_change(&System, &settings.notify, &session, &ui.label, &old, &ui.state);
+                        states.push((session, ui.state.clone()));
                     }
                 }
                 Change::Messages { session } => self.fetch(session),
@@ -208,6 +227,7 @@ impl Link {
                 Change::Saved => save = true,
             }
         }
+        save |= self.handoffs(sessions, flows, states, settings, skills_dir);
         if save {
             self.save(sessions);
         }
@@ -304,13 +324,13 @@ fn retry_inputs(sessions: &Sessions, skills_dir: &Path, session: &str) -> Option
     sessions.saved.flows.iter().find_map(|flow| {
         let record = flow.sessions.iter().find(|r| r.id == session)?;
         let flow_dir = flow.project.join(".scratch").join(&flow.slug);
-        Some((record.dir.clone(), prompt::role_prompt(record.role, skills_dir, &flow_dir, &flow.slug)))
+        Some((record.dir.clone(), prompt::role_prompt_for(record.role, skills_dir, &flow_dir, &flow.slug, flow.kind)))
     })
 }
 
 /// The INGEST drain's part for the sessions: what the workers sent, then the view's actions.
 /// Whether anything the view shows changed.
-pub fn drain(link: &mut Link, sessions: &mut Sessions, terminals: &mut Terminals, settings: &Settings, skills_dir: &Path) -> bool {
+pub fn drain(link: &mut Link, sessions: &mut Sessions, terminals: &mut Terminals, flows: &mut Flows, settings: &Settings, skills_dir: &Path) -> bool {
     let mut changed = false;
     for msg in link.inbox.drain() {
         changed = true;
@@ -330,7 +350,7 @@ pub fn drain(link: &mut Link, sessions: &mut Sessions, terminals: &mut Terminals
             Msg::Event(event) => {
                 link.last_heard_ms = now_ms();
                 let changes = sessions.apply(&event);
-                link.changes(changes, sessions, settings);
+                link.changes(changes, sessions, flows, settings, skills_dir);
             }
             Msg::Messages { session, messages } => {
                 if let Some(ui) = sessions.list.get_mut(&session) {
@@ -339,7 +359,7 @@ pub fn drain(link: &mut Link, sessions: &mut Sessions, terminals: &mut Terminals
             }
             Msg::Resynced(snapshots) => {
                 let changes = sessions.resynced(snapshots);
-                link.changes(changes, sessions, settings);
+                link.changes(changes, sessions, flows, settings, skills_dir);
             }
             Msg::Replaced { old, new } => {
                 sessions.replace(&old, &new);
@@ -356,9 +376,20 @@ pub fn drain(link: &mut Link, sessions: &mut Sessions, terminals: &mut Terminals
                 terminals.add(Term::new(kind, &session, Some(pty), terminal));
             }
             Msg::TerminalFailed(why) => terminals.failed(why),
+            Msg::Flow(msg) => {
+                if flow_apply::apply(sessions, flows, msg) {
+                    link.save(sessions);
+                }
+            }
             Msg::Failed(e) => sleipnir_shell::log::warn(format_args!("opencode: {e}")),
         }
     }
+    changed |= link.watched(flows);
+    if !flows.actions.is_empty() {
+        changed = true;
+        link.flow_actions(flows, settings, skills_dir);
+    }
+    link.watch(flows);
     if !sessions.actions.is_empty() {
         changed = true;
         link.actions(sessions, terminals, settings, skills_dir);
